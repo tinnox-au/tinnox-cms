@@ -133,11 +133,13 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+const boxesOf = (id: string): readonly DOMRect[] => [
+  ...(document.getElementById(id)?.getClientRects() ?? []),
+];
+
 /** Where a line for no internet is: the few words on a phone, the sentence on any screen. */
 function offlineLines(): readonly DOMRect[] {
-  return ['offline-tag', 'offline-note'].flatMap((id) => [
-    ...(document.getElementById(id)?.getClientRects() ?? []),
-  ]);
+  return [...boxesOf('offline-tag'), ...boxesOf('offline-note')];
 }
 
 /** Whether a press is on a line for no internet, which lies over the map and lets it through. */
@@ -386,6 +388,7 @@ export function createMapView(
         bottom: bottom - from.top,
       }));
     if (lines.length === 0 || target.shownLevelRef === null) return inset;
+    const below = Math.max(0, from.bottom - document.documentElement.clientHeight);
     const shownLevel = wayfindingRefKey(target.shownLevelRef);
     for (const ref of [target.destinationRef, target.startRef]) {
       const end = ref === null ? undefined : labels.get(wayfindingRefKey(ref));
@@ -413,7 +416,7 @@ export function createMapView(
         ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
       const up = end.widthM === null ? y : y - high / 2;
       const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
-      inset = roomBeside(inset, shiftClear(name, lines, from.height), from.height);
+      inset = roomBeside(inset, shiftClear(name, lines, from.height), from.height, below);
     }
     return inset;
   };
@@ -662,32 +665,49 @@ export function createMapView(
   };
   const inSight = () => {
     const over = covered(0);
-    // The line for no internet covers what is not an emergency symbol. Held at the screen's foot, it
-    // comes down with the page: what it covers at the page's end cannot be brought clear of it.
+    // The lines for no internet cover what is not an emergency symbol. The sentence, held at the
+    // screen's foot, comes down with the page: what it covers at the page's end cannot be brought
+    // clear of it. The few words go with the map (below): what is wholly under them stays there.
     const from = container.getBoundingClientRect();
     const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
     const below = Math.max(0, scrollHeight - clientHeight - scrollTop);
-    const lines = offlineLines().map(({ left, top, right, bottom }) => ({
+    const notes = boxesOf('offline-note').map(({ left, top, right, bottom }) => ({
       left: left - from.left,
       top: top - from.top + below,
       right: right - from.left,
       bottom: bottom - from.top + below,
     }));
+    // For a shop the strip under it as well: a label with its middle there has its badge under the
+    // sentence. A symbol there is in sight.
+    const notesOfShop = notes.map((note) => ({ ...note, bottom: Infinity }));
+    const [tag] = boxesOf('offline-tag');
+    const isUnderTag = (element: HTMLElement) => {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return (
+        tag !== undefined &&
+        left >= tag.left &&
+        right <= tag.right &&
+        top >= tag.top &&
+        bottom <= tag.bottom
+      );
+    };
     return [...labels.values()].flatMap((label) => {
       if (label.shown === null || label.shown === 'none') return [];
       const spot = spotOf(label);
       const { x } = spot;
+      const emergency = isWayfindingEmergencyKind(label.kind);
       // Any other symbol hangs from its place as well, and is tapped there (below).
-      const hangs = label.widthM === null && !isWayfindingEmergencyKind(label.kind);
+      const hangs = label.widthM === null && !emergency;
       const y = spot.y + (hangs ? SIGN_MIDDLE_PX : 0);
       const seen =
         x >= 0 &&
         x <= container.clientWidth &&
         y >= 0 &&
         y <= container.clientHeight &&
-        ![...over, ...(isWayfindingEmergencyKind(label.kind) ? [] : lines)].some(
+        ![...over, ...(emergency ? [] : label.widthM === null ? notes : notesOfShop)].some(
           (box) => x > box.left && x < box.right && y > box.top && y < box.bottom,
-        );
+        ) &&
+        (emergency || !isUnderTag(label.marker.element));
       return seen ? [{ element: label.marker.element, x, y }] : [];
     });
   };
@@ -720,7 +740,8 @@ export function createMapView(
     element.scrollIntoView({ block: 'nearest' });
     if (element.classList.contains('is-emergency')) return;
     const box = element.getBoundingClientRect();
-    const line = offlineLines().find((over) => boxesMeet(over, box));
+    // The sentence only: the few words over a phone's map go with it.
+    const line = boxesOf('offline-note').find((over) => boxesMeet(over, box));
     if (line !== undefined) window.scrollBy(0, box.bottom + FOCUS_RING_PX - line.top);
   };
   let keeping = false;

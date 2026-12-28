@@ -1300,13 +1300,13 @@ from: CMS-17
 
 **Notes**
 - 27 Dec: Michael agreed to all seven recommendations of the design (docs/sound-on-screens-design.md, section 12).
-- 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent. Both belong to the later step that turns sound on.
-- 27 Dec: Merged with all checks green, nothing released: design 394, Linux proposal 396, player groundwork 395 (fixed at muted), sound setting 397 (mute and volume per screen, every screen muted), and on 28 Dec the setting sent to the players 414 (heartbeat version 4).
-- 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: docs/linux-player-sound.md (402, merged).
+- 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent.
+- 28 Dec: Merged, not released: design 394, Linux proposal 396 and 402, player groundwork 395, sound setting 397, the setting sent to the players 414. Every screen is muted.
+- 28 Dec: Portal step (row 3): pull request 420, reviewed, green, waits for Michael's yes.
+- 28 Dec: Player step (row 5): pull request 419, both reviews done, merges after 420. Waits for Michael's yes to the two residuals of DEC-59.
+- 28 Dec: Then the Linux image with sound (row 6a) and the end-to-end test (row 7).
+- 27 Dec: On the bench Pi videos send sound to HDMI, also after a pulled cable (docs/linux-player-sound.md). Nobody has listened yet: needs a television with speakers or wired earphones.
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
-- 28 Dec: Being built now: the Sound tab and Mute button in the portal (row 3). Then the player step (row 5) and the Linux image (row 6a).
-- 28 Dec: Player step (row 5) is in pull request 419, open and not merged: the player follows the sound setting, every screen stays muted by default. Two independent reviews and Michael's yes to the text of the two residuals of DEC-59 are still to come. Nobody has listened to a screen yet.
-- 28 Dec: Portal step (row 3): pull request 420, reviewed once, open and not merged.
 
 ### CMS-243
 from: CMS-218
@@ -1314,6 +1314,7 @@ from: CMS-218
 **Notes**
 - 28 Dec: Also from the last review of pull request 390, all Low: correct plan 14.62 (a destination's name can lie partly under the no-internet line on a wide screen); a test at 1366x768 with 150 % text; the pin under the level buttons on 2 routes.
 - 28 Dec: 28 Dec: pull request 407 is merged. Its second review found one Medium (on a narrow screen with no internet, the arrow keys scroll the page away from the place they reach) and three Low: a small follow-up pull request is in work.
+- 28 Dec: Pull request 416, the follow-up, is merged: all 12 problems and what the reviews found are fixed on main. Left on this card: a person's VoiceOver and TalkBack passes on real phones, after the next deploy.
 
 ### CMS-244
 from: CMS-243
