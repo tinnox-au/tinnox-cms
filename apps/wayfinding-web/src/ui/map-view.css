@@ -50,6 +50,8 @@
   background: none;
   pointer-events: none;
   text-align: center;
+  /* What scrolls to it leaves its ring in sight. */
+  scroll-margin: 6px;
 }
 
 /* The page's own ring, with a second colour inside it: the map under it can be of any colour. */

@@ -120,6 +120,9 @@ export interface MapView {
   setChoosable(choosable: (ref: string) => boolean): void;
 }
 
+/** How far the ring round what has the focus reaches, in pixels: its offset and its width. */
+const FOCUS_RING_PX = 6;
+
 /** Room kept between a shop's label and its walls, in pixels. */
 const LABEL_INSET_PX = 8;
 
@@ -295,6 +298,9 @@ export function createMapView(
       onPlaceTapped(place.properties.ref);
     });
     marker.element.addEventListener('keydown', (event) => goAlong(event, marker.element));
+    marker.element.addEventListener('focus', () => {
+      if (!keeping) bringIntoSight(marker.element);
+    });
   }
   const placesOnLevel = new Map<string, number>();
   for (const label of labels.values()) {
@@ -656,6 +662,17 @@ export function createMapView(
   };
   const inSight = () => {
     const over = covered(0);
+    // The line for no internet covers what is not an emergency symbol. Held at the screen's foot, it
+    // comes down with the page: what it covers at the page's end cannot be brought clear of it.
+    const from = container.getBoundingClientRect();
+    const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
+    const below = Math.max(0, scrollHeight - clientHeight - scrollTop);
+    const lines = offlineLines().map(({ left, top, right, bottom }) => ({
+      left: left - from.left,
+      top: top - from.top + below,
+      right: right - from.left,
+      bottom: bottom - from.top + below,
+    }));
     return [...labels.values()].flatMap((label) => {
       if (label.shown === null || label.shown === 'none') return [];
       const spot = spotOf(label);
@@ -668,7 +685,9 @@ export function createMapView(
         x <= container.clientWidth &&
         y >= 0 &&
         y <= container.clientHeight &&
-        !over.some((box) => x > box.left && x < box.right && y > box.top && y < box.bottom);
+        ![...over, ...(isWayfindingEmergencyKind(label.kind) ? [] : lines)].some(
+          (box) => x > box.left && x < box.right && y > box.top && y < box.bottom,
+        );
       return seen ? [{ element: label.marker.element, x, y }] : [];
     });
   };
@@ -693,8 +712,18 @@ export function createMapView(
     if (next === undefined) return;
     setTabStop(next);
     next.focus({ preventScroll: true });
-    container.scrollIntoView({ block: 'nearest' });
   };
+  /** The page scrolled so that a place with the focus is seen, whatever of the map is not. */
+  const bringIntoSight = (element: HTMLElement) => {
+    container.scrollIntoView({ block: 'nearest' });
+    // The map can be taller than the screen, and is then not moved by that.
+    element.scrollIntoView({ block: 'nearest' });
+    if (element.classList.contains('is-emergency')) return;
+    const box = element.getBoundingClientRect();
+    const line = offlineLines().find((over) => boxesMeet(over, box));
+    if (line !== undefined) window.scrollBy(0, box.bottom + FOCUS_RING_PX - line.top);
+  };
+  let keeping = false;
   /**
    * Sets labels, and keeps the focus of one of them. Who had it is read first: a browser takes it
    * from a hidden element as soon as the page is laid out. A place that is gone gives it to the
@@ -710,7 +739,9 @@ export function createMapView(
     if (held !== undefined) {
       const gone = held.hidden || (atRest && !seen.includes(held));
       const holder = gone ? view.getCanvas() : held;
+      keeping = true;
       if (document.activeElement !== holder) holder.focus({ preventScroll: true });
+      keeping = false;
     }
     if (!atRest) return;
     const stop = held ?? tabStop;

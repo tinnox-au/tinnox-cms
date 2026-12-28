@@ -2,10 +2,21 @@
 // and a finger or a mouse on one as before. In a file of its own, as ios.browser.test.ts says of
 // layout tests.
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
+import './a11y.test-support.ts';
 import { stopPagesAfterEach } from './app.test-support.ts';
-import { byId, centreWith, LINK, mapAtRest, openCentre, refOf } from './centre.test-support.ts';
+import {
+  byId,
+  centreWith,
+  drawn,
+  LINK,
+  mapAtRest,
+  openCentre,
+  refOf,
+} from './centre.test-support.ts';
+import { contrast } from './core/contrast.test-support.ts';
+import { drive } from './focus.test-support.ts';
 import './styles.css';
 
 stopPagesAfterEach();
@@ -31,9 +42,13 @@ const placeOf = (marker: HTMLElement): { x: number; y: number } => {
 };
 const focused = () => document.activeElement as HTMLElement;
 
-/** Tabs from the drawing of the map to the one stop among its places. */
-async function toThePlaces(map: MapLibreMap): Promise<void> {
+/** Tabs from the drawing of the map to the one stop among its places, after these keys on it. */
+async function toThePlaces(map: MapLibreMap, ...keys: readonly string[]): Promise<void> {
   map.getCanvas().focus();
+  for (const key of keys) {
+    await userEvent.keyboard(key);
+    await mapAtRest(map);
+  }
   await userEvent.keyboard('{Tab}');
 }
 
@@ -206,5 +221,110 @@ describe('a finger or a mouse on a place', () => {
       position: { x: now.x - box.left, y: now.y - box.top },
     });
     expect(byId('destination-name').textContent).toBe('Harlow & Finch');
+  });
+});
+
+describe('a place on the map that has the focus', () => {
+  /** The middle of a badge or a symbol, on the screen. */
+  const at = (marker: HTMLElement) => {
+    const { x, y } = middle(marker);
+    return new DOMPoint(x, y);
+  };
+  const isUnder = (marker: HTMLElement, cover: HTMLElement) => {
+    const { x, y } = at(marker);
+    const box = cover.getBoundingClientRect();
+    return x > box.left && x < box.right && y > box.top && y < box.bottom;
+  };
+  /** Every place that the arrow keys come to, with what is wrong where each of them is. */
+  const alongAll = async (wrong: (marker: HTMLElement) => string | null) => {
+    const found = new Set<string>();
+    const met = new Set<HTMLElement>();
+    for (const key of ['{ArrowDown}', '{ArrowUp}', '{ArrowRight}', '{ArrowLeft}']) {
+      for (let before = null; before !== focused();) {
+        before = focused();
+        met.add(before);
+        const said = wrong(before);
+        if (said !== null) found.add(`${before.title}: ${said}`);
+        await userEvent.keyboard(key);
+      }
+    }
+    expect(met.size).toBeGreaterThan(1);
+    return [...found];
+  };
+  const offline = () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+  };
+  afterEach(async () => {
+    Reflect.deleteProperty(navigator, 'onLine');
+    await commands.emulateColorScheme(null);
+  });
+
+  // The colour of the ring is not 3:1 from every shop it can lie on: it is from the band inside it.
+  it.each(['light', 'dark'] as const)('has a ring of two colours, in the %s', async (scheme) => {
+    await commands.emulateColorScheme(scheme);
+    const map = await open();
+    await toThePlaces(map);
+    const poor: string[] = [];
+    for (const marker of shown()) {
+      marker.focus({ preventScroll: true });
+      const { left, top, height } = marker.getBoundingClientRect();
+      // From the ring's outer edge to the marker's own: the ring, then the band.
+      const { data } = await drawn(
+        new DOMRect(Math.round(left) - 6, Math.round(top + height / 2), 6, 1),
+      );
+      const colours = Array.from({ length: 6 }, (_, n) =>
+        [0, 1, 2].reduce(
+          (hex, c) => hex + (data[4 * n + c] ?? 0).toString(16).padStart(2, '0'),
+          '#',
+        ),
+      );
+      const [ring = '', band = ''] = [colours[1], colours[4]];
+      if (contrast(ring, band) < 3) poor.push(`${marker.title}: ${colours.join(' ')}`);
+    }
+    expect(poor).toEqual([]);
+  });
+
+  it.each([
+    ['zoomed in', false],
+    ['zoomed in, with no internet', true],
+    ['driving', false],
+    ['driving, with no internet', true],
+  ])('is on the screen where the map is taller than it: %s', async (what, without) => {
+    await page.viewport(932, 430);
+    if (without) offline();
+    const driving = what.startsWith('driving');
+    const map = await open(
+      driving ? `&from=${refOf('Main Gate')}&to=${refOf('Loading Dock')}` : '',
+    );
+    if (driving) drive('4.2');
+    await mapAtRest(map);
+    await toThePlaces(map, ...(driving ? [] : ['+', '{ArrowUp}', '{ArrowUp}']));
+    expect(
+      await alongAll((marker) => {
+        const { y } = at(marker);
+        // Its ring too: 6 px round it.
+        if (y < 6 || y > innerHeight - 6) return `at ${Math.round(y)} of ${innerHeight}`;
+        if (without && !marker.matches('.is-emergency') && isUnder(marker, byId('offline-note')))
+          return 'under the line for no internet';
+        return null;
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [1280, 720, ['+', '{ArrowUp}']],
+    [1366, 768, ['+', '{ArrowUp}', '{ArrowUp}', '{ArrowRight}', '+']],
+  ] as const)('is not under the line for no internet, at %i by %i', async (w, h, keys) => {
+    await page.viewport(w, h);
+    offline();
+    const map = await open();
+    await toThePlaces(map, ...keys);
+    expect(
+      await alongAll((marker) =>
+        !marker.matches('.is-emergency') && isUnder(marker, byId('offline-note'))
+          ? 'under it'
+          : null,
+      ),
+    ).toEqual([]);
   });
 });
