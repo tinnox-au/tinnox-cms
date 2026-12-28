@@ -1321,6 +1321,7 @@ from: CMS-243
 **Notes**
 - 28 Dec: Two pull requests: 406 (the cues), then place outlines in the routing graph, so that a shop on both sides of a path is never a cue. Both before the next player release and before any customer's map.
 - 28 Dec: 28 Dec: pull request 406 is merged (directions say which way to set off). The second part, 408 (a shop's shape), is in independent review. The card stays open until both are in; both go in before the next player release.
+- 28 Dec: Review of 408: nothing wrong is new, but two ways to draw a shop are still said wrongly (two rooms of one name; its point in another area) and an extreme map could hang the page. Being fixed in 408 before it is merged.
 
 ### CMS-245
 
