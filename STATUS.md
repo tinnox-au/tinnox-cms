@@ -989,6 +989,7 @@ from: CMS-156
 - 25 Dec: Kiosk: rows show name and level only. Phone: also category and code. The screen directory already shows the walking time, which would be the simplest difference.
 - 28 Dec: 28 Dec: the phone half goes to an outside agent (branch outsource/cms-181-same-name-places): 'near <place>' on places the page would list identically, emergency places left out. The kiosk half stays open here and needs a player release.
 - 28 Dec: Review of pull request 424: the phone half holds against an independent judge on 6,000 random maps. Names that look the same now count as one. Kiosk half stays open and needs a player release.
+- 28 Dec: Phone half merged in pull request 424. What is left: the touch kiosk's list, which needs a player release.
 
 ### CMS-182
 from: CMS-174
