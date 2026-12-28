@@ -24,8 +24,8 @@ import {
   type LibraryEntry,
   type Span,
 } from '../../../lib/playlistEditor.ts';
-import { ListVideo } from '../../../ui/icons.ts';
-import { Banner, Card, CardHeader, cx, Icon } from '../../../ui/index.ts';
+import { ListVideo, Play } from '../../../ui/icons.ts';
+import { Banner, Button, Card, CardHeader, cx, Icon } from '../../../ui/index.ts';
 import { ITEM_DRAG_TYPE, type DragSource } from './dragSource.ts';
 import { SequenceTile, type TileAction } from './SequenceTile.tsx';
 import './playlistEditor.css';
@@ -47,6 +47,7 @@ export interface SequenceCardProps {
   readonly onMoveToSlot: (fromIndex: number, slot: number) => void;
   readonly onRemove: (key: string) => void;
   readonly onChangeItem: (key: string, change: ItemChange) => void;
+  readonly onPreview: () => void;
   readonly onAnnounce: (text: string) => void;
   /** The role may not change playlists: no drop target, no drag, move or remove, no hint. */
   readonly readOnly: boolean;
@@ -83,6 +84,7 @@ export function SequenceCard({
   onMoveToSlot,
   onRemove,
   onChangeItem,
+  onPreview,
   onAnnounce,
   readOnly,
   locked,
@@ -312,13 +314,24 @@ export function SequenceCard({
         size="title"
         description={durationRuleText(limits)}
         actions={
-          <p className="tx-playlist-editor-sequence__totals">
-            <span data-testid="playlist-editor-item-count">{sequenceCountLabel(draft)}</span>
-            <span aria-hidden="true">·</span>
-            <span className="tx-num" data-testid="playlist-editor-loop-length">
-              {loopLengthLabel(draft, limits)}
-            </span>
-          </p>
+          <>
+            <p className="tx-playlist-editor-sequence__totals">
+              <span data-testid="playlist-editor-item-count">{sequenceCountLabel(draft)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tx-num" data-testid="playlist-editor-loop-length">
+                {loopLengthLabel(draft, limits)}
+              </span>
+            </p>
+            <Button
+              size="sm"
+              icon={Play}
+              onClick={onPreview}
+              aria-haspopup="dialog"
+              disabled={locked && !readOnly}
+            >
+              Preview
+            </Button>
+          </>
         }
       />
       {expandedCountLabel(draft, limits) !== null && (
