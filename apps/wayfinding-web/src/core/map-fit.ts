@@ -116,10 +116,13 @@ export function shiftClear(name: Box, lines: readonly Box[], height: number): nu
  * The padding with room made for a name that `shift` (shiftClear) would put clear of a line. It is
  * added on the line's own side, twice the shift, since what is fitted stays in the middle of its
  * room; nothing is taken from the other side, where the destination may be. So the map zooms out
- * rather than push the destination away, and no further than to MIN_SHARE of its height.
+ * rather than push the destination away, and no further than to MIN_SHARE of its height. Of a map
+ * that goes on `below` the screen's foot, that is the share of the rest when the room is made at the
+ * foot: what is there is not seen anyway.
  */
-export function roomBeside(insets: Insets, shift: number, height: number): Insets {
-  const left = Math.max(0, height * (1 - MIN_SHARE) - insets.top - insets.bottom);
+export function roomBeside(insets: Insets, shift: number, height: number, below = 0): Insets {
+  const least = MIN_SHARE * (shift < 0 ? height - below : height);
+  const left = Math.max(0, height - least - insets.top - insets.bottom);
   const more = Math.min(2 * Math.abs(shift), left);
   return shift > 0
     ? { ...insets, top: insets.top + more }

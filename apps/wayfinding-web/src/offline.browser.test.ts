@@ -8,6 +8,7 @@ import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import { startWhole, stopPagesAfterEach } from './app.test-support.ts';
 import { checkSite } from './core/site.ts';
 import type { PageLoad } from './platform/page-source.ts';
+import { drive } from './focus.test-support.ts';
 import './styles.css';
 import { createMapView } from './ui/map-view.ts';
 
@@ -434,6 +435,34 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
       for (const end of ['.is-destination:not([hidden])', '.map-pin']) {
         const box = document.querySelector(end)?.getBoundingClientRect();
         expect(box?.height, end).toBeGreaterThan(0);
+        expect(meet(box as DOMRect, line.getBoundingClientRect()), end).toBe(false);
+      }
+    },
+  );
+
+  // Driving, the page is taller than the screen, and the map with it.
+  it.each([
+    [1366, 768, 'Main Gate', 'Loading Dock'],
+    [1366, 768, 'Loading Dock', 'Main Gate'],
+    [1280, 800, 'Main Gate', 'Loading Dock'],
+    [1280, 800, 'Loading Dock', 'Main Gate'],
+  ])(
+    'hides no end of a way to drive, at %i by %i with text at 150 per cent in wide letters, from %s to %s',
+    async (w, h, start, destination) => {
+      await page.viewport(w, h);
+      document.documentElement.style.setProperty('font-size', '150%');
+      lettersOf(LETTERS[1][1]);
+      await open();
+      const line = await said();
+      choose('destination', destination);
+      choose('start', start);
+      drive('4.2');
+      await startAtRest(start);
+      expect(byId('map').getBoundingClientRect().bottom).toBeGreaterThan(h);
+      for (const end of ['.is-start:not([hidden])', '.is-destination:not([hidden])']) {
+        const box = document.querySelector(end)?.getBoundingClientRect();
+        expect(box?.top, end).toBeGreaterThan(0);
+        expect(box?.bottom, end).toBeLessThan(h);
         expect(meet(box as DOMRect, line.getBoundingClientRect()), end).toBe(false);
       }
     },
