@@ -45,13 +45,11 @@ None.
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
-| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
 | CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | proposed | - | 27 Dec |
 | CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | proposed | - | 27 Dec |
-| CMS-215 | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | proposed | - | 27 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
 | CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
@@ -89,7 +87,6 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
-| CMS-245 | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | Michael 28 Dec | - | 28 Dec |
 | CMS-246 | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
@@ -131,12 +128,15 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
+| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | Michael 28 Dec | #415 | 28 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
+| CMS-245 | 28 Dec | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | #413 |
+| CMS-215 | 28 Dec | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
 | CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
 | CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
@@ -853,6 +853,7 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
 - 28 Dec: PR 404 open, part 1 (main line S01-S19, kiosk and tools lanes); all checks passed on GitHub. Contents lane done. Main line (removals), web and setup lanes still run locally; part 2 follows.
 - 28 Dec: Michael, 28 Dec: finish the running lanes on Opus 5.6, then pause; resume when the Fable allowance resets on 3 Jan. Resume order is in the build ledger.
+- 28 Dec: PR 404 (part 1) merged 28 Dec. Part 2 is still on local branches.
 
 ### CMS-165
 from: CMS-161
@@ -968,6 +969,8 @@ from: CMS-156
 **Notes**
 - 25 Dec: Also, from the review of 350: a broken file in which a room and a door share one id can leave the door without its entrance (wayfinding-imdf.ts:1965).
 - 28 Dec: The 25 Dec note on a room and a door that share one id needs no fix: the import already refuses an archive that uses an id twice, in any of its files, so that case never reaches the doors. Points 2 and 4 of plan 14.55 are with an outside agent; points 1 and 3 are for Michael to decide
+- 28 Dec: Points 2 and 4 of plan 14.55 are done in pull request 410: an error in the finished map now names the customer's file and feature, and a one-way or timed ramp, stairs or escalator no longer leaves its door a two-way entrance. Points 1 and 3 are still open and are for Michael to decide
+- 28 Dec: Michael agreed to both recommendations on 28 Dec: a room, door or other feature that names the venue as its floor is refused with a clear message; one bad optional name no longer refuses the whole map, it is left out and counted in the import report
 
 ### CMS-181
 from: CMS-156
@@ -1203,6 +1206,9 @@ Trial made and looked at: keep 2D, defer 3D, because the tilt hides some shop na
 ### CMS-215
 from: CMS-206
 
+**Evidence**
+Merged 28 Dec 2026 with all required checks green; the picture stays in the browser, held by a test that watches every request and store; not yet deployed or tried on a physical phone
+
 ### CMS-216
 from: CMS-206
 
@@ -1292,11 +1298,10 @@ from: CMS-17
 **Notes**
 - 27 Dec: Michael agreed to all seven recommendations of the design (docs/sound-on-screens-design.md, section 12).
 - 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent. Both belong to the later step that turns sound on.
-- 27 Dec: Merged with all checks green, nothing released: design 394, Linux proposal 396, player groundwork 395 (fixed at muted), sound setting 397 (mute and volume per screen, every screen muted).
-- 28 Dec: Copied players is merged (405). Being built now: sending the setting to the players (heartbeat version 4). Then the Sound tab and Mute button, the player step, the Linux image.
+- 27 Dec: Merged with all checks green, nothing released: design 394, Linux proposal 396, player groundwork 395 (fixed at muted), sound setting 397 (mute and volume per screen, every screen muted), and on 28 Dec the setting sent to the players 414 (heartbeat version 4).
 - 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: docs/linux-player-sound.md (402, merged).
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
-- 28 Dec: Pull request 414: heartbeat version 4 on the server (row 2 of the build plan), migration 0042, checklist 8.12. Reviewed by Opus 5.6 and Opus 5.5 at max effort, nothing above Low. The merge waits for Michael's yes. Next: row 3, the Sound tab and Mute in the portal.
+- 28 Dec: Being built now: the Sound tab and Mute button in the portal (row 3). Then the player step (row 5) and the Linux image (row 6a).
 
 ### CMS-243
 from: CMS-218
@@ -1310,6 +1315,11 @@ from: CMS-243
 
 **Notes**
 - 28 Dec: Two pull requests: 406 (the cues), then place outlines in the routing graph, so that a shop on both sides of a path is never a cue. Both before the next player release and before any customer's map.
+
+### CMS-245
+
+**Evidence**
+Merged 28 Dec 2026 with all required checks green; the calendar and its warning agree with eventCovers in property tests; not yet deployed, and the user guide needs a few lines on it
 
 ### CMS-247
 

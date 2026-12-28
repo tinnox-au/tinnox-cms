@@ -152,11 +152,13 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 // |     |      `entrance` joining its level to the outdoor level at the opening's display point
 // |     |      (else the middle of its line), only when: the archive has exactly one outdoor
 // |     |      level outside every building, the opening's level belongs to a building and has
-// |     |      that outdoor level's ordinal, and no traversal (R12) already joins the door. Never
-// |     |      step-free. Any `access_control` but null or an empty list (a badge reader, or a
-// |     |      value of any other shape) hides both. automobile -> dropped (vehicle entrances
-// |     |      are drawn by hand). Every other category is dropped (an inside door is part of
-// |     |      the path network, which a person draws), and so are door and alt_name.
+// |     |      that outdoor level's ordinal, and no traversal (R12) already joins the door.
+// |     |      If a one-way or timed ramp, stairs, escalator (R11) or traversal (R12) names the
+// |     |      door, it stays a place but gets no automatic entrance, even if the relationship
+// |     |      is dropped. Never step-free. Any `access_control` but null or an empty list
+// |     |      (a badge reader, or a value of any other shape) hides both. automobile -> dropped
+// |     |      (vehicle entrances are drawn by hand). Every other category is dropped (an inside
+// |     |      door is part of the path network a person draws), and so are door and alt_name.
 // |     | out: none: format 2 keeps no doors.
 // | R11 | relationship elevator, stairs, escalator, ramp, movingwalkway
 // |     | in:  -> connector lift, stairs, escalator, ramp, travelator: ref = id; its levels are
@@ -169,8 +171,8 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 // |     |      directed elevator stays one-way), and dropped when it names no origin or no
 // |     |      destination, or both lie on one level (no direction known); "undirected" ->
 // |     |      both, except an escalator or a moving walkway, which is dropped (no direction
-// |     |      known). For walking only;
-// |     |      step-free only when it is a lift. Its name is that
+// |     |      known). A one-way or timed ramp, stairs or escalator also guards each door it
+// |     |      names (R10). For walking only, step-free only when it is a lift. Its name is that
 // |     |      of the first named unit that has one. Hidden when a unit or opening it names is,
 // |     |      when the venue is restricted, or when fewer than two of its levels are public.
 // |     |      Dropped: one with `hours` (a direction that changes with the time of day is a
@@ -261,7 +263,9 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 //   counted and left unread. A feature whose `feature_type` is not its file's is refused.
 // - The import stops at `maxIssues` problems (50 unless the caller asks), and a message never
 //   repeats the input: a message is a fixed sentence, a schema's sentence cut at 300 characters,
-//   and a path of member names this module chose and indexes.
+//   and a path of member names this module chose and indexes. Even a problem of the finished
+//   draft points to the file and index of the feature whose id it kept (R16), or to the archive
+//   as a whole for a limit across files.
 // - Every name goes through the format's own name rules (`wayfindingLabelSchema`), and the
 //   finished draft through `parseWayfindingMapV2` itself.
 // THE BOUND. The work is linear in the input: every feature is read once; a unit's point, an
@@ -641,7 +645,7 @@ export const IMDF_DROPPED = Object.freeze({
   entranceNoOutside: 'an entrance with no single outdoor level to join (R10)',
   entranceOrdinal: "an entrance on a level whose ordinal is not the outdoor level's (R10)",
   entranceOfDroppedTraversal:
-    'an entrance whose one-way or timed traversal was dropped: it is joined by hand (R10, R12)',
+    'a door named by a one-way or timed relationship gets no automatic entrance (R10, R11, R12)',
   relationshipHours: 'a relationship with hours (R11)',
   escalatorUndirected: 'an escalator relationship with no direction (R11)',
   walkwayUndirected: 'a moving walkway relationship with no direction (R11)',
@@ -1090,7 +1094,8 @@ function readFeatures(
   dropped: ReadonlyMap<string, number>,
 ): ImdfImported | null {
   let coordinates = 0;
-  const seen = new Set<string>();
+  // R16: a draft feature keeps its source id even when earlier features were dropped.
+  const seen = new Map<string, Path>();
 
   /** Counts the positions `depth` lists deep in `value`, stopping past the budget. */
   const countPositions = (value: unknown, depth: number): number | null => {
@@ -1385,7 +1390,7 @@ function readFeatures(
         problem([...at, 'id'], 'an id is used once in an archive');
         continue;
       }
-      seen.add(id);
+      seen.set(id, at);
       const value = read(raw, properties, id, [...at, 'properties']);
       if (value !== undefined) out.push(value);
     }
@@ -1616,6 +1621,7 @@ function readFeatures(
   // Every feature is read: a problem so far refuses the archive.
   if (!sound()) return null;
   return assemble({
+    sourceOf: seen,
     venue: venues[0],
     addresses,
     buildings,
@@ -1634,6 +1640,7 @@ function readFeatures(
 }
 
 interface Read {
+  sourceOf: ReadonlyMap<string, Path>;
   venue: ImdfVenue | undefined;
   addresses: ReadonlyMap<string, Code>;
   buildings: ImdfBuilding[];
@@ -1943,12 +1950,12 @@ function assemble(read: Read): ImdfImported | null {
   /** Doors a traversal already joins: R10 makes no second connector for them. */
   const joinedDoors = new Set<string>();
   /**
-   * Doors a one-way or timed traversal names. Such a traversal says the door is not free both
-   * ways at all times; when it is dropped, R10 must not make the door a plain two-way entrance,
-   * which is more than the archive gives it (threat T29). Held by id alone, wherever the
-   * traversal names it and whatever type the reference gives it.
+   * A one-way or timed ramp, stairs, escalator or traversal rules out a plain two-way entrance
+   * (T29). Match the door by id alone, wherever it is named and whatever type the reference
+   * gives it. Only opening ids can suppress a connector, never a relationship's own id.
    */
   const guardedDoors = new Set<string>();
+  const guardedByTraversal = new Set<string>();
   let notStepFree = 0;
   let acrossOrdinals = 0;
   for (const relationship of read.relationships) {
@@ -1956,13 +1963,16 @@ function assemble(read: Read): ImdfImported | null {
     // A traversal.path too: it is never imported, and one-way or timed it says the same.
     const traversal =
       relationship.category === 'traversal' || relationship.category.startsWith('traversal.');
-    if (traversal && (relationship.directed || relationship.timed)) {
+    const rampOrSteps = kind === 'ramp' || kind === 'stairs' || kind === 'escalator';
+    if ((traversal || rampOrSteps) && (relationship.directed || relationship.timed)) {
       for (const ref of [
         relationship.origin,
         ...relationship.intermediary,
         relationship.destination,
       ]) {
-        if (ref !== null) guardedDoors.add(ref.id);
+        if (ref === null || !openingOf.has(ref.id)) continue;
+        guardedDoors.add(ref.id);
+        if (traversal) guardedByTraversal.add(ref.id);
       }
     }
     if (kind === undefined) {
@@ -2144,7 +2154,7 @@ function assemble(read: Read): ImdfImported | null {
       opening.hidden,
     );
     if (joinedDoors.has(opening.id)) continue;
-    if (guardedDoors.has(opening.id)) {
+    if (guardedByTraversal.has(opening.id)) {
       drop(IMDF_DROPPED.entranceOfDroppedTraversal);
       continue;
     }
@@ -2164,6 +2174,9 @@ function assemble(read: Read): ImdfImported | null {
       drop(IMDF_DROPPED.entranceOrdinal);
       continue;
     }
+    // R12 already excluded its guarded doors above. An entrance newly guarded by R11 still
+    // counts towards the format limits, so report it here and remove it only after the check.
+    if (guardedDoors.has(opening.id)) drop(IMDF_DROPPED.entranceOfDroppedTraversal);
     const levelRefs = [outside, opening.levelId];
     connectors.push({
       type: 'Feature',
@@ -2188,7 +2201,7 @@ function assemble(read: Read): ImdfImported | null {
     ...(notStepFree > 0 ? [imdfNeedsStepFreeCheck(notStepFree)] : []),
     ...(acrossOrdinals > 0 ? [imdfNeedsOrdinalCheck(acrossOrdinals)] : []),
   ];
-  return finish({ levels, buildings, areas, places, connectors }, problem, read.dropped, needs);
+  return finish({ levels, buildings, areas, places, connectors }, read, needs, guardedDoors);
 }
 
 function isRestroom(category: string): boolean {
@@ -2216,7 +2229,7 @@ function middleOf(line: readonly WayfindingCoordinate[]): WayfindingCoordinate {
 /**
  * Runs the draft through `parseWayfindingMapV2` with a stand-in path (and a stand-in place when
  * none was found) on its first level, so that every rule of the format but those about paths is
- * held here; then returns the parsed layers without the stand-ins.
+ * held here. Remove the stand-ins and newly guarded automatic entrances only after the check.
  */
 function finish(
   layers: {
@@ -2226,9 +2239,9 @@ function finish(
     places: WayfindingPlaceV2[];
     connectors: WayfindingConnectorV2[];
   },
-  problem: (path: Path, message: string) => void,
-  dropped: ReadonlyMap<string, number>,
+  { problem, dropped, sourceOf }: Read,
   needs: readonly string[],
+  guardedDoors: ReadonlySet<string>,
 ): ImdfImported | null {
   const first = layers.levels[0];
   const corner = first?.geometry.coordinates[0]?.[0];
@@ -2281,10 +2294,23 @@ function finish(
     connectors: { type: 'FeatureCollection', features: layers.connectors },
   });
   if (!parsed.ok) {
-    for (const issue of parsed.issues) problem(['draft', ...issue.path], issue.message);
+    const byLayer = new Map(Object.entries(layers));
+    for (const { path, message } of parsed.issues) {
+      const [layer, , index, ...field] = path;
+      const feature =
+        typeof layer === 'string' && typeof index === 'number'
+          ? byLayer.get(layer)?.[index]
+          : undefined;
+      const source = feature && sourceOf.get(feature.properties.ref);
+      // A stand-in or a limit across files has no single source feature.
+      problem(source === undefined ? [] : [...source, ...field], message);
+    }
     return null;
   }
   const { map } = parsed;
+  map.connectors.features = map.connectors.features.filter(
+    ({ properties }) => !guardedDoors.has(properties.ref),
+  );
   return {
     ok: true,
     draft: {

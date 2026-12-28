@@ -120,6 +120,24 @@ describe('the statements of a player', () => {
         emergency: null,
         run: randomUUID(),
       });
+      // Version 4 also reads the screen's sound.
+      seq += 1;
+      await send(200, ROUTES.playerHeartbeat, {
+        schemaVersion: 4,
+        seq,
+        sentAt: now,
+        displayId: display.id,
+        downloadedPublicationId: publicationId,
+        activePublicationId: publicationId,
+        activeItemIndex: 0,
+        playerState: 'playing',
+        staging: null,
+        errors: [],
+        player: { version: 'test', storagePersisted: null, online: true },
+        emergency: null,
+        run: randomUUID(),
+        sound: 'muted',
+      });
       await send(200, ROUTES.playerManifest);
       await send(200, ROUTES.playerPlays, {
         schemaVersion: 1,

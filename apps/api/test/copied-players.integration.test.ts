@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import {
   HeartbeatResponseV1Schema,
   HeartbeatResponseV2Schema,
+  HeartbeatResponseV4Schema,
   type HeartbeatResponse,
 } from '@tinnox/contracts';
 import { waitForLockWaiters, withOrg } from '@tinnox/db/testing';
@@ -434,7 +435,7 @@ describe('copied players in the heartbeat (RES-137)', () => {
     await refused({ run: 'not-a-run' }, 'validation_failed');
     await refused({ emergency: undefined }, 'validation_failed');
     await refused({ schemaVersion: 2 }, 'validation_failed');
-    await refused({ schemaVersion: 4 }, 'validation_failed');
+    await refused({ schemaVersion: 5 }, 'validation_failed');
     await refused({ displayId: other.id }, 'forbidden');
     // A publication this screen never had, in the form of a stored one's id.
     await refused(
@@ -483,41 +484,48 @@ describe('copied players in the heartbeat (RES-137)', () => {
     );
   });
 
-  it('gives a version 3 player its emergency message and keeps its acknowledgement', async () => {
-    const s = await screen('Emergency');
-    let id = '';
-    await asMigratorIn(org.orgId, async (migrator) => {
-      const sent = await migrator.query<{ id: string }>(
-        `INSERT INTO emergency_message
+  it.each([
+    { version: 3, fields: {}, reply: HeartbeatResponseV2Schema },
+    { version: 4, fields: { schemaVersion: 4, sound: 'muted' }, reply: HeartbeatResponseV4Schema },
+  ])(
+    'gives a version $version player its emergency message and keeps its acknowledgement',
+    async ({ version, fields, reply }) => {
+      const s = await screen(`Emergency ${String(version)}`);
+      let id = '';
+      await asMigratorIn(org.orgId, async (migrator) => {
+        const sent = await migrator.query<{ id: string }>(
+          `INSERT INTO emergency_message
            (org_id, severity, heading, body, scope, created_by, expires_at, idempotency_key)
          VALUES ($1, 'warning', 'Leave the building', '', 'screens', $2,
                  now() + interval '1 hour', $3) RETURNING id`,
-        [org.orgId, org.membershipId, `copies-${randomUUID()}`],
-      );
-      id = sent.rows[0]?.id ?? '';
-      await migrator.query(
-        'INSERT INTO emergency_target (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
-        [id, s.id, org.orgId],
-      );
-    });
-    const run = randomUUID();
-    const told = HeartbeatResponseV2Schema.parse(await beat(s.player, report(s.id, 1, run)));
-    expect(told.emergency?.id).toBe(id);
-    // The same for a report ignored as stale; in version 1 it is answered without the field.
-    expect(
-      HeartbeatResponseV2Schema.parse(await beat(s.player, report(s.id, 1, run))),
-    ).toMatchObject({ accepted: false, emergency: { id } });
-    expect(
-      HeartbeatResponseV1Schema.parse(await beat(s.player, report(s.id, 1, null))).accepted,
-    ).toBe(false);
-    await beat(s.player, report(s.id, 2, run, { emergency: { id } }));
-    const { rows } = await withOrg(reading(), org.orgId, (tx) =>
-      tx.query(
-        `SELECT reported_emergency_id, reported_schema_version FROM display_delivery
+          [org.orgId, org.membershipId, `copies-${randomUUID()}`],
+        );
+        id = sent.rows[0]?.id ?? '';
+        await migrator.query(
+          'INSERT INTO emergency_target (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
+          [id, s.id, org.orgId],
+        );
+      });
+      const run = randomUUID();
+      const told = reply.parse(await beat(s.player, report(s.id, 1, run, fields)));
+      expect(told.emergency?.id).toBe(id);
+      // The same for a report ignored as stale; in version 1 it is answered without the field.
+      expect(reply.parse(await beat(s.player, report(s.id, 1, run, fields)))).toMatchObject({
+        accepted: false,
+        emergency: { id },
+      });
+      expect(
+        HeartbeatResponseV1Schema.parse(await beat(s.player, report(s.id, 1, null))).accepted,
+      ).toBe(false);
+      await beat(s.player, report(s.id, 2, run, { ...fields, emergency: { id } }));
+      const { rows } = await withOrg(reading(), org.orgId, (tx) =>
+        tx.query(
+          `SELECT reported_emergency_id, reported_schema_version FROM display_delivery
          WHERE display_id = $1`,
-        [s.id],
-      ),
-    );
-    expect(rows).toEqual([{ reported_emergency_id: id, reported_schema_version: 3 }]);
-  });
+          [s.id],
+        ),
+      );
+      expect(rows).toEqual([{ reported_emergency_id: id, reported_schema_version: version }]);
+    },
+  );
 });

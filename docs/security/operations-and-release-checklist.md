@@ -820,3 +820,12 @@ CMS-200. It needs the release of section 8.6 and may be the same one. No migrati
 - **Reload the browser screens once**, at any time after the release: from then on they read version 9.
 - **Linux screens** read version 9 only after their two releases (section 7.7, line 3).
 - **The switch** `MANIFEST_V9_ENABLED` stays off until every line of section 7.7 is done.
+
+### 8.12 Next release — the sound setting in the heartbeat
+
+`docs/sound-on-screens-design.md`, pull request 2. The API takes heartbeat version 4 and answers it with the screen's sound setting. No player sends that version yet, so nothing on a screen changes, and the portal shows nothing new.
+
+- **Migration 0042 with the API stopped.** It adds one nullable column and one check to `display_delivery`, the table every heartbeat writes, and holds `ACCESS EXCLUSIVE` on it until it commits. No row is rewritten. `infra/deploy/release.sh` stops the API before it migrates, which is right for this one.
+- **Reload open portal tabs once**, for the reason and in the order of section 8.9: every status of a screen has a new field, which the portal reads strictly. One reload after this release serves every section that asks for one.
+- **The API first, then any player that sends version 4.** Such a player is not in this release. One that meets an older API falls back to version 3 and is silent, and asks again once an hour.
+- **No older commit after it.** The migration runner refuses a release without file 0042. The way back is a new commit that keeps the file.

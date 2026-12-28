@@ -90,6 +90,8 @@ const DEFAULTS = {
   copies_recorded_for: null,
   copies_alerted_for: null,
 };
+/** What later files add to this table, which this test's upgrade applies too. */
+const LATER_CHECKS = ['display_delivery_reported_sound_known'];
 const without = (list: Facts, names: readonly string[]): Facts =>
   list.filter(({ name }) => !names.includes(String(name)));
 
@@ -130,7 +132,9 @@ describe('migration 0040 on a database that already holds delivery rows', () => 
   });
 
   it('adds two checks and one partial index, and no grant, policy, trigger or other constraint', () => {
-    expect(without(after.constraints, NEW_CHECKS)).toEqual(before.constraints);
+    expect(without(after.constraints, [...NEW_CHECKS, ...LATER_CHECKS])).toEqual(
+      before.constraints,
+    );
     const added = after.constraints.filter(({ name }) => NEW_CHECKS.includes(String(name)));
     expect(added.map(({ name, convalidated }) => ({ name, convalidated }))).toEqual(
       NEW_CHECKS.map((name) => ({ name, convalidated: true })),

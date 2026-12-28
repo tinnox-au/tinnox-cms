@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DisplaySoundSchema } from './display.ts';
 import {
   DisplayIdSchema,
   MediaIdSchema,
@@ -76,10 +77,22 @@ export const HEARTBEAT_SCHEMA_VERSION = 1;
 export const HEARTBEAT_SCHEMA_VERSION_V2 = 2;
 /** Version 3: version 2 and the page's run (docs/licence-copied-players-design.md section 6.1). */
 export const HEARTBEAT_SCHEMA_VERSION_V3 = 3;
+/** Version 4: version 3 and the sound of the screen (docs/sound-on-screens-design.md section 2). */
+export const HEARTBEAT_SCHEMA_VERSION_V4 = 4;
 
 export const PLAYER_STATES = ['idle', 'playing', 'error'] as const;
 export const PlayerStateSchema = z.enum(PLAYER_STATES);
 export type PlayerState = z.infer<typeof PlayerStateSchema>;
+
+/**
+ * What a player says of its sound (docs/sound-on-screens-design.md section 3). `on`: the setting has
+ * sound on, and the browser has not refused it so far. `muted`: the setting is muted or its volume
+ * is 0, or no setting has arrived yet. `blocked`: the setting has sound on, and the browser refused
+ * the last try or the device's image cannot play sound. None of them says that anybody hears it.
+ */
+export const REPORTED_SOUNDS = ['on', 'muted', 'blocked'] as const;
+export const ReportedSoundSchema = z.enum(REPORTED_SOUNDS);
+export type ReportedSound = z.infer<typeof ReportedSoundSchema>;
 
 export const STAGING_PHASES = ['downloading', 'verifying', 'ready', 'failed'] as const;
 export const StagingPhaseSchema = z.enum(STAGING_PHASES);
@@ -226,11 +239,30 @@ export const HeartbeatV3Schema = z
   .superRefine(checkHeartbeatBody);
 export type HeartbeatV3 = z.infer<typeof HeartbeatV3Schema>;
 
+/**
+ * `POST /player/heartbeat`, version 4: version 3 and `sound`, what the player says of its sound
+ * (docs/sound-on-screens-design.md section 2). The reply is `HeartbeatResponseV4Schema`, which
+ * carries the screen's setting. A server without version 4 refuses it with 400, and the player then
+ * sends version 3 and is silent, asking in version 4 again once an hour.
+ */
+export const HeartbeatV4Schema = z
+  .object({
+    schemaVersion: z.literal(HEARTBEAT_SCHEMA_VERSION_V4),
+    ...heartbeatFields.shape,
+    emergency: EmergencyHeartbeatAckSchema.nullable(),
+    run: UuidSchema,
+    sound: ReportedSoundSchema,
+  })
+  .strict()
+  .superRefine(checkHeartbeatBody);
+export type HeartbeatV4 = z.infer<typeof HeartbeatV4Schema>;
+
 /** Any heartbeat version the contract knows. */
 export const HeartbeatSchema = z.discriminatedUnion('schemaVersion', [
   HeartbeatV1Schema,
   HeartbeatV2Schema,
   HeartbeatV3Schema,
+  HeartbeatV4Schema,
 ]);
 export type Heartbeat = z.infer<typeof HeartbeatSchema>;
 
@@ -256,10 +288,20 @@ export type HeartbeatResponseV1 = HeartbeatResponse;
  * The reply to a version 2 heartbeat: the version 1 reply and `emergency`, the one message this
  * display shows now (the highest severity, then the newest), or null. A reply that names no
  * message, or another one, takes the old one down; the same one refreshes its countdown
- * (stage-c-emergency.md section 4). Only ever sent to a version 2 request: a version 1 player
- * refuses an unknown field.
+ * (stage-c-emergency.md section 4). It is the reply to a version 3 heartbeat too. Never sent to a
+ * version 1 request: a version 1 player refuses an unknown field.
  */
 export const HeartbeatResponseV2Schema = HeartbeatResponseSchema.extend({
   emergency: EmergencyHeartbeatMessageSchema.nullable(),
 }).strict();
 export type HeartbeatResponseV2 = z.infer<typeof HeartbeatResponseV2Schema>;
+
+/**
+ * The reply to a version 4 heartbeat: the version 2 reply and `sound`, the screen's setting, never
+ * null. The player's videos follow the latest such reply. Only ever sent to a version 4 request: an
+ * older player refuses an unknown field.
+ */
+export const HeartbeatResponseV4Schema = HeartbeatResponseV2Schema.extend({
+  sound: DisplaySoundSchema,
+}).strict();
+export type HeartbeatResponseV4 = z.infer<typeof HeartbeatResponseV4Schema>;

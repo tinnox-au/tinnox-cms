@@ -167,6 +167,11 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     ['reported_schema_version'],
     'NULL until a report is stored by an API that writes the version (0020); display_delivery_reported_emergency_needs_v2, written IS TRUE, refuses a message named without one.',
   ),
+  'public.display_delivery.display_delivery_reported_sound_known': optional(
+    "CHECK ((reported_sound = ANY (ARRAY['on'::text, 'muted'::text, 'blocked'::text])))",
+    ['reported_sound'],
+    'NULL until the player reports in heartbeat version 4 (0042), and again once it reports in an older version.',
+  ),
   'public.display_delivery.display_delivery_staging_check': optional(
     'CHECK ((pg_column_size(staging) <= 2048))',
     ['staging'],

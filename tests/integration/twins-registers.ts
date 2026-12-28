@@ -168,6 +168,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.display_delivery.display_delivery_recent_runs_shape': { reason: SERVER_VALUE },
   'public.display_delivery.display_delivery_reported_emergency_needs_v2': { reason: ROW_STATE },
   'public.display_delivery.display_delivery_reported_schema_version_range': { reason: BOUND },
+  // heartbeat body sound (ReportedSoundSchema, version 4)
+  'public.display_delivery.display_delivery_reported_sound_known': { reason: CLOSED_LIST },
   'public.display_delivery.display_delivery_run_returns_range': { reason: SERVER_VALUE },
   'public.display_delivery.display_delivery_staging_check': { reason: SERVER_VALUE },
   'public.display_tag.display_tag_scope_fixed': { reason: SERVER_VALUE },
