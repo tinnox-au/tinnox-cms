@@ -118,6 +118,21 @@
   stroke-width: 1px;
 }
 
+/* Keep the outlines over the floor plan, and let it show through the rooms. */
+.tx-places-picture__svg image ~ .tx-places-picture__level {
+  fill: none;
+  stroke: var(--ink-2);
+}
+
+.tx-places-picture__svg image ~ .tx-places-picture__area {
+  fill-opacity: 0.25;
+  stroke: var(--ink-2);
+}
+
+.tx-places-picture__svg image ~ .tx-places-picture__path {
+  stroke: var(--ink);
+}
+
 .tx-places-picture__path {
   fill: none;
   stroke: var(--ink-3);
@@ -200,6 +215,28 @@
   display: inline-flex;
   gap: var(--s-2);
   align-items: center;
+}
+
+.tx-places-plan {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: var(--s-4);
+}
+
+.tx-places-plan__opacity {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-places-plan__opacity input {
+  min-block-size: var(--h-md);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tx-places-plan__opacity span {
+  min-inline-size: 5ch;
 }
 
 /* ---------- Adding a place ---------- */
