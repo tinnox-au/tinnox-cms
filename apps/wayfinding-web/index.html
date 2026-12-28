@@ -91,7 +91,17 @@
           </div>
           <div id="height-field" class="height-field" hidden>
             <label for="height">Vehicle height in metres</label>
-            <input id="height" type="text" inputmode="decimal" autocomplete="off" />
+            <input
+              id="height"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              aria-describedby="height-error"
+            />
+            <!-- Here from the start, and empty: what is wrong with the height is announced once. -->
+            <div aria-live="polite">
+              <p id="height-error" class="height-error" hidden></p>
+            </div>
             <p class="picker-note">
               For example 4.2. The route keeps clear of anything lower. Set your destination before
               you drive.
@@ -120,7 +130,6 @@
         </div>
         <p id="level-shown" class="visually-hidden" aria-live="polite" hidden></p>
         <div id="map" class="map"></div>
-        <p id="map-message" class="map-message" hidden></p>
       </section>
 
       <section id="sheet" class="sheet" aria-labelledby="sheet-heading">
@@ -149,7 +158,16 @@
           </p>
           <p id="position-alert" class="position-alert" aria-live="polite" hidden></p>
           <p id="position-detail" class="position-detail" hidden></p>
-          <p id="wake-note" class="wake-note" hidden></p>
+          <!--
+            Where the dot on the map is, in words, for who does not see it: it takes no room, since
+            it changes with every step and buttons follow it. Nor is it announced.
+          -->
+          <p id="position-near" class="visually-hidden" hidden></p>
+          <!-- Here from the start, and empty: a screen reader reads what comes into it, each alone. -->
+          <div role="status" aria-atomic="false">
+            <p id="map-message" class="map-message" hidden></p>
+            <p id="wake-note" class="wake-note" hidden></p>
+          </div>
           <p id="closure-note" class="closure-note" hidden></p>
         </div>
 

@@ -128,7 +128,8 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
   /** Everything a finger may be on, by its place on the screen. */
   const pressable = () =>
     [...document.querySelectorAll<HTMLElement>('button, a, input, summary')]
-      .filter(seen)
+      // A place on the map is a button for the keyboard: a finger there is on the map.
+      .filter((el) => seen(el) && getComputedStyle(el).pointerEvents !== 'none')
       .map((el) => {
         const { left, top, width, height } = el.getBoundingClientRect();
         return `${el.textContent.trim() || el.id} ${[left, top, width, height].map(Math.round).join()}`;
@@ -299,16 +300,39 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     expect(byId('destination-name').textContent).not.toBe('Choose where you are going');
   });
 
+  /** The label of a place, once it has not moved for half a second in which the page was drawn. */
+  const atRest = async (label: () => HTMLElement | null, name: string): Promise<HTMLElement> => {
+    let [last, since, frames] = ['', performance.now(), 0];
+    let frame = requestAnimationFrame(function drawn() {
+      frames += 1;
+      frame = requestAnimationFrame(drawn);
+    });
+    await vi
+      .waitFor(() => {
+        const now = label()?.style.transform ?? '';
+        if (now !== last) [last, since, frames] = [now, performance.now(), 0];
+        expect(label()?.textContent).toContain(name);
+        expect(performance.now() - since).toBeGreaterThan(500);
+        expect(frames).toBeGreaterThan(5);
+      }, 10_000)
+      .finally(() => cancelAnimationFrame(frame));
+    return label() as HTMLElement;
+  };
+
   it.each([
     [320, 568],
     [1180, 820],
   ])('leaves an emergency symbol that lies over it to be pressed, at %i by %i', async (w, h) => {
     await page.viewport(w, h);
     await open();
-    const sign = [...document.querySelectorAll<HTMLElement>('.map-amenity.is-emergency')].find(
-      (one) => !one.hidden && one.textContent.includes('First Aid'),
+    // Before the map's first fit the defibrillator is near enough to take the press beside it.
+    const sign = await atRest(
+      () =>
+        [...document.querySelectorAll<HTMLElement>('.map-amenity.is-emergency')].find(
+          (one) => !one.hidden && one.textContent.includes('First Aid'),
+        ) ?? null,
+      'First Aid',
     );
-    if (sign === undefined) throw new Error('no First Aid symbol on the map');
     const line = await said();
     const [x, y] = middle(sign.firstElementChild as HTMLElement);
     const at = line.getBoundingClientRect();
@@ -358,25 +382,9 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     ['its own', ''],
     ['wide', "Verdana, 'DejaVu Sans', sans-serif"],
   ] as const;
-  /** The start's label, once it has not moved for half a second in which the page was drawn. */
-  const startAtRest = async (start: string): Promise<HTMLElement> => {
-    const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');
-    let [last, since, frames] = ['', performance.now(), 0];
-    let frame = requestAnimationFrame(function drawn() {
-      frames += 1;
-      frame = requestAnimationFrame(drawn);
-    });
-    await vi
-      .waitFor(() => {
-        const now = label()?.style.transform ?? '';
-        if (now !== last) [last, since, frames] = [now, performance.now(), 0];
-        expect(label()?.textContent).toContain(start);
-        expect(performance.now() - since).toBeGreaterThan(500);
-        expect(frames).toBeGreaterThan(5);
-      }, 10_000)
-      .finally(() => cancelAnimationFrame(frame));
-    return label() as HTMLElement;
-  };
+  /** The start's label, once it is at rest. */
+  const startAtRest = (start: string) =>
+    atRest(() => document.querySelector<HTMLElement>('.is-start:not([hidden])'), start);
 
   // Where the map has the room for it. On smaller phones the destination comes first (below).
   it.each(
@@ -406,6 +414,27 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
         expect(meet(label.getBoundingClientRect(), line.getBoundingClientRect()), start).toBe(
           false,
         );
+      }
+    },
+  );
+
+  // The line stands a rem off the map's foot, which is as far as a cover may be at 100 per cent: it
+  // is one only by the size of the text.
+  it.each(LETTERS)(
+    'hides no destination of a route fitted with text at 150 per cent, in %s letters',
+    async (_name, font) => {
+      await page.viewport(1366, 768);
+      document.documentElement.style.setProperty('font-size', '150%');
+      lettersOf(font);
+      await open();
+      const line = await said();
+      choose('destination', 'Main Gate');
+      choose('start', 'Loading Dock');
+      await startAtRest('Loading Dock');
+      for (const end of ['.is-destination:not([hidden])', '.map-pin']) {
+        const box = document.querySelector(end)?.getBoundingClientRect();
+        expect(box?.height, end).toBeGreaterThan(0);
+        expect(meet(box as DOMRect, line.getBoundingClientRect()), end).toBe(false);
       }
     },
   );

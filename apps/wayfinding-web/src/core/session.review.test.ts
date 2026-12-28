@@ -9,13 +9,14 @@ import {
 } from './geometry.ts';
 import {
   gpsLevel,
-  heightTooLow,
+  heightFault,
   INITIAL_SESSION,
   isIndoors,
   MIN_VEHICLE_HEIGHT_M,
   noRouteParts,
   noRouteWords,
   outdoorLevelsUnder,
+  parseHeightText,
   reduceSession,
   siteOf,
   usableHeight,
@@ -314,37 +315,57 @@ describe("a height that is not a vehicle's", () => {
     { type: 'mode_chosen', mode: 'vehicle' },
   ]);
 
-  it('is refused under 1.5 m with a question about the unit, and the route waits', () => {
-    expect(MIN_VEHICLE_HEIGHT_M).toBe(1.5);
-    const typo = reduceSession(vehicle, { type: 'height_set', heightM: 0.42 });
-    expect(typo.plan).toEqual({ kind: 'needs_height' });
-    expect(typo.heightM).toBeNull();
-    expect(viewSession(typo, 0).statusDetail).toBe(
-      'Is that in metres? A vehicle is at least 1.5 m high.',
+  /** What is said once the field is left with this in it: at the field, and in the status. */
+  const left = (text: string) => {
+    const typed = reduceSession(vehicle, { type: 'height_set', heightM: parseHeightText(text) });
+    const view = viewSession(
+      reduceSession(typed, { type: 'height_left', fault: heightFault(text) }),
+      0,
     );
-    // The right height goes through, and the question goes.
-    const fixed = reduceSession(typo, { type: 'height_set', heightM: 4.2 });
-    expect(fixed.plan.kind).not.toBe('needs_height');
-    expect(fixed.heightTooLow).toBe(false);
+    return [view.heightError, view.statusDetail];
+  };
+  const ASKED = 'Enter the height of your vehicle in metres, to find roads it fits under.';
+
+  it('is told apart: nothing, no number, and one this map has no routes for', () => {
+    expect(left('')).toEqual([
+      'Enter the height of your vehicle in metres, for example 4.2.',
+      ASKED,
+    ]);
+    for (const text of ['abc', '4.2m', '-3', '4.2.1', '1e1'])
+      expect(left(text), text).toEqual([
+        'That is not a height in metres. Write only a number, for example 4.2.',
+        ASKED,
+      ]);
+    for (const text of ['0', '0.42', '1.49', '10.01', '11', '100', '420'])
+      expect(left(text), text).toEqual([
+        'This map has routes only for vehicles from 1.5 to 10 m high. Check that the height is in metres. For any other vehicle, ask the staff before you drive.',
+        ASKED,
+      ]);
+    for (const text of ['1.5', '4,2', '10']) expect(left(text)[0], text).toBeNull();
+  });
+
+  it('gives no route, and says nothing of it while it is typed', () => {
+    for (const heightM of [0.42, 1.49, 10.5, 11, null]) {
+      const typed = reduceSession(vehicle, { type: 'height_set', heightM });
+      expect(typed.plan).toEqual({ kind: 'needs_height' });
+      expect(typed.heightM).toBeNull();
+      expect(viewSession(typed, 0)).toMatchObject({ heightError: null, statusDetail: ASKED });
+    }
+    // What was said goes with the next key.
+    const told = reduceSession(vehicle, { type: 'height_left', fault: 'range' });
+    const again = reduceSession(told, { type: 'height_set', heightM: null });
+    expect(viewSession(again, 0).heightError).toBeNull();
+    expect(reduceSession(told, { type: 'height_set', heightM: 4.2 }).plan.kind).not.toBe(
+      'needs_height',
+    );
   });
 
   it('takes 1.5 m and refuses 1.49 m; and an upper bound of the format stays', () => {
+    expect(MIN_VEHICLE_HEIGHT_M).toBe(1.5);
     expect(usableHeight(1.5)).toBe(1.5);
     expect(usableHeight(1.49)).toBeNull();
-    expect(heightTooLow(1.49)).toBe(true);
-    expect(heightTooLow(1.5)).toBe(false);
     expect(usableHeight(10)).toBe(10);
     expect(usableHeight(10.5)).toBeNull();
-    const high = reduceSession(vehicle, { type: 'height_set', heightM: 11 });
-    // Too high is not "too low": the ordinary question is asked.
-    expect(viewSession(high, 0).statusDetail).toMatch(/^Enter the height of your vehicle/);
-  });
-
-  it('clears the question when the field is emptied or not a number', () => {
-    const typo = reduceSession(vehicle, { type: 'height_set', heightM: 0.42 });
-    const cleared = reduceSession(typo, { type: 'height_set', heightM: null });
-    expect(cleared.heightTooLow).toBe(false);
-    expect(viewSession(cleared, 0).statusDetail).toMatch(/^Enter the height of your vehicle/);
   });
 });
 

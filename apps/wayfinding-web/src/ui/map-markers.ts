@@ -52,7 +52,7 @@ function glyph(shapes: readonly GlyphShape[]): SVGSVGElement {
 }
 
 export interface PlaceMarker {
-  readonly element: HTMLElement;
+  readonly element: HTMLButtonElement;
   /** The amenity's symbol, or null for a shop (a badge and a name). */
   readonly amenity: AmenitySymbol | null;
   readonly category: WayfindingCategoryV2 | null;
@@ -77,11 +77,21 @@ interface PlaceFields {
 }
 
 /**
+ * A few letters that are a picture of the place, as a logo or a symbol is: the stylesheet draws
+ * them, so they are no words of the button, whose name is the place's (WCAG 2.5.3).
+ */
+function letters(text: string): HTMLElement {
+  const node = el('span', { className: 'map-letters' });
+  node.dataset.letters = text;
+  return node;
+}
+
+/**
  * The badge's content: the initials at once, swapped for the logo once it has loaded, so a badge
  * is never a blank circle while its image is on the way. A logo that fails leaves the initials.
  */
 function badgeContent(name: string, logo: string | undefined): HTMLElement {
-  const initials = el('span', { className: 'map-shop__initials', text: initialsOf(name) });
+  const initials = letters(initialsOf(name));
   if (logo === undefined) return initials;
   const image = el('img', { className: 'map-shop__logo' });
   image.alt = '';
@@ -95,32 +105,35 @@ function badgeContent(name: string, logo: string | undefined): HTMLElement {
 
 /**
  * The marker of one place: an amenity's dark round symbol, or a shop's round badge (its logo, or
- * the initials of its name) with the name under it. Its accessible name is the place's name; what
- * is drawn inside is hidden from assistive technology, which hears the name once.
+ * the initials of its name) with the name under it. A button, whose accessible name is the place's
+ * name; what is drawn inside is hidden from assistive technology, which hears the name once. It
+ * takes no finger or mouse (map-view.css): those are the map's, which pans from a marker as well.
  */
 export function placeMarker(place: PlaceFields): PlaceMarker {
   const amenity = amenitySymbol(place.kind);
   const category = place.category ?? null;
   const name = el('span', { className: 'map-marker__name', text: place.name });
   name.setAttribute('aria-hidden', 'true');
-  let root: HTMLElement;
+  let root: HTMLButtonElement;
   if (amenity !== null) {
     const symbol = el('span', { className: 'map-amenity__symbol' });
     symbol.setAttribute('aria-hidden', 'true');
     if (amenity.glyph !== null) symbol.append(glyph(amenity.glyph));
-    else symbol.textContent = amenity.text;
+    else symbol.append(letters(amenity.text ?? ''));
     symbol.classList.toggle('is-long', (amenity.text ?? '').length > 2);
-    root = el('div', { className: `map-amenity map-amenity--${place.kind}` }, [symbol, name]);
+    root = el('button', { className: `map-amenity map-amenity--${place.kind}` }, [symbol, name]);
     root.classList.toggle('is-emergency', isWayfindingEmergencyKind(place.kind));
   } else {
     const badge = el('span', { className: 'map-shop__badge' }, [
       badgeContent(place.name, place.logo),
     ]);
     badge.setAttribute('aria-hidden', 'true');
-    root = el('div', { className: 'map-shop' }, [badge, name]);
+    root = el('button', { className: 'map-shop' }, [badge, name]);
     root.classList.toggle('is-major', category === 'major');
   }
-  root.setAttribute('role', 'img');
+  root.type = 'button';
+  // One of them all is the stop of the Tab key (map-view.ts).
+  root.tabIndex = -1;
   const what = wayfindingEmergencyLabel(place);
   root.setAttribute('aria-label', what === null ? place.name : `${place.name}, ${what}`);
   root.title = place.name;
