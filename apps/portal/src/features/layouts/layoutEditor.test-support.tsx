@@ -46,6 +46,7 @@ export function presetLayout(main: number, band: number): LayoutDto {
       { playlist: playlist(band), name: null, x: 0, y: 8500, width: 10_000, height: 1500 },
     ],
     assignedDisplayCount: 0,
+    scheduleCount: 0,
     createdAt: T,
     updatedAt: T,
   };

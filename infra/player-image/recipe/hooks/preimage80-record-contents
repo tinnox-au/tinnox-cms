@@ -1,0 +1,9 @@
+#!/bin/bash
+# Writes what postbuild50-check-contents and ci.sh hold against ../policy as this image has it, one
+# <name>.actual for each list, beside the layout record (layout.env): build.sh copies them out, and a
+# reviewed change of a list is a copy of one (../policy/README). What Chromium opens by name is among
+# them, for check-opens.sh. And excluded-paths.txt, which a release publishes: every path that a
+# package holds and the image does not, with what kept it off.
+set -euo pipefail
+
+exec python3 -I lib/contents.py record "$1" "$2"

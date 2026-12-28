@@ -2,6 +2,7 @@ import type { DisplayRef } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { guidanceText, LAYOUT_NOT_ASSIGNED } from '../../lib/guidance.ts';
+import { layoutScheduleNote, usedBySchedulesLabel } from '../../lib/layouts.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { pushRowFor } from '../../lib/screenDetail.ts';
 import { isParkedPlanRow } from '../../lib/screenStatusPush.ts';
@@ -10,6 +11,31 @@ import { cssVars, Truncate } from '../../ui/index.ts';
 import { usePush } from '../push/PushContext.tsx';
 import { PushStatePill } from '../shared/index.ts';
 import './layouts.css';
+
+/** Under a list row's screens: how many schedules show the layout; nothing for none. */
+export function LayoutScheduleUse({ count }: { readonly count: number }) {
+  const label = usedBySchedulesLabel(count);
+  return label !== null && <div className="tx-muted">{label}</div>;
+}
+
+export interface LayoutScheduleNoteProps {
+  /** How many schedules show the layout. */
+  readonly count: number;
+  /** How many screens have it assigned directly. */
+  readonly assignedDisplayCount: number;
+}
+
+/** Under the editor's screens: that schedules show the layout on others; nothing for none. */
+export function LayoutScheduleNote({ count, assignedDisplayCount }: LayoutScheduleNoteProps) {
+  const note = layoutScheduleNote(count, assignedDisplayCount);
+  return (
+    note !== null && (
+      <p className="tx-layout-screens__schedules" data-testid="layout-schedule-note">
+        {note}
+      </p>
+    )
+  );
+}
 
 /** How many screens are named; the rest are counted, so the list stays short. */
 const NAMED = 3;

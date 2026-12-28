@@ -1,0 +1,22 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Fails the build when the boot partition's config.txt, which the Pi's firmware reads before the
+# kernel starts, is not the reviewed one: every line but comments and empty ones, in the order of
+# policy/config.txt.reviewed. A late preimage hook, because rpi-boot-firmware puts the file together
+# from every layer's config.txt.d fragments in its own late preimage hook, preimage10-configtxt.
+set -euo pipefail
+
+fail() {
+   echo "tinnox: $IGconf_tinnox_variant build: $*" >&2
+   exit 1
+}
+# inspect-image.sh and ci.sh take the lines the same way.
+lines() { grep -vE '^(#|[[:space:]]*$)' "$1" || true; }
+
+config=$1/boot/firmware/config.txt
+reviewed=$LAYER_DOTD/../../policy/config.txt.reviewed
+[[ -s $config ]] || fail "no config.txt at /boot/firmware/config.txt"
+[[ -s $reviewed ]] || fail "no policy/config.txt.reviewed"
+[[ $(lines "$config") == "$(lines "$reviewed")" ]] ||
+   fail "config.txt is not policy/config.txt.reviewed: $(diff <(lines "$reviewed") <(lines "$config") | grep '^[<>]' | tr '\n' ' ')"
+echo "tinnox: $IGconf_tinnox_variant config.txt checked"

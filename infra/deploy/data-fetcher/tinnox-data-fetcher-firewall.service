@@ -1,11 +1,16 @@
-# Loads the firewall around the data fetcher (firewall.nft) before Docker starts, at every boot.
-# Docker requires this unit (docker.service.d/20-tinnox-data-fetcher.conf): if the rules cannot
-# be loaded, no container starts, the API included, until someone repairs it. That is the price
-# of never running the data fetcher's container without its wall.
+# Loads the firewall around the data fetcher (firewall.nft) at every boot, before Docker and
+# before the data fetcher's own unit, which requires this one and is the only thing that starts
+# the data fetcher's container (tinnox-data-fetcher.service). Nothing else depends on this unit:
+# stopping or restarting it stops or restarts the data fetcher, never Docker or the CMS. If the
+# rules cannot be loaded, the data fetcher does not start; everything else does.
+#
+# "Active" says only that the load once worked. What the kernel holds is compared with the file
+# before every start of the data fetcher and every two minutes (loaded-rules.sh, addresses.sh).
 [Unit]
 Description=TINNOX: the firewall around the data fetcher
 DefaultDependencies=no
-After=local-fs.target
+# After the distribution's own nftables unit, if anybody enables it: its start may flush.
+After=local-fs.target nftables.service
 Before=docker.service network-pre.target
 Wants=network-pre.target
 

@@ -246,6 +246,8 @@ export const scheduleCaseArb = (
           defaultPlaylistId: ID.listDefault,
           events: events.map(({ playlistId, rule, dates }) => ({
             playlistId,
+            // A playlist's event, as the API takes it: both ids named (CMS-203).
+            layoutId: null,
             ...rule,
             ...(dated ? dates : { startDate: null, endDate: null }),
           })),

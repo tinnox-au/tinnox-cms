@@ -9,7 +9,11 @@
 #   It keeps only the description (manifests, inspections, checksums, notes) for 7 days and
 #   publishes no image. The test build gets a key made in the job whose private half is deleted
 #   before the build, so nobody can log in to it. No secret, no variable and no write
-#   permission, so a pull request from a fork runs the same and reaches nothing.
+#   permission, so a pull request from a fork runs the same and reaches nothing. Each image is
+#   tested too: booted with its own kernel in QEMU, its kiosk on an in-memory screen, and the build
+#   guards against the newer planted faults; of that only the verdict lines are kept. The packages
+#   and Chromium's library names must be the reviewed ones (recipe/policy), but for a pull request
+#   that changes neither the recipe nor this file what the archive changed is only a warning.
 #   Since step 11 the images carry the supervisor (apps/player-supervisor/) and the player's
 #   device build (apps/player-web/), which build.sh builds first with the repository's own
 #   toolchain: the jobs that build install the newest Node 22 (.nvmrc names the major version
@@ -18,6 +22,8 @@
 #   is the API's contract too, so an API contract change also builds the images) or the lockfile
 #   starts the check too. Beside it, a job runs the supervisor's, the launcher's and the release
 #   tool's tests on the Node the image runs (node.pin, DEC-41).
+# - Every week the same check runs on main, strict: package versions are not pinned, so what the
+#   archive changed is red within a week, not first at a tag.
 # - Actions > Player image > Run workflow runs the same check on any branch, and publishes nothing.
 # - A tag player-image-v<version> (the owner's to push) builds the field image, and the test
 #   image only when the variable PLAYER_IMAGE_TEST_PUBKEY of the deployment environment
@@ -64,6 +70,10 @@ on:
   push:
     tags:
       - 'player-image-v*'
+  # Sunday 18:37 UTC, Monday early in Melbourne: off the top of the hour, when GitHub delays
+  # scheduled runs the most, and away from the nightly ones.
+  schedule:
+    - cron: '37 18 * * 0'
   workflow_dispatch:
 
 permissions: {}
@@ -86,6 +96,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge commit and its parents, for the comparison below.
+          fetch-depth: 2
+      # HEAD is GitHub's merge of the pull request into its base, so HEAD^1 is the base. Every other
+      # event, and a pull request that touches the image, is held to the reviewed names.
+      - name: Does the pull request change the image's recipe?
+        id: names
+        if: ${{ github.event_name == 'pull_request' }}
+        run: |
+          changed=$(git diff --name-only HEAD^1 HEAD -- infra/player-image .github/workflows/player-image.yml)
+          if [ -z "$changed" ]; then echo 'rule=notice' >> "$GITHUB_OUTPUT"; fi
       # The supervisor and the device player are built from this checkout (build-device-app.sh).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -96,9 +116,11 @@ jobs:
         env:
           # A pull request's checkout is GitHub's merge of it into its base; the notes name the head.
           TINNOX_CHECK_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          # notice, or empty, which is strict. The release job never sets it: ci.sh release refuses it.
+          TINNOX_PACKAGE_NAMES: ${{ steps.names.outputs.rule }}
       # The images stay on the runner. What is kept names the throwaway key by its fingerprint
       # only, and holds no image.
-      - name: Keep the description (manifests, inspections, checksums, notes)
+      - name: Keep the description (manifests, inspections, checksums, the tests' verdicts, notes)
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

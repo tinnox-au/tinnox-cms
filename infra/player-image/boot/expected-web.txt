@@ -1,0 +1,10 @@
+# What test-boot.sh expects of an image with the web window (every image but a touch
+# kiosk's) beside expected-common.txt (the rules are there): the request path waits, and the
+# web units have their sandboxes.
+unit tinnox-web-request.path: loaded, active (waiting), result success
+exposure tinnox-web-display.service: 3.7
+exposure tinnox-web-lease.service: 4.4
+exposure tinnox-web-player.service: 3.7
+exposure tinnox-web-request.service: 4.4
+exposure tinnox-web-show.service: 3.7
+exposure tinnox-web.service: 3.6

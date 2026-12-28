@@ -23,11 +23,13 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import {
+  firstEventControl,
   MAX_SCHEDULE_EVENTS,
   moveEvent,
   newEventDraft,
   NO_SCHEDULE_ERRORS,
   offersEventDates,
+  offersEventLayouts,
   playlistsByName,
   scheduleDraftFromDto,
   scheduleErrorEntries,
@@ -80,7 +82,7 @@ export interface ScheduleEditorProps {
 /** The names of the playlists a schedule uses, for a select whose list does not hold one. */
 function usedPlaylistNames(schedule: ScheduleDto): ReadonlyMap<string, string> {
   return new Map(
-    [schedule.defaultPlaylist, ...schedule.events.map((event) => event.playlist)].map(
+    [schedule.defaultPlaylist, ...schedule.events.flatMap((event) => event.playlist ?? [])].map(
       (playlist) => [playlist.id, playlist.name],
     ),
   );
@@ -111,7 +113,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const baseId = useId();
   const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
-  const datesOn = useSession().features.manifestV8;
+  const { manifestV8: datesOn, manifestV9: layoutsOn } = useSession().features;
 
   const [saved, setSaved] = useState(initial);
   const reread = useReread(
@@ -180,6 +182,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const entries = scheduleErrorEntries(errors, draft);
   const full = draft.events.length >= MAX_SCHEDULE_EVENTS;
   const withDates = offersEventDates(datesOn, saved, draft);
+  const withLayouts = offersEventLayouts(layoutsOn, saved, draft);
   const limitHintId = `${baseId}-limit`;
 
   const focusControl = (testId: string) => {
@@ -217,8 +220,9 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
 
   const addEvent = () => {
     if (full || locked) return;
-    focusRequest.current = `schedule-event-${String(draft.events.length)}-playlist`;
-    form.edit({ ...draft, events: [...draft.events, newEventDraft(crypto.randomUUID())] });
+    const added = newEventDraft(crypto.randomUUID());
+    focusRequest.current = firstEventControl(added, draft.events.length, withLayouts);
+    form.edit({ ...draft, events: [...draft.events, added] });
   };
 
   const moveEventBy = (index: number, delta: -1 | 1) => {
@@ -465,7 +469,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
           <Card as="section" aria-labelledby={`${baseId}-events`}>
             <CardHeader id={`${baseId}-events`} title="Events" size="title" />
             <div className="tx-schedule-editor__help">
-              {scheduleHelp(withDates).map((text, index) => (
+              {scheduleHelp(withDates, withLayouts).map((text, index) => (
                 <p key={index}>{text}</p>
               ))}
             </div>
@@ -489,6 +493,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
                     playlists={options}
                     knownNames={knownNames}
                     withDates={withDates}
+                    withLayouts={withLayouts}
                     disabled={locked}
                     readOnly={readOnly}
                     onChange={(change, slot) => {

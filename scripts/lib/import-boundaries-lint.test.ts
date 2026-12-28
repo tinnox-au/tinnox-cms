@@ -90,7 +90,8 @@ describe('the layer table', { timeout: 30_000 }, () => {
 const APP = /^'.*' import is restricted from being used by a pattern\. Apps are not libraries\./;
 const RELATIVE = /Do not reach into another workspace by relative path\. Import '@tinnox\/<name>'/;
 const DEEP = /Do not import a file inside another package\. Import its entry/;
-const LAYOUT_LOOK = /The logic of the layout editor imports no component and no stylesheet/;
+const EDITOR_LOOK =
+  /The logic of the layout and the schedule editor imports no component and no stylesheet/;
 const TEST_CODE = /Product code does not import test code\. Move what both need into a module/;
 // LINT-3: the pg message names only what the file group may use instead.
 const PG =
@@ -347,17 +348,17 @@ const ROWS: readonly {
     ],
   },
   {
-    // CMS-187: the layout editor's logic is apart from its look.
+    // CMS-187: the logic of the layout and the schedule editor is apart from its look.
     path: 'apps/portal/src/features/layouts/useFixture.ts',
     forbidden: [
-      ['../../ui/index.ts', LAYOUT_LOOK],
-      ['../../ui/icons.ts', LAYOUT_LOOK],
-      ['../shared/index.ts', LAYOUT_LOOK],
-      ['../../ui', LAYOUT_LOOK],
-      ['../shared/ReadOnlyNote.tsx', LAYOUT_LOOK],
-      ['../../shell/EditorPage.tsx', LAYOUT_LOOK],
-      ['./LayoutPreview.tsx', LAYOUT_LOOK],
-      ['./layouts.css', LAYOUT_LOOK],
+      ['../../ui/index.ts', EDITOR_LOOK],
+      ['../../ui/icons.ts', EDITOR_LOOK],
+      ['../shared/index.ts', EDITOR_LOOK],
+      ['../../ui', EDITOR_LOOK],
+      ['../shared/ReadOnlyNote.tsx', EDITOR_LOOK],
+      ['../../shell/EditorPage.tsx', EDITOR_LOOK],
+      ['./LayoutPreview.tsx', EDITOR_LOOK],
+      ['./layouts.css', EDITOR_LOOK],
       ['node:fs', BROWSER],
     ],
     allowed: [
@@ -371,8 +372,39 @@ const ROWS: readonly {
   },
   {
     path: 'apps/portal/src/lib/layoutFixture.ts',
-    forbidden: [['../ui/index.ts', LAYOUT_LOOK]],
+    forbidden: [['../ui/index.ts', EDITOR_LOOK]],
     allowed: ['./layoutGeometry.ts'],
+  },
+  {
+    path: 'apps/portal/src/features/schedules/useFixture.ts',
+    forbidden: [
+      ['../../ui/index.ts', EDITOR_LOOK],
+      ['../shared/index.ts', EDITOR_LOOK],
+      ['../shared/PlaylistSelect.tsx', EDITOR_LOOK],
+      ['./ScheduleEventRow.tsx', EDITOR_LOOK],
+      ['./schedules.css', EDITOR_LOOK],
+    ],
+    allowed: [
+      'react',
+      '../../lib/schedules.ts',
+      '../../session/AuthenticatedSession.tsx',
+      '../shared/useNow.ts',
+    ],
+  },
+  {
+    path: 'apps/portal/src/lib/scheduleFixture.ts',
+    forbidden: [['../ui/index.ts', EDITOR_LOOK]],
+    allowed: ['./schedules.ts', './guidance.ts'],
+  },
+  {
+    path: 'apps/portal/src/features/schedules/ScheduleFixture.tsx',
+    forbidden: [['fs', BROWSER]],
+    allowed: [
+      '../../ui/index.ts',
+      '../shared/index.ts',
+      './ScheduleEventRow.tsx',
+      './schedules.css',
+    ],
   },
   {
     path: 'apps/portal/src/features/layouts/LayoutFixture.tsx',

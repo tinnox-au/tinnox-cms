@@ -662,6 +662,14 @@
       "proof": "test"
     },
     {
+      "id": "B30",
+      "title": "The data fetcher: one process may fetch from outside, and reaches the weather provider only",
+      "threats": [],
+      "proof": "none",
+      "owner": "Michael",
+      "reason": "Built on 2026-12-27 (CMS-3, DEC-57), switched off and unproven on a server. Its tests exist (apps/data-fetcher, scripts/lib/release-data-fetcher.test.ts, the firewall sandbox) but carry no control id and have no recorded mutation; step W8 registers the threat, the ids and the mutations after the test server's proof."
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1651,7 +1659,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:3025",
+      "source": "eslint.config.js:3031",
       "controls": [
         "B4"
       ],
@@ -2050,7 +2058,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1349",
+      "source": "apps/api/test/races.integration.test.ts:1365",
       "controls": [
         "B2.2",
         "B16"
@@ -2071,7 +2079,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1533",
+      "source": "apps/api/test/races.integration.test.ts:1550",
       "threats": [
         "T4"
       ],
@@ -2088,7 +2096,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1794",
+      "source": "apps/api/test/races.integration.test.ts:1810",
       "controls": [
         "B14"
       ],
@@ -2108,7 +2116,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1179",
+      "source": "apps/api/test/races.integration.test.ts:1196",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2144,7 +2152,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2904",
+      "source": "eslint.config.js:2910",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2781,7 +2789,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:594",
+      "source": "apps/portal/src/pageScans.test-support.tsx:607",
       "reviewBy": "2027-02-19"
     },
     {

@@ -295,6 +295,8 @@ describe('the browser and device builds', () => {
       );
       const code = scripts(device);
       expect(code).toContain('player-device/');
+      // The image build deletes the maps (infra/player-image/build-device-app.sh).
+      expect(code).not.toContain('sourceMappingURL=');
       for (const word of ['indexedDB', 'caches.', 'serviceWorker']) {
         expect(code, word).not.toContain(word);
       }

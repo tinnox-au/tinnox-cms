@@ -589,6 +589,7 @@ interface SegmentedProps<T extends string> {
   iconOnly?: boolean; // labels become names and tooltips
   size?: 'sm' | 'md';
   className?: string;
+  testId?: string; // each radio button gets `<testId>-<value>`
 }
 ```
 

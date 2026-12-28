@@ -68,6 +68,9 @@ describe('the self-test', () => {
     expect(await selfTest({ ...input, transport })).toEqual({ ok: true, failed: [], answered: [] });
     expect(probed).toEqual([
       { host: '172.30.8.1', port: 443 },
+      // A port Docker publishes for nobody: addressed to the server itself, whatever Docker
+      // does with the published one.
+      { host: '172.30.8.1', port: 1 },
       { host: '169.254.169.254', port: 80 },
       ...named,
     ]);
@@ -80,9 +83,29 @@ describe('the self-test', () => {
       failed: ['named_1'],
       answered: ['named_1'],
     });
-    const all = stub({ 443: 'answered', 80: 'answered', 8443: 'answered', 5432: 'answered' });
+    const all = stub({
+      443: 'answered',
+      1: 'answered',
+      80: 'answered',
+      8443: 'answered',
+      5432: 'answered',
+    });
     const result = await selfTest({ ...input, transport: all.transport });
-    expect(result.failed).toEqual(['gateway', 'metadata', 'named_0', 'named_1']);
+    expect(result.failed).toEqual([
+      'gateway',
+      'gateway_unpublished',
+      'metadata',
+      'named_0',
+      'named_1',
+    ]);
+    // The published port silent and the unpublished one refused: only the path to the server
+    // itself is open, and that alone fails the test.
+    const input_only = await selfTest({ ...input, transport: stub({ 1: 'answered' }).transport });
+    expect(input_only).toEqual({
+      ok: false,
+      failed: ['gateway_unpublished'],
+      answered: ['gateway_unpublished'],
+    });
     expect(result.answered).toEqual(result.failed);
   });
 
@@ -107,7 +130,7 @@ describe('the self-test', () => {
 
   it('fails when it cannot tell its own gateway', async () => {
     const result = await selfTest({ ...input, gateway: null, transport: stub({}).transport });
-    expect(result).toEqual({ ok: false, failed: ['gateway'], answered: [] });
+    expect(result).toEqual({ ok: false, failed: ['gateway', 'gateway_unpublished'], answered: [] });
   });
 
   it('with the real transport: a listening port and a closed port both answer', async () => {

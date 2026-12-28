@@ -271,10 +271,19 @@ export const SCHEDULE_DEFAULT_HINT: Guided = {
     'Keep at least one item in it that has no availability window, so the screen is never empty.',
 };
 
-/** Under a schedule event whose last run is over; whose clock says so is part of the fact. */
-export const SCHEDULE_EVENT_ENDED: Guided = {
-  fact: "Over by this computer's clock. Its files still go to the screens, and a push still checks its playlist.",
-  action: 'Remove the event if it is not needed again.',
+/**
+ * Under a schedule event whose last run is over, by what it shows; whose clock says so is part of
+ * the fact.
+ */
+export const SCHEDULE_EVENT_ENDED: Readonly<Record<'playlist' | 'layout', Guided>> = {
+  playlist: {
+    fact: "Over by this computer's clock. Its files still go to the screens, and a push still checks its playlist.",
+    action: 'Remove the event if it is not needed again.',
+  },
+  layout: {
+    fact: "Over by this computer's clock. Its files still go to the screens, and a push still checks its layout.",
+    action: 'Remove the event if it is not needed again.',
+  },
 };
 
 /** Under a schedule event that has dates and is not the first in the list. */
@@ -354,6 +363,12 @@ export const LAYOUT_NOT_ASSIGNED: Guided = {
 export const LAYOUT_IN_USE: Guided = {
   fact: 'A layout cannot be deleted while a screen has it assigned.',
   action: 'Assign other content there first, or this delete will be refused.',
+};
+
+/** The same dialog, for a layout that an event of a schedule shows. */
+export const LAYOUT_IN_SCHEDULE: Guided = {
+  fact: 'A layout cannot be deleted while a schedule uses it.',
+  action: 'Change the schedule first, or this delete will be refused.',
 };
 
 /** The playlist field of a layout's band zone. */

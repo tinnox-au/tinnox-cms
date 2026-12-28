@@ -145,6 +145,26 @@ describe('a request', () => {
     expect(await transport(exact.port).get(HOST, '/', MAX)).toMatchObject({ ok: true });
   });
 
+  it.each([1, 4096, 64 * 1024])(
+    'holds the limit to the byte for a body that comes in chunks of %i with no declared length',
+    async (chunk) => {
+      // One byte over would be copied into a buffer of the limit's size and lose its last byte.
+      const streamed = (bytes: number) =>
+        provider((_req, res) => {
+          res.writeHead(200);
+          const whole = Buffer.alloc(bytes, 'abc');
+          for (let at = 0; at < bytes; at += chunk) res.write(whole.subarray(at, at + chunk));
+          res.end();
+        });
+      const get = async (bytes: number) =>
+        createTransport({ fixture: fixture((await streamed(bytes)).port) }).get(HOST, '/', MAX);
+      const exact = await get(MAX);
+      expect(exact.ok && exact.body.equals(Buffer.alloc(MAX, 'abc'))).toBe(true);
+      expect(await get(MAX + 1)).toEqual({ ok: false, code: 'too_large' });
+      expect(await get(MAX + 2)).toEqual({ ok: false, code: 'too_large' });
+    },
+  );
+
   it('gives up on a host that never answers, one that drips, and one that hangs up early', async () => {
     const limits = { connectMs: 300, headersMs: 300, totalMs: 600 };
     const silent = await provider(() => undefined);

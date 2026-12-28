@@ -3,8 +3,8 @@
  *
  *   node main.ts              the data fetcher
  *   node main.ts --self-test  only the self-test: prints its result and exits 0 when the network
- *                             box is proved, 1 when not. infra/deploy/release.sh runs it inside
- *                             the container after a start.
+ *                             box is proved, 1 when not. infra/deploy/release.sh runs it in a
+ *                             one-off container before it has the data fetcher started.
  *
  * Settings: config.ts. This process has no database access, no secret of the API's, and takes
  * nothing from the API.

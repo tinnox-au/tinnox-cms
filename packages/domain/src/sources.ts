@@ -12,6 +12,8 @@ export type PlanPlaylist = (playlistId: string) =>
   | {
       readonly name: string;
       readonly itemCount: number;
+      /** The count is of item rows; a document in it counts once, so the true number may be higher. */
+      readonly atLeast?: true;
       readonly plan: () => PlanPublicationResult;
     }
   | undefined;
@@ -55,7 +57,13 @@ export function planSources(
             index: null,
             code: 'too_many_items',
             path: owner,
-            message: contentTotalMessage(owner, total, profile.label, profile.maxItems),
+            message: contentTotalMessage(
+              owner,
+              total,
+              profile.label,
+              profile.maxItems,
+              found.some(({ playlist }) => playlist?.atLeast === true),
+            ),
           },
         ],
       };

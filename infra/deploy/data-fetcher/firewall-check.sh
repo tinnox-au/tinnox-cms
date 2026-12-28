@@ -10,11 +10,13 @@
 # metadata address, the weather provider and other hosts, inside and public, IPv4 and IPv6.
 # Nothing leaves the sandbox; the addresses in it are stand-ins.
 #
-# check/inside.sh then tries every path from the data fetcher's namespace five ways: with no
-# firewall (everything is reached, so a later silence means something), with the rules and empty
-# sets, with the sets filled, with inside addresses forced into the provider's set, and after a
-# reload. It also runs the data fetcher's own self-test, as a deployment runs it, with and
-# without the firewall.
+# check/inside.sh then tries every path from the data fetcher's namespace in eight parts: with
+# no firewall (everything is reached, so a later silence means something), with the rules and
+# empty sets, with the sets filled, with inside addresses forced into the provider's set, after
+# a reload, the comparison of the loaded rules with their file, the two-minute job that loads
+# them again or stops the data fetcher, and a published port rewritten to another container.
+# It also runs the data fetcher's own self-test, as a deployment runs it, with and without the
+# firewall.
 #
 # What it does not prove: Docker's own rules beside these, Amazon Linux's nft and kernel, the
 # order of the units at a boot, and how Docker's resolver sends a container's questions on.
@@ -33,11 +35,13 @@ sandbox="tinnox-data-fetcher-firewall-check:$$"
 docker build --quiet --tag "$sandbox" - >/dev/null <<DOCKERFILE
 FROM $1
 USER 0:0
-RUN apk add --no-cache nftables iproute2 bash
+# util-linux for the flock a server has (the image's own takes no time limit).
+RUN apk add --no-cache nftables iproute2 bash util-linux
 DOCKERFILE
 trap 'rm -rf "$work"; docker image rm -f "$sandbox" >/dev/null 2>&1 || true' EXIT
 
-# What addresses.sh reads on a server: the resolver file, and the provider's name.
+# What addresses.sh reads on a server: the resolver file, and the provider's name. The file is
+# writable inside: part 7 empties it once, to try the job with no name server.
 printf 'nameserver 10.20.1.2\n' >"$work/resolv.conf"
 
 docker run --rm --network none \
@@ -45,5 +49,5 @@ docker run --rm --network none \
   --sysctl net.ipv4.ip_forward=1 --sysctl net.ipv6.conf.all.forwarding=1 \
   --sysctl net.ipv6.conf.all.disable_ipv6=0 --sysctl net.ipv6.conf.default.disable_ipv6=0 \
   --add-host api.weatherapi.com:93.184.216.34 \
-  --volume "$work/resolv.conf:/etc/resolv.conf:ro" --volume "$here:/unit:ro" \
+  --volume "$work/resolv.conf:/etc/resolv.conf" --volume "$here:/unit:ro" \
   --entrypoint /unit/check/inside.sh "$sandbox"

@@ -30,9 +30,10 @@
 # connection with WPA3 on sets it back to four. The mode is kept in /run/tinnox-wifi-backstop
 # (across a restart of this service, not of the device; the wait is not, and starts at four).
 # A network key of 64 hex digits (tinnox-setup.txt; device-setup leaves /run/tinnox/wifi-no-wpa3)
-# cannot do WPA3 at all, and NetworkManager would still try it: the driver goes without WPA3 at
-# once and never returns to it. Not on a test build, whose kernel command line already sets the
-# driver's features.
+# cannot do WPA3 at all, and NetworkManager would still try it: the driver goes without WPA3 when
+# this starts, or at the first check at which NetworkManager has the profile and wlan0 is not
+# connected, and never returns to it. Not on a test build, whose kernel command line already sets
+# the driver's features.
 # The reloads run as tinnox-wifi-driver@reload.service or @wpa2.service, which may load modules;
 # this loop may not.
 #
@@ -106,11 +107,17 @@ mode=reload
 reloaded=0
 if [ -e "$mode_file" ]; then reloaded=1; fi
 if [ "$(cat "$mode_file" 2> /dev/null)" = wpa2 ]; then mode=wpa2; fi
-if [ "$mode" = reload ] && [ -e "$no_wpa3_file" ] && [ -n "$(profiles)" ] && ! cmdline_decides; then
+# Takes WPA3 from the driver for a key of 64 hex digits, once: at start, or at a later check when
+# NetworkManager gave no profile at the start. Fails when there is nothing to do.
+without_wpa3() {
+   if [ "$mode" = wpa2 ] || [ ! -e "$no_wpa3_file" ] || [ -z "$(profiles)" ] || cmdline_decides; then
+      return 1
+   fi
    echo "wifi-backstop: the network key is 64 hex digits, which WPA3 cannot use: the Wi-Fi driver goes without WPA3 until the next boot"
    mode=wpa2
-   driver wpa2
-fi
+   driver wpa2 || true
+}
+without_wpa3 || true
 
 # 1: checks in a row with wlan0 "disconnected", and the wait before a round. 2: the checks of this
 # block with wlan0 not connected, the fault lines in them (all, and WPA3's), the step, and the
@@ -128,17 +135,23 @@ wpa2_wait=$wpa2_first
 since=$(date +%s)
 while :; do
    sleep "$interval"
-   now=$(date +%s)
-   lines=$(kernel_since "$since")
-   since=$now
    current=$(state)
    if [ "$current" = 100 ] || [ -z "$(profiles)" ]; then
       count=0 wait=$needed down=0 faults=0 sae=0 step=0 step_wait=$needed wpa2_down=0
       # Connected, or no profile to bring up (also while nmcli fails during a restart of
       # NetworkManager). With WPA3 on, the next spell without it starts at four minutes again.
       if [ "$mode" = reload ]; then wpa2_wait=$wpa2_first; fi
+      since=$(date +%s)
       continue
    fi
+   if without_wpa3; then
+      since=$(date +%s)
+      continue
+   fi
+   # The journal is asked only here: not while connected, and not on a device without a profile.
+   now=$(date +%s)
+   lines=$(kernel_since "$since")
+   since=$now
    # Not connected without WPA3 for the whole wait: WPA3 again, since a network that offers only
    # WPA3 can never be joined without it. Never for a key of 64 hex digits, and never while
    # connected. The steps start again from the first; the next spell without WPA3 is twice as long.
@@ -157,8 +170,8 @@ while :; do
    down=$((down + 1))
    faults=$((faults + $(printf '%s\n' "$lines" | grep -Ec "$sae_lines|$scan_lines")))
    sae=$((sae + $(printf '%s\n' "$lines" | grep -Ec "$sae_lines")))
-   # No wlan0 after a reload (the steps', the return to WPA3's, or the one at start for a 64-digit
-   # key): the driver did not come back, which no kernel line will say.
+   # No wlan0 after a reload (the steps', the return to WPA3's, or the one for a
+   # 64-digit key): the driver did not come back, which no kernel line will say.
    if [ -z "$current" ] && [ "$reloaded" = 1 ]; then faults=$((faults + 2)); fi
    if [ "$down" -ge "$step_wait" ] && [ "$faults" -lt 2 ]; then
       # The chip is quiet: the steps start again from the first, and the rounds of 1 resume.

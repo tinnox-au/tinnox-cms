@@ -1,0 +1,44 @@
+# The boot partition's config.txt, which the Pi's firmware reads before the kernel starts: every line
+# of it but comments and empty lines, in its order. rpi-image-gen puts the file together from its own
+# layers' fragments; no layer of ours adds one. preimage91-check-configtxt (layer/tinnox-base.d)
+# refuses a build whose file has a line more, less or in another place, on both builds, and ci.sh holds
+# the finished image against this file.
+#
+# As the builds of 24 December 2026 made it. Raspberry Pi's defaults, which nobody has weighed line by
+# line: audio (dtparam=audio=on) and the look for a camera (camera_auto_detect) are not needed on a
+# sign. Accepted by: open, Michael.
+
+lock_device_private_key=1
+arm_boost=1
+dtparam=audio=on
+camera_auto_detect=1
+display_auto_detect=1
+dtoverlay=vc4-kms-v3d
+dtoverlay=
+max_framebuffers=2
+disable_fw_kms_setup=1
+disable_overscan=1
+[pi02]
+enable_uart=1
+uart_2ndstage=1
+[all]
+[pi3+]
+enable_uart=1
+uart_2ndstage=1
+[all]
+[pi4]
+enable_uart=1
+uart_2ndstage=1
+[all]
+[pi5]
+BOOT_UART=1
+uart_2ndstage=1
+[all]
+[cm4]
+otg_mode=1
+[all]
+[cm5]
+dtoverlay=dwc2,dr_mode=host
+dtoverlay=
+[all]
+auto_initramfs=1

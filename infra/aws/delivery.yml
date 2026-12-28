@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  TINNOX CMS, how a release gets from GitHub to AWS: the four image repositories and the
+  TINNOX CMS, how a release gets from GitHub to AWS: the five image repositories and the
   role that the deploy workflow of tinnox-au/tinnox-cms takes through OpenID Connect,
   with no stored key. The role may push images and start the release document of one
   environment, nothing else. One stack for the account. See infra/aws/README.md.

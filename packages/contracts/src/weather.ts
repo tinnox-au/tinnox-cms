@@ -74,8 +74,33 @@ export const WeatherReadingSchema = z
     /** When the data fetcher fetched it: the ages of section 3.3 count from here. */
     fetchedAt: UtcTimestampSchema,
   })
-  .strict();
+  .strict()
+  .refine(
+    (r) =>
+      (r.minC === null) === (r.maxC === null) && (r.minC === null) === (r.forecastDate === null),
+    { message: 'a forecast is a minimum, a maximum and their date, or none of them' },
+  )
+  .refine((r) => r.minC === null || r.maxC === null || r.minC <= r.maxC, {
+    message: 'the minimum is not above the maximum',
+  });
 export type WeatherReading = z.infer<typeof WeatherReadingSchema>;
+
+/**
+ * How long a reading may still be shown, in milliseconds: the one age rule, for the data
+ * fetcher that writes the table and for whoever reads it (the API, step W4). Zero when the
+ * reading was fetched an hour ago or more, and zero when it says it was fetched more than a
+ * minute after now: a time in the future is no reason to show a reading longer, whoever wrote
+ * it. Never more than the hour.
+ */
+export function weatherReadingLifeMs(
+  reading: Pick<WeatherReading, 'fetchedAt'>,
+  nowMs: number,
+): number {
+  const limit = WEATHER_CURRENT_MAX_AGE_MINUTES * 60 * 1000;
+  const age = nowMs - Date.parse(reading.fetchedAt);
+  if (!(age >= -60_000) || age >= limit) return 0;
+  return Math.min(limit, limit - age);
+}
 
 export const WeatherTableSchema = z
   .object({

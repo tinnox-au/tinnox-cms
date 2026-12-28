@@ -393,7 +393,17 @@ const SCHEDULE: ScheduleDto = {
   events: [
     {
       playlist: { id: ID(7), name: 'Foyer loop' },
+      layout: null,
       days: [true, true, true, true, true, false, false],
+      start: '09:00',
+      end: '17:00',
+      startDate: null,
+      endDate: null,
+    },
+    {
+      playlist: null,
+      layout: { id: ID(22), name: 'Foyer band' },
+      days: [false, false, false, false, false, true, true],
       start: '09:00',
       end: '17:00',
       startDate: null,
@@ -439,6 +449,7 @@ const LAYOUT: LayoutDto = {
     },
   ],
   assignedDisplayCount: 0,
+  scheduleCount: 0,
   createdAt: T,
   updatedAt: T,
 };

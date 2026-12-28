@@ -347,6 +347,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.schedule_event.schedule_event_days_shape': { pair: 'schedule events' },
   'public.schedule_event.schedule_event_end_format': { pair: 'schedule events' },
   'public.schedule_event.schedule_event_not_empty': { pair: 'schedule events' },
+  'public.schedule_event.schedule_event_one_content': { pair: 'schedule events' },
   'public.schedule_event.schedule_event_position_range': { pair: 'schedule events' },
   'public.schedule_event.schedule_event_start_format': { pair: 'schedule events' },
 

@@ -14,6 +14,7 @@ import {
   presentPushRow,
   presentPushState,
   PUSH_STATE_PRESENTATIONS,
+  pushIssueText,
 } from './screenStatusPush.ts';
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -317,5 +318,39 @@ describe('a parked screen in the push plan (docs/licence-parked-screens-design.m
     expect(p.detail.toLowerCase()).not.toMatch(/fix|problem|display/);
     expect(presentPushRow({ state: 'blocked', issues: [PARKED, EMPTY] }).label).toBe('Blocked');
     expect(presentPushRow({ state: 'changes', issues: [] })).toEqual(presentPushState('changes'));
+  });
+});
+
+describe('why a screen cannot be pushed to (CMS-203: a layout in a schedule)', () => {
+  const text = (path: string, code: Parameters<typeof pushIssueText>[0]['code'], message: string) =>
+    pushIssueText({ path, code, message });
+
+  it('names the event, and the zone, of an issue whose sentence names neither', () => {
+    expect(
+      text('events[4].layout', 'layout_missing', 'A layout of this schedule no longer exists.'),
+    ).toBe('Event 5: A layout of this schedule no longer exists.');
+    const small = 'On this screen zone 2 of the layout is 1920 × 5 px.';
+    expect(text('events[4].zones[1]', 'zone_too_small', small)).toBe(`Event 5, zone 2: ${small}`);
+    expect(text('events[0].zones[0].playlist', 'playlist_empty', 'It is empty.')).toBe(
+      'Event 1, zone 1: It is empty.',
+    );
+    expect(text('events[11].zones[1].items[2]', 'media_not_ready', 'Item 3 is not ready.')).toBe(
+      'Event 12, zone 2: Item 3 is not ready.',
+    );
+  });
+
+  it('names them before a reason in the portal’s own words too', () => {
+    expect(text('events[0].zones[1].playlist', 'web_in_more_than_one_zone', 'server')).toMatch(
+      /^Event 1, zone 2: Web pages can play in one zone/,
+    );
+  });
+
+  it('leaves every other sentence as it is', () => {
+    // The server's sentence starts with the event already.
+    const off = 'Event 5 of this schedule shows a layout, and layouts are not switched on yet.';
+    expect(text('events[4]', 'schedule_layouts_not_enabled', off)).toBe(off);
+    for (const path of ['events[4].playlist', 'events[4].items[2]', 'zones[1]', 'schedule', '']) {
+      expect(text(path, 'playlist_empty', 'It is empty.'), path).toBe('It is empty.');
+    }
   });
 });

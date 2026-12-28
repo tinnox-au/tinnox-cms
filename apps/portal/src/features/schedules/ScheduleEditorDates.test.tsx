@@ -46,6 +46,7 @@ const EVERY_DAY = [true, true, true, true, true, true, true];
 type Event = ScheduleDto['events'][number];
 const event = (change: Partial<Event> = {}): Event => ({
   playlist: { id: LUNCH.id, name: LUNCH.name },
+  layout: null,
   days: EVERY_DAY,
   start: '09:00',
   end: '17:00',

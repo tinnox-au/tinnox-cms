@@ -6,7 +6,13 @@ import {
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
 import { WAYFINDING_V2_CHECKS } from './wayfinding-check-v2.ts';
-import { WayfindingGraphV2, type WayfindingEdgeV2 } from './wayfinding-graph-v2.ts';
+import { WAYFINDING_PLACE_STAND_IN_M } from './wayfinding-checked.ts';
+import {
+  WayfindingGraphV2,
+  type WayfindingEdgeV2,
+  type WayfindingGraphConnectorV2,
+  type WayfindingGraphPlaceV2,
+} from './wayfinding-graph-v2.ts';
 import {
   createMetreGrid,
   distanceM,
@@ -299,6 +305,8 @@ function clearanceText(metres: number): { metres: number; text: string } {
 
 class Sentence {
   readonly parts: WayfindingStepPartV2[] = [];
+  /** What it calls by a word, for want of a name: "the exit". */
+  readonly unnamed: WayfindingStepNameV2[] = [];
   say(text: string): this {
     const last = this.parts[this.parts.length - 1];
     if (last?.kind === 'text')
@@ -312,7 +320,9 @@ class Sentence {
   }
   /** A name, or the words for it when it has none. */
   nameOr(role: WayfindingNameRoleV2, ref: string | null, name: string | null, words: string): this {
-    return name === null ? this.say(words) : this.name(role, ref, name);
+    if (name !== null) return this.name(role, ref, name);
+    this.unnamed.push({ role, ref, name: words });
+    return this.say(words);
   }
   get names(): WayfindingStepNameV2[] {
     return this.parts.flatMap((part) =>
@@ -1343,6 +1353,8 @@ function landmarkNear(
 interface Cue {
   /** Null for the exit. */
   readonly place: { readonly ref: string; readonly name: string } | null;
+  /** The connector the place stands at and bears the name of, or the exit's door; null for none. */
+  readonly connector: string | null;
   readonly side: WayfindingSideV2;
 }
 
@@ -1418,6 +1430,19 @@ function waysOut(
   found.push(passed);
 }
 
+/** How far along an edge, the way it is taken, a point on it is. */
+function goneAlong(edge: WayfindingEdgeV2, forward: boolean, point: Xy): number {
+  let nearest = Infinity;
+  let along = 0;
+  for (let n = 1; n < edge.xy.length; n += 1) {
+    const { t, distance } = nearestOnSegment(point, item(edge.xy, n - 1), item(edge.xy, n));
+    if (distance >= nearest) continue;
+    nearest = distance;
+    along = item(edge.alongM, n - 1) + t * (item(edge.alongM, n) - item(edge.alongM, n - 1));
+  }
+  return forward ? along : edge.lengthM - along;
+}
+
 /**
  * The ways out of the start of a leg that are not the route's, as `waysOut`; null for too many.
  * A junction less than `setOffFromM` on is part of where the person stands: its ways count too,
@@ -1450,16 +1475,8 @@ function otherWaysOut(
     }
   } else {
     // Part way along a path: the other way is back along it.
-    let nearest = Infinity;
-    let along = 0;
-    for (let n = 1; n < edge.xy.length; n += 1) {
-      const { t, distance } = nearestOnSegment(from, item(edge.xy, n - 1), item(edge.xy, n));
-      if (distance >= nearest) continue;
-      nearest = distance;
-      along = item(edge.alongM, n - 1) + t * (item(edge.alongM, n) - item(edge.alongM, n - 1));
-    }
     const back = { edge: piece.path, forward: !piece.forward };
-    waysOut(ctx, back, back.forward ? along : edge.lengthM - along, 0, [], found);
+    waysOut(ctx, back, edge.lengthM - goneAlong(edge, piece.forward, from), 0, [], found);
   }
   return found.length > MAX_WAYS_OUT ? null : found;
 }
@@ -1564,8 +1581,17 @@ const OPPOSITE: Readonly<Record<WayfindingSideV2, WayfindingSideV2>> = {
  * The words for a door, or for a place at it, that is not for everyone to leave by. The format
  * does not say it in any other way than hiding the door, so a public one says it by its name.
  */
-const NOT_FOR_ALL =
-  /\b(emergency|fire|evacuation|staff|employees?|personnel|authori[sz]ed|private|no exit|entry only|entrance only|service|deliver(y|ies)|loading)\b/;
+const NOT_FOR_ALL = new RegExp(
+  `\\b(${[
+    'emergency|fire|evacuation|alarmed|ambulances?',
+    'staff|employees?|personnel|crew|team members?|contractors?|trades?|tradespeople|back of house',
+    'authori[sz]ed|private|restricted|(?<!\\b(?:exits?|way out) )only',
+    'no exit|no entry|do not (?:enter|exit|use|open)',
+    'service|deliver(?:y|ies)|loading|goods',
+  ].join('|')})\\b`,
+);
+/** The words of a place that is a way out, whatever kind of place it is. */
+const WAY_OUT = /\b(exits?|way out)\b/;
 
 /** Whether a person told `name` could take `other` for it: the same words, or among others. */
 function couldMean(name: string, other: string): boolean {
@@ -1575,6 +1601,7 @@ function couldMean(name: string, other: string): boolean {
 /** A thing near where a person sets off, before its side is judged. */
 interface CueThing {
   readonly place: Cue['place'];
+  readonly connector: Cue['connector'];
   readonly xy: Xy;
   /** The corners of its own room, where the map draws one that is surely its own; else null. */
   readonly outline: readonly Xy[] | null;
@@ -1583,6 +1610,28 @@ interface CueThing {
   readonly distance: number;
   readonly key: string;
 }
+
+/** The connectors that stand on a level, as the audience sees them, and where. */
+function connectorsOn(
+  ctx: Context,
+  level: number,
+): { readonly connector: WayfindingGraphConnectorV2; readonly xy: Xy }[] {
+  const { graph, publicOnly } = ctx;
+  const seen = (audience: 'public' | 'hidden') => !(publicOnly && audience === 'hidden');
+  return graph.connectors.flatMap((connector) => {
+    // A connector joins only the levels the audience sees, and is none when it joins fewer than two.
+    const joined = connector.points.filter((p) => seen(item(graph.levels, p.level).audience));
+    const point = joined.find((p) => p.level === level);
+    if (point === undefined || joined.length < 2 || !seen(connector.audience)) return [];
+    return [{ connector, xy: item(graph.nodes, point.node).xy }];
+  });
+}
+
+/** Whether a place's name could mean a connector's: by its words, or by its kind when it has none. */
+const couldName = (
+  place: WayfindingGraphPlaceV2,
+  { name, kind }: WayfindingGraphConnectorV2,
+): boolean => (name === null ? kind === place.kind : couldMean(place.name, name));
 
 /**
  * The things a person who stands at `from` could set off by, the best first: the place that bears
@@ -1601,22 +1650,13 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
   const places = graph.places.filter(
     (place) => place.level === level && near(place.xy, d.setOffAloneM) && seen(place.audience),
   );
-  const connectors = graph.connectors.flatMap((connector) => {
-    // A connector joins only the levels the audience sees, and is none when it joins fewer than two.
-    const joined = connector.points.filter((p) => seen(item(graph.levels, p.level).audience));
-    const point = joined.find((p) => p.level === level);
-    if (point === undefined || joined.length < 2 || !seen(connector.audience)) return [];
-    const { xy } = item(graph.nodes, point.node);
-    return near(xy, d.setOffAloneM) ? [{ connector, xy }] : [];
-  });
+  const connectors = connectorsOn(ctx, level).filter(({ xy }) => near(xy, d.setOffAloneM));
   const things: CueThing[] = [];
   for (const place of places) {
     const { ref, name, xy } = place;
     if (!LANDMARK_KINDS.has(place.kind) || !near(xy, d.landmarkM)) continue;
     const came = cameBy !== null && heard(cameBy) === heard(name);
-    const meant = connectors.filter(({ connector }) =>
-      connector.name === null ? connector.kind === place.kind : couldMean(name, connector.name),
-    );
+    const meant = connectors.filter(({ connector }) => couldName(place, connector));
     if (
       (!came && ends.some((end) => end !== null && couldMean(end.name, name))) ||
       normaliseWayfindingSearch(name) === '' ||
@@ -1628,6 +1668,7 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
     }
     things.push({
       place: { ref, name },
+      connector: meant[0]?.connector.ref ?? null,
       xy,
       outline: graph.roomOutline(graph.placeIndex(ref) ?? -1, ctx.publicOnly ? 'public' : 'all'),
       rank: came ? 0 : 1,
@@ -1656,12 +1697,13 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
       (route.vehicleHeightM === null || maxHeightM === null || maxHeightM > route.vehicleHeightM);
     const anotherDoor = places.some(
       (place) =>
-        (place.kind === 'entrance' || couldMean('exit', place.name)) &&
+        (place.kind === 'entrance' || WAY_OUT.test(normaliseWayfindingSearch(place.name))) &&
         distanceM(place.xy, door.xy) > d.landmarkAtM,
     );
     if (leads && leaves && forAll && fits && !anotherDoor) {
       things.push({
         place: null,
+        connector: door.connector.ref,
         xy: door.xy,
         outline: null,
         rank: 2,
@@ -1678,14 +1720,71 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
   });
 }
 
+/** Something the directions call by a name, or by a word; `here` in the sentence the cue is for. */
+interface Said extends WayfindingStepNameV2 {
+  readonly here: boolean;
+}
+
+/**
+ * Whether directions that say all of `said` may set a person off by `thing` too. Not when its name
+ * could be taken for another thing's that they name, or that one's for it: they would not know
+ * which is meant. The same thing may be named again in another step, but not as what the cue's own
+ * sentence leads to ("with the exit on your left and walk about 4 metres to the exit").
+ */
+function maySay(ctx: Context, thing: CueThing, said: readonly Said[]): boolean {
+  const { graph, route } = ctx;
+  const words = normaliseWayfindingSearch(thing.place?.name ?? 'exit');
+  return said.every(({ role, ref, name, here }) => {
+    const other = normaliseWayfindingSearch(name).replace(/^the /, '');
+    if (role === 'path' || role === 'level' || role === 'building') return other !== words;
+    if (!couldMean(words, other) && !couldMean(other, words)) return true;
+    if (role === 'connector') return ref === thing.connector && !here;
+    const place = item(graph.places, graph.placeIndex(ref ?? '') ?? -1);
+    const same =
+      place.ref === thing.place?.ref ||
+      (thing.connector !== null &&
+        connectorsOn(ctx, place.level).some(
+          ({ connector, xy }) =>
+            connector.ref === thing.connector &&
+            ([place.kind, connector.kind].every((kind) => kind === 'entrance') ||
+              couldName(place, connector)) &&
+            distanceM(xy, place.xy) <= WAYFINDING_V2_DIRECTIONS.landmarkAtM,
+        ));
+    return same && (!here || place.ref === route.start.place?.ref);
+  });
+}
+
+/**
+ * Whether a thing is by the paths a person can walk in their first `lookM`, `ways`: they come as
+ * near to it as any path does, or no more than `WAYFINDING_PLACE_STAND_IN_M` less near. A shop
+ * whose door is on another corridor may be near only through a wall.
+ */
+function isByWays(ctx: Context, xy: Xy, level: number, from: Xy, ways: readonly Xy[][]): boolean {
+  const { graph } = ctx;
+  const offLine = (points: readonly Xy[]) => {
+    let least = Infinity;
+    points.forEach((point, n) => {
+      least = Math.min(least, nearestOnSegment(xy, points[n - 1] ?? point, point).distance);
+    });
+    return least;
+  };
+  const near =
+    Math.min(...ways.map((way) => offLine([from, ...way]))) - WAYFINDING_PLACE_STAND_IN_M;
+  return item(graph.levels, level).edges.every((edge) => {
+    const path = item(graph.edges, edge);
+    return !pathSeen(ctx, path) || offLine(path.xy) >= near;
+  });
+}
+
 /**
  * What to set off by at the start of a leg whose first stretch is `stretchM` long, or null when
  * nothing near tells the route's way from every other. The side must be clear (`isClearly`) from
  * the path and from where the start stands, whichever of the first metres the person looks along,
  * and must not become the opposite one as they walk them, bends and all; and no other way out may
  * make it true (`couldSay`), so a person who took one can tell. Where the thing has a room, all of
- * that holds for the whole of it: it can take a cue away and never gives one. Never for a start
- * that is a position: that may be further off than the thing is.
+ * that holds for the whole of it: it can take a cue away and never gives one. Never by what the
+ * person cannot soon walk to (`isByWays`), nor by a name the directions use for something else
+ * (`maySay`). Never for a start that is a position: that may be further off than the thing is.
  */
 function setOffCue(
   ctx: Context,
@@ -1693,6 +1792,7 @@ function setOffCue(
   legIndex: number,
   read: ReadLeg,
   stretchM: number,
+  said: readonly Said[],
 ): Cue | null {
   const d = WAYFINDING_V2_DIRECTIONS;
   const { start } = ctx.route;
@@ -1703,8 +1803,9 @@ function setOffCue(
   const others = otherWaysOut(ctx, leg, read);
   if (others === null) return null;
   const own = strides(read.line, Math.min(d.lookM, stretchM));
-  for (const thing of cueThings(ctx, legIndex, leg.level.index, from)) {
-    const { place, xy, outline } = thing;
+  const level = leg.level.index;
+  for (const thing of cueThings(ctx, legIndex, level, from)) {
+    const { place, connector, xy, outline } = thing;
     if (origins.some((origin) => distanceM(origin, xy) < d.setOffFromM)) continue;
     const angles = own.flatMap((point) =>
       origins.map((origin) => turnBetween(bearing(from, point), bearing(origin, xy))),
@@ -1721,7 +1822,13 @@ function setOffCue(
     }
     if (couldSay(OPPOSITE[side], thing, from, origins, own)) continue;
     if (others.some((way) => couldSay(side, thing, from, origins, way))) continue;
-    return { place, side };
+    if (!maySay(ctx, thing, said)) continue;
+    const { path, forward } = item(leg.pieces, 0);
+    const ways = [...others];
+    const gone = goneAlong(item(ctx.graph.edges, path), forward, from);
+    waysOut(ctx, { edge: path, forward }, gone, 0, [], ways);
+    if (!isByWays(ctx, xy, level, from, ways)) continue;
+    return { place, connector, side };
   }
   return null;
 }
@@ -1736,7 +1843,7 @@ const CUE_WORDS: Readonly<Record<WayfindingSideV2, string>> = {
 /** "Set off with Stairs A on your right and ", before the stretch. */
 function saySetOff(s: Sentence, cue: Cue, capital: boolean): void {
   s.say(capital ? 'Set off with ' : 'set off with ');
-  if (cue.place === null) s.say('the exit');
+  if (cue.place === null) s.nameOr('connector', cue.connector, null, 'the exit');
   else s.name('landmark', cue.place.ref, cue.place.name);
   s.say(` ${CUE_WORDS[cue.side]} and `);
 }
@@ -2394,6 +2501,12 @@ export function describeWayfindingRouteV2(
   }
 
   const drafts: Draft[] = [];
+  /** The steps that may be set off by a thing: which, and each made with it. */
+  const settingOff: {
+    readonly step: number;
+    readonly cue: (said: readonly Said[]) => Cue | null;
+    readonly draft: (cue: Cue) => Draft;
+  }[] = [];
   let lastLeg: LegShape | null = null;
   route.legs.forEach((leg, legIndex) => {
     const read = readLeg(ctx, leg);
@@ -2422,13 +2535,19 @@ export function describeWayfindingRouteV2(
     const known = deadEndAt(ctx, leg) || (first.target !== null && first.straight);
 
     const onReaching = legIndex === 0 ? onReachingOf(ctx, shape) : null;
-    const cue =
-      known || onReaching !== null || !saysStretch(first)
-        ? null
-        : setOffCue(ctx, leg, legIndex, read, first.distanceM);
+    const setsOff = (draft: (cue: Cue | null) => Draft) => {
+      if (!known && onReaching === null && saysStretch(first)) {
+        settingOff.push({
+          step: drafts.length,
+          cue: (said) => setOffCue(ctx, leg, legIndex, read, first.distanceM, said),
+          draft,
+        });
+      }
+      drafts.push(draft(null));
+    };
 
     if (legIndex === 0) {
-      drafts.push(
+      setsOff((cue) =>
         startStep(ctx, first, onReaching, known, cue, {
           ...base,
           distanceM: first.distanceM,
@@ -2438,7 +2557,7 @@ export function describeWayfindingRouteV2(
       );
     } else if (leg.pieces.length > 0) {
       if (saysStretch(first)) {
-        drafts.push(continueStep(ctx, base, first, known, cue));
+        setsOff((cue) => continueStep(ctx, base, first, known, cue));
       } else {
         // Too short to say: the change of level before it carries it.
         const previous = item(drafts, drafts.length - 1);
@@ -2453,5 +2572,14 @@ export function describeWayfindingRouteV2(
   });
   const final = lastLeg as LegShape | null;
   drafts.push(arriveStep(ctx, final === null ? null : arrivalSide(ctx, final)));
+
+  // Last, when all that the directions name is known: each cue is weighed against it.
+  for (const { step, cue, draft } of settingOff) {
+    const said = drafts.flatMap(({ sentence }, n) =>
+      [...sentence.names, ...sentence.unnamed].map((name) => ({ ...name, here: n === step })),
+    );
+    const found = cue(said);
+    if (found !== null) drafts[step] = draft(found);
+  }
   return Object.freeze(drafts.map(freeze));
 }

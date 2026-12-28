@@ -55,6 +55,7 @@ function layout(n: number): LayoutDto {
       },
     ],
     assignedDisplayCount: 0,
+    scheduleCount: 0,
     createdAt: T,
     updatedAt: T,
   };
@@ -108,6 +109,16 @@ describe('LayoutsPage', () => {
       .toHaveFocus();
     await remove(ONE, []);
     await expect.element(screen.getByTestId('layouts-create')).toHaveFocus();
+  });
+
+  it('says which layouts schedules use, beside what it says of the screens', async () => {
+    const screen = await renderPage([{ ...ONE, scheduleCount: 2 }, TWO]);
+    await expect
+      .element(screen.getByTestId(`layouts-row-${ONE.id}`))
+      .toMatchTextContent(/Not assigned.*Used by 2 schedules/);
+    await expect
+      .element(screen.getByTestId(`layouts-row-${TWO.id}`))
+      .not.toMatchTextContent(/Used by/);
   });
 
   it('EAX-14: Escape and Cancel put focus back on the row menu that asked', async () => {
