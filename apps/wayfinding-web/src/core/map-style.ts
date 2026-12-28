@@ -34,6 +34,8 @@ interface Colours {
   readonly otherArea: string;
   readonly areaOutline: string;
   readonly gap: string;
+  /** The edge of a shop that can be tapped: 3:1 or more from its fill and from the floor. */
+  readonly shopEdge: string;
   readonly destination: string;
   readonly roadCasing: string;
   readonly road: string;
@@ -59,6 +61,7 @@ const COLOURS: Readonly<Record<Palette, Colours>> = {
     otherArea: '#e2e2da',
     areaOutline: '#9aa0ab',
     gap: '#ffffff',
+    shopEdge: '#4a5262',
     destination: '#d81b60',
     roadCasing: '#6b6b6b',
     road: '#ffffff',
@@ -82,6 +85,7 @@ const COLOURS: Readonly<Record<Palette, Colours>> = {
     otherArea: '#202224',
     areaOutline: '#6d6a65',
     gap: '#0b0c0e',
+    shopEdge: '#b4bac6',
     destination: '#ff5c9a',
     roadCasing: '#8a8a8a',
     road: '#45484c',
@@ -300,10 +304,13 @@ export interface LevelCollection {
  * - `level`: on an indoor level its outline, as the floor; outdoors, the buildings' footprints.
  * - `paths`: outdoors every path; indoors only those vehicles take (a car park's lanes and
  *   ramps). A walking path indoors runs along a corridor, which is drawn as floor already.
+ *
+ * `tappable` holds the areas a tap chooses a place in, which are drawn with an edge that is seen.
  */
 export function levelFeatures(
   map: PublicMap,
   levelRef: string,
+  tappable: { has(area: unknown): boolean } = new Set(),
 ): Record<(typeof LEVEL_SOURCES)[number], LevelCollection> {
   const key = wayfindingRefKey(levelRef);
   const here = (level: string) => wayfindingRefKey(level) === key;
@@ -337,16 +344,16 @@ export function levelFeatures(
       type: 'FeatureCollection',
       features: map.areas.features
         .filter(({ properties }) => here(properties.level))
-        .map(({ geometry, properties }) => ({
+        .map((area) => ({
           type: 'Feature',
-          properties:
-            properties.category === undefined
-              ? { kind: properties.kind }
-              : { kind: properties.kind, category: properties.category },
-          geometry: {
-            type: 'Polygon',
-            coordinates: geometry.coordinates.map((ring) => ring.map(pointCopy)),
+          properties: {
+            kind: area.properties.kind,
+            ...(area.properties.category === undefined
+              ? {}
+              : { category: area.properties.category }),
+            ...(tappable.has(area) ? { tap: true } : {}),
           },
+          geometry: polygon(area.geometry.coordinates),
         })),
     },
     paths: {
@@ -369,14 +376,23 @@ const ROLE = (role: LiveFeature['properties']['role']) => ['==', ['get', 'role']
 /** The name of the arrow image src/ui/map-view.ts adds to the map, drawn along the route. */
 export const ROUTE_ARROW_IMAGE = 'route-arrow';
 
-/** The colours src/ui/map-view.ts gives what it draws itself: the arrow, the pin and the ring. */
+/** The same for the arrows along the chosen step, whose line has another colour. */
+export const STEP_ARROW_IMAGE = 'step-arrow';
+
+/** The colours src/ui/map-view.ts gives what it draws itself: the arrows, the pin and the ring. */
 export function routeColours(palette: Palette): {
   readonly route: string;
   readonly casing: string;
+  readonly stepArrow: string;
   readonly destination: string;
 } {
   const c = COLOURS[palette];
-  return { route: c.route, casing: c.routeCasing, destination: c.destination };
+  return {
+    route: c.route,
+    casing: c.routeCasing,
+    stepArrow: c.stepCasing,
+    destination: c.destination,
+  };
 }
 
 /**
@@ -409,6 +425,9 @@ function areaFill(palette: Palette): unknown[] {
   return ['match', ['coalesce', ['get', 'category'], ''], ...byCategory, byKind];
 }
 
+/** Whether an area is one that a tap chooses a place in (`levelFeatures`). */
+const TAPPED = ['==', ['get', 'tap'], true];
+
 /** Gap between shops in pixels at zoom 16 and zoom 20, interpolated between. */
 export const GAP_WIDTHS = Object.freeze([0.5, 4] as const);
 
@@ -417,6 +436,11 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
   const c = COLOURS[palette];
   const isBuilding = ['==', ['get', 'kind'], 'building'];
   const isFloor = ['in', ['get', 'kind'], ['literal', ['corridor', 'lobby']]];
+  // An anchor tenant is a dark block on a light floor: its colour is its edge, and it keeps the gap.
+  const shopEdge =
+    palette === 'dark'
+      ? c.shopEdge
+      : ['match', ['coalesce', ['get', 'category'], ''], 'major', c.gap, c.shopEdge];
   return {
     background: { 'background-color': c.background },
     'level-fill': {
@@ -430,7 +454,7 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
     'area-fill': { 'fill-color': areaFill(palette) },
     // A building's outline, and a gap between everything inside it, as in the mockup.
     'area-outline': {
-      'line-color': ['case', isBuilding, c.areaOutline, c.gap],
+      'line-color': ['case', isBuilding, c.areaOutline, TAPPED, shopEdge, c.gap],
       // None between pieces of floor: a corridor meets a lobby with no line, as in the mockup.
       'line-width': [
         'interpolate',
@@ -471,6 +495,7 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
     },
     'step-casing': { 'line-color': c.stepCasing, 'line-width': width(LINE_WIDTHS.stepCasing) },
     'step-line': { 'line-color': c.step, 'line-width': width(LINE_WIDTHS.step) },
+    'step-arrows': { 'icon-opacity': 1 },
     'step-point': {
       'circle-color': c.step,
       'circle-radius': 12,
@@ -487,6 +512,16 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
 }
 
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' } as const;
+
+const arrowsAlong = (image: string) => ({
+  'symbol-placement': 'line',
+  'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 16, 60, 20, 90],
+  'icon-image': image,
+  'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 19, 1],
+  'icon-rotation-alignment': 'map',
+  'icon-allow-overlap': true,
+  'icon-ignore-placement': true,
+});
 
 /** The whole style, with every source empty: `levelFeatures` fills them for the level on screen. */
 export function wayfindingStyle(palette: Palette): Record<string, unknown> {
@@ -521,7 +556,12 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
       layer('background', { type: 'background' }),
       layer('level-fill', { type: 'fill', source: 'level' }),
       layer('area-fill', { type: 'fill', source: 'areas' }),
-      layer('area-outline', { type: 'line', source: 'areas', layout: ROUND }),
+      layer('area-outline', {
+        type: 'line',
+        source: 'areas',
+        // Over the gap of a neighbour that no tap chooses.
+        layout: { ...ROUND, 'line-sort-key': ['case', TAPPED, 1, 0] },
+      }),
       layer('level-outline', { type: 'line', source: 'level', layout: ROUND }),
       live('destination-outline', 'line', 'destination-area', ROUND),
       layer('path-casing', { type: 'line', source: 'paths', layout: ROUND }),
@@ -535,17 +575,10 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
       live('accuracy-outline', 'line', 'accuracy'),
       live('route-casing', 'line', 'route', ROUND),
       live('route-line', 'line', 'route', ROUND),
+      live('route-arrows', 'symbol', 'route', arrowsAlong(ROUTE_ARROW_IMAGE)),
       live('step-casing', 'line', 'step-line', ROUND),
       live('step-line', 'line', 'step-line', ROUND),
-      live('route-arrows', 'symbol', 'route', {
-        'symbol-placement': 'line',
-        'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 16, 60, 20, 90],
-        'icon-image': ROUTE_ARROW_IMAGE,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 19, 1],
-        'icon-rotation-alignment': 'map',
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-      }),
+      live('step-arrows', 'symbol', 'step-line', arrowsAlong(STEP_ARROW_IMAGE)),
       live('trail-line', 'line', 'trail', ROUND),
       live('route-start', 'circle', 'start'),
       live('change-circle', 'circle', 'change'),

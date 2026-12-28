@@ -163,7 +163,7 @@ function finderGives(state: SessionState, from: Fix | string): string | null | u
 
 const MAY_CHANGE = /may change\.$/;
 /** What only the person can give: a start, or the vehicle's height. */
-const ASKS = /Choose where you are\.|Enter the height of your vehicle|Is that in metres\?/;
+const ASKS = /Choose where you are\.|Enter the height of your vehicle/;
 
 /**
  * Runs the steps as the page would send them, and after each one checks the three things the rule

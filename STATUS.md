@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 245
+next_id: 248
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -89,6 +89,9 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
+| CMS-245 | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | Michael 28 Dec | - | 28 Dec |
+| CMS-246 | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | Michael 28 Dec | - | 28 Dec |
+| CMS-247 | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
 
@@ -964,6 +967,7 @@ from: CMS-156
 
 **Notes**
 - 25 Dec: Also, from the review of 350: a broken file in which a room and a door share one id can leave the door without its entrance (wayfinding-imdf.ts:1965).
+- 28 Dec: The 25 Dec note on a room and a door that share one id needs no fix: the import already refuses an archive that uses an id twice, in any of its files, so that case never reaches the doors. Points 2 and 4 of plan 14.55 are with an outside agent; points 1 and 3 are for Michael to decide
 
 ### CMS-181
 from: CMS-156
@@ -1290,7 +1294,7 @@ from: CMS-17
 - 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent. Both belong to the later step that turns sound on.
 - 27 Dec: Merged with all checks green, nothing released: design 394, Linux proposal 396, player groundwork 395 (fixed at muted), sound setting 397 (mute and volume per screen, every screen muted).
 - 28 Dec: Copied players is merged (405). Being built now: sending the setting to the players (heartbeat version 4). Then the Sound tab and Mute button, the player step, the Linux image.
-- 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: pull request 402, waits for Michael's yes.
+- 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: docs/linux-player-sound.md (402, merged).
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
 
 ### CMS-243

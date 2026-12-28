@@ -8,6 +8,7 @@ import { PAGE_MESSAGES, type PageMessageKey } from './core/page-messages.ts';
 import {
   destinationAsked,
   INITIAL_SESSION,
+  heightFault,
   parseHeightText,
   placeOf,
   reduceSession,
@@ -145,6 +146,7 @@ export function startApp(deps: AppDependencies): void {
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
   const positionDetail = requireElement('position-detail', HTMLParagraphElement);
+  const positionNear = requireElement('position-near', HTMLParagraphElement);
   const wakeNote = requireElement('wake-note', HTMLParagraphElement);
   const locate = requireElement('locate', HTMLButtonElement);
   const recentre = requireElement('recentre', HTMLButtonElement);
@@ -154,6 +156,7 @@ export function startApp(deps: AppDependencies): void {
   const mode = requireElement('mode', HTMLFieldSetElement);
   const heightField = requireElement('height-field', HTMLDivElement);
   const height = requireElement('height', HTMLInputElement);
+  const heightError = requireElement('height-error', HTMLParagraphElement);
   const mapPanel = requireElement('map-panel', HTMLElement);
   const levelPicker = requireElement('level-picker', HTMLDivElement);
   const levelButtons = requireElement('level-buttons', HTMLDivElement);
@@ -236,6 +239,13 @@ export function startApp(deps: AppDependencies): void {
     host.addEventListener('focusin', () => document.body.classList.add('is-in-picker'));
   }
 
+  /** The places a press on the map can choose: any as the start, no kiosk as the destination. */
+  const tellChoosable = () => {
+    const ends = new Set(state.site?.destinations.map(({ ref }) => ref));
+    const start = pickerShown(opened, state) === 'start';
+    mapView?.setChoosable((ref) => start || ends.has(ref));
+  };
+
   let pickerBefore: Picking | null = null;
   /** The sheet: a picker, or the route's summary and steps. */
   const renderSheet = (view: SessionView) => {
@@ -248,7 +258,10 @@ export function startApp(deps: AppDependencies): void {
     destinationPicker?.setClosable(destinationAsked(state));
     document.body.classList.toggle('is-choosing', shown !== null);
     // Another picker, or none: nobody has been in it yet.
-    if (shown !== pickerBefore) document.body.classList.remove('is-in-picker');
+    if (shown !== pickerBefore) {
+      document.body.classList.remove('is-in-picker');
+      tellChoosable();
+    }
     pickerBefore = shown;
     stepsPanel.hidden = shown !== null || view.steps.length === 0;
     const summary = view.summary;
@@ -302,11 +315,12 @@ export function startApp(deps: AppDependencies): void {
     }
   };
 
-  const selectStep = (index: number) => {
+  const selectStep = (index: number, byPointer: boolean) => {
     dispatch({ type: 'step_selected', index });
     mapView?.focusStep(viewSession(state, deps.clock()));
-    // The map, in view (nearest: no move when it already is). A jump, not a smooth scroll.
-    mapPanel.scrollIntoView({ block: 'nearest' });
+    // The map, in view (nearest: no move when it already is). A jump, not a smooth scroll. Not for
+    // a keyboard: the step has the focus, and would leave the screen.
+    if (byPointer) mapPanel.scrollIntoView({ block: 'nearest' });
   };
 
   const renderSteps = (view: SessionView) => {
@@ -342,7 +356,8 @@ export function startApp(deps: AppDependencies): void {
           ]),
         ]);
         button.type = 'button';
-        button.addEventListener('click', () => selectStep(index));
+        // A click that a key made counts no presses.
+        button.addEventListener('click', ({ detail }) => selectStep(index, detail > 0));
         return button;
       });
       stepList.replaceChildren(
@@ -359,7 +374,7 @@ export function startApp(deps: AppDependencies): void {
   };
 
   const render = () => {
-    const view: SessionView = viewSession(state, deps.clock());
+    const view: SessionView = viewSession(state, deps.clock(), mapView !== null);
     setParts(status, view.statusParts);
     setParts(statusDetail, view.statusDetailParts);
     setLine(emergencyCall, view.emergencyCall);
@@ -368,6 +383,7 @@ export function startApp(deps: AppDependencies): void {
     slowNote.hidden = state.site !== null || state.mapFailed;
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
+    setParts(positionNear, view.positionNear);
     setLine(wakeNote, view.wakeLockNote);
     setLine(
       closureNoteLine,
@@ -384,6 +400,9 @@ export function startApp(deps: AppDependencies): void {
       if (radio.checked !== wanted) radio.checked = wanted;
     }
     heightField.hidden = state.mode !== 'vehicle';
+    setLine(heightError, view.heightError);
+    if (view.heightError === null) height.removeAttribute('aria-invalid');
+    else height.setAttribute('aria-invalid', 'true');
     // The driving notice is for a driver: shown while the vehicle is the way of travelling, on a
     // map that has roads, and not to a shopper on foot (plan 14.8, decision 7).
     safety.hidden = state.site?.drivable !== true || state.mode !== 'vehicle';
@@ -445,11 +464,42 @@ export function startApp(deps: AppDependencies): void {
     const next = MODES.find((candidate) => candidate === chosen);
     if (next === undefined) return;
     dispatch({ type: 'mode_chosen', mode: next, at: deps.clock() });
+    // The field comes back with what was typed in it, and with what is wrong with that.
+    if (next === 'vehicle' && height.value.trim() !== '') leaveHeight();
   });
   // The height is asked once and kept for the visit; it is read from the field as it is typed.
   height.addEventListener('input', () => {
     dispatch({ type: 'height_set', heightM: parseHeightText(height.value), at: deps.clock() });
   });
+  // What is wrong with it is said once the field is left, and once no finger or mouse is down: the
+  // words move what is under them, which would lose the press that left the field.
+  let [heightLeft, pressed] = [false, false];
+  const sayHeight = () =>
+    setTimeout(() => {
+      if (!heightLeft || pressed) return;
+      heightLeft = false;
+      // Another tab or app takes the focus for a while, and gives it back.
+      if (document.activeElement === height || state.mode !== 'vehicle') return;
+      dispatch({ type: 'height_left', fault: heightFault(height.value) });
+    });
+  const leaveHeight = () => {
+    heightLeft = true;
+    sayHeight();
+  };
+  height.addEventListener('blur', leaveHeight);
+  height.addEventListener('keydown', ({ key }) => {
+    if (key === 'Enter') dispatch({ type: 'height_left', fault: heightFault(height.value) });
+  });
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+    document.addEventListener(
+      type,
+      () => {
+        pressed = type === 'pointerdown';
+        if (!pressed) sayHeight();
+      },
+      true,
+    );
+  }
 
   /**
    * Each second: a closure whose end has come is opened again here, on the phone, without
@@ -659,7 +709,8 @@ export function startApp(deps: AppDependencies): void {
     // it fails, and where the map's own file does not arrive after the page's (a poor signal).
     const withoutMap = () => {
       mapView = null;
-      mapContainer.hidden = true;
+      // With the levels, which have nothing to show.
+      mapPanel.hidden = true;
       setLine(
         mapMessage,
         'The map cannot be drawn. Choosing places, the steps and your position still work.',
@@ -676,6 +727,7 @@ export function startApp(deps: AppDependencies): void {
       mapView = null;
     }
     if (mapView === null) withoutMap();
+    tellChoosable();
     render();
   };
 
