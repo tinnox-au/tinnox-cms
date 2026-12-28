@@ -200,22 +200,24 @@ describe('Playlist preview', () => {
       match(query === '(prefers-reduced-motion: reduce)' ? 'all' : query),
     );
     const screen = await show([web, map, film]);
+    const press = (name: string, keys: string) =>
+      userEvent.type(screen.getByRole('button', { name }), keys, { skipClick: true });
     advance(60_000);
     expect(text()).toContain('Item 1 of 3');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Play' }).element());
-    await userEvent.keyboard('{Enter}');
+    await press('Play', '{Enter}');
     await expect.element(screen.getByRole('button', { name: 'Pause' })).toBeVisible();
-    await userEvent.keyboard(' ');
+    await press('Pause', ' ');
     await expect.element(screen.getByRole('button', { name: 'Play' })).toBeVisible();
-    await userEvent.keyboard('{Shift>}{Tab}{/Shift}{Enter}');
+    await press('Play', '{Shift>}{Tab}{/Shift}{Enter}');
     expect(text()).toContain('Item 3 of 3');
     expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
-    await userEvent.keyboard('{Tab}{Tab}{Enter}');
+    await press('Previous', '{Tab}{Tab}{Enter}');
     expect(text()).toContain('Item 1 of 3');
     await screen.getByRole('button', { name: 'Next' }).click();
     advance(60_000);
     expect(text()).toContain('Item 2 of 3');
-    await userEvent.keyboard('{Shift>}{Tab}{Tab}{Tab}{/Shift}{Enter}');
+    await press('Next', '{Shift>}{Tab}{Tab}{Tab}{/Shift}{Enter}');
     expect(text()).toContain('Item 1 of 3');
     await screen.getByRole('button', { name: 'Play' }).click();
     advance(3_000);

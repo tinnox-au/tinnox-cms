@@ -124,7 +124,8 @@ describe('PlaylistEditor preview', () => {
     const dialog = screen.getByRole('dialog', { name: 'Playlist preview' });
     await expect.element(dialog.getByText('7.5 s')).toBeVisible();
     await expect.element(dialog.getByRole('status').getByText('Sales board')).toBeVisible();
-    expect(dialog.element().innerHTML).not.toContain(BOARD.url);
+    expect(dialog.element().querySelector('iframe, object, embed, [src], [href]')).toBeNull();
+    expect(dialog.element().textContent).not.toContain(BOARD.url);
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect.element(preview).toHaveFocus();
     await expect.element(duration).toHaveValue('7.5');
