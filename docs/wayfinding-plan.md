@@ -2355,7 +2355,7 @@ Format 1 was the map of stage 1A: three GeoJSON files of roads, places and areas
 1. A feature may name the venue's id as its level when the import adds the venue as the ground outside (`assemble` in `packages/domain/src/wayfinding-imdf.ts`). Refusing it refuses an archive that is accepted today.
 2. Problems of the finished draft carry `draft.` paths whose index is the draft's, not the archive file's (`finish`): a member cannot find the feature from them. (Later note, 28 December 2026: settled by CMS-180, pull request 410. Such a problem names the archive's file and the feature's index in it, found by the id the draft kept; for a feature made of several records, that of the record the id came from. One with no single source, such as a limit across files, has the archive as a whole as its path.)
 3. One bad optional name (a direction mark, a line break, 121 characters) refuses a whole archive. Taking it as "no name" and counting it would be kinder; Michael's to decide.
-4. A one-way ramp, stairs or escalator that names a door does not guard that door: only a traversal does. R10 still makes the door a two-way entrance. (Later note, 28 December 2026: settled by CMS-180, pull request 410. A one-way or timed ramp, stairs or escalator now guards each door it names, also when it is dropped itself, as a traversal does: the door stays a place, gets no two-way entrance from R10, and is counted once. That entrance still counts towards the format's limits, so no archive is accepted or refused that was not before. **The limit:** a one-way or timed moving walkway or lift that names a door does not guard it, and R10 may still make that door a two-way entrance. Tested on invented archives only. Points 1 and 3 stay open.)
+4. A one-way ramp, stairs or escalator that names a door does not guard that door: only a traversal does. R10 still makes the door a two-way entrance. (Later note, 28 December 2026: settled by CMS-180, pull request 410. A one-way or timed ramp, stairs or escalator now guards each door it names, also when it is dropped itself, as a traversal does: the door stays a place, gets no two-way entrance from R10, and is counted once. That entrance still counts towards the format's limits, so no archive is accepted or refused that was not before. **The limit:** a one-way or timed moving walkway or lift that names a door does not guard it, and R10 may still make that door a two-way entrance. Tested on invented archives only. Points 1 and 3 are decided, and in pull request 415.)
 
 **A sentence that was never true of format 2, corrected.** The kiosk's design said the checker refuses place names that look the same (`docs/wayfinding-kiosk-design.md`, the table of hostile maps). Only the format 1 schema compared the names of places; format 2 accepts two places of one name, before this removal as after, and a site with several toilets needs it to. The row now says what the code does and what tells two such rows apart: the level, the minutes and the arrow in the screen's directory; the level alone in the kiosk's Find list; the level, the category and the code on the phone. Not told apart: two places of one name on one level in the kiosk's list, and on the phone when they also share their category and have no code; a visitor then sees which is which only on the map, after choosing one. No behaviour changed.
 
@@ -2598,3 +2598,20 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 **Not verified:** a screen reader (VoiceOver, TalkBack), Safari on a real phone, and a person who uses either. By hand in Playwright's WebKit: a drag, a click, a tap and the keyboard on a place, and a tap that leaves the height.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field, storage or change of the content policy.
+
+### 14.68 A floor plan picture behind "Edit places" (CMS-215, 28 December 2026)
+
+**What a member does.** In "Edit places", one PNG or JPEG for each level, drawn under its rooms, paths and places, to see where a place belongs. It starts in the middle of the level's outline, as large as fits, at half opacity and in its own proportions. It is lined up by two points: a point of the picture and the same point of the map, twice, which scales, turns and moves it without bending it. Or by numbers, with the keyboard alone: how far its middle is from the level's and its width, in metres, and its clockwise turn, in degrees. It can be faded, hidden, fitted again, replaced or removed. Another level has its own.
+
+**It stays in the browser.** The picture is no part of the map. Lining it up is no change: "Changes", "Save" and the warning of unsaved changes do not see it, and a save sends the map alone. It is held in memory, drawn from an address the browser makes for it, and gone once the member leaves or reloads the page; that address is given back when the picture is replaced or removed and when the editor closes. The name of its file is not read.
+
+| Limit | Value |
+|---|---|
+| Kinds of file | PNG and JPEG, by their first bytes too; no SVG and no PDF |
+| Size | 20 MB (20,000,000 bytes), and 8192 pixels a side |
+| Two points to match | At least 8 CSS pixels apart, on the picture and on the map |
+| A file that is refused | The picture that was there stays |
+
+**Tests.** The matching as a function of its own, and the editor in Chromium with invented plans: the controls by keyboard, touch as the browser emulates it, and accessibility scans in light and dark. One test holds that choosing, moving and turning a picture sends nothing, stores nothing and changes nothing, and that a save after it holds only the place that was moved; it failed with each of four faults put in on purpose.
+
+**Not tested:** a real phone, a screen reader, Safari, Firefox, and a picture of the full 8192 by 8192 pixels.
