@@ -341,12 +341,12 @@ due: 9 Jan 2027
 from: CMS-32
 
 **Notes**
-- 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
-- 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job can meet the time limit of D14; D14 amended there (the End-to-end job now runs if: always() behind its parts). Whether the scheduled runs from before the parts count towards step 37 is Michael's call.
-- 23 Dec: 23 Dec: green first-attempt nightlies since the 19 Dec failure (all four copies failed): 20 and 21 Dec; no scheduled End-to-end run on 22 Dec. Before it, 13 green nights 6-18 Dec. Twenty in a row is not met yet.
-- 28 Dec: 8 of 20 scheduled runs in a row green at first attempt since the failure of 19 Dec (UTC). If every night passes, the twentieth is on the morning of 9 Jan 2027 (Melbourne). The slowest job in those runs took about 22 minutes.
-- 28 Dec: Corrects the 23 Dec note: on 19 Dec one Clock test failed in one nightly copy, which turned all three nightly copies red; the End-to-end job itself passed. No night was missed on 22 Dec, that run started late.
-- 28 Dec: The 19 Dec failure came after the split into parts, so whether earlier runs count no longer matters. Still to settle before the switch: a pinned actionlint step, or the recorded residual instead (CI-5, RES-51).
+- 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race; fixed in #99 and #100), so the count started again.
+- 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job meets D14's time limit (about 22 minutes on 28 Dec). D14 amended there.
+- 19 Dec (UTC): one Clock test failed in one nightly copy (fixed in #222). This was after the split into parts, so the count started again and earlier runs no longer matter.
+- 28 Dec: 8 of 20 scheduled runs in a row green at first attempt since then. If every night passes, the twentieth is on the morning of 9 Jan 2027 (Melbourne). The commands are in tests/README.md, "End-to-end in CI".
+- 29 Dec: PR 427 merged: every pull request now runs pinned actionlint over all workflow files (npm run check:workflows). CI-5 is settled and RES-51 is narrowed.
+- 29 Dec: Left: the 20 green nights, Michael's change to the ruleset, then the documents that say End-to-end is not required yet.
 
 ### CMS-59
 from: CMS-42
