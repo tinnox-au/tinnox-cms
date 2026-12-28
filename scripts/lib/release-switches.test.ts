@@ -251,7 +251,7 @@ exec 2>&1
 log() { echo "log: $1"; }
 fail() { echo "fail: $1"; exit 1; }
 chown() { :; }
-systemctl() { :; }
+systemctl() { echo "systemctl $*" >>"$SETTINGS_DIR/calls"; }
 aws() {
   case "$2" in
     get-parameters-by-path) echo "$SETTINGS" | sed "s#^#$PARAMETERS/api/#" | tr = '\\t' ;;
@@ -343,6 +343,8 @@ describe('the new API judges all of its settings before anything stops', () => {
     );
     expect(run.calls.map((call) => call.split(' ')[0])).toEqual([
       'run',
+      'systemctl',
+      'systemctl',
       'ps',
       'rm',
       'ps',
