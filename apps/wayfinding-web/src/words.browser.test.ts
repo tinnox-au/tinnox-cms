@@ -242,6 +242,20 @@ describe('the height of a vehicle', () => {
     expect(error().checkVisibility()).toBe(false);
   });
 
+  it('is said after another way of travelling with no Enter before it', async () => {
+    await drive();
+    await userEvent.type(field(), '1.2');
+    for (const value of ['walk', 'vehicle']) {
+      expect(error().checkVisibility()).toBe(false);
+      const way = document.querySelector(`input[value="${value}"]`)?.closest('label');
+      if (!way) throw new Error('no way to travel');
+      await userEvent.click(way);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    expect(error().checkVisibility()).toBe(true);
+    expect(error().textContent).toContain('from 1.5 to 10 m high');
+  });
+
   it.each([
     ['no destination', ''],
     ['a destination', `&from=${refOf('Main Gate')}&to=${refOf('Loading Dock')}`],
