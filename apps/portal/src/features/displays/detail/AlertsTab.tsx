@@ -7,6 +7,7 @@ import { savedWords } from '../../../lib/writeFailure.ts';
 import { Button, Checkbox, WriteErrorNotice, Field, Select } from '../../../ui/index.ts';
 import { Guidance } from '../../shared/Guidance.tsx';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
+import { focusSaveOnDiscard } from './focusSaveOnDiscard.ts';
 
 export interface AlertsTabProps {
   readonly display: DisplayDto;
@@ -112,7 +113,12 @@ export function AlertsTab({ display, form }: AlertsTabProps) {
             Save alerts
           </Button>
           {dirty && (
-            <Button variant="ghost" aria-disabled={saving || undefined} onClick={form.discard}>
+            <Button
+              ref={focusSaveOnDiscard}
+              variant="ghost"
+              aria-disabled={saving || undefined}
+              onClick={form.discard}
+            >
               Discard changes
             </Button>
           )}

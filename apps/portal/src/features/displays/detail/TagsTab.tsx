@@ -3,6 +3,7 @@ import { savedWords } from '../../../lib/writeFailure.ts';
 import { Button, WriteErrorNotice, Field } from '../../../ui/index.ts';
 import { TagPicker, type NewTagForm, type TagsResource } from '../../shared/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
+import { focusSaveOnDiscard } from './focusSaveOnDiscard.ts';
 
 export interface TagsTabProps {
   /** The screen tags of the organisation (`useTags('display')`, once for the page). */
@@ -77,6 +78,7 @@ export function TagsTab({ tags, form, create }: TagsTabProps) {
           </Button>
           {dirty && (
             <Button
+              ref={focusSaveOnDiscard}
               variant="ghost"
               aria-disabled={held || undefined}
               onClick={() => {

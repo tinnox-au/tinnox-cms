@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { isRefusedForAll } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -136,6 +136,7 @@ export function MoveToFolderDialog({
 }: MoveToFolderDialogProps) {
   const toast = useToast();
   const groupName = useId();
+  const newButton = useRef<HTMLButtonElement>(null);
   const subject = useOpening(open);
   // Decided as the dialog opens, as in TagsDialog.
   const canCreate = useAtOpening(subject, allowCreate);
@@ -408,11 +409,15 @@ export function MoveToFolderDialog({
                 testId={`${testId}-new-form`}
                 onClose={() => {
                   patch({ creating: false });
+                  window.requestAnimationFrame(() => {
+                    if (document.activeElement === document.body) newButton.current?.focus();
+                  });
                 }}
               />
             ) : (
               <div>
                 <Button
+                  ref={newButton}
                   variant="ghost"
                   icon={FolderPlus}
                   aria-disabled={locked || undefined}

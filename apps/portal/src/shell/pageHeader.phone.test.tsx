@@ -89,6 +89,45 @@ afterEach(async () => {
 });
 
 describe('the page header on a phone', () => {
+  it.each([
+    ['/schedules/:id', 'schedule-name'],
+    ['/playlists/:id', 'playlist-editor-name'],
+    ['/layouts/:id', 'layout-name'],
+    ['/apps/:id', 'app-editor-name'],
+  ] as const)('keeps draft names out of the page announcement on %s', async (path, field) => {
+    await setPageWidth(PHONE_WIDTHS[1], 800);
+    const screen = await open(PAGE_SCANS[path].at);
+    const name = screen.getByTestId(field);
+    await expect.element(name).toBeInTheDocument();
+    const title = header().title.textContent;
+    const announcement = screen.getByRole('status').filter({ hasText: title });
+    await expect.element(announcement).toBeInTheDocument();
+    await name.fill('New title');
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'New title' }))
+      .toBeVisible();
+    await expect.element(announcement).toBeInTheDocument();
+  });
+
+  it('announces a new name once it is saved, not when the save fails', async () => {
+    await setPageWidth(PHONE_WIDTHS[1], 800);
+    const screen = await open(PAGE_SCANS['/playlists/:id'].at);
+    const name = screen.getByTestId('playlist-editor-name');
+    await expect.element(name).toBeInTheDocument();
+    const old = header().title.textContent;
+    const announced = (title: string) => screen.getByRole('status').filter({ hasText: title });
+    const saved = await api.getPlaylist(ID(1));
+    vi.mocked(api.replacePlaylist).mockRejectedValueOnce(new Error('Down'));
+    await name.fill('New title');
+    await screen.getByTestId('playlist-editor-save').click();
+    await expect.element(screen.getByText('The draft was not saved')).toBeVisible();
+    await expect.element(announced(old)).toBeInTheDocument();
+    expect(announced('New title').elements()).toHaveLength(0);
+    vi.mocked(api.replacePlaylist).mockResolvedValue({ ...saved, name: 'New title' });
+    await screen.getByTestId('playlist-editor-save').click();
+    await expect.element(announced('New title')).toBeInTheDocument();
+  });
+
   it('Dashboard: the menu, the title and the global controls share the title line; the actions take the second', async () => {
     await setPageWidth(PHONE_WIDTHS[0], 800);
     const screen = await open('/dashboard');

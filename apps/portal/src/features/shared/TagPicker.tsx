@@ -1,5 +1,5 @@
 import type { TagDto } from '@tinnox/contracts';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { MAX_TAGS_PER_ITEM, resolveTags } from '../../lib/tagColours.ts';
 import { ChevronDown, ChevronUp, Tags } from '../../ui/icons.ts';
@@ -65,6 +65,7 @@ export function TagPicker({
   className,
 }: TagPickerProps) {
   const panelId = useId();
+  const picker = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(!collapsible);
   const chosenIds = new Set(value);
   const chosen = resolveTags(value, tags.byId);
@@ -78,8 +79,22 @@ export function TagPicker({
     );
   };
 
+  const focusAfterLastChip = () => {
+    // On a touch screen the search field would open the keyboard over the list, as in `Dialog`.
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const next =
+      showList && touch
+        ? picker.current
+        : picker.current?.querySelector<HTMLElement>(
+            showList ? '[role="combobox"]' : 'button[aria-expanded]',
+          );
+    next?.focus();
+  };
+
   return (
     <div
+      ref={picker}
+      tabIndex={-1}
       id={id}
       className={cx('tx-shared-tagpicker', className)}
       role="group"
@@ -106,6 +121,8 @@ export function TagPicker({
                     ? {}
                     : {
                         onRemove: () => {
+                          // ChipList handles neighbours, but leaves with the last chip.
+                          if (chosen.length === 1) focusAfterLastChip();
                           onChange(value.filter((other) => other !== tag.id));
                         },
                         removeLabel: `Remove tag ${tag.name}`,

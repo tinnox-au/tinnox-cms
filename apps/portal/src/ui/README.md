@@ -849,7 +849,7 @@ interface SelectionBarProps {
 </SelectionBar>
 ```
 
-Accessibility: renders nothing at zero. Floats at the bottom centre; the count is announced politely. Render it right after the list so Tab reaches it next. Toasts move up while it is showing. When the count, the actions and Clear do not fit the width the bar wraps onto more rows (a rounded bar instead of a pill); it never scrolls sideways.
+Accessibility: renders nothing at zero. Floats at the bottom centre; the count is announced politely. Render it right after the list so Tab reaches it next. Clear moves focus to the last ticked row on view, without scrolling the page, because the button goes with the bar. Toasts move up while it is showing. When the count, the actions and Clear do not fit the width the bar wraps onto more rows (a rounded bar instead of a pill); it never scrolls sideways.
 
 ## Card, CardHeader
 
