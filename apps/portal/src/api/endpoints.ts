@@ -48,6 +48,7 @@ import {
   WayfindingClosureListResponseSchema,
   WayfindingLinkDtoSchema,
   WayfindingLinkListResponseSchema,
+  WayfindingLinkOpensResponseSchema,
   WayfindingMapDtoSchema,
   WayfindingMapListResponseSchema,
   WayfindingMapScreensResponseSchema,
@@ -117,6 +118,8 @@ import {
   type WayfindingClosureListResponse,
   type WayfindingLinkCreate,
   type WayfindingLinkDto,
+  type WayfindingLinkOpensQuery,
+  type WayfindingLinkOpensResponse,
   type WayfindingMapCreate,
   type WayfindingMapDto,
   type WayfindingMapPatch,
@@ -324,6 +327,16 @@ export interface Endpoints {
   withdrawWayfindingMap(mapId: string, versionId: string): Promise<WayfindingMapDto>;
   /** Every link of the map, revoked ones too, oldest first. */
   listWayfindingLinks(mapId: string, signal?: AbortSignal): Promise<WayfindingLinkDto[]>;
+  getWayfindingLinkOpens(
+    mapId: string,
+    range: WayfindingLinkOpensQuery,
+    signal?: AbortSignal,
+  ): Promise<WayfindingLinkOpensResponse>;
+  getWayfindingLinkOpensExport(
+    mapId: string,
+    range: WayfindingLinkOpensQuery,
+    signal?: AbortSignal,
+  ): Promise<Blob>;
   createWayfindingLink(mapId: string, input: WayfindingLinkCreate): Promise<WayfindingLinkDto>;
   /** Revokes a link for good (`map.link`): its printed code stops working. */
   revokeWayfindingLink(id: string): Promise<WayfindingLinkDto>;
@@ -732,6 +745,20 @@ export function createEndpoints(client: ApiClient): Endpoints {
           WayfindingLinkListResponseSchema,
         )
       ).items;
+    },
+    getWayfindingLinkOpens(mapId, { from, to }, signal) {
+      const query = new URLSearchParams({ from, to }).toString();
+      return client.request(
+        get(`${ROUTES.wayfindingMapLinkOpens(mapId)}?${query}`, signal),
+        WayfindingLinkOpensResponseSchema,
+      );
+    },
+    getWayfindingLinkOpensExport(mapId, { from, to }, signal) {
+      const query = new URLSearchParams({ from, to }).toString();
+      return client.requestBlob({
+        ...get(`${ROUTES.wayfindingMapLinkOpensExport(mapId)}?${query}`, signal),
+        headers: { accept: 'text/csv, application/json' },
+      });
     },
     createWayfindingLink(mapId, input) {
       return client.request(

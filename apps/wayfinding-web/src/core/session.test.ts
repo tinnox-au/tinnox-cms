@@ -302,6 +302,47 @@ describe('following the position', () => {
     expect(viewSession(run([map.load, HEIGHT]), 0).positionNear).toBeNull();
   });
 
+  it('says no position that is too old or indoors, of the fix it says and of the newest', () => {
+    const map = world(KIOSK_LINE());
+    // A good one, then weak ones while walking away, then none.
+    const old = run([
+      map.load,
+      HEIGHT,
+      track,
+      fix(88, 5),
+      fix(80, 5, 3000, 32),
+      fix(70, 5, 5000, 32),
+    ]);
+    expect(viewSession(old, 10_000).positionNear?.[2]?.text).toContain('give or take 5 m');
+    expect(viewSession(old, 10_001).positionNear).toBeNull();
+
+    const { places } = shoppingCentre().map;
+    const dock = places.features.find(({ properties }) => properties.name === 'Loading Dock');
+    const [lon = 0, lat = 0] = dock?.geometry.coordinates ?? [];
+    const outside = (accuracyM: number, at: number): SessionEvent => ({
+      type: 'fix_received',
+      fix: { lon, lat, accuracyM, at },
+    });
+    // 22 m to the south, through the centre's wall.
+    const inside = (accuracyM: number, at: number): SessionEvent => ({
+      type: 'fix_received',
+      fix: { lon, lat: lat - 0.0002, accuracyM, at },
+    });
+    const nearDock = (...fixes: SessionEvent[]) =>
+      viewSession(
+        run([
+          { type: 'map_loaded', checked: shoppingCentre() },
+          { type: 'level_shown', ref: 'outside' },
+          track,
+          ...fixes,
+        ]),
+        1000,
+      ).positionNear;
+    expect(nearDock(outside(5, 0), outside(32, 1000))?.[1]?.text).toBe('Loading Dock');
+    expect(nearDock(inside(5, 0), outside(32, 1000))).toBeNull();
+    expect(nearDock(outside(5, 0), inside(32, 1000))).toBeNull();
+  });
+
   it('never says that the position is on a level: GPS does not know it', () => {
     const { places } = shoppingCentre().map;
     const gate = places.features.find(({ properties }) => properties.name === 'Main Gate');

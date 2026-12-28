@@ -28,6 +28,7 @@ import { routes } from './App.tsx';
 import {
   DIRECTORY_PAGE_SCANS,
   LICENCE_SCANS,
+  LINK_OPENS_SCANS,
   MID_WIDTH,
   MID_WIDTH_PAGES,
   PAGE_SCANS,
@@ -235,6 +236,15 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
         expect(scan, `no scan for ${path}`).toBeDefined();
         if (scan === undefined) return;
         await scanPage(scan, scheme, { width: MID_WIDTH });
+      });
+    }
+  }
+
+  for (const scheme of SCHEMES) {
+    for (const scan of LINK_OPENS_SCANS) {
+      it(`${scan.name} (${scheme})`, async () => {
+        scan.serve();
+        await scanPage(scan, scheme);
       });
     }
   }

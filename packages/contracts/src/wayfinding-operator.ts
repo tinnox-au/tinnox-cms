@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { Sha256HexSchema, UtcTimestampSchema, UuidSchema } from './ids.ts';
+import { LocalDateSchema, Sha256HexSchema, UtcTimestampSchema, UuidSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
+import { playbackRangeDays } from './playback.ts';
 import { labelSchema, WELL_FORMED_TEXT } from './text.ts';
 import {
   WAYFINDING_LINK_LABEL_MAX_LENGTH,
@@ -276,6 +277,39 @@ export const WayfindingLinkListResponseSchema = z
   .object({ items: z.array(WayfindingLinkDtoSchema).max(WAYFINDING_LINKS_PER_ORG_MAX) })
   .strict();
 export type WayfindingLinkListResponse = z.infer<typeof WayfindingLinkListResponseSchema>;
+
+/** Both forms of the report refuse a larger range or result, never a partial file. */
+export const WAYFINDING_LINK_OPENS_MAX_DAYS = 92;
+export const WAYFINDING_LINK_OPENS_MAX_ROWS = 5_000;
+
+export const WayfindingLinkOpensQuerySchema = z
+  .object({ from: LocalDateSchema, to: LocalDateSchema })
+  .strict()
+  .refine(({ from, to }) => from <= to, {
+    path: ['to'],
+    message: 'Choose an end date on or after the start date.',
+  })
+  .refine(({ from, to }) => playbackRangeDays(from, to) <= WAYFINDING_LINK_OPENS_MAX_DAYS, {
+    path: ['to'],
+    message: `Choose up to ${String(WAYFINDING_LINK_OPENS_MAX_DAYS)} days, including both dates.`,
+  });
+export type WayfindingLinkOpensQuery = z.infer<typeof WayfindingLinkOpensQuerySchema>;
+
+/** Link labels need not be unique. The id distinguishes rows without exposing the token. */
+const WayfindingLinkOpensRowSchema = z
+  .object({
+    day: LocalDateSchema,
+    linkId: UuidSchema,
+    label: z.string().min(1).max(WAYFINDING_LINK_LABEL_MAX_LENGTH),
+    opens: z.number().int().positive(),
+  })
+  .strict();
+export type WayfindingLinkOpensRow = z.infer<typeof WayfindingLinkOpensRowSchema>;
+
+export const WayfindingLinkOpensResponseSchema = z
+  .object({ rows: z.array(WayfindingLinkOpensRowSchema).max(WAYFINDING_LINK_OPENS_MAX_ROWS) })
+  .strict();
+export type WayfindingLinkOpensResponse = z.infer<typeof WayfindingLinkOpensResponseSchema>;
 
 /** How many screens `GET /api/wayfinding/maps/:id/screens` names; the rest are counted. */
 export const WAYFINDING_OLDER_SCREENS_LISTED = 5;
