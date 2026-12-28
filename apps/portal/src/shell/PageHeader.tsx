@@ -127,10 +127,10 @@ export function PageMain({ children }: { readonly children: ReactNode }) {
 }
 
 /** Sets the document title and tells the shell which page is showing. */
-export function usePageFrame(documentTitleText: string): void {
+export function usePageFrame(documentTitleText: string, announce = true): void {
   const { announcePage } = useShell();
   useDocumentTitle(documentTitleText);
   useEffect(() => {
-    announcePage(documentTitleText);
-  }, [announcePage, documentTitleText]);
+    if (announce) announcePage(documentTitleText);
+  }, [announce, announcePage, documentTitleText]);
 }

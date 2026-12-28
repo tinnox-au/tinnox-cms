@@ -1,5 +1,5 @@
 import { ROUTES, type DocumentPageException, type Limits } from '@tinnox/contracts';
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { exceptionsFromRows, pageRowsFrom, type PageRow } from '../../../lib/documentItem.ts';
 import { formatDurationMs } from '../../../lib/format.ts';
 import { countLabel } from '../../../lib/listView.ts';
@@ -42,8 +42,11 @@ export function DocumentPagesDialog({
 }: DocumentPagesDialogProps) {
   const [rows, setRows] = useState<readonly PageRow[]>(() => pageRowsFrom(pageCount, exceptions));
   const [attempted, setAttempted] = useState(false);
+  const pages = useRef<HTMLOListElement>(null);
+  const problemId = useId();
   const result = exceptionsFromRows(rows, pageDurationMs, limits);
   const shown = attempted && !result.ok ? result : null;
+  const skipProblem = shown?.form ?? null;
 
   const change = (page: number, next: Partial<PageRow>) => {
     setRows((current) => current.map((row) => (row.page === page ? { ...row, ...next } : row)));
@@ -75,7 +78,15 @@ export function DocumentPagesDialog({
               data-testid="playlist-editor-pages-apply"
               onClick={() => {
                 setAttempted(true);
-                if (!result.ok) return;
+                if (!result.ok) {
+                  // The first invalid time or Skip box takes focus once its message is in place.
+                  window.requestAnimationFrame(() => {
+                    pages.current
+                      ?.querySelector<HTMLInputElement>('[aria-invalid="true"]')
+                      ?.focus();
+                  });
+                  return;
+                }
                 onApply(result.exceptions);
                 onClose();
               }}
@@ -86,8 +97,12 @@ export function DocumentPagesDialog({
         </>
       }
     >
-      {shown !== null && shown.form !== null && <Banner tone="danger">{shown.form}</Banner>}
-      <ol className="tx-playlist-editor-pages" data-testid="playlist-editor-pages">
+      {skipProblem !== null && (
+        <Banner tone="danger">
+          <span id={problemId}>{skipProblem}</span>
+        </Banner>
+      )}
+      <ol ref={pages} className="tx-playlist-editor-pages" data-testid="playlist-editor-pages">
         {rows.map((row) => (
           <li
             key={row.page}
@@ -130,6 +145,8 @@ export function DocumentPagesDialog({
             </Field>
             <Checkbox
               label={`Skip page ${String(row.page)}`}
+              aria-invalid={skipProblem === null ? undefined : true}
+              aria-describedby={skipProblem === null ? undefined : problemId}
               checked={row.skip}
               disabled={readOnly}
               className="tx-playlist-editor-pages__skip"

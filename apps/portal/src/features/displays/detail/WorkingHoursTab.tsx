@@ -19,6 +19,7 @@ import {
   TextInput,
 } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
+import { focusSaveOnDiscard } from './focusSaveOnDiscard.ts';
 
 const FORM_ERROR_ID = 'screen-detail-hours-form-error';
 
@@ -184,7 +185,12 @@ export function WorkingHoursTab({ site, form }: WorkingHoursTabProps) {
             Save working hours
           </Button>
           {dirty && (
-            <Button variant="ghost" aria-disabled={saving || undefined} onClick={discard}>
+            <Button
+              ref={focusSaveOnDiscard}
+              variant="ghost"
+              aria-disabled={saving || undefined}
+              onClick={discard}
+            >
               Discard changes
             </Button>
           )}

@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
-import { draftsOf, InsideEditorPage, type EditorDrafts } from '../hooks/useDraftSave.ts';
+import {
+  draftsOf,
+  InsideEditorPage,
+  leaveStateOf,
+  type EditorDrafts,
+} from '../hooks/useDraftSave.ts';
 import { AccountMenu } from './AccountMenu.tsx';
 import { DraftLeaveGuard } from './DraftLeaveGuard.tsx';
 import { PageHeader, PageMain, usePageFrame, type PageBackLink } from './PageHeader.tsx';
@@ -45,8 +50,9 @@ export function EditorPage({
   drafts,
   children,
 }: EditorPageProps) {
-  usePageFrame(documentTitle ?? title);
   const guarded = draftsOf(drafts);
+  // An editor's title can follow typing. Keep the page announcement at the saved name.
+  usePageFrame(documentTitle ?? title, !guarded.some((draft) => leaveStateOf(draft).blocks));
   const hasStatus = status !== undefined && status !== null && status !== false;
   const hasActions = actions !== undefined && actions !== null && actions !== false;
   return (

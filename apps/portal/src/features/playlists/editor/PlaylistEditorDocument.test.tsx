@@ -122,6 +122,17 @@ describe('PlaylistEditor: a document item (CMS-17)', () => {
       .toHaveTextContent('Plays as 2 items on screens: each page of a document counts as one.');
   });
 
+  it('focuses the first invalid page time on Apply', async () => {
+    const screen = await renderAsEditor();
+    await screen.getByTestId('playlist-editor-item-pages').click();
+    const dialog = screen.getByTestId('playlist-editor-pages-dialog');
+    const time = dialog.getByRole('textbox', { name: /Own time for page 2/ });
+    await time.fill('0');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect.element(time).toHaveFocus();
+    await expect.element(time).toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('refuses to apply a panel that skips every page', async () => {
     const screen = await renderAsEditor();
     await screen.getByTestId('playlist-editor-item-pages').click();
@@ -134,5 +145,17 @@ describe('PlaylistEditor: a document item (CMS-17)', () => {
       .element(dialog.getByText('Every page is skipped. Play at least one page.'))
       .toBeVisible();
     await expect.element(dialog).toBeInTheDocument();
+    const first = dialog.getByRole('checkbox', { name: 'Skip page 1' });
+    await expect.element(first).toHaveFocus();
+    for (const page of [1, 2, 3]) {
+      const skip = dialog.getByRole('checkbox', { name: `Skip page ${String(page)}` });
+      await expect.element(skip).toHaveAttribute('aria-invalid', 'true');
+      await expect
+        .element(skip)
+        .toHaveAccessibleDescription('Every page is skipped. Play at least one page.');
+    }
+    await first.click();
+    await expect.element(first).not.toHaveAttribute('aria-invalid');
+    await expect.element(first).not.toHaveAttribute('aria-describedby');
   });
 });

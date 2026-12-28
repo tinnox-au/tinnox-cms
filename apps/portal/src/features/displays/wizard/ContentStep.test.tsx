@@ -1,6 +1,7 @@
 import type { DisplayDto, PlaylistSummaryDto, SiteDto } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider, useParams } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { heldReads, type HeldReads } from '../../../hooks/heldReads.test-support.ts';
 import { wizardPath } from '../../../lib/screenWizard.ts';
@@ -10,12 +11,15 @@ import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { DisplayWizardPage } from '../DisplayWizardPage.tsx';
 
-const { getDisplay, listSites, listPlaylists } = vi.hoisted(() => ({
+const { getDisplay, patchDisplay, listSites, listPlaylists } = vi.hoisted(() => ({
   getDisplay: vi.fn<(id: string) => Promise<DisplayDto>>(),
+  patchDisplay: vi.fn<() => Promise<DisplayDto>>(),
   listSites: vi.fn<() => Promise<SiteDto[]>>(),
   listPlaylists: vi.fn<(signal?: AbortSignal) => Promise<PlaylistSummaryDto[]>>(),
 }));
-vi.mock('../../../api/index.ts', () => ({ api: { getDisplay, listSites, listPlaylists } }));
+vi.mock('../../../api/index.ts', () => ({
+  api: { getDisplay, patchDisplay, listSites, listPlaylists },
+}));
 vi.mock('../../../shell/EditorPage.tsx', () => ({
   EditorPage: ({ title, children }: EditorPageProps) => (
     <>
@@ -114,6 +118,21 @@ async function answerPlaylists(value: PlaylistSummaryDto[]) {
 
 afterEach(() => {
   vi.resetAllMocks();
+});
+
+it.each(['button', 'row'])('focuses Finish after assigning from the %s', async (from) => {
+  patchDisplay.mockResolvedValue({
+    ...DISPLAY,
+    assignedPlaylist: { id: PLAYLIST.id, name: PLAYLIST.name },
+  });
+  const screen = await openContentStep();
+  await answerPlaylists([PLAYLIST]);
+  const row = screen.getByRole('radio', { name: /Foyer loop/ });
+  await row.click();
+  if (from === 'row') await userEvent.type(row, '{Enter}');
+  else await screen.getByRole('button', { name: 'Assign playlist' }).click();
+  await expect.element(screen.getByTestId('screen-wizard-finish')).toBeVisible();
+  await expect.element(screen.getByTestId('screen-wizard-finish')).toHaveFocus();
 });
 
 // The browser journey's B5 (tests/e2e/01-journey.spec.ts, `finishWizardWithNoPlaylists` in

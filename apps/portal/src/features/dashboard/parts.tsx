@@ -47,7 +47,6 @@ export function StaleNotice({ error, age, onRetry }: StaleNoticeProps) {
   return (
     <Banner
       tone="warn"
-      live="polite"
       title="Some figures may be out of date"
       className="tx-dashboard-stale"
       actions={
@@ -57,8 +56,10 @@ export function StaleNotice({ error, age, onRetry }: StaleNoticeProps) {
       }
     >
       <p data-testid="dashboard-stale">
-        The last refresh did not complete: {message}{' '}
-        {code !== null && <span className="tx-code">{code}</span>}
+        <span role="status">
+          The last refresh did not complete: {message}{' '}
+          {code !== null && <span className="tx-code">{code}</span>}
+        </span>
         {age !== null && <> The figures shown were read {age}.</>}
       </p>
     </Banner>

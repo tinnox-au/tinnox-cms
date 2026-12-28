@@ -89,6 +89,26 @@ afterEach(async () => {
 });
 
 describe('the page header on a phone', () => {
+  it.each([
+    ['/schedules/:id', 'schedule-name'],
+    ['/playlists/:id', 'playlist-editor-name'],
+    ['/layouts/:id', 'layout-name'],
+    ['/apps/:id', 'app-editor-name'],
+  ] as const)('keeps draft names out of the page announcement on %s', async (path, field) => {
+    await setPageWidth(PHONE_WIDTHS[1], 800);
+    const screen = await open(PAGE_SCANS[path].at);
+    const name = screen.getByTestId(field);
+    await expect.element(name).toBeInTheDocument();
+    const title = header().title.textContent;
+    const announcement = screen.getByRole('status').filter({ hasText: title });
+    await expect.element(announcement).toBeInTheDocument();
+    await name.fill('New title');
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'New title' }))
+      .toBeVisible();
+    await expect.element(announcement).toBeInTheDocument();
+  });
+
   it('Dashboard: the menu, the title and the global controls share the title line; the actions take the second', async () => {
     await setPageWidth(PHONE_WIDTHS[0], 800);
     const screen = await open('/dashboard');

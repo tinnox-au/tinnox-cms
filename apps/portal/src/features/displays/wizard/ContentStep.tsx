@@ -1,5 +1,5 @@
 import type { DisplayDto, PlaylistSummaryDto } from '@tinnox/contracts';
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
 import { assignedContent } from '../../../lib/assignedContent.ts';
@@ -93,10 +93,24 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
     playlists.find((playlist) => playlist.id === assignedId) ?? null,
   );
 
+  const assigning = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (busy || assigning.current === null) return;
+    // Finish replaces Assign. Leave focus alone if the person moved on during the save.
+    if (assignedId === assigning.current && document.activeElement === document.body) {
+      elementByTestId('screen-wizard-finish')()?.focus();
+    }
+    assigning.current = null;
+  }, [assignedId, busy]);
+
   const assign = () => {
     // Enter on a playlist row comes here too, so the role is checked here, not only by hiding.
     if (!canAssign || busy || chosen === null || action !== 'assign') return;
-    form.submit();
+    if (form.submit()) {
+      assigning.current = chosen;
+      // Enter on a row disables its radio while the save is in flight.
+      elementByTestId('screen-wizard-assign')()?.focus();
+    }
   };
 
   return (

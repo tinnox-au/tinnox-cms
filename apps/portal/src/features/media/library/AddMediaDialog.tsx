@@ -34,6 +34,15 @@ import type { UploadQueue } from './useUploadQueue.ts';
 
 type AddTab = 'upload' | 'stock' | 'audio';
 
+// Queue actions disappear as a file changes state. Return to Choose files only if
+// the departing button still has focus, including when an upload finishes by itself.
+function focusChooserOnRemoval(button: HTMLButtonElement | null) {
+  return () => {
+    if (button === null || button !== document.activeElement) return;
+    button.closest('dialog')?.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
+  };
+}
+
 const TABS: readonly TabItem<AddTab>[] = [
   { id: 'upload', label: 'Upload' },
   {
@@ -126,6 +135,7 @@ export function AddMediaDialog({
         <>
           {queue.entries.some(isFinished) && (
             <Button
+              ref={focusChooserOnRemoval}
               variant="ghost"
               onClick={queue.clearFinished}
               data-testid="media-library-upload-clear"
@@ -270,6 +280,7 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
           )}
           {(entry.status === 'queued' || entry.status === 'uploading') && (
             <Button
+              ref={focusChooserOnRemoval}
               size="sm"
               variant="ghost"
               icon={X}
@@ -283,6 +294,7 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
           )}
           {(entry.status === 'failed' || entry.status === 'cancelled') && (
             <Button
+              ref={focusChooserOnRemoval}
               size="sm"
               variant="ghost"
               icon={RotateCcw}
@@ -297,6 +309,7 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
           {entry.status === 'unconfirmed' && (
             // Not a blind "Try again": the file may be stored already (D21).
             <Button
+              ref={focusChooserOnRemoval}
               size="sm"
               variant="ghost"
               icon={RotateCcw}

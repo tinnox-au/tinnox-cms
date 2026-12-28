@@ -4,20 +4,28 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import type { UploadHandle, UploadOutcome } from '../../../api/upload.ts';
+import { heldReads } from '../../../hooks/heldReads.test-support.ts';
 import { ID, media } from '../../../lib/mediaLibrary.test-support.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { MediaLibrary } from './MediaLibrary.tsx';
 
-const { listMedia, listFolders, listTags, deleteFolder } = vi.hoisted(() => ({
-  listMedia: vi.fn<() => Promise<MediaListResponse>>(),
-  listFolders: vi.fn<() => Promise<FolderDto[]>>(),
-  listTags: vi.fn<() => Promise<TagDto[]>>(),
-  deleteFolder: vi.fn<(id: string) => Promise<void>>(),
-}));
+const { listMedia, listFolders, listTags, deleteFolder, createFolder, uploadMedia } = vi.hoisted(
+  () => ({
+    listMedia: vi.fn<() => Promise<MediaListResponse>>(),
+    listFolders: vi.fn<() => Promise<FolderDto[]>>(),
+    listTags: vi.fn<() => Promise<TagDto[]>>(),
+    deleteFolder: vi.fn<(id: string) => Promise<void>>(),
+    createFolder: vi.fn<() => Promise<FolderDto>>(),
+    uploadMedia: vi.fn<() => UploadHandle>(),
+  }),
+);
+vi.mock('../../../api/upload.ts', () => ({ uploadMedia }));
 vi.mock('../../../api/index.ts', () => ({
-  api: { listMedia, listFolders, listTags, deleteFolder },
+  api: { listMedia, listFolders, listTags, deleteFolder, createFolder },
+  apiClient: {},
 }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../../shell/Page.tsx', () => ({
@@ -45,7 +53,7 @@ const ARCHIVE = folder(1, 'Archive');
 const BANNERS = folder(2, 'Banners');
 const CAMPAIGNS = folder(3, 'Campaigns');
 
-async function renderLibrary(folders: FolderDto[], chosen: FolderDto) {
+async function renderLibrary(folders: FolderDto[], chosen?: FolderDto) {
   listMedia.mockResolvedValue({
     items: [media(5, 'image')],
     storage: { usedBytes: 0, limitBytes: 1_000_000 },
@@ -54,7 +62,7 @@ async function renderLibrary(folders: FolderDto[], chosen: FolderDto) {
   listTags.mockResolvedValue([]);
   // A data router: the library blocks leaving while files upload (useBlocker).
   const router = createMemoryRouter([{ path: '/media', element: <MediaLibrary kind="all" /> }], {
-    initialEntries: [`/media?folder=${chosen.id}`],
+    initialEntries: [chosen === undefined ? '/media' : `/media?folder=${chosen.id}`],
   });
   return render(
     <WithSession role="admin">
@@ -69,6 +77,63 @@ async function renderLibrary(folders: FolderDto[], chosen: FolderDto) {
 
 afterEach(() => {
   vi.resetAllMocks();
+});
+
+describe('MediaLibrary: keyboard focus', () => {
+  it('returns focus to Search media when Clear removes the selection bar', async () => {
+    const screen = await renderLibrary([]);
+    await screen.getByRole('checkbox', { name: 'Select file-5.png' }).click();
+    const bar = screen.getByRole('region', { name: 'Selected files' });
+    await bar.getByRole('button', { name: 'Clear' }).click();
+    await expect.element(bar).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('media-library-search')).toHaveFocus();
+  });
+
+  it.each(['cancel', 'create'])(
+    'returns to New folder after %s in Move to folder',
+    async (action) => {
+      createFolder.mockResolvedValue(BANNERS);
+      const screen = await renderLibrary([ARCHIVE]);
+      await screen.getByRole('checkbox', { name: 'Select file-5.png' }).click();
+      await screen.getByTestId('media-library-bulk-move').click();
+      const dialog = screen.getByRole('dialog');
+      const add = dialog.getByRole('button', { name: 'New folder' });
+      await add.click();
+      const name = dialog.getByRole('textbox', { name: 'Name of the new folder' });
+      await expect.element(name).toHaveFocus();
+      if (action === 'cancel') {
+        await userEvent.type(name, '{Escape}');
+      } else {
+        listFolders.mockResolvedValue([ARCHIVE, BANNERS]);
+        await userEvent.type(name, 'Banners{Enter}');
+        await expect.element(dialog.getByRole('radio', { name: /Banners/ })).toBeChecked();
+      }
+      await expect.element(add).toHaveFocus();
+    },
+  );
+
+  it.each(['Cancel', 'Try again for Banner.png', 'Clear finished'])(
+    'keeps focus in Add media after %s',
+    async (action) => {
+      uploadMedia.mockImplementation(() => {
+        const upload = heldReads<UploadOutcome>();
+        return {
+          done: upload.read(),
+          cancel: () => upload.all()[0]?.answer({ kind: 'cancelled' }),
+        };
+      });
+      const screen = await renderLibrary([]);
+      await screen.getByTestId('media-library-add').click();
+      const dialog = screen.getByRole('dialog');
+      await userEvent.upload(
+        dialog.getByTestId('media-library-file-input'),
+        new File(['image'], 'Banner.png', { type: 'image/png' }),
+      );
+      await dialog.getByRole('button', { name: 'Cancel upload of Banner.png' }).click();
+      if (action !== 'Cancel') await dialog.getByRole('button', { name: action }).click();
+      await expect.element(dialog.getByRole('button', { name: 'Choose files' })).toHaveFocus();
+    },
+  );
 });
 
 describe('MediaLibrary: folders', () => {

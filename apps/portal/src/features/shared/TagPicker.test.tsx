@@ -1,4 +1,5 @@
 import type { TagDto } from '@tinnox/contracts';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { TagPicker } from './TagPicker.tsx';
@@ -25,6 +26,25 @@ const TAGS: TagsResource = {
   reload: () => undefined,
   added: () => undefined,
 };
+
+function WithOneTag({ collapsible }: { readonly collapsible: boolean }) {
+  const [value, setValue] = useState<readonly string[]>([LOBBY.id]);
+  return <TagPicker tags={TAGS} value={value} onChange={setValue} collapsible={collapsible} />;
+}
+
+describe('TagPicker: removing the last tag', () => {
+  it('returns focus to the toggle when the list is closed', async () => {
+    const screen = await render(<WithOneTag collapsible />);
+    await screen.getByRole('button', { name: 'Remove tag Lobby' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Add or remove tags' })).toHaveFocus();
+  });
+
+  it('returns focus to the search field when the list is open', async () => {
+    const screen = await render(<WithOneTag collapsible={false} />);
+    await screen.getByRole('button', { name: 'Remove tag Lobby' }).click();
+    await expect.element(screen.getByRole('combobox')).toHaveFocus();
+  });
+});
 
 describe('TagPicker: read-only', () => {
   it('shows the chosen chips only, without the list, even when not collapsible (SCR-18)', async () => {

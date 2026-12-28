@@ -1116,6 +1116,7 @@ export function ScreensList() {
             label="Selected screens"
             onClear={() => {
               setSelected(new Set());
+              elementByTestId('screens-search')()?.focus();
             }}
           >
             {canAssign && (

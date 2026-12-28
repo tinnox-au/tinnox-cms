@@ -43,6 +43,7 @@ import {
   TextInput,
 } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
+import { focusSaveOnDiscard } from './focusSaveOnDiscard.ts';
 import { CanvasFrame } from './CanvasFrame.tsx';
 import type { CanvasForm } from './useScreenDrafts.ts';
 
@@ -345,6 +346,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
               </Button>
               {dirty && (
                 <Button
+                  ref={focusSaveOnDiscard}
                   variant="ghost"
                   aria-disabled={saving || undefined}
                   onClick={discard}

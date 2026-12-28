@@ -88,12 +88,16 @@ const PAIRED_STATUS: DeliveryStatusView = {
 
 async function renderDetail(
   role: Role,
-  options: { readonly status?: DeliveryStatusView; readonly onReload?: () => void } = {},
+  options: {
+    readonly status?: DeliveryStatusView;
+    readonly onReload?: () => void;
+    readonly tags?: TagDto[];
+  } = {},
 ) {
   // Without one the status stays loading: the menu does not wait for it.
   if (options.status === undefined) getDisplayStatus.mockReturnValue(new Promise(() => undefined));
   else getDisplayStatus.mockResolvedValue(options.status);
-  listTags.mockResolvedValue([]);
+  listTags.mockResolvedValue(options.tags ?? []);
   const router = createMemoryRouter(
     [
       {
@@ -126,6 +130,42 @@ async function renderDetail(
 
 afterEach(() => {
   vi.resetAllMocks();
+});
+
+describe('ScreenDetail: discarding changes', () => {
+  it.each(['details', 'canvas', 'tags', 'working-hours', 'alerts'])(
+    'keeps focus on the %s form when Discard disappears',
+    async (form) => {
+      const { screen } = await renderDetail('editor', {
+        tags: [{ id: ID(20), scope: 'display', name: 'Level 1', colour: 'teal', usageCount: 0 }],
+      });
+      switch (form) {
+        case 'details':
+          await screen.getByTestId('screen-detail-name').fill('Foyer');
+          break;
+        case 'canvas':
+          await screen.getByRole('tab', { name: 'Canvas' }).click();
+          await screen.getByTestId('screen-detail-canvas-width').fill('1280');
+          break;
+        case 'tags':
+          await screen.getByRole('tab', { name: 'Tags' }).click();
+          await screen.getByRole('option', { name: 'Level 1' }).click();
+          break;
+        case 'working-hours':
+          await screen.getByRole('tab', { name: 'Working hours' }).click();
+          await screen.getByTestId('screen-detail-always-on').click();
+          break;
+        case 'alerts':
+          await screen.getByRole('tab', { name: 'Alerts' }).click();
+          await screen.getByTestId('screen-detail-alert-back').click();
+          break;
+      }
+      const discard = screen.getByRole('button', { name: /^Discard/ });
+      await discard.click();
+      await expect.element(discard).not.toBeInTheDocument();
+      await expect.element(screen.getByTestId(`screen-detail-${form}-save`)).toHaveFocus();
+    },
+  );
 });
 
 describe('ScreenDetail: "Delete screen"', () => {

@@ -23,6 +23,7 @@ import {
   useToast,
 } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
+import { focusSaveOnDiscard } from './focusSaveOnDiscard.ts';
 import type { DetailsForm } from './useScreenDrafts.ts';
 
 export interface DetailsCardProps {
@@ -146,6 +147,7 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
             </Button>
             {dirty && (
               <Button
+                ref={focusSaveOnDiscard}
                 variant="ghost"
                 aria-disabled={saving || undefined}
                 onClick={discard}
