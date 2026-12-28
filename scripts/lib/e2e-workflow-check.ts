@@ -27,10 +27,10 @@
 //     the API's log, the sign-in states and the one-time-code steps (SEC-4 of the group D review).
 // GitHub's own behaviour (how a skipped or filtered required check reports, how a matrix job is
 // named, that an `always()` job runs after a cancellation, what needs.*.result holds) is
-// unverified pending runtime (D14); these rules keep the workflow away from the first two. Not
-// read: the shell of the last step, which an edit could make pass whatever the parts did. No
-// expression, key or cron is validated, and actionlint is not installed (CI-5 of the review of
-// 2026-11-29): residual RES-51 in docs/security/controls.json.
+// unverified pending runtime (D14). The separate check:workflows runs pinned actionlint on
+// expressions, keys and cron schedules (CI-5). Neither check reads the shell in workflows,
+// including the last step here, which an edit could make pass whatever the parts did.
+// See RES-51 in docs/security/controls.json.
 import { PARTS_DIR } from './e2e-parts.ts';
 import {
   NEEDS_RESULTS,

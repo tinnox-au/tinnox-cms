@@ -51,6 +51,7 @@
     "check:sast": "tsx scripts/check-sast.ts",
     "check:shortcuts": "tsx scripts/shortcuts.ts",
     "check:test-results": "tsx scripts/check-test-results.ts",
+    "check:workflows": "tsx scripts/check-workflows.ts",
     "mutations": "tsx scripts/mutations.ts",
     "scan:secrets": "node --disable-warning=ExperimentalWarning scripts/scan-secrets.mjs",
     "reset": "node scripts/reset-dev.mjs",

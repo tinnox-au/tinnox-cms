@@ -2198,7 +2198,7 @@
       "findings": [
         "RES-51"
       ],
-      "reason": "The D14 shape check of .github/workflows/e2e.yml validates no expression, key or cron, and actionlint is not installed; step 37 adds one or records this before the check is required (CI-5 of the group D review).",
+      "reason": "The D14 shape check and check:workflows leave workflow shell scripts unchecked, including the End-to-end job's last step, which could pass even if a part failed. Neither verifies GitHub's runtime behaviour (CI-5).",
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
