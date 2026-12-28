@@ -221,7 +221,6 @@ None.
 | CMS-110 | 18 Dec | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | #210 |
 | CMS-109 | 17 Dec | Portal keeps its scroll position when a page changes its own tab or filter (screen tabs jumped to the top) | #203 |
 | CMS-97 | 16 Dec | Screens table scrolls sideways by 12 px at 390 px phone width | #197 |
-| CMS-96 | 14 Dec | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | #188 |
 
 ## Parked
 
@@ -445,14 +444,6 @@ from: CMS-84
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
 - 14 Dec: 14 Dec: PR 171 merged 13 Dec and released to test 13 Dec. Left: the fixes reach Linux devices only in the next player release; the corner not yet seen on the cabinet; Michael's choice a-d (resetting a revoked player without a pointer, PR 171 body)
-
-### CMS-96
-
-**Notes**
-- 14 Dec: PR 188 merged to main 14 Dec, with a copy of PR 187's secret-scan allow-list so main's scan passes again. Not deployed to test yet; done once the Deploy run is approved and the phone pages are checked there.
-
-**Evidence**
-Deploy run 14 Dec succeeded; test's portal files carry all five changes (Screens add button and Content width, Alerts address wrap, report end padding, editor library order). Signed-in pages on a phone not viewed on test.
 
 ### CMS-97
 
@@ -864,9 +855,8 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 24 Dec: Michael, 24 Dec: Pi-only trims and smaller boot and data partitions go in, each revertible; a release is refused until a bench Pi pass is recorded. The build container's resolv.conf in the image and every confirmed review finding are fixed in this batch.
 - 24 Dec: Michael, 24 Dec, on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
-- 28 Dec: PR 404 open, part 1 (main line S01-S19, kiosk and tools lanes); all checks passed on GitHub. Contents lane done. Main line (removals), web and setup lanes still run locally; part 2 follows.
-- 28 Dec: Michael, 28 Dec: finish the running lanes on Opus 5.6, then pause; resume when the Fable allowance resets on 3 Jan. Resume order is in the build ledger.
-- 28 Dec: PR 404 (part 1) merged 28 Dec. Part 2 is still on local branches.
+- 28 Dec: PR 404 (part 1) merged. Michael, 28 Dec: finish the running lanes on Opus 5.6, then pause; resume when the Fable allowance resets on 3 Jan.
+- 29 Dec: paused. All lanes finished, on local branches. Next: Fable reviews, join, documents, part 2 PR, bench run. Order in the build ledger.
 
 ### CMS-165
 from: CMS-161
