@@ -1200,6 +1200,9 @@ from: CMS-206
 ### CMS-213
 from: CMS-206
 
+**Notes**
+- 28 Dec: First add four fixed tests that the last review of 408 found missing (the code is right). 1: a hidden place, or one on another level, never decides whether a room's name is the only one on its level.
+
 ### CMS-214
 from: CMS-206
 
