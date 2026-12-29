@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 256
+next_id: 257
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -63,6 +63,7 @@ None.
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
 | CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | proposed | - | 29 Dec |
+| CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | proposed | - | 29 Dec |
 
 ## To do
 
