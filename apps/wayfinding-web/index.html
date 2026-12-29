@@ -167,6 +167,7 @@
           <div role="status" aria-atomic="false">
             <p id="map-message" class="map-message" hidden></p>
             <p id="wake-note" class="wake-note" hidden></p>
+            <p id="stop-message" class="stop-message" hidden></p>
           </div>
           <p id="closure-note" class="closure-note" hidden></p>
         </div>
@@ -190,7 +191,25 @@
         <div id="choose-panel" class="choose-panel">
           <div id="start-picker" hidden></div>
           <div id="destination-picker" hidden></div>
+          <div id="stop-picker" hidden></div>
         </div>
+
+        <!-- The stops stay available even when there are no steps. The count is not live. -->
+        <div class="stop-actions">
+          <button
+            id="add-stop"
+            class="stop-button"
+            type="button"
+            aria-expanded="false"
+            aria-controls="stop-picker"
+            hidden
+          >
+            Add a stop
+          </button>
+          <button id="next-stop" class="stop-button" type="button" hidden>Next stop</button>
+        </div>
+        <p id="stop-note" class="stop-note" hidden></p>
+        <ol id="stops" class="stops" aria-label="Stops" hidden></ol>
 
         <section id="steps-panel" class="steps-panel" aria-labelledby="steps-heading" hidden>
           <h2 id="steps-heading" class="visually-hidden">Directions</h2>
