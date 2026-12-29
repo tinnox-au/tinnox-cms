@@ -288,8 +288,8 @@ const EnvSchema = z.object({
     .optional(),
   /**
    * TINNOX staff who get the rollback alert of a Linux player update (design 14.4): e-mail
-   * addresses, comma separated. Optional: with none the alert is still claimed and audited, and
-   * nothing is mailed.
+   * addresses, comma separated. Optional: with none no alert is claimed, audited or mailed, and
+   * the log says that one waits (alerts.ts).
    */
   PLAYER_UPDATE_ALERT_EMAILS: csv.pipe(
     z.array(z.string().max(254).regex(EMAIL_ADDRESS, 'must be e-mail addresses')).max(20),
@@ -502,9 +502,11 @@ export interface AppConfig {
 }
 
 /**
- * The SMTP hosts whose provider has passed the data-location review under DEC-13 (contract,
- * sub-processors, support location: item 4 of the pre-customer-release checklist in
- * docs/security/operations-and-release-checklist.md). Production refuses any other SMTP_HOST
+ * The SMTP hosts production may use. A host is added after its provider's data-location review
+ * under DEC-13 (contract, sub-processors, support location: item 4 of the pre-customer-release
+ * checklist in docs/security/operations-and-release-checklist.md). Amazon SES was added on
+ * Michael's decision of 2026-12-29 before AWS had answered those questions in writing; they stay
+ * open in that item. Production refuses any other SMTP_HOST
  * (D23 of the poteto pyramid plan). Exact host names, compared lower-cased: no wildcards, and no
  * loopback exemption, because a local relay can forward mail anywhere. The one host is Amazon
  * SES's SMTP endpoint in Sydney; an environment sends nothing until its SMTP_HOST names it.
@@ -905,7 +907,7 @@ export function loadConfig(
       !reviewedSmtpHosts.some((host) => host.toLowerCase() === smtpHost)
     ) {
       problems.push(
-        'SMTP_HOST is not a reviewed mail host: production sends e-mail only through a host listed in REVIEWED_SMTP_HOSTS (apps/api/src/config.ts), and a host joins that list only once its provider passes the data-location review under DEC-13; get the host reviewed and added there, or leave SMTP_HOST unset to run without e-mail alerts',
+        'SMTP_HOST is not a reviewed mail host: production sends e-mail only through a host listed in REVIEWED_SMTP_HOSTS (apps/api/src/config.ts), and a host joins that list after the data-location review of its provider under DEC-13 or by a recorded decision of TINNOX; get the host added there, or leave SMTP_HOST unset to run without e-mail alerts',
       );
     }
   }

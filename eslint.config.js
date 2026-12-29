@@ -762,7 +762,7 @@ const NO_CLOCK = [
 
 // D23, DEC-13: loadConfig's second argument stands in for REVIEWED_SMTP_HOSTS so the config tests
 // need no real host on the list. Passed from product code, it would let production send mail
-// through a host the provider review never saw, without the diff to the list that review gates.
+// through a host nobody listed, without the diff to the list that review sees.
 // config.test.ts is a test file, outside the product blocks this joins. A renamed import is
 // reported too, so the call cannot hide under another name.
 const NO_LOADCONFIG_OPTIONS = [
@@ -2167,8 +2167,8 @@ const OUTBOUND_CLIENTS = {
   // The identity provider (DEC-13): discovery, token exchange and logout, behind IdentityProvider.
   'openid-client': 'apps/api/src/auth/oidc.ts',
   // Alert e-mail over SMTP (DEC-37), to the host of SMTP_HOST. In production that host must be in
-  // REVIEWED_SMTP_HOSTS (apps/api/src/config.ts), which only the provider review under DEC-13
-  // adds to (D23).
+  // REVIEWED_SMTP_HOSTS (apps/api/src/config.ts, D23), whose comment says how a host is added and
+  // what is still open about the one it holds.
   nodemailer: 'apps/api/src/mail.ts',
   // Stripe, for billing only (DEC-13's exception, CMS-100): it reads invoices, at the host the
   // library holds. Its data-location review is docs/licence-stripe-data-location-review.md, whose

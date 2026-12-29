@@ -2,8 +2,8 @@
  * The e-mail of an emergency message's trigger and clear (CMS-14 step 7,
  * docs/portal-v2/stage-c-emergency.md section 7): the organisation's confirmed alert addresses
  * (CMS-15's `alert_recipient`) are told by CMS-15's mailer (`ctx.mail`, mail.ts), so a message
- * sent from a taken-over account is noticed. Where there is no mailer (no SMTP_HOST; production
- * until a host passes the review, config.ts REVIEWED_SMTP_HOSTS) nothing is sent.
+ * sent from a taken-over account is noticed. Where there is no mailer (no SMTP_HOST)
+ * nothing is sent.
  *
  * The addresses are read inside the change (two indexed reads of at most 20 rows; a failure of
  * them would roll the change back, which is accepted) (row-level security: this organisation's only) and

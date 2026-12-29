@@ -6850,7 +6850,7 @@
     },
     {
       "id": "copy-episodes-job-needs-a-mailer",
-      "change": "The job does nothing without a mail server, as in production until the mail provider review",
+      "change": "The job does nothing without a mail server, as in production until SMTP_HOST is set",
       "edits": [
         {
           "file": "apps/api/src/copy-episodes.ts",

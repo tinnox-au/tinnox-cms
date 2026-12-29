@@ -242,7 +242,8 @@ Resources:
 
   # In from anywhere on 80 and 443 only: the certificate authority checks the server from
   # addresses it does not publish, and players and operators are anywhere. No SSH: people
-  # reach the server through Systems Manager Session Manager.
+  # reach the server through Systems Manager Session Manager. The description leaves out mail
+  # (ServerToMail, below): a new description would replace the group.
   ServerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:

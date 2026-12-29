@@ -17,11 +17,9 @@
  * mailer the order is the alert check, then the licence job, so a licence fault never costs a
  * run of alert e-mails.
  *
- * Do not schedule it in production yet: until REVIEWED_SMTP_HOSTS (config.ts) names a host, it
- * exits 1 there on every run. With SMTP_HOST set, loadConfig refuses the unreviewed host; with
- * it unset, there is no mailer and it exits as above. The provider review (item 4 of the
- * pre-customer-release checklist) is what adds a host. It also exits 1 when PostgreSQL does not
- * answer at start-up.
+ * Do not schedule it in production before SMTP_HOST and LICENCE_STAFF_EMAILS are set there:
+ * without either it exits 1 on every run. loadConfig refuses a host that REVIEWED_SMTP_HOSTS
+ * (config.ts) does not list. It also exits 1 when PostgreSQL does not answer at start-up.
  */
 import {
   assertConnectionRole,
