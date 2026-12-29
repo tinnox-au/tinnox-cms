@@ -355,7 +355,9 @@ Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors
 
 ### 4.18 The screens that use the layout
 
-The Details card names up to three screens that use the layout, as links, with their push state when they are not up to date, then counts the rest with a link to Screens. With none, a role that can assign content gets a link to Screens that says what to do there. The delete dialog says first which screens have the layout, and then not that it is removed for good. All of it comes from reads the page or the shell already makes.
+The Details card names up to three screens that use the layout, as links, with their push state when they are not up to date, then counts the rest with a link to Screens. With none, it says "Not assigned". The delete dialog says first which screens have the layout, and then not that it is removed for good. All of it comes from reads the page or the shell already makes.
+
+Under those facts are "Assign to screens" and "Push now" (CMS-255), the playlist editor's two actions in the same component (`features/shared/AssignAndPush.tsx`, its save in `useAssignToScreens.ts`), with its words and its order of steps; the row menu of the list has the first too (`features/shared/AssignToScreens.tsx`). Both act on the stored layout, so Undo does not take an assignment back, and Push now is held while the draft is unsaved or no screen has the layout. The reason stands under the buttons in room that is always kept, so the first edit moves nothing below it. After an assignment the page reads the layout and the screens again: the names, the zone warnings and an unchosen "Preview on" follow. The picker stands outside the page's form, where Enter on a screen would save the layout.
 
 ### 4.19 Media or apps for a zone (CMS-198)
 

@@ -40,14 +40,25 @@ Move the dividing line without leaving a gap or an overlap.
 
 Select **Per cent** to see the same edges as percentages. The layout keeps these proportions on a different size screen.
 
-## Send the layout to a screen
+## Put the layout on screens
 
-Replace the screen’s current assignment with the whole layout.
+Choose which screens will use this layout. It replaces any playlist, layout or schedule assigned to those screens. Nothing changes on a screen until you push.
+
+1. In the saved layout, find **Details** and select **Assign to screens**. You can also open the three-dot menu beside the layout in **Layouts** and choose **Assign to screens** there.
+2. Read each screen’s name and current assignment. Tick only the screens you want to change.
+3. Check the number on the button. Select **Assign to 1 screen** for one screen or **Assign to 2 screens** for two. If a screen could not be assigned, its name appears with the reason.
+4. Check the names beside **Screens** under **Details**. Select **Push now**. If the button is grey, read the note under it. You may need to select **Save** first.
+5. Check the ticked names. Select **Push to 1 screen** or the button with your number of screens, then **Done**.
+6. Check all the zones on the screens themselves.
+
+## Choose a layout on a screen’s page
+
+Use this way when you’re already looking at one screen.
 
 1. Open **Screens** and select the screen name. Find **Content**.
 2. If something is assigned, select **Change**, then **Choose a layout…**. If you see **Nothing assigned**, select **Assign layout**.
 3. Choose the layout and select **Assign layout**. Check the name under **Content**.
-4. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
-5. Check **Assigned content preview** on the screen page. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. It’s a mock-up, so check all the zones on the screen itself too.
+4. Check **Assigned content preview**. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. It’s a mock-up, so check the screen itself after the push too.
+5. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
 
 [Contents](README.md) · [Next page — Schedules](schedules.md)
