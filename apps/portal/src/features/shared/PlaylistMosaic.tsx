@@ -1,4 +1,9 @@
-import { PLAYLIST_PREVIEW_COUNT, type MediaKind, type PlaylistItemKind } from '@tinnox/contracts';
+import {
+  PLAYLIST_PREVIEW_COUNT,
+  type FitMode,
+  type MediaKind,
+  type PlaylistItemKind,
+} from '@tinnox/contracts';
 import { ListVideo, MapPinned } from '../../ui/icons.ts';
 import { cx, Icon } from '../../ui/index.ts';
 import { PreviewThumb } from './MediaThumb.tsx';
@@ -25,6 +30,8 @@ export interface PlaylistMosaicProps {
   readonly holdsMap?: boolean;
   /** 44 px square (`sm`, table rows), 72 px, 128 px, or the width of the container (`fill`, the default). */
   readonly size?: 'sm' | 'md' | 'lg' | 'fill';
+  /** `cover` (default) fills each cell and crops; `contain` shows the whole picture. */
+  readonly fit?: FitMode;
   readonly className?: string;
 }
 
@@ -39,6 +46,7 @@ export function PlaylistMosaic({
   kindOf,
   holdsMap = false,
   size = 'fill',
+  fit,
   className,
 }: PlaylistMosaicProps) {
   const ids = mediaIds.slice(0, PLAYLIST_PREVIEW_COUNT);
@@ -57,7 +65,12 @@ export function PlaylistMosaic({
       ) : (
         ids.map((id) => (
           <span key={id} className="tx-shared-mosaic__cell">
-            <PreviewThumb mediaId={id} kind={kindOf?.(id) ?? onlyKind ?? 'unknown'} noBadge />
+            <PreviewThumb
+              mediaId={id}
+              kind={kindOf?.(id) ?? onlyKind ?? 'unknown'}
+              fit={fit}
+              noBadge
+            />
           </span>
         ))
       )}

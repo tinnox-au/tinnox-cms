@@ -1210,3 +1210,9 @@ CMS-200. It needs the release of section 8.6 and may be the same one. No migrati
 4. Go through the dated list. While an offer is open, the portal and the e-mails go on telling its customer to pay an invoice from Stripe, and the staff reminder no longer comes. For each open offer whose licence ends before payments are back: write to the customer, withdraw the offer, send TINNOX's own invoice, and grant by hand when the money is there.
 
 Licences already paid stay and end on their own days. The offers you did not withdraw stay too, and can be paid again once payments are back on.
+
+### 8.14 Next release — more about each playlist in the list
+
+`docs/portal-v2/layout-canvas-editor-plan.md`, section 4.14 (CMS-258). There is no migration and no new setting, and nothing on a screen changes.
+
+- **Reload open portal tabs once** (residual EAX-10), and ask people to save their work before the release. Every playlist in the list has a new field, `previewFit`, which the portal reads strictly. In a tab from before the release the Playlists page, the playlist pickers and the layout editor say that they could not load, until it is reloaded. One reload after this release serves every section that asks for one.

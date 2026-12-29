@@ -27,6 +27,7 @@ function playlist(
     totalDurationMs: 0,
     kinds: [],
     previewMediaIds: [],
+    previewFit: null,
     assignedDisplayCount: 0,
     createdAt: '2026-11-01T00:00:00.000Z',
     updatedAt: '2026-11-01T00:00:00.000Z',

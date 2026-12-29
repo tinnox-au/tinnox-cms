@@ -592,6 +592,15 @@ describe('playlists', () => {
     expect(ok(PlaylistSummaryDtoSchema, summary({ kinds: ['image', 'video', 'app'] }))).toBe(true);
   });
 
+  it('gives the fit of the first preview, null where an older API leaves it out (CMS-258)', () => {
+    const fitOf = (o: Record<string, unknown> = {}) =>
+      PlaylistSummaryDtoSchema.parse(summary(o)).previewFit;
+    expect(fitOf({ previewFit: 'cover' })).toBe('cover');
+    expect(fitOf({ previewFit: null })).toBeNull();
+    expect(fitOf()).toBeNull();
+    expect(ok(PlaylistSummaryDtoSchema, summary({ previewFit: 'stretch' }))).toBe(false);
+  });
+
   it('carries the description in the full playlist', () => {
     const dto = {
       id: U(40),

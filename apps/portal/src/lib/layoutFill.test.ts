@@ -14,10 +14,11 @@ import {
   zoneContentName,
   type LayoutFill,
   type PlaylistCalls,
+  withFit,
   type ZoneContent,
 } from './layoutFill.ts';
 import type { LayoutDraft } from './layouts.ts';
-import { ID, media, wayfindingApp, webPage } from './mediaLibrary.test-support.ts';
+import { app, ID, media, wayfindingApp, webPage } from './mediaLibrary.test-support.ts';
 import { addEntry, validateEditorDraft, type LibraryEntry } from './playlistEditor.ts';
 
 const SUNRISE = media(5, 'image', { name: 'sunrise.jpg' });
@@ -34,7 +35,7 @@ function chosen(name: string, ...picked: readonly (MediaDto | LibraryEntry)[]): 
   }
   const checked = validateEditorDraft(draft, DEFAULT_LIMITS);
   if (!checked.ok) throw new Error('not valid');
-  return { draft, body: checked.value };
+  return { draft, fit: null, body: checked.value };
 }
 
 const items = (...files: readonly MediaDto[]) => chosen('any', ...files).draft.items;
@@ -212,6 +213,7 @@ describe('createLayoutFill: what a zone shows before Save', () => {
       holdsWebPage: true,
       holdsWayfinding: false,
       previewMediaIds: [SUNRISE.id, FILM.id],
+      previewFit: null,
     });
     expect(fill.contentOf(key)?.draft.name).toBe('Mixed');
     expect(fill.contentOf(ID(1))).toBeNull();
@@ -227,6 +229,37 @@ describe('createLayoutFill: what a zone shows before Save', () => {
       chosen('Kiosk', { kind: 'wayfinding', wayfindingApp: wayfindingApp(8, { touch }) }),
     );
     expect(fill.listed([], draftOf(kiosk))[0]?.holdsTouchMap).toBe(true);
+  });
+});
+
+describe('withFit: one fit for all that is chosen (CMS-258)', () => {
+  const PLAN = media(9, 'image', { kind: 'document', name: 'plan.pdf', pageCount: 2 });
+  const { draft } = chosen('any', { kind: 'app', app: app(7) }, SUNRISE, PLAN, FILM);
+  const fits = (of: typeof draft) => of.items.map((item) => ('fit' in item ? item.fit : 'no fit'));
+  const listed = (content: ZoneContent) => {
+    const fill = createLayoutFill();
+    return fill.listed([], draftOf(fill.add(content)))[0]?.previewFit;
+  };
+
+  it('gives it to every picture, video and document, and none to an app', () => {
+    const cover = withFit(draft, 'cover');
+    expect(fits(cover)).toEqual(['no fit', 'cover', 'cover', 'cover']);
+    const checked = validateEditorDraft(cover, DEFAULT_LIMITS);
+    expect(checked.ok && checked.value.items[0]).toEqual({ appId: ID(7), durationMs: 10_000 });
+    // Back to the screen's own: a document has no such choice, and is whole as when it was added.
+    expect(fits(withFit(cover, null))).toEqual(['no fit', null, 'contain', null]);
+    expect(withFit(draft, null)).toEqual(draft);
+  });
+
+  it('is what the zone’s picture is shown with: that of the first item with one', () => {
+    const { body } = chosen('any', SUNRISE);
+    const content = (fit: 'contain' | 'cover' | null) =>
+      ({ draft: withFit(draft, fit), fit, body }) satisfies ZoneContent;
+    expect(listed(content('cover'))).toBe('cover');
+    expect(listed(content('contain'))).toBe('contain');
+    expect(listed(content(null))).toBeNull();
+    expect(listed(chosen('Plan', PLAN, SUNRISE))).toBe('contain');
+    expect(listed(chosen('Clock', { kind: 'app', app: app(7) }))).toBeNull();
   });
 });
 

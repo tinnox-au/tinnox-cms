@@ -88,6 +88,7 @@ const summary = (n: number, holdsWebPage: boolean): PortalPlaylistSummary => ({
   kinds: ['app'],
   holdsWebPage,
   previewMediaIds: [],
+  previewFit: null,
   assignedDisplayCount: 1,
   createdAt: T,
   updatedAt: T,

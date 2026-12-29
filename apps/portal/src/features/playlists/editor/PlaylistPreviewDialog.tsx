@@ -14,7 +14,7 @@ import { durationFieldText } from '../../../lib/duration.ts';
 import { formatDurationMs } from '../../../lib/format.ts';
 import { formatClock } from '../../../lib/mediaName.ts';
 import type { DraftItem } from '../../../lib/playlistDraft.ts';
-import { playlistPreviewPlan, type PreviewStep } from '../../../lib/playlistPreview.ts';
+import { playlistPreviewPlan, shownFit, type PreviewStep } from '../../../lib/playlistPreview.ts';
 import { useSession } from '../../../session/AuthenticatedSession.tsx';
 import {
   Globe,
@@ -230,7 +230,7 @@ function Preview({ items }: { readonly items: readonly DraftItem[] }) {
                   key={`${visit + offset}-${step.position}-${step.src}`}
                   step={step}
                   pixels={pixels}
-                  fit={step.fit ?? screen?.defaultFit ?? 'contain'}
+                  fit={shownFit(step.fit, screen)}
                   active={offset === 0}
                   paused={paused}
                   videoTime={videoTime}

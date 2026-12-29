@@ -17,7 +17,7 @@ Set up a main picture with a strip of news along the bottom.
 
 Give the notice a fifth of the screen’s height.
 
-1. In **Preview on**, choose the screen you plan to use.
+1. In **Preview on**, choose the screen you plan to use. **Preview** then shows the first picture or video of each zone as that screen fits it: whole with black bars, or filling the zone with its edges cut off. You can change the [fit in the playlist](playlists.md#set-the-time-and-fit).
 2. Under **Zones**, enter **20** in **Band height (%)**. The main zone takes the other 80%.
 3. Check the sizes. On a 1920 × 1080 screen, the band is 216 pixels high. Select **Save**.
 

@@ -438,6 +438,7 @@ describe('style and preview', () => {
         name: 'Foyer',
         canvas: { width: 3840, height: 480 },
         contentRect: { x: 0, y: 0, width: 1920, height: 480 },
+        defaultFit: 'cover',
       },
     ]);
     expect(shapes.map((shape) => shape.label)).toEqual([
@@ -446,12 +447,24 @@ describe('style and preview', () => {
       'Square 1080 × 1080',
       'Foyer · 3840 × 480',
     ]);
+    expect(shapes.map((shape) => shape.defaultFit)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      'cover',
+    ]);
     expect(shapes[3]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
   });
 
   it('offers a text app two strips as well, before the screens (CMS-200)', () => {
     const shapes = textPreviewShapes([
-      { id: ID(3), name: 'Foyer', canvas: { width: 3840, height: 480 }, contentRect: null },
+      {
+        id: ID(3),
+        name: 'Foyer',
+        canvas: { width: 3840, height: 480 },
+        contentRect: null,
+        defaultFit: 'contain',
+      },
     ]);
     expect(shapes.map((shape) => shape.label)).toEqual([
       'Landscape 1920 × 1080',

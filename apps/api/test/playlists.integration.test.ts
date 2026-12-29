@@ -181,7 +181,8 @@ describe('playlists: description, summary, duplicate and delete', () => {
         imageItem(e, 1),
       ]);
       const videoOnly = await createPlaylist(carol, 'Video only', [
-        { mediaId: video.id, durationMs: null, fit: null },
+        { mediaId: video.id, durationMs: null, fit: 'cover' },
+        { mediaId: video.id, durationMs: null, fit: 'contain' },
       ]);
       const empty = await createPlaylist(carol, 'Empty');
       const first = await createDisplay(carol, org, 'First');
@@ -200,13 +201,16 @@ describe('playlists: description, summary, duplicate and delete', () => {
         kinds: ['image', 'video'],
         // The first four different items in play order; the repeat of `b` is not counted twice.
         previewMediaIds: [b, a, video.id, c],
+        previewFit: null,
         assignedDisplayCount: 2,
       });
       expect(listed[1]).toMatchObject({
-        itemCount: 1,
-        totalDurationMs: 7500,
+        itemCount: 2,
+        totalDurationMs: 15_000,
         kinds: ['video'],
         previewMediaIds: [video.id],
+        // Of the first of its two items.
+        previewFit: 'cover',
         assignedDisplayCount: 0,
       });
       expect(listed[2]).toMatchObject({
@@ -214,6 +218,7 @@ describe('playlists: description, summary, duplicate and delete', () => {
         totalDurationMs: 0,
         kinds: [],
         previewMediaIds: [],
+        previewFit: null,
         assignedDisplayCount: 0,
       });
     });
@@ -244,7 +249,7 @@ describe('playlists: description, summary, duplicate and delete', () => {
       const app = await createApp(alice);
       const id = await createPlaylist(alice, 'Clock loop', [
         appItem(app.id, 15),
-        imageItem(image.id, 4),
+        { ...imageItem(image.id, 4), fit: 'cover' },
         appItem(app.id, 5),
       ]);
       const saved = await getPlaylist(alice, id);
@@ -256,7 +261,7 @@ describe('playlists: description, summary, duplicate and delete', () => {
           durationMs: 15_000,
           app: { ...app, usageCount: 1, updatedAt: expect.any(String) as string },
         },
-        expect.objectContaining({ position: 1, mediaId: image.id, durationMs: 4000, fit: null }),
+        expect.objectContaining({ position: 1, mediaId: image.id, durationMs: 4000, fit: 'cover' }),
         expect.objectContaining({ position: 2, appId: app.id, durationMs: 5000 }),
       ]);
       expect(await summaryOf(alice, id)).toMatchObject({
@@ -264,6 +269,8 @@ describe('playlists: description, summary, duplicate and delete', () => {
         totalDurationMs: 15_000 + 4000 + 5000,
         kinds: ['image', 'app'],
         previewMediaIds: [image.id],
+        // Of the item that shows it, not of the app before it.
+        previewFit: 'cover',
       });
       const appOnly = await createPlaylist(alice, 'Only apps', [appItem(app.id)]);
       expect(await summaryOf(alice, appOnly)).toMatchObject({

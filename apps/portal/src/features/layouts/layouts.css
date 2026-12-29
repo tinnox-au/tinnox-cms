@@ -541,6 +541,11 @@
   background: none;
 }
 
+/* The bars beside a whole picture are the unlit panel, as on the screen. */
+.tx-shared-mosaic.tx-layout-preview__picture .tx-thumb--contain[data-state='loaded'] {
+  background: var(--tx-canvas-fill);
+}
+
 /* The hatch shows through. */
 .tx-layout-preview__zone[data-small] .tx-layout-preview__picture {
   opacity: 0.4;
@@ -823,6 +828,11 @@
 @media (max-width: 639px) {
   .tx-dialog__footer-start:has(> .tx-layout-fill__chosen) {
     flex-basis: 100%;
+  }
+
+  /* What a fit does takes one line or two: room for two, so a choice does not move the library. */
+  .tx-layout-fill .tx-field__hint {
+    min-block-size: 36px;
   }
 }
 

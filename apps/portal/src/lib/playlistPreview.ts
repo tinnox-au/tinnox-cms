@@ -19,6 +19,17 @@ export type PreviewStep = {
 );
 
 /**
+ * How a picture is drawn, as the player does it: the item's own fit, else the Default fit of the
+ * screen. A general shape ("Landscape 1920 × 1080") has none: it is drawn as on a new screen.
+ */
+export function shownFit(
+  own: FitMode | null,
+  screen: { readonly defaultFit?: FitMode } | undefined,
+): FitMode {
+  return own ?? screen?.defaultFit ?? 'contain';
+}
+
+/**
  * As for a playlist on its own screen, check availability at each turn, in the site's wall
  * time (start inclusive, end exclusive). An unknown zone leaves the windows open. A file that
  * is not ready would block a push, so name it and let the rest of the draft play.

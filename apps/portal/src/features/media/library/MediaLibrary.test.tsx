@@ -133,6 +133,7 @@ describe('MediaLibrary: Add to playlist', () => {
     totalDurationMs: 8000,
     kinds: ['image'],
     previewMediaIds: [],
+    previewFit: null,
     assignedDisplayCount: 0,
     createdAt: image.createdAt,
     updatedAt: image.updatedAt,

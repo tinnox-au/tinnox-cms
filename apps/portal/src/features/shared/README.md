@@ -330,6 +330,7 @@ interface PlaylistMosaicProps {
   kinds?: readonly PlaylistItemKind[]; // PlaylistSummaryDto.kinds; `app` is ignored (an app has no thumbnail)
   kindOf?: (mediaId: string) => MediaKind | undefined; // where the page knows the kind of each item
   size?: 'sm' | 'md' | 'lg' | 'fill'; // 44 px square, 72 px, 128 px, container width (default); 16:9 but sm
+  fit?: FitMode; // cover (default) crops; contain shows the whole picture (the layout editor's zones)
   className?: string;
 }
 ```

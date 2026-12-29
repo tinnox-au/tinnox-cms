@@ -183,6 +183,7 @@ describe('layouts (section 3 and 4.3)', () => {
     totalDurationMs: 1000,
     kinds: ['app'],
     previewMediaIds: [],
+    previewFit: null,
     assignedDisplayCount: 0,
     createdAt: T,
     updatedAt: T,
