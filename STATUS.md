@@ -74,7 +74,6 @@ None.
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
-| CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | Michael 9 Dec | - | 9 Dec |
 | CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | Michael 26 Dec | - | 26 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec | - | 26 Dec |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
@@ -131,6 +130,7 @@ None.
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-148 | 29 Dec | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | #269 |
 | CMS-79 | 29 Dec | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | #368 |
+| CMS-78 | 29 Dec | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | #285 |
 | CMS-248 | 28 Dec | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | #426 |
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
 | CMS-246 | 28 Dec | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
@@ -405,6 +405,9 @@ from: CMS-74
 
 ### CMS-78
 from: CMS-16
+
+**Evidence**
+PR 285 merged 23 Dec: running totals per quarter hour and day (migration 0032); the summary of 100 screens over 31 days takes about 1 s instead of 10. Not released yet. One view by day can still be refused on a busy machine
 
 ### CMS-79
 from: CMS-68
