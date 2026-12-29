@@ -1134,6 +1134,7 @@ from: CMS-37
 - 26 Dec: 26 Dec: CMS-103 (parked 17 Dec) also names an organisation deletion tool. This card takes that part, because the plan needs it before the first external customer.
 - 26 Dec: The database ties each audit row to the organisation's row, so both stay while audit rows must stay. The design says what stays and where the deletion's own audit row goes. Question 7 for the lawyer (plan 9.3).
 - 29 Dec: To be outsourced to a Fable model in two parts: a design note with questions for Michael, then a stop. The build starts only after Michael has answered every question in the note. Tests on invented customers only.
+- 30 Dec: 30 Dec: Michael agreed all 16 recommendations of the design review ("Yes, agreed"). Pull request 436 is being corrected with his answers; part 2 starts only once it is merged. Still open for him: where the register of deletions is kept.
 
 ### CMS-196
 
