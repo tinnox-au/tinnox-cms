@@ -480,6 +480,9 @@ A self-serve customer needs a TINNOX player for each screen, and there is no way
 ### CMS-102
 from: CMS-20
 
+**Notes**
+- 29 Dec: Merged, not released (pull requests 417 and 429). Stays open until it has been tried in Stripe's test area; that waits for a mail provider (CMS-35) and the Stripe account (CMS-99)
+
 ### CMS-103
 from: CMS-20
 
