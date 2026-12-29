@@ -39,7 +39,7 @@ import {
   type PlaceRow,
 } from '../../lib/wayfindingPlaces.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
-import { useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { Plus, RefreshCw } from '../../ui/icons.ts';
 import {
@@ -101,7 +101,7 @@ interface Save {
 
 /**
  * The place editor of a map (docs/wayfinding-plan.md, step 5.1 and section 14.43). A member finds
- * a place or adds one, changes it in the fields or moves it on the picture, sees every change with its undo
+ * a place or adds one, changes, moves or removes it, sees every change with its undo
  * and what the checker says, and saves. The save is an import: the whole edited map becomes a new
  * draft, judged by the API like any document, and nothing is public until an Admin or Owner
  * publishes it. Until then the edits are held here alone.
@@ -123,6 +123,7 @@ export function PlaceEditor({
   const baseId = useId();
   const mapPage = `/apps/wayfinding/${encodeURIComponent(map.id)}`;
   const readOnly = !useCanOnceGiven('map.write');
+  const canRemove = useCan('map.write');
 
   const [opened, setOpened] = useState(initial);
   /** The map's versions, newest first: as many as `opened.versionsSeen`, always. */
@@ -265,7 +266,11 @@ export function PlaceEditor({
 
   const edit = (next: WayfindingPlaceEdit) => {
     setMoveRefused(null);
-    if (!locked) form.edit(withEdit(rows, edits, next));
+    if (locked || !form.edit(withEdit(rows, edits, next))) return;
+    if (next.edit === 'remove') {
+      setSelectedRef(null);
+      draftRef.current?.focus();
+    }
   };
   const undo = (keys: ReadonlySet<string>) => {
     setMoveRefused(null);
@@ -575,6 +580,7 @@ export function PlaceEditor({
                   map={document}
                   saved={savedRow}
                   row={selected}
+                  canEdit={canRemove}
                   locked={locked}
                   errors={errors}
                   add={add}

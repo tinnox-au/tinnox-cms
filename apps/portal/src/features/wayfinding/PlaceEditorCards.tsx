@@ -258,7 +258,8 @@ export function ChangesCard({
               <li key={line.key} className="tx-places-changes__row">
                 <span className="tx-places-changes__text">
                   <strong>{line.place}</strong>
-                  {line.level !== null && ` (${line.level})`}. {line.what}:{' '}
+                  {line.level !== null && ` (${line.level})`}. {line.what}
+                  {line.to === null ? '.' : ': '}
                   {line.from !== null && `${line.from} → `}
                   {line.to}
                   {replaced?.has(line.key) === true && (
@@ -277,7 +278,9 @@ export function ChangesCard({
                   aria-label={
                     line.edit.edit === 'add'
                       ? `Undo adding ${line.place}`
-                      : `Undo ${line.what.toLowerCase()} of ${line.place}`
+                      : line.edit.edit === 'remove'
+                        ? `Undo removing ${line.place}`
+                        : `Undo ${line.what.toLowerCase()} of ${line.place}`
                   }
                   aria-disabled={locked || undefined}
                   onClick={() => {

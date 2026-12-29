@@ -1,4 +1,5 @@
 import {
+  isWayfindingEmergencyKind,
   WAYFINDING_NEW_PLACE_KINDS,
   WAYFINDING_V2_CATEGORIES,
   WAYFINDING_V2_LIMITS,
@@ -9,12 +10,25 @@ import {
   type WayfindingPlaceEdit,
   type WayfindingPlaceThing,
 } from '@tinnox/contracts';
-import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
-import { useState, type Ref } from 'react';
+import {
+  WAYFINDING_EMERGENCY_REMOVE_REFUSAL,
+  wayfindingMapMetres,
+  type CheckedWayfindingMap,
+} from '@tinnox/domain';
+import { useId, useState, type Ref } from 'react';
 import { parseStepperValue } from '../../lib/stepper.ts';
 import { CATEGORY_LABELS } from '../../lib/wayfindingApps.ts';
 import { AUDIENCE_LABELS, PLACE_KIND_LABELS, type PlaceRow } from '../../lib/wayfindingPlaces.ts';
-import { Field, FieldGroup, Segmented, Select, Stepper, TextInput } from '../../ui/index.ts';
+import { Trash } from '../../ui/icons.ts';
+import {
+  Button,
+  Field,
+  FieldGroup,
+  Segmented,
+  Select,
+  Stepper,
+  TextInput,
+} from '../../ui/index.ts';
 import './places.css';
 
 /** One press of a position's button, in metres. */
@@ -35,6 +49,8 @@ export interface PlaceFieldsProps {
   readonly saved: PlaceRow;
   /** The place as the draft leaves it. */
   readonly row: PlaceRow;
+  /** Only a member who can edit sees the removal action. */
+  readonly canEdit?: boolean;
   readonly locked: boolean;
   /** What the checker says against the draft's value of each thing of this place. */
   readonly errors: ReadonlyMap<WayfindingPlaceThing, string>;
@@ -54,6 +70,7 @@ export function PlaceFields({
   map,
   saved,
   row,
+  canEdit,
   locked,
   errors,
   add,
@@ -63,6 +80,7 @@ export function PlaceFields({
   const kinds: typeof WAYFINDING_V2_PLACE_KINDS | typeof WAYFINDING_NEW_PLACE_KINDS =
     add === null ? WAYFINDING_V2_PLACE_KINDS : WAYFINDING_NEW_PLACE_KINDS;
   const { ref } = saved;
+  const removeHint = useId();
   const metres = wayfindingMapMetres(map);
   const [from, now] = [metres.pointOf(saved.position), metres.pointOf(row.position)];
   const offset = { east: now.eastM - from.eastM, north: now.northM - from.northM };
@@ -268,6 +286,31 @@ export function PlaceFields({
           })}
         </div>
       </FieldGroup>
+      {canEdit && (
+        <div className="tx-cluster tx-places__remove">
+          {isWayfindingEmergencyKind(saved.kind) ? (
+            <p className="tx-small tx-muted">{WAYFINDING_EMERGENCY_REMOVE_REFUSAL}</p>
+          ) : (
+            <>
+              <Button
+                variant="danger"
+                icon={Trash}
+                aria-describedby={removeHint}
+                aria-disabled={locked || undefined}
+                onClick={() => {
+                  onEdit({ edit: 'remove', ref });
+                }}
+              >
+                Remove this place
+              </Button>
+              <p id={removeHint} className="tx-small tx-muted">
+                To close it for a while, hide it instead: shared addresses and printed codes to it
+                work again when you show it.
+              </p>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

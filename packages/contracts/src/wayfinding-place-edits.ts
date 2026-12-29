@@ -16,12 +16,11 @@ import {
  * data: what the portal's place editor and the place list (step 5.6) both say, and what
  * `applyWayfindingPlaceEdits` of @tinnox/domain turns into a new document.
  *
- * - Each edit sets ONE thing of ONE place, `to` its new value whole, or adds one place whole, so an
- *   edit is undone by leaving it out and may be applied to a later version of the map as it stands.
+ * - Each edit sets ONE thing of ONE place, `to` its new value whole, adds one place whole or
+ *   removes one by reference. An edit is undone by leaving it out.
  * - A place is named by its reference, compared by `wayfindingRefKey`. No edit changes a
- *   reference, or the level, category or logo of a place that is there, and none removes a place:
- *   links, kiosks and closures name places by reference, so a place that closes is hidden, never
- *   removed.
+ *   reference, or the level, category or logo of a place that is there. For a temporary closure,
+ *   hiding a place keeps the reference that links and kiosks name.
  * - `add` (CMS-211) takes a reference that no version of the map ever used: whoever makes the edit
  *   makes it at random, since a map file may have dropped a place that a link still names.
  * - `code`, `hours` and `category` take null (or a blank text) for none.
@@ -44,6 +43,10 @@ export const WayfindingPlaceEditSchema = z.discriminatedUnion('edit', [
   edit('audience', WayfindingAudienceSchema),
   /** Longitude then latitude, on the level the place is on. */
   edit('position', WayfindingCoordinateSchema),
+  /** No value, even an explicit `to: undefined`. */
+  z
+    .object({ edit: z.literal('remove'), ref: WayfindingRefSchema, to: z.never().exactOptional() })
+    .strict(),
   edit(
     'add',
     z

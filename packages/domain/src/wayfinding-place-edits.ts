@@ -1,4 +1,5 @@
 import {
+  isWayfindingEmergencyKind,
   WayfindingPlaceEditSchema,
   wayfindingRefKey,
   type WayfindingCoordinate,
@@ -36,13 +37,11 @@ import { wayfindingRoomsFollowing, type WayfindingRoomFollows } from './wayfindi
 //
 // Pure, and all or nothing: a list with one refusal makes no map. The checker decides what a map
 // may be, here as at an import; this module adds only what it needs to say WHICH edit is at fault
-// in words for the member, and the one rule the checker has no need of: a place that moves stays
-// inside the outline of its level, as one that is added does. References, levels, categories and
-// logos never change (WayfindingPlaceEditSchema has no such edit), so links, kiosks and closures
-// keep working.
+// in words for the member, and the editor's own rules: a moved or added place stays inside the
+// outline of its level, and an emergency place cannot be removed.
 //
 // A room follows its place (`wayfindingRoomsFollowing`): the area that stands for a place the
-// edits hide, show again or rename is hidden, shown or renamed with it, in the same map, and the
+// edits hide, remove, show again or rename is hidden, shown or renamed with it, and the
 // answer says which rooms and why not the others. No other area changes: a place that is added
 // changes none.
 
@@ -50,6 +49,7 @@ export const WAYFINDING_PLACE_EDIT_REFUSALS = [
   'value_refused',
   'place_unknown',
   'place_exists',
+  'emergency_place',
   'level_unknown',
   'edited_twice',
   'level_hidden',
@@ -60,6 +60,9 @@ export const WAYFINDING_PLACE_EDIT_REFUSALS = [
   'map_refused',
 ] as const;
 export type WayfindingPlaceEditRefusalCode = (typeof WAYFINDING_PLACE_EDIT_REFUSALS)[number];
+
+export const WAYFINDING_EMERGENCY_REMOVE_REFUSAL =
+  'A defibrillator, a first aid room or an assembly point cannot be removed here. Hide it instead.';
 
 export interface WayfindingPlaceEditRefusal {
   /** The edit at fault, by its position in the list given; null when no one edit is. */
@@ -76,7 +79,7 @@ export interface WayfindingPlaceEditRefusal {
 
 export type WayfindingPlaceEditsResult =
   | (Extract<WayfindingCheckV2Result, { ok: true }> & {
-      /** What the edits do to the rooms of the places they hide, show again or rename. */
+      /** What the edits do to the rooms of the places they hide, remove, show again or rename. */
       readonly rooms: readonly WayfindingRoomFollows[];
     })
   | {
@@ -174,6 +177,9 @@ function newPlace({ ref, to }: WayfindingPlaceAdd): Place {
 function withValue(place: Place, edit: Exclude<WayfindingPlaceEdit, WayfindingPlaceAdd>): Place {
   const { geometry, properties } = place;
   switch (edit.edit) {
+    case 'remove':
+      // Keep it here until its room has followed, exactly as for a hide.
+      return { ...place, properties: { ...properties, audience: 'hidden' } };
     case 'position': {
       const [lon, lat] = edit.to;
       return {
@@ -198,7 +204,7 @@ function withValue(place: Place, edit: Exclude<WayfindingPlaceEdit, WayfindingPl
 
 /**
  * Applies `edits` to `base` and checks the result. Two edits may name one place when they set
- * different things of it; a place that is added is set by its own edit alone. `base` is not
+ * different things of it; a place added or removed has its own edit alone. `base` is not
  * changed.
  *
  * It costs one run of the checker (some milliseconds for a shopping centre, 0.3 s at the format's
@@ -222,6 +228,7 @@ export function applyWayfindingPlaceEdits(
   const refusals: WayfindingPlaceEditRefusal[] = [];
   /** For each place, the edit that set each thing of it. */
   const setBy = new Map<number, Map<WayfindingPlaceEditKind, number>>();
+  const removed = new Set<string>();
 
   const onLevel = (place: Place, to: WayfindingCoordinate): boolean =>
     insideLevel(frame, levelOf(place), to);
@@ -313,7 +320,17 @@ export function applyWayfindingPlaceEdits(
     }
     const set = setBy.get(n) ?? new Map<WayfindingPlaceEditKind, number>();
     setBy.set(n, set);
-    if (set.has(edit.edit) || set.has('add')) {
+    if (set.has('remove') || (edit.edit === 'remove' && set.size > 0)) {
+      refuse('edited_twice', `Remove ${named(place)} just once, with no other change to it.`);
+      return;
+    }
+    if (edit.edit === 'remove') {
+      if (isWayfindingEmergencyKind(place.properties.kind)) {
+        refuse('emergency_place', WAYFINDING_EMERGENCY_REMOVE_REFUSAL);
+        return;
+      }
+      removed.add(wayfindingRefKey(edit.ref));
+    } else if (set.has(edit.edit) || set.has('add')) {
       refuse(
         'edited_twice',
         `${VALUE_NAMES[edit.edit]} of ${named(place)} is set twice. Keep one of the two.`,
@@ -339,24 +356,38 @@ export function applyWayfindingPlaceEdits(
     places[n] = withValue(item(places, n), edit);
   });
 
-  const followed = wayfindingRoomsFollowing(map, {
-    ...map,
-    places: { type: 'FeatureCollection', features: places },
+  const followed = wayfindingRoomsFollowing(
+    map,
+    { ...map, places: { ...map.places, features: places } },
+    removed,
+  );
+  const kept =
+    removed.size === 0
+      ? places
+      : places.filter(({ properties }) => !removed.has(wayfindingRefKey(properties.ref)));
+  const result = checkWayfindingMapV2({
+    ...followed.map,
+    places: { ...map.places, features: kept },
   });
-  const result = checkWayfindingMapV2(followed.map);
   if (result.ok) {
     if (refusals.length === 0) return { ...result, rooms: followed.rooms };
   } else {
     let unlisted = false;
     for (const fault of result.faults) {
-      const n = fault.layer === 'places' ? fault.featureIndex : null;
-      const place = n === null ? undefined : places[n];
-      const set = n === null ? undefined : setBy.get(n);
+      // The checker's positions are in the shorter list. The edit indices still use the original.
+      const place =
+        fault.layer === 'places' && fault.featureIndex !== null
+          ? kept[fault.featureIndex]
+          : undefined;
+      const n =
+        place === undefined ? undefined : indexOf.get(wayfindingRefKey(place.properties.ref));
+      const set = n === undefined ? undefined : setBy.get(n);
       const moved = set?.get('position');
       const added = set?.get('add');
       const index = moved ?? set?.get('audience') ?? added;
       const thing = added === undefined ? {} : { thing: 'position' as const };
-      if (fault.code === 'nothing_public') {
+      // An empty places layer fails the format check before the public part is checked.
+      if (fault.code === 'nothing_public' || kept.length === 0) {
         const message = 'At least one place has to stay public.';
         refusals.push({ index: null, ref: null, code: 'nothing_public', message });
       } else if (fault.code === 'more_faults_not_listed') {

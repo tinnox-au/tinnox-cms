@@ -1786,6 +1786,34 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         },
         ready: (screen) => screen.getByText('New name: Welcome desk'),
       },
+      {
+        dialog: 'PlaceListDialog',
+        name: 'wayfinding place list dialog, reference removed since download',
+        element: () => {
+          const { map } = checkForEditing(inventedMap()).checked;
+          const features = map.places.features.filter(
+            ({ properties }) => properties.ref !== 'kiosk',
+          );
+          const { checked } = checkForEditing({ ...map, places: { ...map.places, features } });
+          return (
+            <Host>
+              <PlaceListDialog
+                map={wayfindingMap(1)}
+                base={{ checked, versionsSeen: 2 }}
+                onClose={noop}
+                onSaved={noop}
+                onReread={noop}
+              />
+            </Host>
+          );
+        },
+        act: async () => {
+          const paste = document.querySelector('[data-testid="wayfinding-place-list-paste"]');
+          if (!(paste instanceof HTMLTextAreaElement)) throw new Error('no paste field');
+          await userEvent.fill(paste, 'Reference,Name\nkiosk,Welcome desk');
+        },
+        ready: (screen) => screen.getByText('The map has no place with the reference “kiosk”.'),
+      },
     ],
   },
   'features/wayfinding/PublishMapDialog.tsx': {
