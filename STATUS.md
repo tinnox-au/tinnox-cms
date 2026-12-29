@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 260
+next_id: 261
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -62,6 +62,7 @@ None.
 | CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
+| CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | proposed | - | 30 Dec |
 
 ## To do
 
@@ -1505,3 +1506,6 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 **Notes**
 - 29 Dec: Seen: main zone's right edge typed as 1400 px. Zones 2 and 3 then overlapped it, and Save was refused until 1400 was typed in both as well.
 - 29 Dec: Typing must not move neighbours by itself: it passes through 8 on the way to 80 (plan, section 4). So for example a button beside the overlap message: Move the zones that touch it.
+
+### CMS-260
+from: CMS-195
