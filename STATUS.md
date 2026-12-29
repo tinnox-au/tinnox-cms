@@ -15,9 +15,7 @@ reviewed: never
 
 ## You decide
 
-| Id | Decision | With | Since |
-|---|---|---|---|
-| CMS-101 | Open sign-up: decide how a self-serve customer orders a TINNOX player; it gates the day the product opens | - | 16 Dec |
+None.
 
 ## Waiting on others
 
@@ -232,6 +230,7 @@ None.
 | CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | Michael, 17 Dec |
 | CMS-119 | Merge queue on main, deferred: needs Enterprise Cloud once the repo is private (deployment plan 8.2); board commits to main may restart queued runs | Michael, 19 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael, 29 Dec |
+| CMS-101 | Open sign-up: decide how a self-serve customer orders a TINNOX player; it gates the day the product opens | Michael, 29 Dec |
 
 ## Settled
 
