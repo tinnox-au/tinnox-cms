@@ -292,6 +292,18 @@ Resources:
       DestinationSecurityGroupId: !Ref DatabaseSecurityGroup
       Description: PostgreSQL to the database
 
+  # Mail, for the API's SMTP_HOST: STARTTLS on 587 (section 8.5 of the operations checklist). SES's
+  # addresses change, so the port is open to any; REVIEWED_SMTP_HOSTS limits the API's host.
+  ServerToMail:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref ServerSecurityGroup
+      IpProtocol: tcp
+      FromPort: 587
+      ToPort: 587
+      CidrIp: 0.0.0.0/0
+      Description: mail submission to the reviewed mail host
+
   DatabaseFromServer:
     Type: AWS::EC2::SecurityGroupIngress
     Properties:

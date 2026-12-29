@@ -719,10 +719,12 @@ describe('[B17] production mail host (D23, DEC-13)', () => {
   };
   const refusal = 'SMTP_HOST is not a reviewed mail host';
 
-  it('lists no host until the provider review names an Australian endpoint', () => {
-    expect(REVIEWED_SMTP_HOSTS).toEqual([]);
+  it('lists only Amazon SES in Sydney, and refuses its other regions', () => {
+    const sydney = 'email-smtp.ap-southeast-2.amazonaws.com';
+    expect(REVIEWED_SMTP_HOSTS).toEqual([sydney]);
+    expect(loadConfig({ ...smtp, SMTP_HOST: sydney }).mail?.host).toBe(sydney);
     expect(
-      problems({ ...smtp, SMTP_HOST: 'email-smtp.ap-southeast-2.amazonaws.com' }).join(' '),
+      problems({ ...smtp, SMTP_HOST: 'email-smtp.us-east-1.amazonaws.com' }).join(' '),
     ).toContain(refusal);
   });
 

@@ -497,11 +497,13 @@ export interface AppConfig {
  * The SMTP hosts whose provider has passed the data-location review under DEC-13 (contract,
  * sub-processors, support location: item 4 of the pre-customer-release checklist in
  * docs/security/operations-and-release-checklist.md). Production refuses any other SMTP_HOST
- * (D23 of the poteto pyramid plan). Empty until that review names an Australian endpoint, so
- * production sends no e-mail until then. Exact host names, compared lower-cased: no wildcards,
- * and no loopback exemption, because a local relay can forward mail anywhere.
+ * (D23 of the poteto pyramid plan). Exact host names, compared lower-cased: no wildcards, and no
+ * loopback exemption, because a local relay can forward mail anywhere. The one host is Amazon
+ * SES's SMTP endpoint in Sydney; an environment sends nothing until its SMTP_HOST names it.
  */
-export const REVIEWED_SMTP_HOSTS: readonly string[] = Object.freeze([]);
+export const REVIEWED_SMTP_HOSTS: readonly string[] = Object.freeze([
+  'email-smtp.ap-southeast-2.amazonaws.com',
+]);
 
 export interface LoadConfigOptions {
   /**
