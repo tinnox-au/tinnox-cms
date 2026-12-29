@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 259
+next_id: 260
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -66,6 +66,7 @@ None.
 | CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | proposed | - | 29 Dec |
 | CMS-257 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | proposed | - | 29 Dec |
 | CMS-258 | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | proposed | - | 29 Dec |
+| CMS-259 | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | proposed | - | 29 Dec |
 
 ## To do
 
