@@ -121,7 +121,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
 
@@ -131,6 +130,7 @@ None.
 |---|---|---|---|
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-148 | 29 Dec | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | #269 |
+| CMS-79 | 29 Dec | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | #368 |
 | CMS-248 | 28 Dec | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | #426 |
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
 | CMS-246 | 28 Dec | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
@@ -412,6 +412,9 @@ from: CMS-68
 **Notes**
 - 26 Dec: The workflow takes only the committed roots and the key set on the production file host, so the rehearsal signs a real production release, checked and not published. Host: player-releases.tinnox-one.com.au.
 - 26 Dec: Rehearsal run approved by Michael and signed through KMS; the device's own check accepts the release. Not published; sequence 1000000 is spent. The production file host serves key set 1. Left: the doc updates, not yet in a pull request.
+
+**Evidence**
+Rehearsal release built, approved and signed through KMS, accepted by the device's own check, not published; the documents followed in PR 368, merged. Not shown: a device installing a release this key signed
 
 ### CMS-84
 
