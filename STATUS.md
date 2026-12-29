@@ -1242,6 +1242,7 @@ from: CMS-206
 
 **Notes**
 - 29 Dec: The first pull request here also puts the "Text for the plan" of pull request 430 (several stops, CMS-213) into docs/wayfinding-plan.md, as a section of its own after 14.71; it is not in the plan yet.
+- 29 Dec: Agreed with its rules, outsourced (branch outsource/cms-212-several-buildings): phone page only; on a map of several buildings every floor name says its building; the page opens on the ground floor of the first building by name. Kiosk, screens and portal stay as they are.
 
 ### CMS-213
 from: CMS-206
