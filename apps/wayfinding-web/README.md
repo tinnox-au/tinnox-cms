@@ -146,10 +146,10 @@ keyboard, or a screen reader.
   in one column, a wide screen whole names in rows. With at most one building the indoor levels
   come first, highest first, then the outdoor ones. When the public levels belong to several
   buildings, each building has a heading, in name order, with its levels below it, highest first
-  including a roof deck. Levels with no building come last. The list scrolls to the level shown
-  when it changes. The page opens on the first building with an indoor ground floor unless a
-  route, position or shared address decides it. Places and directions give the building too,
-  for example "Level 2, East Building".
+  including a roof deck. Levels with no building come last. The page opens on the first building
+  with an indoor ground floor unless a route, position or shared address decides it. With several
+  buildings the list scrolls to the level shown when it changes, with its building's heading when
+  both fit, and places and directions give the building too, for example "Level 2, East Building".
 - **Map** showing one level at a time, its areas, paths and places, the route on that level, and
   where the route changes level. A line under the picker says which level is shown, and where the route
   continues ("Your route continues on Level 2 by the lift, Lift A", "comes from Ground"; "not on

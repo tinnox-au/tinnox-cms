@@ -215,6 +215,27 @@ describe('levels of the public map', () => {
     ]);
     expect(labels(levels)).toContain('Ground, Unnamed building 2');
   });
+
+  it('numbers references that sort alike the same way, whatever the order of the file', () => {
+    const numbered = (backwards: boolean) => {
+      const map = named(null, null);
+      const refs = new Map(
+        map.buildings.features.map(({ properties }, n) => [
+          properties.ref,
+          `hall-${n ? '01' : '1'}`,
+        ]),
+      );
+      for (const { properties } of map.buildings.features)
+        properties.ref = refs.get(properties.ref) ?? properties.ref;
+      for (const { properties } of map.levels.features)
+        if (properties.building !== null)
+          properties.building = refs.get(properties.building) ?? properties.building;
+      if (backwards) map.buildings.features.reverse();
+      return new Map(entries(map).map((level) => [level.buildingRef, level.buildingName]));
+    };
+    expect(numbered(false).get('hall-01')).toBe('Unnamed building 1');
+    expect(numbered(true)).toEqual(numbered(false));
+  });
 });
 
 describe('what opens and what a visitor reads', () => {
@@ -226,6 +247,11 @@ describe('what opens and what a visitor reads', () => {
     );
     expect(openingLevel(deck)?.ref).toBe('east-g');
     expect(openingLevel(levels.filter((level) => level.name !== 'Ground'))?.ref).toBe('outside');
+    // An indoor bridge that belongs to no building does not come before the ground outside.
+    const bridge = levels
+      .filter((level) => level.buildingRef === null)
+      .flatMap((level) => [{ ...level, ref: 'bridge', name: 'Bridge', outdoor: false }, level]);
+    expect(openingLevel(bridge)?.ref).toBe('outside');
     const upper = levels.filter((level) => level.ordinal > 0);
     expect(openingLevel(upper)?.ref).toBe('east-1');
   });

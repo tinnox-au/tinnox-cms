@@ -59,6 +59,44 @@ it('leaves the single building’s buttons directly in Level, in their original 
   expect(selected().map((b) => b.textContent)).toEqual(['GroundG']);
 });
 
+it('leaves the single building’s wide buttons in rows, with no limit of height', async () => {
+  await page.viewport(1280, 800);
+  await open('', LINK);
+  expect(groups()).toHaveLength(0);
+  const [first, second] = levels();
+  if (!first || !second) throw new Error('no buttons');
+  expect(box(second).top).toBe(box(first).top);
+  expect(getComputedStyle(picker()).maxHeight).toBe('none');
+  expect(getComputedStyle(picker()).overflowY).toBe('visible');
+  expect(levels().map((b) => b.innerText)).toEqual([
+    'Level 2',
+    'Level 1',
+    'Ground',
+    'Car park',
+    'Outside',
+  ]);
+});
+
+it('brings the building’s heading into sight with the button when both fit', async () => {
+  await page.viewport(844, 390);
+  await open('&level=outside');
+  await revealed('Courtyard');
+  for (const [label, heading] of [
+    ['Level 1, West Building', 'West Building'],
+    ['Level 2, East Building', 'East Building'],
+  ] as const) {
+    const button = levels().find((b) => b.getAttribute('aria-label')?.startsWith(label));
+    if (!button) throw new Error('no ' + label);
+    button.click();
+    await revealed(label);
+    const title = [...picker().querySelectorAll('h4')].find((h) => h.textContent === heading);
+    if (!title) throw new Error('no ' + heading);
+    await vi.waitFor(() => {
+      inPicker(title);
+    });
+  }
+});
+
 it('groups by heading inside Level and names every short button, including Other levels', async () => {
   await page.viewport(390, 844);
   await open();
@@ -306,10 +344,13 @@ it.each(
   }
   if (w === 1280) {
     expect(box(list).height).toBeLessThanOrEqual(0.61 * map.height);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(box(list).width).toBeLessThanOrEqual(32 * rem + 1);
     expect(box(list).bottom).toBeLessThanOrEqual(box(byId('offline-note')).top);
   } else {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     for (const heading of headings) expect(box(heading).width).toBeLessThanOrEqual(6.5 * rem + 1);
+    expect(box(list).bottom).toBeLessThanOrEqual(box(byId('sheet')).top);
     const tag = box(byId('offline-tag'));
     if (w === 320 && text === 125) expect(tag.right).toBeLessThanOrEqual(0);
     else {

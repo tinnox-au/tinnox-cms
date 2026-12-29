@@ -71,12 +71,17 @@ export interface AppDependencies {
 
 const TICK_MS = 1000;
 
-/** Once the page has its new layout, move only the list, leaving the page and focus alone. */
+/**
+ * Once the page has its new layout, move only the list, leaving the page and focus alone. The
+ * building's heading comes with the button when both fit: two buildings may each have a "G".
+ */
 function revealLevel(list: HTMLElement, button: HTMLButtonElement): void {
   requestAnimationFrame(() => {
     const frame = list.getBoundingClientRect();
     const row = button.getBoundingClientRect();
-    if (row.top < frame.top) list.scrollTop -= Math.ceil(frame.top - row.top);
+    const groupTop = button.closest('.level-group')?.getBoundingClientRect().top ?? row.top;
+    const top = row.bottom - groupTop <= frame.height ? groupTop : row.top;
+    if (top < frame.top) list.scrollTop -= Math.ceil(frame.top - top);
     else if (row.bottom > frame.bottom) list.scrollTop += Math.ceil(row.bottom - frame.bottom);
   });
 }
