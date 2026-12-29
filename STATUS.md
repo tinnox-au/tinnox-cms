@@ -112,7 +112,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | Michael 29 Dec | #434 | 29 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #435 | 29 Dec |
 | CMS-258 | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | Michael 29 Dec | #437 | 29 Dec |
 | CMS-259 | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | Michael 29 Dec | #438 | 29 Dec |
@@ -127,6 +126,7 @@ None.
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
+| CMS-212 | 29 Dec | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | #434 |
 | CMS-205 | 29 Dec | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
 | CMS-203 | 29 Dec | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | #393 |
 | CMS-189 | 29 Dec | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | #376 |
@@ -1259,6 +1259,9 @@ from: CMS-206
 **Notes**
 - 29 Dec: The first pull request here also puts the "Text for the plan" of pull request 430 (several stops, CMS-213) into docs/wayfinding-plan.md, as a section of its own after 14.71; it is not in the plan yet.
 - 29 Dec: Agreed with its rules, outsourced (branch outsource/cms-212-several-buildings): phone page only; on a map of several buildings every floor name says its building; the page opens on the ground floor of the first building by name. Kiosk, screens and portal stay as they are.
+
+**Evidence**
+Merged with GitHub's checks green; reviewed, with the building's heading kept in sight beside its level button. Not tried on a real phone.
 
 ### CMS-213
 from: CMS-206
