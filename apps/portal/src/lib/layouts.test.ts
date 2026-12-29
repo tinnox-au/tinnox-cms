@@ -46,6 +46,7 @@ import {
   zoneEditOf,
   zoneFieldOfPath,
   zoneLabel,
+  zoneLabelParts,
   zoneOverlapLine,
   zoneSizeLine,
   zoneSizes,
@@ -1100,6 +1101,15 @@ describe('zone sizes', () => {
     expect(defaultShapeValue(displays, ID(5))).toBe(ID(3));
     expect(defaultShapeValue(displays, ID(7))).toBe('landscape');
     expect(defaultShapeValue([], ID(5))).toBe('landscape');
+  });
+});
+
+describe("a zone's words on the preview", () => {
+  it('come in parts that can leave from the end, and read as one', () => {
+    expect(zoneLabelParts('Zone 2', '', 'Menu')).toEqual(['Zone 2', ': Menu']);
+    const named = zoneLabelParts('Zone 2', ' Ticker ', 'Menu');
+    expect(named).toEqual(['Zone 2', ' · Ticker', ': Menu']);
+    expect(named.join('')).toBe(`${zoneTitle('Zone 2', 'Ticker')}: Menu`);
   });
 });
 

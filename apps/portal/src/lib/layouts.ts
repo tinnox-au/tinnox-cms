@@ -106,6 +106,15 @@ export function zoneTitle(label: string, name: string): string {
   return trimmed === '' ? label : `${label} · ${trimmed}`;
 }
 
+/**
+ * What a zone says on the preview, "Zone 2 · Ticker: Menu", in the parts that leave from the end
+ * where the zone has no room for them, so that no name is cut and the zone's own stays.
+ */
+export function zoneLabelParts(label: string, name: string, playlist: string): readonly string[] {
+  const named = zoneTitle(label, name).slice(label.length);
+  return [label, ...(named === '' ? [] : [named]), `: ${playlist}`];
+}
+
 // ---------------------------------------------------------------------------
 // The editor's draft
 
