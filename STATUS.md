@@ -1378,6 +1378,7 @@ from: CMS-218
 - 28 Dec: Also from the last review of pull request 390, all Low: correct plan 14.62 (a destination's name can lie partly under the no-internet line on a wide screen); a test at 1366x768 with 150 % text; the pin under the level buttons on 2 routes.
 - 28 Dec: 28 Dec: pull request 407 is merged. Its second review found one Medium (on a narrow screen with no internet, the arrow keys scroll the page away from the place they reach) and three Low: a small follow-up pull request is in work.
 - 28 Dec: Pull request 416, the follow-up, is merged: all 12 problems and what the reviews found are fixed on main. Left on this card: a person's VoiceOver and TalkBack passes on real phones, after the next deploy.
+- 29 Dec: The real phone pass also covers several stops in one route (CMS-213, pull request 430): walk two stops with GPS and press Next stop; add, remove and Next stop with VoiceOver and TalkBack. Never press Call 000.
 
 ### CMS-244
 from: CMS-243
