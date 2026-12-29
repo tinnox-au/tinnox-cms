@@ -1512,3 +1512,8 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 
 ### CMS-260
 from: CMS-195
+
+### CMS-261
+
+**Notes**
+- 30 Dec: 1: while adding a stop, searching for defibrillator or first aid says 'No place matches that' though the map has one. 2: Next stop goes away indoors when a GPS trip's position is rougher than 50 m, or when Avoid steps is turned on at a stop.
