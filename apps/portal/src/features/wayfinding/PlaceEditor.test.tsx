@@ -895,6 +895,30 @@ describe('removing a place', () => {
     expect(api.importWayfindingVersion).not.toHaveBeenCalled();
   });
 
+  it('keeps Changes clear of the sticky header when the place fields collapse on a phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    try {
+      await browserPage.viewport(375, 812);
+      serve([[DRAFT, withRoom(inventedMap(), 'Office')]]);
+      api.listWayfindingApps.mockResolvedValue(
+        [1, 2, 3].map((n) => wayfindingApp(n, { mapId: WID(101), hereRef: 'kiosk' })),
+      );
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await tabTo(remove(screen));
+      await userEvent.type(remove(screen), '{Enter}', { skipClick: true });
+      await expect.element(screen.getByTestId('places-warning')).toBeVisible();
+      const group = screen.getByTestId('places-draft');
+      await expect.element(group).toHaveFocus();
+      const header = screen.getByRole('banner').element().getBoundingClientRect();
+      const draft = group.element().getBoundingClientRect();
+      expect(draft.top).toBeGreaterThanOrEqual(header.bottom);
+      expect(draft.bottom).toBeLessThanOrEqual(window.innerHeight);
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
+
   it('discards earlier changes to that place alone and undoes to the opened version', async () => {
     serve([[DRAFT, yard()]]);
     const screen = await open();

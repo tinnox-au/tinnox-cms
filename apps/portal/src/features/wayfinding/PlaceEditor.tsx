@@ -268,8 +268,8 @@ export function PlaceEditor({
     setMoveRefused(null);
     if (locked || !form.edit(withEdit(rows, edits, next))) return;
     if (next.edit === 'remove') {
+      focusNext.current = 'changes';
       setSelectedRef(null);
-      draftRef.current?.focus();
     }
   };
   const undo = (keys: ReadonlySet<string>) => {
@@ -310,7 +310,7 @@ export function PlaceEditor({
     // A search for another place would leave the new one out of the list.
     setQuery('');
     setPlacing(false);
-    nameNext.current = true;
+    focusNext.current = 'name';
   };
   const start = useMemo(
     () => (placing ? newPlaceStart(document, levelRef, selected) : null),
@@ -320,16 +320,18 @@ export function PlaceEditor({
   const addRef = useRef<HTMLButtonElement>(null);
   const addingRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  /** The place just put down has no name yet: its field takes the focus once it is there. */
-  const nameNext = useRef(false);
+  const draftRef = useRef<HTMLDivElement>(null);
+  // Wait for the name field to appear or the removed place's fields to collapse. Focusing
+  // Changes before they collapse can leave it behind the sticky header on a phone.
+  const focusNext = useRef<'name' | 'changes' | null>(null);
   useEffect(() => {
     if (placing) addingRef.current?.focus();
   }, [placing]);
   useEffect(() => {
-    if (nameNext.current) nameRef.current?.focus();
-    nameNext.current = false;
+    if (focusNext.current === 'name') nameRef.current?.focus();
+    if (focusNext.current === 'changes') draftRef.current?.focus();
+    focusNext.current = null;
   }, [selectedRef]);
-  const draftRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLSelectElement>(null);
   const focusAfter = useRef<HTMLElement | null>(null);
   // Opening a version takes away or disables what was pressed, and the focus with it.
