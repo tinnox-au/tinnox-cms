@@ -796,7 +796,9 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       await changeAndSave(row, screen);
       sent().fail(STALE);
       await expect
-        .element(screen.getByText('The playlist changed while the file was being added'))
+        .element(
+          screen.getByText(row.staleTitle ?? 'The playlist changed while the file was being added'),
+        )
         .toBeVisible();
       expect(screen.getByText(row.failureTitle).query()).toBeNull();
       expect(screen.getByRole('button', { name: 'Load the current version' }).query()).toBeNull();

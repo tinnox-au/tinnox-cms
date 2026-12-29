@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Button } from './Button.tsx';
 
 export interface SelectionBarProps {
+  readonly ref?: Ref<HTMLDivElement>;
   /** How many rows are ticked. The bar shows only above zero. */
   readonly count: number;
   readonly onClear: () => void;
@@ -37,6 +38,7 @@ function focusRowBeforeClear(): void {
  * to a row that was ticked.
  */
 export function SelectionBar({
+  ref,
   count,
   onClear,
   children,
@@ -49,7 +51,7 @@ export function SelectionBar({
         {count > 0 ? text : ''}
       </span>
       {count > 0 && (
-        <div className="tx-selection-bar" role="region" aria-label={label}>
+        <div ref={ref} className="tx-selection-bar" role="region" aria-label={label}>
           <span className="tx-selection-bar__count" aria-hidden="true">
             {text}
           </span>

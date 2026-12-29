@@ -350,6 +350,7 @@ One thumbnail fills the tile, two share it side by side, three put the first bes
 interface PlaylistPickerDialogProps {
   open: boolean;
   onClose: () => void; // Cancel, Escape, the close button
+  returnFocus?: ReturnFocus; // where focus goes when the button that opened it has gone
   onConfirm: (playlist: PlaylistSummaryDto | null) => void; // null = "No playlist", only with allowNone
   title?: string; // default "Choose a playlist"
   description?: ReactNode;

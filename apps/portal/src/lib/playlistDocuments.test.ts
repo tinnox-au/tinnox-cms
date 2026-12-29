@@ -279,7 +279,7 @@ describe('adding a document to a playlist from the library or its page', () => {
       fit: 'contain',
       pageExceptions: [],
     });
-    const body = playlistWithMediaAppended(plain, brochure(), DEFAULT_LIMITS);
+    const body = playlistWithMediaAppended(plain, [brochure()], DEFAULT_LIMITS);
     expect(body.items.at(-1)).toEqual(newDocumentItem(brochure().id));
     expect(PlaylistInputSchema.safeParse(body).success).toBe(true);
     const fromPage = appendToPlaylistBody(plain, brochure(), DEFAULT_LIMITS);
@@ -294,7 +294,7 @@ describe('adding a document to a playlist from the library or its page', () => {
   });
 
   it('keeps the document items a playlist already holds', () => {
-    const body = playlistWithMediaAppended(playlist(), media(7, 'image'), DEFAULT_LIMITS);
+    const body = playlistWithMediaAppended(playlist(), [media(7, 'image')], DEFAULT_LIMITS);
     expect(body.items[1]).toMatchObject({
       documentId: brochure().id,
       pageExceptions: [

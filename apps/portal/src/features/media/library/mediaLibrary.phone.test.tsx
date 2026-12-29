@@ -23,6 +23,7 @@ import { box, one, open } from '../../../appFrame.test-support.tsx';
 import { serveOrganisation } from '../../../pageScans.test-support.tsx';
 import { sessionFor } from '../../../session/session.test-support.tsx';
 import { setPageWidth } from '../../../testFrame.test-support.ts';
+import { expectSelectionBarFits } from '../../../ui/selectionBar.test-support.ts';
 import '../../../styles/index.css';
 
 // Every endpoint is a mock that serveOrganisation gives an answer (see pages.a11y.test.tsx).
@@ -91,6 +92,64 @@ afterEach(async () => {
 });
 
 describe('the media library on a phone and a tablet', () => {
+  it('keeps all five buttons and the count inside the phone bar without clipping or overlap', async () => {
+    await setPageWidth(390);
+    const screen = await open('/media');
+    await screen.getByRole('checkbox', { name: 'Select Breakfast menu' }).click();
+    await screen.getByRole('checkbox', { name: 'Select Welcome film' }).click();
+    const bar = screen.getByRole('region', { name: 'Selected files' });
+    const add = bar.getByRole('button', { name: 'Add to playlist' });
+    await expect.element(add).toBeEnabled();
+    // The focus ring extends four pixels beyond the button (styles/tokens.css).
+    const ring = 4;
+    for (const blocked of [false, true]) {
+      if (blocked) {
+        await screen.getByRole('checkbox', { name: 'Select Lunch specials' }).click();
+        await expect.element(bar.getByText('1 file not ready')).toBeVisible();
+      }
+      for (const width of PHONE_WIDTHS) {
+        await setPageWidth(width, 640);
+        await expect
+          .poll(
+            () => {
+              window.scrollTo(0, document.documentElement.scrollHeight);
+              return box(one('.tx-pagination')).bottom - box(bar.element()).top;
+            },
+            { message: `pagination above the bar at ${String(width)} px` },
+          )
+          .toBeLessThanOrEqual(0);
+        expectSelectionBarFits(width);
+        const bounds = box(bar.element());
+        expect(bounds.top).toBeGreaterThanOrEqual(0);
+        expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+        const parts = [
+          ...bar
+            .element()
+            .querySelectorAll<HTMLElement>('button, .tx-selection-bar__count, .tx-caption'),
+        ];
+        expect(parts).toHaveLength(blocked ? 7 : 6);
+        for (const [index, part] of parts.entries()) {
+          const rect = box(part);
+          expect(part.scrollWidth).toBeLessThanOrEqual(part.clientWidth);
+          expect(rect.left).toBeGreaterThanOrEqual(bounds.left);
+          expect(rect.right).toBeLessThanOrEqual(bounds.right);
+          expect(rect.top).toBeGreaterThanOrEqual(bounds.top);
+          expect(rect.bottom).toBeLessThanOrEqual(bounds.bottom);
+          for (const other of parts.slice(0, index)) {
+            const b = box(other);
+            expect(
+              rect.left >= b.right + ring ||
+                rect.right + ring <= b.left ||
+                rect.top >= b.bottom + ring ||
+                rect.bottom + ring <= b.top,
+              `No room for focus between ${part.textContent} and ${other.textContent} at ${width} px`,
+            ).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
   it('keeps the browse controls to four lines on a phone, every chip in reach', async () => {
     await setPageWidth(PHONE_WIDTHS[0]);
     const screen = await open('/media');

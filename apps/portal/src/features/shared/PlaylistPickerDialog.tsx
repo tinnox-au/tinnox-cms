@@ -16,6 +16,7 @@ import {
   Icon,
   SearchField,
   SkeletonGroup,
+  type ReturnFocus,
 } from '../../ui/index.ts';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { PlaylistMosaic } from './PlaylistMosaic.tsx';
@@ -29,6 +30,8 @@ export interface PlaylistPickerDialogProps {
   readonly open: boolean;
   /** Cancel, Escape and the close button. The caller also closes it after a successful save. */
   readonly onClose: () => void;
+  /** Where to return focus when the button that opened the picker has gone. */
+  readonly returnFocus?: ReturnFocus;
   /**
    * The primary button. `null` means "No playlist" and is only ever passed with `allowNone`.
    * The dialog does not save and does not close itself: do the work, show `busy` meanwhile,
@@ -81,6 +84,7 @@ function loadPlaylists(signal: AbortSignal): Promise<PlaylistSummaryDto[]> {
 export function PlaylistPickerDialog({
   open,
   onClose,
+  returnFocus,
   onConfirm,
   title = 'Choose a playlist',
   description,
@@ -134,6 +138,7 @@ export function PlaylistPickerDialog({
       testId={testId}
       open={open}
       onClose={onClose}
+      returnFocus={returnFocus}
       title={title}
       description={description}
       size="md"

@@ -35,14 +35,14 @@ export function appendedItemDurationMs(
 }
 
 /**
- * The body of `PUT /api/playlists/:id` that adds one file to the end of a playlist and
+ * The body of `PUT /api/playlists/:id` that appends files in library order and
  * changes nothing else: the name and every existing item go back as they were read, in play
  * order. The description is left out, which keeps the stored one. A document goes in as a
  * document item of every page (`newDocumentItem`); the caller refuses a shuffled playlist.
  */
 export function playlistWithMediaAppended(
   playlist: Pick<PlaylistDto, 'name' | 'items'>,
-  media: Pick<MediaDto, 'id' | 'kind' | 'defaultDurationMs'>,
+  files: readonly Pick<MediaDto, 'id' | 'kind' | 'defaultDurationMs'>[],
   limits: DurationLimits,
 ): PlaylistInput {
   const existing = [...playlist.items]
@@ -54,25 +54,27 @@ export function playlistWithMediaAppended(
           ? documentItemInput(item)
           : { mediaId: item.mediaId, durationMs: item.durationMs, fit: item.fit },
     );
-  return {
-    name: playlist.name,
-    items: [
-      ...existing,
-      media.kind === 'document'
-        ? newDocumentItem(media.id)
-        : { mediaId: media.id, durationMs: appendedItemDurationMs(media, limits), fit: null },
-    ],
-  };
+  const added = files.map((media): PlaylistItemInput =>
+    media.kind === 'document'
+      ? newDocumentItem(media.id)
+      : { mediaId: media.id, durationMs: appendedItemDurationMs(media, limits), fit: null },
+  );
+  return { name: playlist.name, items: [...existing, ...added] };
 }
 
-/** Why nothing more can be added to a playlist, or null when there is room. */
+/** Why the files will not all fit, or null when there is room for every one. */
 export function playlistFullReason(
   playlist: Pick<PlaylistSummaryDto, 'itemCount'>,
   limits: Pick<Limits, 'maxPlaylistItems'>,
+  count = 1,
 ): string | null {
-  return playlist.itemCount >= limits.maxPlaylistItems
-    ? `Full: a playlist holds at most ${limits.maxPlaylistItems} items`
-    : null;
+  const room = Math.max(0, limits.maxPlaylistItems - playlist.itemCount);
+  if (room >= count) return null;
+  if (room === 0 && count === 1) {
+    return `Full: a playlist holds at most ${countOf(limits.maxPlaylistItems, 'item')}`;
+  }
+  if (room === 0) return 'Full (0 more files)';
+  return room === 1 ? 'Only 1 more file fits' : `Only ${room} more files fit`;
 }
 
 /** Why a file cannot be added to a playlist from the library, or null when it can. */

@@ -4,6 +4,7 @@ import { useBlocker } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useFileDrop } from '../../../hooks/useFileDrop.ts';
 import { useLoad, type LoadState } from '../../../hooks/useLoad.ts';
+import { countOf } from '../../../lib/bulkOutcome.ts';
 import {
   FOLDER_NO_FILES,
   guidanceText,
@@ -12,6 +13,7 @@ import {
 } from '../../../lib/guidance.ts';
 import { formatBytes, formatTimestamp } from '../../../lib/format.ts';
 import { applyListView } from '../../../lib/listView.ts';
+import { addToPlaylistBlock } from '../../../lib/mediaLibraryActions.ts';
 import { meterFraction, meterTone } from '../../../lib/meter.ts';
 import {
   folderCounts,
@@ -51,6 +53,7 @@ import type { RowDeleteMode } from '../../../lib/rowFocus.ts';
 import { pruneSelection, selectedRows, setMany } from '../../../lib/selection.ts';
 import { useCan, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
+import { publishHeight } from '../../../shell/publishHeight.ts';
 import { useMediaQuery } from '../../../shell/useMediaQuery.ts';
 import {
   CloudUpload,
@@ -59,6 +62,7 @@ import {
   Images,
   LayoutGrid,
   List,
+  ListPlus,
   Plus,
   RefreshCw,
   SearchX,
@@ -88,6 +92,7 @@ import {
   Tile,
   TileGrid,
   TileSkeleton,
+  Tooltip,
   useToast,
   VisuallyHidden,
   type DataTableColumn,
@@ -105,7 +110,7 @@ import {
   useTags,
 } from '../../shared/index.ts';
 import { AddMediaDialog } from './AddMediaDialog.tsx';
-import { AddToPlaylist } from './AddToPlaylist.tsx';
+import { AddToPlaylist, type PlaylistTarget } from './AddToPlaylist.tsx';
 import { DeleteMediaDialog } from './DeleteMediaDialog.tsx';
 import { DeleteFolderDialog, FolderNameDialog, type FolderNameTarget } from './FolderDialogs.tsx';
 import { FolderChips } from './FolderChips.tsx';
@@ -126,6 +131,7 @@ const STATUS_CHOICES: readonly { readonly status: MediaStatus; readonly label: s
 
 /** Under 640 px Add media follows the search (styles/layout.css, the filter row). */
 const PHONE_QUERY = '(max-width: 639px)';
+const publishSelectionHeight = publishHeight('--tx-media-selection-h');
 
 const LIBRARY_PATHS = new Set(['/media', '/media/images', '/media/videos']);
 
@@ -171,7 +177,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(NONE_SELECTED);
   const [refreshFrom, setRefreshFrom] = useState<LoadState<MediaListResponse> | null>(null);
   const [adding, setAdding] = useState(false);
-  const [playlistTarget, setPlaylistTarget] = useState<MediaDto | null>(null);
+  const [playlistTarget, setPlaylistTarget] = useState<PlaylistTarget | null>(null);
   const [moveTarget, setMoveTarget] = useState<readonly MediaDto[] | null>(null);
   const [tagTarget, setTagTarget] = useState<readonly MediaDto[] | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<readonly MediaDto[] | null>(null);
@@ -271,7 +277,10 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
       ),
     [chosen, list.matched],
   );
-  const selectedItems = () => selectedRows(list.matched, selected, (media) => media.id);
+  const selectedItems =
+    selected.size === 0 ? NO_MEDIA : selectedRows(list.matched, selected, (media) => media.id);
+  const blocked = selectedItems.filter((file) => addToPlaylistBlock(file) !== null).length;
+  const blockedText = `${countOf(blocked, 'file')} not ready`;
 
   const refresh = () => {
     setRefreshFrom(state);
@@ -291,7 +300,13 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   const rowMenu = (media: MediaDto) => (
     <MediaRowMenu
       media={media}
-      onAddToPlaylist={canWrite ? setPlaylistTarget : undefined}
+      onAddToPlaylist={
+        canWrite
+          ? (file) => {
+              setPlaylistTarget({ files: [file], fromSelection: false });
+            }
+          : undefined
+      }
       onMove={
         canWrite
           ? (target) => {
@@ -784,6 +799,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
 
         {canSelect && (
           <SelectionBar
+            ref={publishSelectionHeight}
             count={selected.size}
             label="Selected files"
             onClear={() => {
@@ -791,12 +807,39 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             }}
           >
             {canWrite && (
+              <span className="tx-media-library__playlist-action">
+                <Tooltip
+                  content={`${blockedText}. Select only files marked Ready.`}
+                  describe={blocked > 0}
+                  disabled={blocked === 0}
+                >
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={ListPlus}
+                    aria-disabled={blocked > 0 || undefined}
+                    onClick={() => {
+                      setPlaylistTarget({ files: selectedItems, fromSelection: true });
+                    }}
+                    data-testid="media-library-bulk-playlist"
+                  >
+                    Add to playlist
+                  </Button>
+                </Tooltip>
+                {blocked > 0 && (
+                  <span className="tx-caption tx-muted" aria-hidden="true">
+                    {blockedText}
+                  </span>
+                )}
+              </span>
+            )}
+            {canWrite && (
               <Button
                 variant="ghost"
                 size="sm"
                 icon={FolderInput}
                 onClick={() => {
-                  setMoveTarget(selectedItems());
+                  setMoveTarget(selectedItems);
                 }}
                 data-testid="media-library-bulk-move"
               >
@@ -809,7 +852,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
                 size="sm"
                 icon={Tags}
                 onClick={() => {
-                  setTagTarget(selectedItems());
+                  setTagTarget(selectedItems);
                 }}
                 data-testid="media-library-bulk-tags"
               >
@@ -823,7 +866,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
                 icon={Trash}
                 onClick={() => {
                   setDeleteMode('bulk');
-                  setDeleteTargets(selectedItems());
+                  setDeleteTargets(selectedItems);
                 }}
                 data-testid="media-library-bulk-delete"
               >
@@ -856,11 +899,23 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
         dragging={dragging}
       />
       <AddToPlaylist
-        media={playlistTarget}
+        target={playlistTarget}
         onClose={() => {
           setPlaylistTarget(null);
         }}
-        onAdded={reload}
+        onAdded={({ files, fromSelection }) => {
+          if (fromSelection) {
+            setChosen((current) =>
+              setMany(
+                current,
+                files.map((file) => file.id),
+                false,
+              ),
+            );
+          }
+          reload();
+        }}
+        onReread={reload}
       />
       <MoveToFolderDialog
         open={moveTarget !== null}
