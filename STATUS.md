@@ -1345,6 +1345,9 @@ Merged on Michael's word with every check green, the browser suite included; not
 ### CMS-241
 from: CMS-199
 
+**Notes**
+- 29 Dec: 29 Dec: layouts in schedules (CMS-203) and weather need manifest version 9 on Linux screens too; plan both versions in the same device releases if possible.
+
 ### CMS-242
 from: CMS-17
 
