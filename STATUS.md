@@ -1470,3 +1470,8 @@ from: CMS-203
 
 **Evidence**
 Deploy green; eight of nine checks passed, the ninth had nothing to open
+
+### CMS-255
+
+**Notes**
+- 29 Dec: Seen: the layout's page only has a link: Open a screen in Screens, then choose Assign layout. A playlist already has Assign to screens in its row menu and on its page.
