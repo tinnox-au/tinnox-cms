@@ -128,7 +128,7 @@ export async function renderLayoutEditor({
   readonly role?: Role;
   /** The push plan's rows; no plan has been read when left out. */
   readonly pushRows?: PushPlanRow[];
-  readonly push?: Pick<Partial<PushContextValue>, 'refresh' | 'openDialog'>;
+  readonly push?: Pick<Partial<PushContextValue>, 'refresh' | 'openDialog' | 'planError'>;
   readonly onPlaylistsReread?: () => void;
   /** In place of the editor on its own: the page that reads what it shows. */
   readonly element?: ReactNode;

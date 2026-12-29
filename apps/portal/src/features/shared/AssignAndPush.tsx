@@ -1,5 +1,5 @@
 import type { AssignableKind } from '../../lib/assignedContent.ts';
-import { pushHoldReason, rowsWithContent } from '../../lib/playlistEditor.ts';
+import { PUSH_STATE_NOT_READ, pushHoldReason, rowsWithContent } from '../../lib/playlistEditor.ts';
 import { alreadyAssigned, assignConfirmLabel, assignNote } from '../../lib/playlistsListActions.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Plus, Send } from '../../ui/icons.ts';
@@ -18,7 +18,7 @@ export interface AssignAndPushProps {
   readonly dirty: boolean;
   /** "Assign to screens" and its save, kept by the page (`useAssignToScreens`). */
   readonly assign: AssignForm;
-  /** Room for both reasons that hold a push, so that the first edit moves nothing under them. */
+  /** Room for any reason that holds a push, so that none moves what is under it as it comes. */
   readonly keepsRoom?: boolean;
   /** The start of the test ids: `-assign`, `-push-now` and `-push-hold`. */
   readonly testId: string;
@@ -28,9 +28,10 @@ export interface AssignAndPushProps {
  * "Assign to screens" and "Push now" of an editor: the first assigns the saved playlist or layout
  * to more screens, several at once, as the list's row menu does; the second opens the push dialog
  * on the screens that have it assigned directly, and is held, with the reason under it, while
- * there are none or the draft has unsaved changes. Above them, the screens of the last run that
- * were not assigned. Each button shows only for a role that holds its key (`screen.assign`,
- * `push.publish`). The picker is `AssignPicker`, which a page with a `<form>` keeps outside it.
+ * there are none, the draft has unsaved changes or the push plan is not known. Above them, the
+ * screens of the last run that were not assigned. Each button shows only for a role that holds its
+ * key (`screen.assign`, `push.publish`). The picker is `AssignPicker`, which a page with a `<form>`
+ * keeps outside it.
  */
 export function AssignAndPush({
   kind,
@@ -46,13 +47,13 @@ export function AssignAndPush({
   const { failures } = assign.draft;
 
   const rows = push.plan === null ? null : rowsWithContent(push.plan, { kind, id });
-  const hold = pushHoldReason(kind, dirty, rows);
-  // While the plan is not known, the button's own description says so.
-  const said = dirty || rows !== null ? hold : null;
-  const reasons = keepsRoom
-    ? [pushHoldReason(kind, true, rows), pushHoldReason(kind, false, rows)]
-    : [said];
-  const lines = reasons.filter((reason) => reason !== null);
+  const failed = push.planError !== null;
+  const hold = pushHoldReason(kind, dirty, rows, failed);
+  // While the plan is read for the first time, only the button's own description says so.
+  const reading = !dirty && !failed && rows === null;
+  const said = reading ? null : (hold ?? (failed ? PUSH_STATE_NOT_READ : null));
+  // The longest reason holds the room of every one.
+  const room = keepsRoom ? pushHoldReason(kind, false, []) : null;
 
   const pushButton = (
     <Button
@@ -100,18 +101,18 @@ export function AssignAndPush({
             ))}
         </div>
       )}
-      {canPush && lines.length > 0 && (
+      {canPush && (room !== null || said !== null) && (
         <div className="tx-shared-assign__hold">
-          {lines.map((line, index) => (
-            <p
-              key={index}
-              className="tx-small tx-muted"
-              aria-hidden={line !== said || undefined}
-              data-testid={line === said ? `${testId}-push-hold` : undefined}
-            >
-              {line}
+          {room !== null && (
+            <p className="tx-small tx-muted" aria-hidden>
+              {room}
             </p>
-          ))}
+          )}
+          {said !== null && (
+            <p className="tx-small tx-muted" data-testid={`${testId}-push-hold`}>
+              {said}
+            </p>
+          )}
         </div>
       )}
     </>

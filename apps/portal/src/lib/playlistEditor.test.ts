@@ -47,6 +47,7 @@ import {
   NO_EDITOR_ERRORS,
   NO_LIBRARY_FILTERS,
   notReadyNote,
+  PUSH_STATE_NOT_READ,
   pushHoldReason,
   pushSummary,
   readyMedia,
@@ -962,6 +963,11 @@ describe('push card', () => {
     expect(pushHoldReason('playlist', false, null)).toBe(
       'The push state of its screens is not known yet.',
     );
+    // A read that failed: what was read before may be older than an assignment.
+    expect(pushHoldReason('playlist', false, null, true)).toBe(PUSH_STATE_NOT_READ);
+    expect(pushHoldReason('playlist', false, [], true)).toBe(PUSH_STATE_NOT_READ);
+    expect(pushHoldReason('playlist', true, null, true)).toContain('Save the draft first');
+    expect(pushHoldReason('playlist', false, [row(1, 'changes')], true)).toBeNull();
     // A blocked screen can still be opened in the push dialog, which shows the refusal in full.
     expect(pushHoldReason('playlist', false, [row(1, 'blocked')])).toBeNull();
   });
@@ -995,6 +1001,7 @@ describe('wording', () => {
       pushSummary([row(1, 'up_to_date')]),
       pushHoldReason('playlist', true, rows),
       pushHoldReason('playlist', false, []),
+      PUSH_STATE_NOT_READ,
       assignedMessage('playlist', ['A', 'B']),
       capacityMessage(DEFAULT_LIMITS),
       durationRuleText(DEFAULT_LIMITS),

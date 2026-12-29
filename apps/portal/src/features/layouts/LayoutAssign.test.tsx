@@ -192,6 +192,49 @@ describe('LayoutEditor: pushing the layout', () => {
       );
   });
 
+  it.each([
+    { read: 'never', pushRows: undefined, held: true },
+    // It may be older than the assignment, so "No screen has this layout" may be untrue.
+    { read: 'with none of its screens', pushRows: [], held: true },
+    { read: 'with its screen', pushRows: [row(1)], held: false },
+  ])(
+    'says so when the push plan cannot be read, and it was read $read before',
+    async ({ pushRows, held }) => {
+      listDisplays.mockResolvedValue([using(1)]);
+      const screen = await renderLayoutEditor({
+        initial: on(1),
+        ...(pushRows !== undefined && { pushRows }),
+        push: { planError: new Error('offline') },
+      });
+      const said = screen.getByTestId('layout-push-hold');
+      await expect.element(said).toBeVisible();
+      await expect
+        .element(said)
+        .toHaveTextContent(
+          'The push state of its screens could not be read. This page tries again by itself.',
+        );
+      const push = screen.getByTestId('layout-push-now').element();
+      expect(push.getAttribute('aria-disabled')).toBe(held ? 'true' : null);
+    },
+  );
+
+  it.each([390, 1512])(
+    'keeps the room of the longest reason, so that the push plan moves nothing at %i px as it arrives',
+    async (width) => {
+      await page.viewport(width, 900);
+      listDisplays.mockResolvedValue([]);
+      const heights: number[] = [];
+      for (const plan of [{}, { pushRows: [] }, { initial: on(1), pushRows: [row(1)] }]) {
+        const screen = await renderLayoutEditor(plan);
+        const push = screen.getByTestId('layout-push-now').element();
+        const card = screen.getByRole('region', { name: 'Details' }).element();
+        heights.push(card.getBoundingClientRect().bottom - push.getBoundingClientRect().bottom);
+        await screen.unmount();
+      }
+      expect(new Set(heights).size, heights.join(', ')).toBe(1);
+    },
+  );
+
   it('shows a Viewer neither action', async () => {
     listDisplays.mockResolvedValue([using(1)]);
     const screen = await renderLayoutEditor({

@@ -506,7 +506,7 @@
   flex: 1 1 auto;
 }
 
-/* The reasons a page keeps room for lie over one another; the hidden ones only hold the room. */
+/* The reason lies over the hidden one that only holds the room. */
 .tx-shared-assign__hold {
   display: grid;
 }

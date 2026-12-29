@@ -821,17 +821,24 @@ const PUSHED_ELSEWHERE: Record<AssignableKind, string> = {
   layout: 'Screens that show it through a schedule are pushed with Push to screens.',
 };
 
+/** While the last read of the push plan failed: what the page says of it may be old, or nothing. */
+export const PUSH_STATE_NOT_READ =
+  'The push state of its screens could not be read. This page tries again by itself.';
+
 /**
  * Why "Push now" does nothing at the moment, or null when it can be pressed. Unsaved
  * changes come first: only the saved playlist or layout can be pushed. `rows` is null while the
- * push plan is not known.
+ * push plan is not known; `failed` says that the last read of it failed, and without rows it may
+ * then be older than an assignment.
  */
 export function pushHoldReason(
   kind: AssignableKind,
   dirty: boolean,
   rows: readonly PushPlanRow[] | null,
+  failed = false,
 ): string | null {
   if (dirty) return `Save the draft first. Only the saved ${kind} can be pushed.`;
+  if (failed && (rows === null || rows.length === 0)) return PUSH_STATE_NOT_READ;
   if (rows === null) return 'The push state of its screens is not known yet.';
   if (rows.length === 0) {
     return `No screen has this ${kind} assigned directly. ${PUSHED_ELSEWHERE[kind]}`;
