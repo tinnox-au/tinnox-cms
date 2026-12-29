@@ -322,6 +322,7 @@ from: CMS-27
 - 29 Dec: The test mail user may send only as the sender address. Notices of undeliverable mail and complaints go to Michael's own mailbox for now. Later: a mailbox for the sender address.
 - 29 Dec: Draft pull request 432: SES Sydney listed, port 587, a reply address, documents. No merge before the test server's second release is done. Mail stays off.
 - 29 Dec: Michael approved RES-114's new text: the data-location review is finished before the first e-mail to a customer or a held customer screen; until then only the test site sends, to TINNOX's own addresses.
+- 29 Dec: Pull requests 432 and 433 are merged (Michael: "Merge both"). Next: open port 587, store the settings, one release, one test e-mail.
 
 ### CMS-37
 
