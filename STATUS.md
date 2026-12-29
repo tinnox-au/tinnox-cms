@@ -104,7 +104,6 @@ None.
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 | CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
-| CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | Michael 29 Dec | - | 29 Dec |
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
 | CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | Michael 29 Dec | - | 29 Dec |
@@ -122,6 +121,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
+| CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
 | CMS-205 | 29 Dec | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
 | CMS-203 | 29 Dec | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | #393 |
 | CMS-189 | 29 Dec | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | #376 |
@@ -1245,6 +1245,9 @@ from: CMS-206
 - 28 Dec: The other three tests: the exit pays the work limit too; a thing pays only after its point tells the way; the corners of every room count, not only the first. Then the claim on tests in plan 14.68 is true.
 - 28 Dec: The four missing tests of the notes above were added in 408 itself before its merge; nothing is left of them for this card.
 - 29 Dec: Agreed rules: up to 5 stops in the order added; Next stop only by a press; an emergency place clears the later stops; sharing covers the current stop only; a reload forgets the stops. Goes to an outside agent, branch outsource/cms-213-several-stops. Not together with CMS-212.
+
+**Evidence**
+Pull request 430 merged with every check green: up to five stops, one route at a time, Next stop by a press. Not yet tried on a real phone with GPS or a screen reader
 
 ### CMS-214
 from: CMS-206
