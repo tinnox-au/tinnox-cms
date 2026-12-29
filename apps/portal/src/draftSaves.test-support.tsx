@@ -80,12 +80,12 @@ import { AddToPlaylist } from './features/media/library/AddToPlaylist.tsx';
 import { FolderNameDialog } from './features/media/library/FolderDialogs.tsx';
 import { MediaDetailPage } from './features/media/MediaDetailPage.tsx';
 import { PlaylistEditor } from './features/playlists/editor/PlaylistEditor.tsx';
-import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
 import { NewPlaylistDialog } from './features/playlists/list/NewPlaylistDialog.tsx';
 import { CreateScheduleDialog } from './features/schedules/CreateScheduleDialog.tsx';
 import { ScheduleEditor } from './features/schedules/ScheduleEditor.tsx';
 import { AddAlertAddressDialog } from './features/settings/AddAlertAddressDialog.tsx';
 import { TagFormDialog } from './features/settings/TagFormDialog.tsx';
+import { AssignToScreens } from './features/shared/AssignToScreens.tsx';
 import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
 import { TagsDialog } from './features/shared/TagsDialog.tsx';
 import { useFolders } from './features/shared/useFolders.ts';
@@ -754,14 +754,15 @@ function serveMoveDialog(held: HeldReads<unknown>) {
   );
 }
 
-/** The playlists list's "Assign to screens", opened on the first playlist. */
-function AssignHost() {
-  const [playlist, setPlaylist] = useState<PlaylistSummaryDto | null>(PLAYLISTS[0] ?? null);
+/** "Assign to screens" of the playlists list or the layouts list, opened on the first row. */
+function AssignHost({ kind }: { readonly kind: keyof typeof ASSIGNED_ID }) {
+  const [item, setItem] = useState(kind === 'playlist' ? (PLAYLISTS[0] ?? null) : LAYOUT);
   return (
     <AssignToScreens
-      playlist={playlist}
+      kind={kind}
+      item={item}
       onClose={() => {
-        setPlaylist(null);
+        setItem(null);
       }}
       onAssigned={hostReread}
     />
@@ -799,6 +800,9 @@ function serveMediaPage(held: HeldReads<unknown>) {
     (...args) => held.read(...args) as Promise<PlaylistDto>,
   );
 }
+
+/** The one key a PATCH of "Assign to screens" sends. */
+const ASSIGNED_ID = { playlist: 'assignedPlaylistId', layout: 'assignedLayoutId' } as const;
 
 /** A screen picker of "Assign to screens": the screens and their statuses. */
 function serveScreenPicker(held: HeldReads<unknown>) {
@@ -2141,37 +2145,37 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       leave: leaveByRouter,
     },
   ],
-  'features/playlists/list/AssignToScreens.tsx': [
-    {
+  'features/shared/AssignToScreens.tsx': [
+    ...(['playlist', 'layout'] as const).map((kind): DraftSaveCase => ({
       form: 'form',
-      name: 'the playlists list: assigning to screens',
-      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
-      path: '/playlists',
-      at: '/playlists',
-      element: () => <AssignHost />,
+      name: `the ${kind}s list: assigning to screens`,
+      patch: { sends: [ASSIGNED_ID[kind]], movedUnder: HELD_PICK },
+      path: `/${kind}s`,
+      at: `/${kind}s`,
+      element: () => <AssignHost kind={kind} />,
       serve: serveScreenPicker,
-      field: (screen) => screen.getByTestId('playlists-assign-picker-option').first(),
-      formRoot: (screen) => screen.getByTestId('playlists-assign-picker'),
+      field: (screen) => screen.getByTestId(`${kind}s-assign-picker-option`).first(),
+      formRoot: (screen) => screen.getByTestId(`${kind}s-assign-picker`),
       // The search chooses what the picker lists.
       freeWhilePending: ['.tx-shared-picker-search'],
-      change: (screen) => screen.getByTestId('playlists-assign-picker-option').first().click(),
-      changeAgain: (screen) => screen.getByTestId('playlists-assign-picker-option').first().click(),
+      change: (screen) => screen.getByTestId(`${kind}s-assign-picker-option`).first().click(),
+      changeAgain: (screen) => screen.getByTestId(`${kind}s-assign-picker-option`).first().click(),
       // The ticks while the picker is shown; the screens that failed once the result lists them.
       read: (screen) => {
         const failed = screen.container.querySelectorAll('[data-outcome="failed"] .tx-strong');
         if (failed.length > 0) return [...failed].map((name) => name.textContent).join(', ');
-        return chosenRows(screen.getByTestId('playlists-assign-picker-option'));
+        return chosenRows(screen.getByTestId(`${kind}s-assign-picker-option`));
       },
       // The picker's button, until the result replaces the picker with its "Try again".
       saveButton: (screen) =>
         either(
-          screen.getByTestId('playlists-assign-picker-confirm'),
-          screen.getByTestId('playlists-assign-retry'),
+          screen.getByTestId(`${kind}s-assign-picker-confirm`),
+          screen.getByTestId(`${kind}s-assign-retry`),
         ),
       answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
       unsaved: (screen) =>
-        offered(screen.getByTestId('playlists-assign-picker-confirm')) ||
-        screen.getByTestId('playlists-assign-retry').query() !== null,
+        offered(screen.getByTestId(`${kind}s-assign-picker-confirm`)) ||
+        screen.getByTestId(`${kind}s-assign-retry`).query() !== null,
       failureTitle: 'No screen was changed. The reason is next to each screen below.',
       rereads: 'host',
       afterFailure: () => DISPLAY.name,
@@ -2182,72 +2186,76 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // The result lists the screen as assigned.
       settled: async (screen) => {
         await expect
-          .element(screen.getByTestId(`playlists-assign-row-${DISPLAY.id}`))
+          .element(screen.getByTestId(`${kind}s-assign-row-${DISPLAY.id}`))
           .toHaveAttribute('data-outcome', 'assigned');
       },
-    },
+    })),
   ],
-  'features/playlists/editor/PushCard.tsx': [
+  'features/shared/useAssignToScreens.ts': [
     {
-      form: 'assign',
-      name: 'the playlist editor: assigning to screens',
-      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
-      path: '/playlists/:id',
-      at: `/playlists/${PLAYLIST.id}`,
-      element: () => <PlaylistEditor initial={PLAYLIST} />,
-      serve: (held) => {
-        vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
-        vi.mocked(api.listMedia).mockResolvedValue({
-          items: [IMAGE],
-          storage: { usedBytes: 0, limitBytes: 1_000_000 },
-        });
-        vi.mocked(api.listApps).mockResolvedValue([]);
-        vi.mocked(api.listTags).mockResolvedValue([]);
-        vi.mocked(api.listFolders).mockResolvedValue([]);
-        serveScreenPicker(held);
+      kind: 'playlist' as const,
+      testId: 'playlist-editor',
+      page: {
+        path: '/playlists/:id',
+        at: `/playlists/${PLAYLIST.id}`,
+        element: () => <PlaylistEditor initial={PLAYLIST} />,
+        serve: (held: HeldReads<unknown>) => {
+          vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
+          vi.mocked(api.listMedia).mockResolvedValue({
+            items: [IMAGE],
+            storage: { usedBytes: 0, limitBytes: 1_000_000 },
+          });
+          vi.mocked(api.listApps).mockResolvedValue([]);
+          vi.mocked(api.listTags).mockResolvedValue([]);
+          vi.mocked(api.listFolders).mockResolvedValue([]);
+          serveScreenPicker(held);
+        },
       },
-      field: (screen) =>
-        either(
-          screen.getByTestId('playlist-editor-assign-picker-option').first(),
-          screen.getByTestId('playlist-editor-assign'),
-        ),
-      formRoot: (screen) => screen.getByTestId('playlist-editor-assign-picker'),
-      freeWhilePending: ['.tx-shared-picker-search'],
-      change: async (screen) => {
-        await screen.getByTestId('playlist-editor-assign').click();
-        await screen.getByTestId('playlist-editor-assign-picker-option').first().click();
-      },
-      changeAgain: (screen) =>
-        screen.getByTestId('playlist-editor-assign-picker-option').first().click(),
-      // The ticks while the picker is open; the screens that failed once the card lists them.
-      read: (screen) =>
-        failedNames(screen) ??
-        chosenRows(screen.getByTestId('playlist-editor-assign-picker-option')),
-      // The picker's button, and "Assign to screens" once the picker has closed.
-      saveButton: (screen) =>
-        either(
-          screen.getByTestId('playlist-editor-assign-picker-confirm'),
-          screen.getByTestId('playlist-editor-assign'),
-        ),
-      answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
-      unsaved: (screen) =>
-        offered(screen.getByTestId('playlist-editor-assign-picker-confirm')) ||
-        failedNames(screen) !== null,
-      failureTitle: 'The screen was not assigned',
-      rereads: 'push',
-      afterFailure: () => DISPLAY.name,
-      refreshesPush: true,
-      guard: 'pending',
-      // The picker closes once the save went through.
-      settled: async (screen) => {
-        await expect
-          .element(screen.getByTestId('playlist-editor-assign-picker-option').first())
-          .not.toBeInTheDocument();
-      },
-      shownAfterSave: () => '',
-      leave: leaveByRouter,
     },
-  ],
+  ].map(({ kind, testId, page }): DraftSaveCase => ({
+    form: 'assign',
+    name: `the ${kind} editor: assigning to screens`,
+    patch: { sends: [ASSIGNED_ID[kind]], movedUnder: HELD_PICK },
+    ...page,
+    field: (screen) =>
+      either(
+        screen.getByTestId(`${testId}-assign-picker-option`).first(),
+        screen.getByTestId(`${testId}-assign`),
+      ),
+    formRoot: (screen) => screen.getByTestId(`${testId}-assign-picker`),
+    freeWhilePending: ['.tx-shared-picker-search'],
+    change: async (screen) => {
+      await screen.getByTestId(`${testId}-assign`).click();
+      await screen.getByTestId(`${testId}-assign-picker-option`).first().click();
+    },
+    changeAgain: (screen) => screen.getByTestId(`${testId}-assign-picker-option`).first().click(),
+    // The ticks while the picker is open; the screens that failed once the card lists them.
+    read: (screen) =>
+      failedNames(screen) ?? chosenRows(screen.getByTestId(`${testId}-assign-picker-option`)),
+    // The picker's button, and "Assign to screens" once the picker has closed.
+    saveButton: (screen) =>
+      either(
+        screen.getByTestId(`${testId}-assign-picker-confirm`),
+        screen.getByTestId(`${testId}-assign`),
+      ),
+    answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
+    unsaved: (screen) =>
+      offered(screen.getByTestId(`${testId}-assign-picker-confirm`)) ||
+      failedNames(screen) !== null,
+    failureTitle: 'The screen was not assigned',
+    rereads: 'push',
+    afterFailure: () => DISPLAY.name,
+    refreshesPush: true,
+    guard: 'pending',
+    // The picker closes once the save went through.
+    settled: async (screen) => {
+      await expect
+        .element(screen.getByTestId(`${testId}-assign-picker-option`).first())
+        .not.toBeInTheDocument();
+    },
+    shownAfterSave: () => '',
+    leave: leaveByRouter,
+  })),
   'features/displays/list/ScreensList.tsx': [
     {
       form: 'assignment',

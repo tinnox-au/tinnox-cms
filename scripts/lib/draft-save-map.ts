@@ -11,7 +11,7 @@
 // TagsDialog, AddToPlaylist and useTags.ts (useNewTag) those of a dialog, a bulk dialog, a
 // read-then-replace and an inline create:
 //   1. The component that renders <EditorPage> calls useDraftSave once for each form it holds
-//      (a custom hook it calls is fine: useScreenDrafts, useWizardDrafts, usePushCardAssign,
+//      (a custom hook it calls is fine: useScreenDrafts, useWizardDrafts, useAssignToScreens,
 //      useAddToPlaylist). A dialog on a page with no EditorPage calls it itself. Never a tab, a
 //      step or a card inside an EditorPage: the hook throws there.
 //   2. The API write goes into the `save` option, and nothing else of the call writes (lint).
@@ -70,10 +70,10 @@
 //      `saved: useAtOpening(subject, items)`, so a list read again or emptied as the dialog
 //      closes does not change it. The form's own check messages live in the draft
 //      (`{ name, problem }`), so they start fresh with it; no reset-on-open code stays.
-//   c. A dialog or a card that renders inside an EditorPage (PushCard, the media editor's "Add
+//   c. A dialog or a card that renders inside an EditorPage (AssignPicker, the media editor's "Add
 //      to playlist", the pickers' "Create tag" and "New folder" on the screen page and the media
 //      editor) cannot call the hook: the page calls it (through a hook of the piece's file:
-//      usePushCardAssign, useAddToPlaylist, useNewTag, useNewFolder), adds the result to its
+//      useAssignToScreens, useAddToPlaylist, useNewTag, useNewFolder), adds the result to its
 //      EditorPage `drafts` and hands it down, as batch 3 did for the content card.
 //   d. A bulk save is one draft and N requests: `save` runs them one after another
 //      (runInSequence) and resolves with the BulkOutcome, so an item that failed is an answer,

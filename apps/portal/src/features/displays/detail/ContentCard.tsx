@@ -16,6 +16,7 @@ import {
   CONTENT_KIND_LABEL,
   CONTENT_REPLACED_NOTE,
   contentHref,
+  LAYOUT_PLAYER_NOTE,
   type ContentKind,
   type ContentRef,
 } from '../../../lib/assignedContent.ts';
@@ -340,7 +341,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
         onClose={closePicker}
         title="Assign content"
         description={`Choose the playlist for ${display.name}. Nothing changes on the screen until you push.${
-          anyHasOtherContent([display]) ? ` ${CONTENT_REPLACED_NOTE}` : ''
+          anyHasOtherContent([display], 'playlist') ? ` ${CONTENT_REPLACED_NOTE.playlist}` : ''
         }`}
         confirmLabel="Assign playlist"
         currentId={playlist?.id ?? null}
@@ -369,7 +370,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
         open={picking === 'layout'}
         onClose={closePicker}
         title="Assign content"
-        description={`Choose the layout for ${display.name}. Nothing changes on the screen until you push. Screens need player 0.5.0 or later to show a layout.`}
+        description={`Choose the layout for ${display.name}. Nothing changes on the screen until you push. ${LAYOUT_PLAYER_NOTE}`}
         confirmLabel="Assign layout"
         currentId={layout?.id ?? null}
         busy={busy}

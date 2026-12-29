@@ -15,7 +15,7 @@ import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { AssignFailureNotice } from '../displays/list/ScreenNotices.tsx';
-import { AssignToScreens } from '../playlists/list/AssignToScreens.tsx';
+import { AssignToScreens } from './AssignToScreens.tsx';
 import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
 import { MoveToFolderDialog } from './MoveToFolderDialog.tsx';
 import { TagsDialog } from './TagsDialog.tsx';
@@ -169,7 +169,12 @@ describe.each(REFUSALS)('refused by %s for every item', (_why, status, code) => 
         <WithSession role="owner">
           <ToastProvider>
             <PushContext value={PUSH}>
-              <AssignToScreens playlist={PLAYLIST} onClose={nothing} onAssigned={nothing} />
+              <AssignToScreens
+                kind="playlist"
+                item={PLAYLIST}
+                onClose={nothing}
+                onAssigned={nothing}
+              />
             </PushContext>
           </ToastProvider>
         </WithSession>

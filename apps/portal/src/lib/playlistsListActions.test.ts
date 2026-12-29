@@ -2,7 +2,9 @@ import type { PushPlanResponse, PushPlanRow, PushState } from '@tinnox/contracts
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../api/client.ts';
 import {
+  alreadyAssigned,
   assignConfirmLabel,
+  assignNote,
   assignPushView,
   assignResultNote,
   assignResultTitle,
@@ -25,6 +27,7 @@ import {
 
 const PLAYLIST = '11111111-1111-4111-8111-111111111111';
 const OTHER_PLAYLIST = '22222222-2222-4222-8222-222222222222';
+const ASSIGNED = { kind: 'playlist', id: PLAYLIST } as const;
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -306,10 +309,39 @@ describe('assigning a playlist to screens', () => {
   });
 
   it('titles the result honestly', () => {
-    expect(assignResultTitle(3, 0)).toBe('Playlist assigned');
-    expect(assignResultTitle(2, 1)).toBe('Assigned to 2 of 3 screens');
-    expect(assignResultTitle(0, 1)).toBe('The playlist was not assigned');
-    expect(assignResultTitle(0, 4)).toBe('The playlist was not assigned to any of the 4 screens');
+    expect(assignResultTitle('playlist', 3, 0)).toBe('Playlist assigned');
+    expect(assignResultTitle('playlist', 2, 1)).toBe('Assigned to 2 of 3 screens');
+    expect(assignResultTitle('playlist', 0, 1)).toBe('The playlist was not assigned');
+    expect(assignResultTitle('playlist', 0, 4)).toBe(
+      'The playlist was not assigned to any of the 4 screens',
+    );
+    expect(assignResultTitle('layout', 3, 0)).toBe('Layout assigned');
+    expect(assignResultTitle('layout', 0, 4)).toBe(
+      'The layout was not assigned to any of the 4 screens',
+    );
+  });
+
+  it('says in the picker what it replaces, and for a layout which player it needs', () => {
+    const none = { assignedPlaylist: null, assignedSchedule: null, assignedLayout: null };
+    const loop = { ...none, assignedPlaylist: { id: PLAYLIST, name: 'Loop' } };
+    const replaces = 'that each chosen screen has now. Nothing changes on a screen until you push.';
+    expect(assignNote('playlist', [none, loop])).toBe(`replaces the playlist ${replaces}`);
+    expect(assignNote('layout', [none])).toBe(
+      `replaces the layout ${replaces} Screens need player 0.5.0 or later to show a layout.`,
+    );
+    expect(assignNote('layout', [none, loop])).toBe(
+      `replaces the layout ${replaces} A screen that has a playlist or a schedule gets this layout instead. Screens need player 0.5.0 or later to show a layout.`,
+    );
+  });
+
+  it('offers only the screens that do not have it, whatever else they have', () => {
+    const layout = { id: C, name: 'Menu band', mainPlaylist: { id: PLAYLIST, name: 'Loop' } };
+    const banded = { assignedPlaylist: null, assignedSchedule: null, assignedLayout: layout };
+    expect(alreadyAssigned(banded, { kind: 'layout', id: C })).toBe('Already has this layout');
+    expect(alreadyAssigned(banded, { kind: 'layout', id: A })).toBeNull();
+    expect(alreadyAssigned(banded, ASSIGNED)).toBeNull();
+    const looped = { ...banded, assignedLayout: null, assignedPlaylist: layout.mainPlaylist };
+    expect(alreadyAssigned(looped, ASSIGNED)).toBe('Already has this playlist');
   });
 
   it('says what is true now, and that a push is still needed', () => {
@@ -323,7 +355,7 @@ describe('assigning a playlist to screens', () => {
 
 describe('the push state after an assignment', () => {
   it('knows nothing before the plan has been read', () => {
-    const view = assignPushView([A, B], null, PLAYLIST);
+    const view = assignPushView([A, B], null, ASSIGNED);
     expect(view.known).toBe(false);
     expect(view.stateById.size).toBe(0);
     expect(view.waitingIds).toEqual([]);
@@ -333,7 +365,7 @@ describe('the push state after an assignment', () => {
   it('ignores a plan that is older than the assignment', () => {
     // The plan still shows the playlist the screen had before.
     const stale = plan(row(A, 'up_to_date', OTHER_PLAYLIST), row(B, 'nothing_assigned', null));
-    const view = assignPushView([A, B], stale, PLAYLIST);
+    const view = assignPushView([A, B], stale, ASSIGNED);
     expect(view.known).toBe(false);
     expect(view.stateById.size).toBe(0);
     expect(canPushAfterAssign(2, view)).toBe(true);
@@ -345,7 +377,7 @@ describe('the push state after an assignment', () => {
       row(B, 'never_pushed', PLAYLIST),
       row(C, 'up_to_date', PLAYLIST),
     );
-    const view = assignPushView([C, B, A], fresh, PLAYLIST);
+    const view = assignPushView([C, B, A], fresh, ASSIGNED);
     expect(view.known).toBe(true);
     expect(view.stateById.get(C)).toBe('up_to_date');
     expect(view.waitingIds).toEqual([B, A]);
@@ -357,14 +389,14 @@ describe('the push state after an assignment', () => {
       ...row(A, 'blocked', PLAYLIST),
       issues: [{ code: 'screen_parked', path: 'playlist', message: 'This screen is parked.' }],
     };
-    const view = assignPushView([A, B], plan(parked, row(B, 'blocked', PLAYLIST)), PLAYLIST);
+    const view = assignPushView([A, B], plan(parked, row(B, 'blocked', PLAYLIST)), ASSIGNED);
     expect(view.stateById.get(A)).toBe('blocked');
     expect([...view.parkedIds]).toEqual([A]);
   });
 
   it('is partly known while only some rows have caught up', () => {
     const mixed = plan(row(A, 'changes', PLAYLIST), row(B, 'up_to_date', OTHER_PLAYLIST));
-    const view = assignPushView([A, B], mixed, PLAYLIST);
+    const view = assignPushView([A, B], mixed, ASSIGNED);
     expect(view.known).toBe(false);
     expect(view.stateById.get(A)).toBe('changes');
     expect(view.stateById.has(B)).toBe(false);
@@ -375,32 +407,40 @@ describe('the push state after an assignment', () => {
     // Read before the assignment: the screen still had a schedule whose default playlist is
     // the one now assigned, and that schedule was up to date.
     const stale = plan(row(A, 'up_to_date', PLAYLIST, C), row(B, 'changes', PLAYLIST));
-    const view = assignPushView([A, B], stale, PLAYLIST);
+    const view = assignPushView([A, B], stale, ASSIGNED);
     expect(view.known).toBe(false);
     expect(view.stateById.has(A)).toBe(false);
     expect(view.stateById.get(B)).toBe('changes');
-    expect(canPushAfterAssign(2, assignPushView([A], stale, PLAYLIST))).toBe(true);
+    expect(canPushAfterAssign(2, assignPushView([A], stale, ASSIGNED))).toBe(true);
   });
 
   it('does not take the row of a layout whose main zone is the playlist assigned over it', () => {
     // Read before the assignment: the row of a layout carries its main zone's playlist.
     const stale = plan(row(A, 'up_to_date', PLAYLIST, null, C), row(B, 'changes', PLAYLIST));
-    const view = assignPushView([A, B], stale, PLAYLIST);
+    const view = assignPushView([A, B], stale, ASSIGNED);
     expect(view.known).toBe(false);
     expect(view.stateById.has(A)).toBe(false);
     expect(view.stateById.get(B)).toBe('changes');
   });
 
+  it('reads the row of a layout once it names that layout, whatever its main zone plays', () => {
+    const fresh = plan(row(A, 'changes', PLAYLIST, null, C), row(B, 'up_to_date', PLAYLIST));
+    const view = assignPushView([A, B], fresh, { kind: 'layout', id: C });
+    expect(view.waitingIds).toEqual([A]);
+    // B still has the playlist it had before.
+    expect(view.known).toBe(false);
+  });
+
   it('does not offer a push when nothing is waiting', () => {
     const blocked = plan(row(A, 'blocked', PLAYLIST), row(B, 'up_to_date', PLAYLIST));
-    const view = assignPushView([A, B], blocked, PLAYLIST);
+    const view = assignPushView([A, B], blocked, ASSIGNED);
     expect(view.known).toBe(true);
     expect(view.waitingIds).toEqual([]);
     expect(canPushAfterAssign(2, view)).toBe(false);
   });
 
   it('never offers a push when no screen was assigned', () => {
-    expect(canPushAfterAssign(0, assignPushView([], null, PLAYLIST))).toBe(false);
+    expect(canPushAfterAssign(0, assignPushView([], null, ASSIGNED))).toBe(false);
   });
 });
 
@@ -417,8 +457,8 @@ describe('wording', () => {
       failureText(inUse(['Foyer'])).message,
       assignConfirmLabel(0),
       assignConfirmLabel(2),
-      assignResultTitle(1, 1),
-      assignResultTitle(0, 2),
+      assignResultTitle('playlist', 1, 1),
+      assignResultTitle('playlist', 0, 2),
       assignResultNote('Loop', 2) ?? '',
     ];
     for (const text of texts) expect(text).not.toMatch(/display|online|offline/i);

@@ -63,7 +63,7 @@ import {
   rowByTestId,
   useDuplicate,
 } from '../shared/index.ts';
-import { AssignToScreens } from './list/AssignToScreens.tsx';
+import { AssignToScreens } from '../shared/AssignToScreens.tsx';
 import { DeletePlaylistsDialog } from './list/DeletePlaylistsDialog.tsx';
 import { NewPlaylistDialog } from './list/NewPlaylistDialog.tsx';
 import { PlaylistRowMenu } from './list/PlaylistRowMenu.tsx';
@@ -354,7 +354,8 @@ export function PlaylistsPage() {
         }}
       />
       <AssignToScreens
-        playlist={assignTarget}
+        kind="playlist"
+        item={assignTarget}
         onClose={() => {
           setAssignTarget(null);
         }}

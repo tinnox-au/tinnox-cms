@@ -25,8 +25,9 @@ import { ContentCard } from '../displays/detail/ContentCard.tsx';
 import { WithScreenDrafts } from '../displays/detail/screenDrafts.test-support.tsx';
 import { ContentStep } from '../displays/wizard/ContentStep.tsx';
 import { useWizardDrafts } from '../displays/wizard/useWizardDrafts.ts';
-import { PushCard, usePushCardAssign } from '../playlists/editor/PushCard.tsx';
-import { AssignToScreens } from '../playlists/list/AssignToScreens.tsx';
+import { PushCard } from '../playlists/editor/PushCard.tsx';
+import { AssignToScreens } from '../shared/AssignToScreens.tsx';
+import { useAssignToScreens } from '../shared/useAssignToScreens.ts';
 import { PushCard as DashboardPushCard } from '../dashboard/PushCard.tsx';
 import { PushContext, type PushContextValue } from './PushContext.tsx';
 import { PushDialog } from './PushDialog.tsx';
@@ -150,7 +151,7 @@ const SUMMARY: PlaylistSummaryDto = {
 };
 
 function PushCardHost() {
-  const assign = usePushCardAssign(PLAYLIST);
+  const assign = useAssignToScreens('playlist', PLAYLIST.id);
   return <PushCard playlist={PLAYLIST} dirty={false} assign={assign} />;
 }
 
@@ -240,7 +241,8 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
     const screen = await render(
       <Frame>
         <AssignToScreens
-          playlist={SUMMARY}
+          kind="playlist"
+          item={SUMMARY}
           onClose={() => undefined}
           onAssigned={() => undefined}
         />

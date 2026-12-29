@@ -13,7 +13,8 @@ import { WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { ContentCard } from '../displays/detail/ContentCard.tsx';
 import { WithScreenDrafts } from '../displays/detail/screenDrafts.test-support.tsx';
-import { PushCard, usePushCardAssign } from '../playlists/editor/PushCard.tsx';
+import { PushCard } from '../playlists/editor/PushCard.tsx';
+import { useAssignToScreens } from '../shared/useAssignToScreens.ts';
 import { PushContext, type PushContextValue } from './PushContext.tsx';
 import { PushDialog } from './PushDialog.tsx';
 
@@ -109,7 +110,7 @@ function Frame({ children }: { readonly children: React.ReactNode }) {
 }
 
 function PushCardHost() {
-  const assign = usePushCardAssign(PLAYLIST);
+  const assign = useAssignToScreens('playlist', PLAYLIST.id);
   return <PushCard playlist={PLAYLIST} dirty={false} assign={assign} />;
 }
 
