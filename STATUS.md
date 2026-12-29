@@ -247,12 +247,12 @@ None.
 ### CMS-3
 
 **Notes**
-- 27 Dec: Phase 1 written on branch claude/outside-data-apps-f284b6, not pushed: design and P2-06 review in docs/portal-v2/stage-c-outside-data-apps.md, checked by a separate Opus pass. Nothing decided or built; ten decisions wait for Michael (its section 10).
-- 27 Dec: Michael's answers: a separate data fetcher may fetch, on the test server only until its firewall is proven there. WeatherAPI.com's free plan now, the paid plan after the first confirmed customer.
-- 27 Dec: RSS starts with sites TINNOX staff approved. One migration; refreshes are not audited. Only pause, resume and a feed's address go live without a push. No sandboxed frame: these apps draw plain text and numbers only.
-- 27 Dec: 27 Dec: pull request 379 is open for review, nothing merged or deployed: the data fetcher's box for weather (built against stand-ins, no request to the provider) and the design corrected to Michael's answers. The manifest part, migration, API, player and portal wait for the version 9 base.
-- 27 Dec: 27 Dec: pull request 379 (the data fetcher's box) was merged. Pull request 392 is open with the fixes from its independent review: only a unit of the server starts the data fetcher, after its proof. Nothing switched on or deployed.
+- 27 Dec: Design and threat review: docs/portal-v2/stage-c-outside-data-apps.md. Michael's answers: a separate data fetcher may fetch, on the test server only until its firewall is proven there.
+- 27 Dec: WeatherAPI.com's free plan now, the paid plan after the first confirmed customer. RSS starts with sites TINNOX staff approved.
+- 27 Dec: One migration; refreshes are not audited. Only pause, resume and a feed's address go live without a push. No sandboxed frame: these apps draw plain text and numbers only.
+- 28 Dec: Merged, switched off, not deployed: the data fetcher's box (pull request 379) and the fixes of its review (392): only a unit of the server starts it, after its firewall proof.
 - 28 Dec: Before weather goes on at the test server: the small points of the last check of PR 392 (two timing gaps of the two-minute job, a log line, a health check test, runbook sentences).
+- 29 Dec: Not built yet: the manifest part, migration, API, player and portal pages of weather, then RSS. The version 9 base they waited for is on main.
 
 ### CMS-6
 from: CMS-1
