@@ -417,9 +417,9 @@ it.each([320, 1100])(
 const publishHeader = publishHeight('--tx-page-header-h');
 
 /** The editor in the portal's frame: beside the sidebar's width, under a header, inside the page's gutters. */
-async function renderInShell(width: number, height: number) {
+async function renderInShell(width: number, height: number, displays: DisplayDto[] = []) {
   await page.viewport(width, height);
-  listDisplays.mockResolvedValue([]);
+  listDisplays.mockResolvedValue(displays);
   const screen = await renderLayoutEditor({
     wrap: (children) => (
       <div className="tx-shell">
@@ -473,6 +473,27 @@ describe('LayoutEditor: the preview beside the fields', () => {
         expect(field.getBoundingClientRect().bottom, shape).toBeLessThan(height);
       }
       expect(sideways()).toBe(false);
+    },
+  );
+
+  it.each([1100, 1200])(
+    'keeps the title clear of Undo beside a long screen name at %i px',
+    async (width) => {
+      const long = {
+        ...display(7, 1920, 1080, LAYOUT.id),
+        name: 'Level 2 student lounge entrance, north wall by the lifts',
+      };
+      const { screen } = await renderInShell(width, 800, [long]);
+      const shape = screen.getByTestId('layout-preview-shape');
+      await expect.element(shape).toHaveValue(long.id);
+      const words = document.createRange();
+      words.selectNodeContents(
+        screen.getByRole('heading', { name: 'Preview', exact: true }).element(),
+      );
+      expect(words.getBoundingClientRect().right).toBeLessThan(
+        screen.getByTestId('layout-undo').element().getBoundingClientRect().left,
+      );
+      expect(shape.element().getBoundingClientRect().width).toBeGreaterThan(80);
     },
   );
 
