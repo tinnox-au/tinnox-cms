@@ -1,11 +1,12 @@
 // First, as in main.tsx: the stylesheets of the features come after it.
 import '../../styles/index.css';
-import type { DisplayDto, LayoutDto, PushPlanRow } from '@tinnox/contracts';
+import type { DisplayDto, LayoutDto, LayoutInput, PushPlanRow } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import {
+  banded,
   display,
   LAYOUT,
   renderLayoutEditor,
@@ -15,20 +16,24 @@ import {
 
 /** "Assign to screens" and "Push now" on the layout's page. */
 
-const { getLayout, listDisplays, listDisplayStatuses, patchDisplay } = vi.hoisted(() => ({
-  getLayout: vi.fn<() => Promise<LayoutDto>>(),
-  listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
-  listDisplayStatuses: vi.fn<() => Promise<[]>>(),
-  patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
-}));
+const { getLayout, replaceLayout, listDisplays, listDisplayStatuses, patchDisplay } = vi.hoisted(
+  () => ({
+    getLayout: vi.fn<() => Promise<LayoutDto>>(),
+    replaceLayout: vi.fn<(base: LayoutDto, input: LayoutInput) => Promise<LayoutDto>>(),
+    listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
+    listDisplayStatuses: vi.fn<() => Promise<[]>>(),
+    patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
+  }),
+);
 vi.mock('../../api/index.ts', () => ({
-  api: { getLayout, listDisplays, listDisplayStatuses, patchDisplay },
+  api: { getLayout, replaceLayout, listDisplays, listDisplayStatuses, patchDisplay },
 }));
 vi.mock('../../shell/EditorPage.tsx', async () => {
   const { EditorPageFrame } = await import('../../shell/EditorPage.test-support.tsx');
   return { EditorPage: EditorPageFrame };
 });
 
+const LATER = '2026-12-13T03:05:00.000Z';
 const FRAME = { width: window.innerWidth, height: window.innerHeight };
 const bare = (n: number) => display(n, 1920, 1080, null);
 const using = (n: number) => display(n, 1920, 1080, LAYOUT.id);
@@ -127,6 +132,69 @@ describe('LayoutEditor: assigning the layout to screens', () => {
     await expect
       .element(alert)
       .toMatchTextContent(/This screen does not exist or was deleted\..*not_found/);
+  });
+
+  /** Assigns Screen 1, which had nothing, whatever the reads after it answer. */
+  async function assignOne(screen: EditorScreen) {
+    const picker = await choose(screen, ['Screen 1']);
+    listDisplays.mockResolvedValue([using(1)]);
+    await picker.getByRole('button', { name: 'Assign to 1 screen' }).click();
+  }
+  const namedScreen = (screen: EditorScreen) =>
+    screen.getByTestId('layout-fact-screens').getByRole('link', { name: 'Screen 1' });
+
+  it('keeps Undo, a typed edge’s offer and the version edited from, though someone saved the layout meanwhile', async () => {
+    listDisplays.mockResolvedValue([bare(1)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValue(using(1));
+    replaceLayout.mockReturnValue(new Promise<never>(() => undefined));
+    getLayout.mockResolvedValue({ ...banded(6000, LATER), assignedDisplayCount: 1 });
+    const screen = await renderLayoutEditor();
+    const bottom = screen.getByTestId('layout-zone-0-bottom');
+    await bottom.fill('80');
+    await expect.element(screen.getByTestId('layout-zone-0-offer')).toBeVisible();
+    await assignOne(screen);
+    await expect.element(namedScreen(screen)).toBeVisible();
+    await expect.element(screen.getByTestId('layout-zone-0-offer')).toBeVisible();
+    await expect.element(bottom).toHaveValue('80');
+    // Save names the version the draft was edited from, so that the server refuses it as stale.
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(bottom).toHaveValue('85');
+    await screen.getByTestId('layout-redo').click();
+    await screen.getByTestId('layout-save').click();
+    expect(replaceLayout.mock.calls.map(([base]) => base.updatedAt)).toEqual([T]);
+  });
+
+  it('counts the screen that was assigned when the layout cannot be read again', async () => {
+    listDisplays.mockResolvedValue([bare(1)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValue(using(1));
+    getLayout.mockRejectedValue(new Error('offline'));
+    const screen = await renderLayoutEditor();
+    await assignOne(screen);
+    await expect.element(namedScreen(screen)).toBeVisible();
+  });
+
+  it('reads its screens again after an answer that was lost, which may have assigned one', async () => {
+    listDisplays.mockResolvedValue([bare(1)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockRejectedValue(
+      new ApiRequestError({
+        status: 0,
+        fromApi: false,
+        code: 'network_error',
+        message: 'The server did not answer.',
+      }),
+    );
+    getLayout.mockResolvedValue(on(1));
+    const refresh = vi.fn();
+    const screen = await renderLayoutEditor({ pushRows: [], push: { refresh } });
+    await assignOne(screen);
+    await expect
+      .element(screen.getByRole('alert').filter({ hasText: 'could not be confirmed' }))
+      .toBeVisible();
+    await expect.element(namedScreen(screen)).toBeVisible();
+    expect(refresh).toHaveBeenCalled();
   });
 
   it('does not offer a screen that has the layout already', async () => {

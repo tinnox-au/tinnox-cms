@@ -127,7 +127,7 @@ export function LayoutEditor({
   const { saved, draft, dirty, saving, locked, readOnly, canDelete } = editor;
   const { errors, errorEntries, labels, boxes, sizes, option, least, pixels } = editor;
   const { playlists } = editor;
-  const assign = useAssignToScreens('layout', saved.id, editor.rereadScreens);
+  const assign = useAssignToScreens('layout', saved.id, editor.screensAssigned);
   const fill = useZoneFill({
     layoutName: editor.title,
     playlists,

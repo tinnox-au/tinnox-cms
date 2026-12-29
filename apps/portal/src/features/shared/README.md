@@ -506,7 +506,7 @@ Test ids: `shared-screen-picker`, `-search`, `-all`, `-option` (each row's input
 "Assign to screens" of a playlist and of a layout. Import both by their file path, not through `index.ts`: they read `usePush`, whose dialog imports `index.ts`.
 
 - `<AssignToScreens kind item onClose onAssigned />` is the row menu's: the picker, then a dialog with the result per screen, "Try again" and "Push now". Used by the playlists list and the layouts list. Test ids `playlists-assign-…` and `layouts-assign-…`.
-- `useAssignToScreens(kind, id, onAssigned?)` (its own file) is an editor's, called above its `EditorPage` and given to its `drafts`. `<AssignAndPush>` draws the two buttons, the reason that holds the push and the screens that failed; `<AssignPicker>` is the picker, outside any `<form>` of the page. Used by the playlist editor's push card and the layout editor. `keepsRoom` keeps the room of the reasons, for a page where the first edit may move nothing.
+- `useAssignToScreens(kind, id, onAssigned?)` (its own file) is an editor's, called above its `EditorPage` and given to its `drafts`. `<AssignAndPush>` draws the two buttons, the reason that holds the push and the screens that failed; `<AssignPicker>` is the picker, outside any `<form>` of the page. Used by the playlist editor's push card and the layout editor. `onAssigned` gets how many screens a run is known to have assigned; it is called for a lost answer too. `keepsRoom` keeps the room of the longest reason, for a page where nothing may move as one comes. While the push plan cannot be read the same place says so.
 
 The words are in `lib/playlistsListActions.ts` and `lib/playlistEditor.ts`, by kind.
 

@@ -42,13 +42,13 @@ const nothingUnsaved = () => false;
  * their `EditorPage` and give the result to `drafts` (adoption plan step 41): the button sits
  * inside the page, so it cannot keep a save of its own. A run is one save, a PATCH per chosen
  * screen one after another; a screen that failed is part of the answer, not a rejection.
- * `onAssigned` is for a page that shows its screens from reads of its own: a run has assigned a
- * screen, or may have.
+ * `onAssigned` is for a page that shows its screens from reads of its own: a run has assigned the
+ * screens counted, or may have assigned one.
  */
 export function useAssignToScreens(
   kind: AssignableKind,
   id: string,
-  onAssigned?: () => void,
+  onAssigned?: (assigned: number) => void,
 ): AssignForm {
   const push = usePush();
   const toast = useToast();
@@ -94,7 +94,7 @@ export function useAssignToScreens(
       if (mayHaveAssigned(outcome)) push.refresh();
     },
     onSaved: (outcome) => {
-      if (mayHaveAssigned(outcome)) onAssigned?.();
+      if (mayHaveAssigned(outcome)) onAssigned?.(outcome.done.length);
       if (outcome.done.length === 0) return;
       toast.success(
         assignedMessage(
@@ -109,7 +109,7 @@ export function useAssignToScreens(
     // Each screen's failure is part of the answer; this is for a run that could not finish.
     reread: () => {
       push.refresh();
-      onAssigned?.();
+      onAssigned?.(0);
     },
   });
   return assign;
