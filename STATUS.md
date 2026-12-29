@@ -1475,3 +1475,8 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 
 **Notes**
 - 29 Dec: Seen: the layout's page only has a link: Open a screen in Screens, then choose Assign layout. A playlist already has Assign to screens in its row menu and on its page.
+
+### CMS-256
+
+**Notes**
+- 29 Dec: Seen: for a layout the preview shows the main zone's first picture over the whole frame, with a sentence saying so. The layout editor already draws all zones; use the same drawing.
