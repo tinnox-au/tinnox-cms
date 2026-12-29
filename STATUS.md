@@ -1491,3 +1491,4 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 
 **Notes**
 - 29 Dec: Seen: main zone's right edge typed as 1400 px. Zones 2 and 3 then overlapped it, and Save was refused until 1400 was typed in both as well.
+- 29 Dec: Typing must not move neighbours by itself: it passes through 8 on the way to 80 (plan, section 4). So for example a button beside the overlap message: Move the zones that touch it.
