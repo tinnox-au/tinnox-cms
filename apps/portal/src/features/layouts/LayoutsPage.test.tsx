@@ -1,4 +1,4 @@
-import type { LayoutDto, Role } from '@tinnox/contracts';
+import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,16 +8,37 @@ import { ApiRequestError } from '../../api/client.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
+import { display } from './layoutEditor.test-support.tsx';
 import { LayoutsPage } from './LayoutsPage.tsx';
 
-const { listLayouts, getLayout, duplicateLayout, deleteLayout } = vi.hoisted(() => ({
+const {
+  listLayouts,
+  getLayout,
+  duplicateLayout,
+  deleteLayout,
+  listDisplays,
+  listDisplayStatuses,
+  patchDisplay,
+} = vi.hoisted(() => ({
   listLayouts: vi.fn<() => Promise<LayoutDto[]>>(),
   getLayout: vi.fn<(id: string) => Promise<LayoutDto>>(),
   duplicateLayout: vi.fn<(layout: LayoutDto) => Promise<LayoutDto>>(),
   deleteLayout: vi.fn<(id: string) => Promise<void>>(),
+  listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
+  listDisplayStatuses: vi.fn<() => Promise<[]>>(),
+  patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
 }));
 vi.mock('../../api/index.ts', () => ({
-  api: { listLayouts, getLayout, duplicateLayout, deleteLayout },
+  api: {
+    listLayouts,
+    getLayout,
+    duplicateLayout,
+    deleteLayout,
+    listDisplays,
+    listDisplayStatuses,
+    patchDisplay,
+  },
 }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
@@ -69,15 +90,32 @@ function Address() {
   return <output aria-label="Address">{useLocation().pathname}</output>;
 }
 
-async function renderPage(items: LayoutDto[], role: Role = 'admin') {
+const openDialog = vi.fn<PushContextValue['openDialog']>();
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
+async function renderPage(
+  items: LayoutDto[],
+  role: Role = 'admin',
+  plan: PushContextValue['plan'] = null,
+) {
   listLayouts.mockResolvedValue(items);
   return render(
     <WithSession role={role}>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/layouts']}>
-          <LayoutsPage />
-          <Address />
-        </MemoryRouter>
+        <PushContext value={{ ...PUSH, plan }}>
+          <MemoryRouter initialEntries={['/layouts']}>
+            <LayoutsPage />
+            <Address />
+          </MemoryRouter>
+        </PushContext>
       </ToastProvider>
     </WithSession>,
   );
@@ -286,11 +324,98 @@ describe('LayoutsPage: duplicating a layout (CMS-188)', () => {
           .elements()
           .map((item) => item.textContent),
       )
-      .toEqual(['Edit', 'Duplicate', 'Delete']);
+      .toEqual(['Edit', 'Assign to screens', 'Duplicate', 'Delete']);
     await editor.unmount();
 
     const viewer = await renderPage([ONE], 'viewer');
     await expect.element(viewer.getByTestId(`layouts-row-${ONE.id}`)).toBeVisible();
     expect(viewer.getByTestId('layouts-row-menu').query()).toBeNull();
+  });
+});
+
+describe('LayoutsPage: "Assign to screens"', () => {
+  it('assigns the chosen screens one by one, says which was refused and why, and offers the push', async () => {
+    const screen = await renderPage([ONE]);
+    const playing = {
+      ...display(11, 1920, 1080, null),
+      assignedPlaylist: { id: ID(8), name: 'Menu' },
+    };
+    listDisplays.mockResolvedValue([
+      playing,
+      display(12, 1920, 1080, null),
+      display(13, 1920, 1080, ONE.id),
+    ]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValueOnce(display(11, 1920, 1080, ONE.id)).mockRejectedValueOnce(
+      new ApiRequestError({
+        status: 404,
+        fromApi: true,
+        code: 'not_found',
+        message: 'This screen does not exist or was deleted.',
+      }),
+    );
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Assign to screens' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await expect.element(picker.getByText('Already has this layout')).toBeVisible();
+    await picker.getByRole('checkbox', { name: /^Screen 11/ }).click();
+    await expect
+      .element(
+        picker.getByText(/A screen that has a playlist or a schedule gets this layout instead\./),
+      )
+      .toMatchTextContent(/Screens need player 0\.5\.0 or later to show a layout\./);
+    await picker.getByRole('checkbox', { name: /^Screen 12/ }).click();
+    listLayouts.mockResolvedValue([{ ...ONE, assignedDisplayCount: 1 }]);
+    await picker.getByRole('button', { name: 'Assign to 2 screens' }).click();
+
+    const result = screen.getByRole('dialog', { name: 'Assigned to 1 of 2 screens' });
+    await expect.element(result).toBeVisible();
+    expect(patchDisplay.mock.calls).toEqual([
+      [ID(11), { assignedLayoutId: ONE.id }],
+      [ID(12), { assignedLayoutId: ONE.id }],
+    ]);
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(12)}`))
+      .toMatchTextContent(/This screen does not exist or was deleted\./);
+    // The list counts the screen that was assigned.
+    await expect
+      .element(screen.getByTestId(`layouts-row-${ONE.id}`))
+      .toMatchTextContent(/1 screen/);
+
+    await screen.getByTestId('layouts-assign-push').click();
+    expect(openDialog).toHaveBeenCalledOnce();
+    await expect.element(result).not.toBeInTheDocument();
+  });
+
+  it('reads the push state of the layout that was assigned, and offers no push where it is blocked', async () => {
+    const screen = await renderPage([ONE], 'admin', {
+      items: [
+        {
+          display: { id: ID(11), name: 'Screen 11' },
+          playlist: { id: ID(8), name: 'Menu' },
+          schedule: null,
+          layout: { id: ONE.id, name: ONE.name },
+          state: 'blocked',
+          issues: [{ path: 'playlist', message: 'The playlist is empty.', code: 'playlist_empty' }],
+          lastPushedAt: null,
+        },
+      ],
+      pendingCount: 0,
+    });
+    listDisplays.mockResolvedValue([display(11, 1920, 1080, null)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValue(display(11, 1920, 1080, ONE.id));
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Assign to screens' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await picker.getByRole('checkbox', { name: /^Screen 11/ }).click();
+    await picker.getByRole('button', { name: 'Assign to 1 screen' }).click();
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(11)}`))
+      .toMatchTextContent(/Blocked/);
+    await expect.element(screen.getByTestId('layouts-assign-nothing-waiting')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('layouts-assign-push'))
+      .toHaveTextContent('Open Push to screens');
   });
 });

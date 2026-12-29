@@ -29,7 +29,9 @@ import {
   TextInput,
   useToast,
 } from '../../ui/index.ts';
+import { AssignAndPush, AssignPicker } from '../shared/AssignAndPush.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
+import { useAssignToScreens } from '../shared/useAssignToScreens.ts';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
 import { LayoutScheduleNote, LayoutScreens } from './LayoutScreens.tsx';
@@ -94,7 +96,8 @@ function deletedRefusal(error: unknown): ReactNode {
  * by the usual keys outside a field. While the zones are the preset its band height has a field of
  * its own. On the preview (plan slice 2) an editor selects a zone and drags its inner edges, or the
  * zone where it has room, or onto another to swap the two where it has none; one drag is one Undo
- * step, recorded on release. Read-only, it has no Cancel or Save, every field locked, no zone
+ * step, recorded on release. The Details card assigns the stored layout to screens and pushes it
+ * there, as the playlist editor's push card does (CMS-255). Read-only, it has no Cancel or Save, every field locked, no zone
  * actions, no Undo and no selection or handles; Delete stays for a role that holds
  * `content.delete`.
  */
@@ -124,6 +127,7 @@ export function LayoutEditor({
   const { saved, draft, dirty, saving, locked, readOnly, canDelete } = editor;
   const { errors, errorEntries, labels, boxes, sizes, option, least, pixels } = editor;
   const { playlists } = editor;
+  const assign = useAssignToScreens('layout', saved.id, editor.screensAssigned);
   const fill = useZoneFill({
     layoutName: editor.title,
     playlists,
@@ -143,7 +147,7 @@ export function LayoutEditor({
 
   return (
     <EditorPage
-      drafts={[editor.form]}
+      drafts={[editor.form, assign]}
       title={editor.title}
       back={LAYOUTS_BACK}
       status={
@@ -318,6 +322,14 @@ export function LayoutEditor({
                 <Fact label="Created" time={saved.createdAt} />
                 <Fact label="Updated" time={saved.updatedAt} />
               </Facts>
+              <AssignAndPush
+                kind="layout"
+                id={saved.id}
+                dirty={dirty}
+                assign={assign}
+                keepsRoom
+                testId="layout"
+              />
             </div>
           </Card>
 
@@ -481,6 +493,7 @@ export function LayoutEditor({
         </div>
       </form>
       {!readOnly && <LayoutZoneFill fill={fill} label={labels[fill.zone] ?? ''} />}
+      <AssignPicker kind="layout" saved={saved} assign={assign} testId="layout-assign-picker" />
       <DeleteLayoutDialog
         layout={deleting}
         screens={editor.screens}

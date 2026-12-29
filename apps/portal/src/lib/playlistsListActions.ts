@@ -1,18 +1,29 @@
 import {
   isPushPending,
   type ApiErrorDetail,
+  type DisplayDto,
   type PushPlanResponse,
   type PushState,
 } from '@tinnox/contracts';
 import { isApiRequestError } from '../api/client.ts';
-import { planRowContent } from './assignedContent.ts';
+import {
+  anyHasOtherContent,
+  assignedContent,
+  CONTENT_KIND_LABEL,
+  CONTENT_REPLACED_NOTE,
+  LAYOUT_PLAYER_NOTE,
+  planRowContent,
+  type AssignableKind,
+  type ContentRef,
+} from './assignedContent.ts';
 import { isParkedPlanRow } from './screenStatusPush.ts';
 import { bulkFailureTitle, countOf, type BulkFailure, type BulkOutcome } from './bulkOutcome.ts';
 
 /**
  * Wording for what the actions of the playlists list did: delete (one or many), assign to
  * screens, duplicate. Pure functions, no DOM. Every result is reported per item, with the
- * server's message and its error code as text.
+ * server's message and its error code as text. "Assign to screens" is the layouts' too: its
+ * words take the kind.
  *
  * In code the object is a `display`, as in the API and the contracts; every string an
  * operator sees says "screen" (P2-03).
@@ -195,22 +206,49 @@ export function assignConfirmLabel(chosenCount: number): string {
   return chosenCount <= 0 ? 'Assign to screens' : `Assign to ${countOf(chosenCount, 'screen')}`;
 }
 
-/** The title of the result of assigning a playlist to screens. */
-export function assignResultTitle(doneCount: number, failedCount: number): string {
+/** After the name in the screen picker: what assigning it does to the screens chosen now. */
+export function assignNote(
+  kind: AssignableKind,
+  chosen: readonly Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>[],
+): string {
+  return [
+    `replaces the ${kind} that each chosen screen has now. Nothing changes on a screen until you push.`,
+    ...(anyHasOtherContent(chosen, kind) ? [CONTENT_REPLACED_NOTE[kind]] : []),
+    ...(kind === 'layout' ? [LAYOUT_PLAYER_NOTE] : []),
+  ].join(' ');
+}
+
+/** Why a screen cannot be chosen in that picker: it has the content already. Else null. */
+export function alreadyAssigned(
+  display: Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>,
+  content: { readonly kind: AssignableKind; readonly id: string },
+): string | null {
+  const now = assignedContent(display);
+  return now?.kind === content.kind && now.id === content.id
+    ? `Already has this ${content.kind}`
+    : null;
+}
+
+/** The title of the result of assigning a playlist or a layout to screens. */
+export function assignResultTitle(
+  kind: AssignableKind,
+  doneCount: number,
+  failedCount: number,
+): string {
   const total = doneCount + failedCount;
-  if (failedCount === 0) return 'Playlist assigned';
+  if (failedCount === 0) return `${CONTENT_KIND_LABEL[kind]} assigned`;
   if (doneCount === 0) {
     return total === 1
-      ? 'The playlist was not assigned'
-      : `The playlist was not assigned to any of the ${total} screens`;
+      ? `The ${kind} was not assigned`
+      : `The ${kind} was not assigned to any of the ${total} screens`;
   }
   return `Assigned to ${doneCount} of ${countOf(total, 'screen')}`;
 }
 
 /** One sentence under that title: what is true now. Null when nothing was assigned. */
-export function assignResultNote(playlistName: string, doneCount: number): string | null {
+export function assignResultNote(name: string, doneCount: number): string | null {
   if (doneCount <= 0) return null;
-  return `“${playlistName}” is now assigned to ${countOf(doneCount, 'screen')}. Nothing changes on a screen until you push.`;
+  return `“${name}” is now assigned to ${countOf(doneCount, 'screen')}. Nothing changes on a screen until you push.`;
 }
 
 export interface AssignPushView {
@@ -228,8 +266,8 @@ export interface AssignPushView {
 }
 
 /**
- * Reads the push plan for the screens a playlist was just assigned to. A row counts only
- * when it already names that playlist, assigned directly: a plan read before the assignment
+ * Reads the push plan for the screens a playlist or a layout was just assigned to. A row counts
+ * only when it already names that content, assigned directly: a plan read before the assignment
  * would otherwise be taken for the state after it. The row of a screen with a schedule or a
  * layout carries the default or the main zone's playlist, so a stale row of a schedule or a
  * layout that uses this playlist does not count either.
@@ -237,17 +275,18 @@ export interface AssignPushView {
 export function assignPushView(
   assignedDisplayIds: readonly string[],
   plan: PushPlanResponse | null,
-  playlistId: string,
+  assigned: Pick<ContentRef, 'kind' | 'id'>,
 ): AssignPushView {
   const stateById = new Map<string, PushState>();
   const parkedIds = new Set<string>();
   if (plan !== null) {
     const wanted = new Set(assignedDisplayIds);
     for (const row of plan.items) {
+      const content = planRowContent(row);
       if (
         wanted.has(row.display.id) &&
-        planRowContent(row)?.kind === 'playlist' &&
-        row.playlist?.id === playlistId
+        content?.kind === assigned.kind &&
+        content.id === assigned.id
       ) {
         stateById.set(row.display.id, row.state);
         if (isParkedPlanRow(row)) parkedIds.add(row.display.id);

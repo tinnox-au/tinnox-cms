@@ -372,12 +372,6 @@ export const LAYOUT_EMPTY_PLAYLIST: Guided = {
 /** In the same place, for media or apps chosen for the zone: the playlist does not exist yet. */
 export const LAYOUT_NEW_PLAYLIST = 'New. Saving the layout makes this playlist.';
 
-/** The link to Screens beside "Not assigned" in the layout editor; a Viewer reads the fact alone. */
-export const LAYOUT_NOT_ASSIGNED: Guided = {
-  fact: '',
-  action: 'Open a screen in Screens, then choose Assign layout',
-};
-
 /** The delete dialog of a layout that a screen has assigned, before the server is asked. */
 export const LAYOUT_IN_USE: Guided = {
   fact: 'A layout cannot be deleted while a screen has it assigned.',

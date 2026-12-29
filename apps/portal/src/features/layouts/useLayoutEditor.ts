@@ -131,6 +131,8 @@ export interface LayoutEditorModel
   readonly reloadCurrent: () => void;
   readonly dismissFailure: () => void;
   readonly reread: () => void;
+  /** The layout was given to `assigned` screens, or may have been: reads again which screens use it. */
+  readonly screensAssigned: (assigned: number) => void;
   /** To the list of layouts; asks first while there are unsaved changes. */
   readonly leave: () => void;
   /** The layout was deleted: to the list, without asking. */
@@ -183,10 +185,22 @@ export function useLayoutEditor({
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);
+  const readLayout = useCallback(
+    (signal: AbortSignal) => api.getLayout(initial.id, signal),
+    [initial.id],
+  );
   const reread = useReread(
-    useCallback((signal: AbortSignal) => api.getLayout(initial.id, signal), [initial.id]),
+    readLayout,
     useCallback((fresh: LayoutDto) => {
       setSaved((held) => laterOf(held, fresh));
+    }, []),
+  );
+  // Only the counts: an assignment must not bring in a version that someone else saved, which
+  // would empty Undo under unsaved changes (`useLayoutEdits`) and say nothing.
+  const rereadCounts = useReread(
+    readLayout,
+    useCallback(({ assignedDisplayCount, scheduleCount }: LayoutDto) => {
+      setSaved((held) => ({ ...held, assignedDisplayCount, scheduleCount }));
     }, []),
   );
   const {
@@ -195,9 +209,10 @@ export function useLayoutEditor({
     shapes,
     option,
     choose,
+    rereadDisplays,
     least,
   } = useLayoutShape(saved.id);
-  // Read once: a save that counts fewer screens says that the ones read are out of date.
+  // A save that counts fewer screens says that the ones read before it are out of date.
   const screens =
     screensRead !== null && screensRead.length <= saved.assignedDisplayCount ? screensRead : null;
   // Never saved, as the shape is not: the layout keeps per cent.
@@ -417,6 +432,15 @@ export function useLayoutEditor({
       elementByTestId('layout-save')()?.focus();
     },
     reread,
+    screensAssigned: (assigned) => {
+      // Counted at once: a read that fails shows nothing.
+      setSaved((held) => ({
+        ...held,
+        assignedDisplayCount: held.assignedDisplayCount + assigned,
+      }));
+      rereadCounts();
+      rereadDisplays();
+    },
     leave,
     leaveDeleted: () => {
       form.release();

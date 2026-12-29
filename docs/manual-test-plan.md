@@ -664,6 +664,8 @@ Expected:
 - [ ] After the push the player shows **two zones**: `Main loop` playing in the top 70 % and the **ticker scrolling** in a band along the bottom 30 %. The ticker text is sized to the band. No blank moment at the switch.
 - [ ] Overview tab: *Active item* carries the note "With a layout, this is the item in the main zone; other zones are not reported."
 - [ ] The Screens list reads "Layout: Lobby with ticker"; the push dialog row says "Layout: Lobby with ticker".
+- [ ] In **Layouts**, the row menu of `Lobby with ticker` has **Assign to screens**, and so has the layout's page under **Details**. In its picker `Reception TV` reads "Already has this layout" and cannot be ticked. Tick another screen and press **Assign to 1 screen**: the toast reads "Layout assigned to …" and **Details** names the screen with **Changes waiting**.
+- [ ] Change the layout's name and do not save: **Push now** turns grey and the note says "Save the draft first. Only the saved layout can be pushed." Put the name back and press **Push now**: the push dialog lists only the screens with this layout. Then give the other screen its former content back.
 
 ### T12.4 Change the layout, push again
 

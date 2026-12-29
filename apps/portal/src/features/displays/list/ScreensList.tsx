@@ -1187,7 +1187,7 @@ export function ScreensList() {
             assignSingle !== null
               ? `Choose the playlist for ${assignSingle.name}. Nothing changes on the screen until you push.`
               : 'Every chosen screen gets this playlist. Nothing changes on a screen until you push.'
-          }${anyHasOtherContent(assignTargets) ? ` ${CONTENT_REPLACED_NOTE}` : ''}`}
+          }${anyHasOtherContent(assignTargets, 'playlist') ? ` ${CONTENT_REPLACED_NOTE.playlist}` : ''}`}
           confirmLabel={
             assignSingle !== null || assignTargets.length === 0
               ? 'Assign playlist'
@@ -1195,7 +1195,7 @@ export function ScreensList() {
           }
           currentId={assignCurrentId}
           // shortcut: content cannot be removed from a screen with a schedule or a layout in the list; send all three ids null and say "Content removed" if operators ask.
-          allowNone={assignSingle !== null && !anyHasOtherContent([assignSingle])}
+          allowNone={assignSingle !== null && !anyHasOtherContent([assignSingle], 'playlist')}
           noneHint="The screen keeps what it was last given."
           disabledReason={(playlist) =>
             screensToAssign(assignTargets, playlist.id).length > 0

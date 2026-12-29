@@ -2,14 +2,15 @@
  * Stage B, slice 4 in the real portal (docs/portal-v2/stage-b.md, slice 4, sections 7 and 8):
  * an operator creates a layout through the UI only, by keyboard, sets its band height and sees
  * the zones' pixel sizes on several screen shapes, assigns it on a screen's page, pushes it, and
- * is told why a layout in use and a playlist a layout uses cannot be deleted. Playlists, the
- * Ticker app and the screens are set up through the API. What a player does with the layout is
- * the journey of 13.
+ * is told why a layout in use and a playlist a layout uses cannot be deleted; then assigns and
+ * pushes it from the layout's own page. Playlists, the Ticker app and the screens are set up
+ * through the API. What a player does with the layout is the journey of 13.
  */
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import {
+  assignFromEditor,
   assignLayoutOnScreenPage,
   closePushDialog,
   cspViolations,
@@ -385,7 +386,57 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
   await page.goto(`${PORTAL_URL}/layouts/${layoutId}`);
   const screens = page.getByTestId('layout-fact-screens');
   await expect(screens).toContainText('Not assigned');
-  await expect(screens.getByRole('link')).toHaveAttribute('href', '/screens');
+  await expect(page.getByTestId('layout-push-hold')).toContainText(
+    'No screen has this layout assigned directly.',
+  );
+});
+
+test('the layout is assigned and pushed from its own page', async () => {
+  const page = operator.page;
+  // The screen plays the playlist the last test gave it, or the layout pushed before that would
+  // still be on it, with nothing waiting. The page stands where that test left it.
+  await operator.api.publish(mainId, displayId);
+  await assignFromEditor(page, screenName, 'layout-assign-picker');
+  await expect(notifications(page).getByText(`Layout assigned to ${screenName}`)).toBeVisible();
+  expect(await assignedContent()).toMatchObject({
+    assignedPlaylist: null,
+    assignedSchedule: null,
+    assignedLayout: { id: layoutId },
+  });
+  // The page names the screen without a reload, and says that a push is still to come.
+  const screens = page.getByTestId('layout-fact-screens');
+  await expect(screens.getByRole('link', { name: screenName })).toHaveAttribute(
+    'href',
+    `/screens/${displayId}`,
+  );
+  await expect(screens).toContainText('Changes waiting');
+
+  // Held while the draft is unsaved: only the saved layout can be pushed.
+  const push = page.getByTestId('layout-push-now');
+  await page.getByTestId('layout-name').fill(`${layoutName} draft`);
+  await expect(push).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('layout-push-hold')).toHaveText(
+    'Save the draft first. Only the saved layout can be pushed.',
+  );
+  await page.getByTestId('layout-name').fill(layoutName);
+  await expect(page.getByTestId('layout-push-hold')).toHaveCount(0);
+
+  // The dialog opens on the screens with this layout: here the one screen.
+  await push.click();
+  const body = page.getByTestId('push-dialog-body');
+  await expect(body.getByTestId(`push-row-${displayId}`)).toContainText(`Layout: ${layoutName}`);
+  await expect(body.locator('[data-testid^="push-row-check-"]')).toHaveCount(1);
+  await page.getByTestId('push-submit').click();
+  await expect(body.getByTestId('push-summary')).toContainText('Pushed to 1 screen', {
+    timeout: 90_000,
+  });
+  await page.getByTestId('push-done').click();
+  await expect(body).toBeHidden();
+  await expect(screens).not.toContainText('Changes waiting');
+
+  // The last test of this layout deletes it, so the screen gives it up again.
+  const freed = await operator.api.patch(`/api/displays/${displayId}`, { assignedLayoutId: null });
+  expect(freed.status(), await freed.text()).toBe(200);
 });
 
 test('the layouts pages fit a phone without sideways scrolling', async () => {
