@@ -259,11 +259,11 @@ test('the band height is raised by keyboard, and the preview gives the pixel siz
   await expect(height).toHaveValue('20');
   expect(await storedLayout(layoutId)).toMatchObject({ zones: presetZones(20) });
 
-  // The list shows it with its main zone's playlist and its band height.
+  // The list shows it with its main zone's playlist and its number of zones.
   await page.goto(`${PORTAL_URL}/layouts`);
   const row = page.getByTestId(`layouts-row-${layoutId}`);
   await expect(row).toContainText(mainName);
-  await expect(row).toContainText('20%');
+  await expect(row.getByRole('cell', { name: '2', exact: true })).toBeVisible();
   await expect(row).toContainText('Not assigned');
 });
 
