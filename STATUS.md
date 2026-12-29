@@ -35,7 +35,6 @@ None.
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
 | CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
-| CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
@@ -108,6 +107,7 @@ None.
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #435 | 29 Dec |
 | CMS-261 | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | Michael 30 Dec | - | 30 Dec |
 | CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | - | 30 Dec |
+| CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
 
 ## In review
 
@@ -1137,6 +1137,7 @@ from: CMS-37
 - 26 Dec: The database ties each audit row to the organisation's row, so both stay while audit rows must stay. The design says what stays and where the deletion's own audit row goes. Question 7 for the lawyer (plan 9.3).
 - 29 Dec: To be outsourced to a Fable model in two parts: a design note with questions for Michael, then a stop. The build starts only after Michael has answered every question in the note. Tests on invented customers only.
 - 30 Dec: 30 Dec: Michael agreed all 16 recommendations of the design review ("Yes, agreed"). Pull request 436 is being corrected with his answers; part 2 starts only once it is merged. Still open for him: where the register of deletions is kept.
+- 30 Dec: Pull request 436 was merged with the old design, all answers still open. The corrected note with Michael's 16 answers comes in a pull request of its own. Part 2 starts only after that one is merged.
 
 ### CMS-196
 
