@@ -1,23 +1,63 @@
-import type { DeliveryStatusView, DisplayDto, Role, TagDto } from '@tinnox/contracts';
+import type * as Contracts from '@tinnox/contracts';
+import type {
+  DeliveryStatusView,
+  DisplayDto,
+  LayoutDto,
+  PlaylistDto,
+  Role,
+  TagDto,
+} from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { expectAccessible, usePortalDocument } from '../../../a11y.test-support.ts';
 import { ApiRequestError } from '../../../api/client.ts';
+import type { PortalPlaylistSummary } from '../../../api/playlistSummary.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { ScreenDetail } from './ScreenDetail.tsx';
+import '../../../styles/index.css';
 
-const { getDisplayStatus, listTags, deleteDisplay, getDisplay } = vi.hoisted(() => ({
+const {
+  getDisplayStatus,
+  listTags,
+  deleteDisplay,
+  getDisplay,
+  getPlaylist,
+  getLayout,
+  listPlaylists,
+} = vi.hoisted(() => ({
   getDisplayStatus: vi.fn<() => Promise<DeliveryStatusView>>(),
   listTags: vi.fn<() => Promise<TagDto[]>>(),
   deleteDisplay: vi.fn<(id: string) => Promise<void>>(),
   getDisplay: vi.fn<(id: string) => Promise<unknown>>(),
+  getPlaylist: vi.fn<(id: string) => Promise<PlaylistDto>>(),
+  getLayout: vi.fn<(id: string) => Promise<LayoutDto>>(),
+  listPlaylists: vi.fn<() => Promise<PortalPlaylistSummary[]>>(),
 }));
 vi.mock('../../../api/index.ts', () => ({
-  api: { getDisplayStatus, listTags, deleteDisplay, getDisplay },
+  api: {
+    getDisplayStatus,
+    listTags,
+    deleteDisplay,
+    getDisplay,
+    getPlaylist,
+    getLayout,
+    listPlaylists,
+  },
 }));
+// No server answers here: a white picture stands in for each thumbnail, named by its media id.
+vi.mock('@tinnox/contracts', async (original) => {
+  const actual = await original<typeof Contracts>();
+  const picture = (id: string) =>
+    `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='9'%3E%3Crect width='16' height='9' fill='white'/%3E%3C/svg%3E#${id}`;
+  return {
+    ...actual,
+    ROUTES: { ...actual.ROUTES, mediaThumbnail: picture, mediaPreview: picture },
+  };
+});
 // The page frame needs the whole shell; the test reads what the page hands it, and the frame
 // keeps the leave protection of the real one.
 vi.mock('../../../shell/EditorPage.tsx', async () => {
@@ -92,6 +132,7 @@ async function renderDetail(
     readonly status?: DeliveryStatusView;
     readonly onReload?: () => void;
     readonly tags?: TagDto[];
+    readonly display?: DisplayDto;
   } = {},
 ) {
   // Without one the status stays loading: the menu does not wait for it.
@@ -104,7 +145,7 @@ async function renderDetail(
         path: '/screens/:id',
         element: (
           <ScreenDetail
-            data={{ display: DISPLAY, site: null }}
+            data={{ display: options.display ?? DISPLAY, site: null }}
             refreshError={null}
             back={{ to: '/screens', label: 'All screens' }}
             onReload={options.onReload ?? (() => undefined)}
@@ -120,7 +161,9 @@ async function renderDetail(
     <WithSession role={role}>
       <ToastProvider>
         <PushContext value={PUSH}>
-          <RouterProvider router={router} />
+          <main>
+            <RouterProvider router={router} />
+          </main>
         </PushContext>
       </ToastProvider>
     </WithSession>,
@@ -284,5 +327,144 @@ describe('ScreenDetail: the playback report link (CMS-16, section 8.1)', () => {
       await expect.element(link).toHaveAttribute('href', `/reports/playback?screen=${DISPLAY.id}`);
       await screen.unmount();
     }
+  });
+});
+
+describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
+  const named = (n: number, name: string) => ({ id: ID(n), name });
+  const MENU: PlaylistDto = {
+    ...named(20, 'Menu'),
+    description: null,
+    items: [],
+    transition: 'cut',
+    shuffle: false,
+    createdAt: T,
+    updatedAt: T,
+  };
+  /** Playlist `n` with the picture of `media`, or with an app and no picture. */
+  const summary = (n: number, name: string, media: number | null, more = {}) =>
+    ({
+      ...named(n, name),
+      description: null,
+      itemCount: 1,
+      totalDurationMs: 10_000,
+      kinds: [media === null ? 'app' : 'image'],
+      previewMediaIds: media === null ? [] : [ID(media)],
+      previewFit: null,
+      assignedDisplayCount: 0,
+      createdAt: T,
+      updatedAt: T,
+      ...more,
+    }) satisfies PortalPlaylistSummary;
+  const LAYOUT: LayoutDto = {
+    ...named(40, 'Foyer'),
+    description: null,
+    zones: [
+      { playlist: named(20, 'Menu'), name: null, x: 0, y: 0, width: 5000, height: 8000 },
+      { playlist: named(21, 'Offers'), name: 'Side', x: 5000, y: 0, width: 5000, height: 8000 },
+      { playlist: named(22, 'Clock'), name: null, x: 0, y: 8000, width: 10_000, height: 2000 },
+    ],
+    assignedDisplayCount: 1,
+    scheduleCount: 0,
+    createdAt: T,
+    updatedAt: T,
+  };
+  const LAID_OUT: DisplayDto = {
+    ...DISPLAY,
+    contentRect: { x: 0, y: 0, width: 1920, height: 540 },
+    defaultFit: 'cover',
+    assignedLayout: { ...named(40, 'Foyer'), mainPlaylist: named(20, 'Menu') },
+  };
+  const answers = () => {
+    getPlaylist.mockResolvedValue(MENU);
+    getLayout.mockResolvedValue(LAYOUT);
+    listPlaylists.mockResolvedValue([
+      summary(20, 'Menu', 11),
+      summary(21, 'Offers', 12, { previewFit: 'contain' }),
+      summary(22, 'Clock', null),
+    ]);
+  };
+
+  it('draws every zone at its place, its first picture as this screen fits it, for a Viewer', async () => {
+    usePortalDocument();
+    answers();
+    const { screen } = await renderDetail('viewer', { display: LAID_OUT });
+    const zone = (index: number) =>
+      screen.getByTestId(`screen-detail-preview-zone-${String(index)}`).element();
+    await expect.element(screen.getByTestId('screen-detail-preview-zone-2')).toBeVisible();
+
+    const area = screen.getByTestId('screen-detail-preview-content').element();
+    const all = area.getBoundingClientRect();
+    const places = [0, 1, 2].map((index) => {
+      const { left, top, width, height } = zone(index).getBoundingClientRect();
+      const of = (part: number, whole: number) => Math.round((part / whole) * 100);
+      return [
+        of(left - all.left, all.width),
+        of(top - all.top, all.height),
+        of(width, all.width),
+        of(height, all.height),
+      ];
+    });
+    expect(places).toEqual([
+      [0, 0, 50, 80],
+      [50, 0, 50, 80],
+      [0, 80, 100, 20],
+    ]);
+    // The first leaves its fit to the screen, the second has its own; an app has no picture.
+    const pictures = () =>
+      [0, 1, 2].map((index) => {
+        const media = zone(index).querySelector('[data-state="loaded"] :is(img, video)');
+        return (
+          media && [media.getAttribute('src')?.split('#')[1], getComputedStyle(media).objectFit]
+        );
+      });
+    await expect.poll(pictures).toEqual([[ID(11), 'cover'], [ID(12), 'contain'], null]);
+    expect(zone(2).textContent).toContain('Zone 3: Clock');
+
+    const caption =
+      'The first picture of each zone of the layout “Foyer”; a zone without a picture shows only its name.';
+    await expect.element(screen.getByText(caption, { exact: true })).toBeVisible();
+    const frame = screen.getByTestId('screen-detail-preview').element();
+    expect(frame.getAttribute('role')).toBe('img');
+    expect(frame.getAttribute('aria-label')).toBe(
+      `Canvas 1920 by 1080 pixels with a content rectangle of 1920 by 540 pixels at 0, 0. Assigned content preview. ${caption} Main zone: Menu. Zone 2 · Side: Offers. Zone 3: Clock.`,
+    );
+    await expectAccessible('screen page, the preview of a layout (light)');
+  });
+
+  it('says so when the layout cannot be read, and draws it after "Try again"', async () => {
+    answers();
+    getLayout.mockRejectedValue(new Error('offline'));
+    const { screen } = await renderDetail('editor', { display: LAID_OUT });
+    await expect
+      .element(
+        screen.getByText('The layout “Foyer” could not be loaded, so there is no preview.', {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    expect(screen.getByTestId('screen-detail-preview-zone-0').query()).toBeNull();
+    getLayout.mockResolvedValue(LAYOUT);
+    await screen
+      .getByTestId('screen-detail-playlist')
+      .getByRole('button', { name: 'Try again' })
+      .click();
+    await expect.element(screen.getByTestId('screen-detail-preview-zone-2')).toBeVisible();
+  });
+
+  it('reads no layout and no list of playlists for a playlist', async () => {
+    answers();
+    const { screen } = await renderDetail('editor', {
+      display: { ...DISPLAY, assignedPlaylist: named(20, 'Menu') },
+    });
+    await expect
+      .element(
+        screen.getByText('“Menu” has no items yet, so there is nothing to preview.', {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+    expect(getLayout).not.toHaveBeenCalled();
+    expect(listPlaylists).not.toHaveBeenCalled();
   });
 });

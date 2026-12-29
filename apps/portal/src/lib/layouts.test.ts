@@ -11,6 +11,8 @@ import {
   DEFAULT_LAYOUT_SORT,
   defaultShapeValue,
   draftInputZones,
+  drawnZones,
+  drawnZonesSentence,
   edgeFromPixels,
   edgeInPixels,
   edgeMessage,
@@ -1110,6 +1112,47 @@ describe("a zone's words on the preview", () => {
     const named = zoneLabelParts('Zone 2', ' Ticker ', 'Menu');
     expect(named).toEqual(['Zone 2', ' · Ticker', ': Menu']);
     expect(named.join('')).toBe(`${zoneTitle('Zone 2', 'Ticker')}: Menu`);
+  });
+});
+
+describe('the zones of a stored layout, as a picture draws them', () => {
+  const pictures = (id: string) => ({
+    id,
+    kinds: ['image' as const],
+    previewMediaIds: [ID(11)],
+    previewFit: null,
+  });
+
+  it('are placed in the content rectangle, each with its name and its playlist', () => {
+    const [main, band] = layout(5).zones;
+    if (main === undefined || band === undefined) throw new Error('two zones expected');
+    const playlists = [pictures(BAND), pictures(MAIN)];
+    const zones = drawnZones(
+      shape(1920, 1080, { x: 100, y: 40, width: 1000, height: 400 }),
+      [main, { ...band, name: 'Offers' }],
+      playlists,
+    );
+    expect(zones).toEqual([
+      {
+        rect: { x: 100, y: 40, width: 1000, height: 340 },
+        words: ['Main zone', ': Menu'],
+        playlist: playlists[1],
+      },
+      {
+        rect: { x: 100, y: 380, width: 1000, height: 60 },
+        words: ['Band', ' · Offers', ': Specials ticker'],
+        playlist: playlists[0],
+      },
+    ]);
+    expect(drawnZonesSentence(zones)).toBe('Main zone: Menu. Band · Offers: Specials ticker.');
+  });
+
+  it('are numbered where there is no band, and drawn without a playlist that is not listed', () => {
+    const zones = drawnZones(shape(1920, 1080), CUSTOM_ZONES, [pictures(MAIN)]);
+    expect(drawnZonesSentence(zones)).toBe(
+      'Main zone: Menu. Zone 2: Specials ticker. Zone 3: Clock.',
+    );
+    expect(zones.map(({ playlist }) => playlist?.id)).toEqual([MAIN, undefined, undefined]);
   });
 });
 

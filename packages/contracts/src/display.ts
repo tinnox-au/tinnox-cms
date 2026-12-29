@@ -103,7 +103,7 @@ export type AssignedSchedule = z.infer<typeof AssignedScheduleSchema>;
 
 /**
  * The layout assigned to a display. The main zone's playlist is carried so the screen page can
- * preview it without a second round trip.
+ * name it, and read it beside the layout itself, without a second round trip.
  */
 export const AssignedLayoutSchema = z
   .object({
