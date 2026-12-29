@@ -29,6 +29,8 @@ export interface PlacePickerOptions {
   readonly id: string;
   readonly heading: string;
   readonly places: readonly PlaceEntry[];
+  /** The places in the lists by category and type, where the search and the emergency part have more. */
+  readonly listed?: readonly PlaceEntry[];
   /** Called with the place's reference when one is chosen. */
   readonly onChoose: (ref: string) => void;
   /** An extra first choice, such as the phone's position, with a line of explanation. */
@@ -92,7 +94,7 @@ export function swatch(category: WayfindingCategoryV2): HTMLSpanElement {
 }
 
 export function placePicker(options: PlacePickerOptions): PlacePicker {
-  const { id, places, onChoose } = options;
+  const { id, places, listed = places, onChoose } = options;
   let chosenKey: string | null = null;
 
   const heading = el('h2', { className: 'picker-heading', text: options.heading });
@@ -148,7 +150,7 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
   const categoryResults = el('ul', { className: 'place-list' });
 
   // The categories of the map's look, as buttons; none for a map that has none.
-  const choices = categoryChoices(places);
+  const choices = categoryChoices(listed);
   let chosenCategory: WayfindingCategoryV2 | null = null;
   const categoryButtons = new Map<WayfindingCategoryV2, HTMLButtonElement>();
   const categoryHeading = el('h3', { className: 'picker-subheading', text: 'Categories' });
@@ -232,11 +234,12 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
     });
     return details;
   };
-  const byType = categoryGroups(places);
   // The emergency places, before every other group; in a part of their own with `onNearest`.
   const { onNearest } = options;
   const emergency =
-    onNearest === undefined ? undefined : byType.find((group) => group.id === 'emergency');
+    onNearest === undefined
+      ? undefined
+      : categoryGroups(places).find((group) => group.id === 'emergency');
   const emergencyBlock: Node[] = [];
   if (emergency !== undefined && onNearest !== undefined) {
     const title = el('h3', { className: 'picker-subheading', text: WAYFINDING_EMERGENCY_HEADING });
@@ -268,7 +271,9 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
   const groups = el(
     'div',
     { className: 'category-list' },
-    byType.filter((group) => group !== emergency).map(groupList),
+    categoryGroups(listed)
+      .filter((group) => group.id !== emergency?.id)
+      .map(groupList),
   );
 
   const root = el('section', { className: 'picker' }, [

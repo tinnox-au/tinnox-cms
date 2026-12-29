@@ -165,12 +165,18 @@ keyboard, or a screen reader.
   to choose up to five stops in all, in visiting order. With two or more, a numbered list marks
   the current stop and lets you remove any stop. Choosing another destination replaces the
   current stop. Swap is unavailable while there are later stops. Asking for the nearest
-  defibrillator or first aid, or choosing an emergency place, clears the later stops.
+  defibrillator or first aid, or choosing an emergency place, clears the later stops. "Add a
+  stop" offers these above its lists, and its search finds them; the lists leave them out. With
+  no start chosen yet, "Where are you?" comes back once that picker closes. A double tap, or a
+  held Enter key, on **Remove** or **Next stop** counts once.
 - **Next stop** starts the next route only when pressed. A place start moves to the stop just
   left. A GPS start stays on the same outdoor level and falls back to that stop, including when
   the last fix is over 10 seconds old at the press. The page works out the route, distance and
   time for the current stop only. If a later stop has no route, you find out when it becomes
-  current. Remove it to keep the same start and try the next stop.
+  current. Remove it to keep the same start and try the next stop. The button stays when a route
+  there was to the current stop goes, for another way of travelling or a fix, and when GPS is the
+  start and the position cannot be used: the visitor may be at the stop. It is not there before the
+  first fix, or for a stop that has had no route from the start.
 - **Directions**: the route's steps as an ordered list, each rendered from the directions'
   `parts` (our words as text, each name from the map in its own bold, quoted element, so a name
   never reads as an instruction; never HTML), with the level it is on. Choosing a step shows its

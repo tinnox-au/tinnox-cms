@@ -122,6 +122,53 @@ describe('a route that changes level', () => {
   });
 });
 
+describe('coming back to a route', () => {
+  const lifts = CENTRE.map.connectors.features
+    .filter(({ properties }) => properties.kind === 'lift')
+    .map(({ properties }) => properties.ref);
+  const closed: SessionEvent = {
+    type: 'closures_set',
+    now: 0,
+    closures: [{ connectorRefs: lifts, pathRefs: [], endsAtMs: 9000, reason: 'works' }],
+  };
+  const lookAt = (ref: string): SessionEvent => ({ type: 'level_shown', ref });
+  const fix = (name: string, at: number, accuracyM: number): SessionEvent => {
+    const place = CENTRE.map.places.features.find(({ properties }) => properties.name === name);
+    if (place === undefined) throw new Error(name);
+    const [lon, lat] = place.geometry.coordinates;
+    return { type: 'fix_received', fix: { lon, lat, at, accuracyM } };
+  };
+
+  it.each([
+    ['no step-free way', mode('step_free'), 'no_route'],
+    ['no height for a vehicle', mode('vehicle'), 'needs_height'],
+  ] as const)('shows the first step and its level again after %s', (_words, away, kind) => {
+    const without = run([...UPSTAIRS, closed, lookAt('l2'), away]);
+    expect(without.plan.kind).toBe(kind);
+    // Nothing to show yet: the map stays where the person put it.
+    expect(without.shownLevel).toBe('l2');
+    const back = run([mode('walk')], without);
+    expect(back.plan.kind).toBe('route');
+    expect(back.selectedStep).toBe(0);
+    expect(back.shownLevel).toBe('g');
+  });
+
+  it('leaves the map where it is when a fix alone brings the route back', () => {
+    const gps: SessionEvent = { type: 'start_chosen', start: { kind: 'gps' } };
+    const walking = run([load, closed, gps, to('Delphine Dresses'), fix('Main Gate', 0, 5)]);
+    expect(walking.plan.kind).toBe('route');
+    expect(walking.shownLevel).toBe('outside');
+    const lost = run([lookAt('l1'), fix('Main Gate', 20_000, 500)], walking);
+    expect(lost.plan.kind).toBe('needs_position');
+    // Also where the way was changed and changed back while there was no route to show.
+    for (const changes of [[], [mode('step_free'), mode('walk')]]) {
+      const found = run([...changes, fix('Main Gate', 40_000, 5)], lost);
+      expect(found.plan.kind).toBe('route');
+      expect(found.shownLevel).toBe('l1');
+    }
+  });
+});
+
 describe('the way of travelling', () => {
   it('finds a step-free route that avoids stairs and escalators', () => {
     const walking = run(UPSTAIRS);

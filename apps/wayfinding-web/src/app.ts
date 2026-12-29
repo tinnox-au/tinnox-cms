@@ -1,4 +1,4 @@
-import { wayfindingLinkAddress } from '@tinnox/contracts';
+import { wayfindingLinkAddress, type WayfindingNearestKind } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { closureNote } from './core/closures.ts';
 import { deepLinkEvents, routeToShare } from './core/deep-link.ts';
@@ -70,6 +70,10 @@ export interface AppDependencies {
 }
 
 const TICK_MS = 1000;
+
+/** Two taps within this long, and this near each other on the screen, are one double tap. */
+const DOUBLE_TAP_MS = 500;
+const DOUBLE_TAP_PX = 48;
 
 /**
  * Once the page has its new layout, move only the list, leaving the page and focus alone. The
@@ -262,7 +266,6 @@ export function startApp(deps: AppDependencies): void {
   };
 
   const renderStops = (view: SessionView) => {
-    const losingNext = !view.canAdvance && document.activeElement === nextStop;
     addStop.hidden = !view.canAddStop;
     nextStop.hidden = !view.canAdvance;
     setLine(stopNote, view.stopNote);
@@ -275,11 +278,7 @@ export function startApp(deps: AppDependencies): void {
     }
     // A fix or a tick must not replace a button that has the focus.
     const signature = JSON.stringify(view.stops);
-    if (signature === stopSignature) {
-      // The same trip, but a fix took the route away. The current stop can still be removed.
-      if (losingNext) stops.querySelector('button')?.focus();
-      return;
-    }
+    if (signature === stopSignature) return;
     stopSignature = signature;
     stops.hidden = view.stops.length === 0;
     removeButtons.clear();
@@ -311,6 +310,12 @@ export function startApp(deps: AppDependencies): void {
       }),
     );
   };
+
+  /**
+   * "Where are you?", while there is a destination and no start: it comes back once the stop's
+   * picker, which took its place, is closed, so that a tap on the map answers it.
+   */
+  const stillAsked = () => (destinationAsked(state) && state.start === null ? 'start' : null);
 
   let pickerBefore: Picking | null = null;
   /** The sheet: a picker, or the route's summary and steps. */
@@ -498,12 +503,26 @@ export function startApp(deps: AppDependencies): void {
     }
   };
 
+  /**
+   * Draws a change that comes by itself: a fix, or a closure's end. When it hides what has the
+   * focus, the focus goes to what comes next on the page, and never to the page's body.
+   */
+  const keepingFocus = (draw: () => void) => {
+    const held = document.activeElement;
+    draw();
+    const now = document.activeElement;
+    if (held === document.body || (now !== document.body && !now?.closest('[hidden]'))) return;
+    [nextStop, stops.querySelector('button'), addStop, destinationField]
+      .find((button) => button?.hidden === false)
+      ?.focus();
+  };
+
   const watchPosition = () => {
     stopWatch?.();
     dispatch({ type: 'tracking_requested' });
     stopWatch = deps.positionWatch.start(
-      (fix) => dispatch({ type: 'fix_received', fix }),
-      (reason) => dispatch({ type: 'position_failed', reason }),
+      (fix) => keepingFocus(() => dispatch({ type: 'fix_received', fix })),
+      (reason) => keepingFocus(() => dispatch({ type: 'position_failed', reason })),
     );
     deps.wakeLock.request((wake) => dispatch({ type: 'wake_lock_changed', state: wake }));
   };
@@ -583,7 +602,7 @@ export function startApp(deps: AppDependencies): void {
   const tick = () => {
     const now = closureNow();
     if (state.closures.some((closure) => closure.endsAtMs <= now)) {
-      dispatch({ type: 'closures_checked', now, at: deps.clock() });
+      keepingFocus(() => dispatch({ type: 'closures_checked', now, at: deps.clock() }));
     } else {
       render();
     }
@@ -639,7 +658,8 @@ export function startApp(deps: AppDependencies): void {
   /** Opens a picker (or closes it, when it is the one open) and moves the focus into it. */
   const openPicker = (which: Picking) => {
     const shown = pickerShown(opened, state);
-    opened = shown === which && opened === which ? null : which;
+    const closing = shown === which && opened === which;
+    opened = !closing ? which : which === 'stop' ? stillAsked() : null;
     if (opened === 'stop') dispatch({ type: 'stop_picker_opened' });
     else render();
     const picker =
@@ -654,7 +674,7 @@ export function startApp(deps: AppDependencies): void {
    * reader who asked for reduced motion.
    */
   const afterChoice = (field: HTMLButtonElement) => {
-    opened = destinationAsked(state) && state.start === null ? 'start' : null;
+    opened = stillAsked();
     render();
     if (opened === 'start') {
       startPicker?.focus();
@@ -664,8 +684,8 @@ export function startApp(deps: AppDependencies): void {
     trip.scrollIntoView({ block: 'start' });
   };
 
-  const closePicker = (field: HTMLButtonElement) => {
-    opened = null;
+  const closePicker = (field: HTMLButtonElement, next: Picking | null = null) => {
+    opened = next;
     render();
     field.focus();
   };
@@ -686,7 +706,7 @@ export function startApp(deps: AppDependencies): void {
       if (state.stopEdit === null) afterChoice(destinationField);
       else {
         const field = afterEditButton();
-        closePicker(field);
+        closePicker(field, stillAsked());
         // Keep the other stops and Next stop in sight above the last Remove button.
         if (field !== addStop) field.scrollIntoView({ block: 'end' });
       }
@@ -699,6 +719,37 @@ export function startApp(deps: AppDependencies): void {
   startField.addEventListener('click', () => openPicker('start'));
   destinationField.addEventListener('click', () => openPicker('destination'));
   addStop.addEventListener('click', () => openPicker('stop'));
+  // A press on Next stop or Remove moves other buttons under the finger and the focus, so what is
+  // left of a double tap or of a held key would press one of those too. An iPhone counts each tap
+  // as a first one: the time and the place tell. A click that a key or a script made has no place.
+  let tapped: { readonly event: MouseEvent; readonly onStops: boolean } | null = null;
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (event.detail === 0) return;
+      const last = tapped;
+      // Read now: the press takes a Remove button off the page.
+      const onStops =
+        event.target instanceof Element &&
+        event.target.closest('#next-stop, #stops button') !== null;
+      tapped = { event, onStops };
+      if (
+        last !== null &&
+        (last.onStops || onStops) &&
+        event.timeStamp - last.event.timeStamp < DOUBLE_TAP_MS &&
+        Math.hypot(event.clientX - last.event.clientX, event.clientY - last.event.clientY) <
+          DOUBLE_TAP_PX
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.repeat && event.target instanceof HTMLButtonElement)
+      event.preventDefault();
+  });
   nextStop.addEventListener('click', () => {
     dispatch({ type: 'next_stop', at: deps.clock() });
     afterChoice(destinationField);
@@ -740,6 +791,10 @@ export function startApp(deps: AppDependencies): void {
           }
         : {}),
     });
+    const onNearest = (kind: WayfindingNearestKind) => {
+      dispatch({ type: 'nearest_chosen', kind, at: deps.clock() });
+      afterChoice(destinationField);
+    };
     destinationPicker = placePicker({
       id: 'destination',
       heading: 'Where are you going?',
@@ -748,10 +803,7 @@ export function startApp(deps: AppDependencies): void {
         dispatch({ type: 'destination_chosen', ref });
         afterChoice(destinationField);
       },
-      onNearest: (kind) => {
-        dispatch({ type: 'nearest_chosen', kind, at: deps.clock() });
-        afterChoice(destinationField);
-      },
+      onNearest,
       onClose: () => closePicker(destinationField),
     });
     startHost.replaceChildren(startPicker.element);
@@ -759,9 +811,11 @@ export function startApp(deps: AppDependencies): void {
     stopPicker = placePicker({
       id: 'stop',
       heading: 'Add a stop',
-      places: site.stopChoices,
+      places: site.destinations,
+      listed: site.stopChoices,
       onChoose: choosePlace,
-      onClose: () => closePicker(addStop),
+      onNearest,
+      onClose: () => closePicker(addStop, stillAsked()),
     });
     stopPicker.setClosable(true);
     stopHost.replaceChildren(stopPicker.element);
