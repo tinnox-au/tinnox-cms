@@ -1104,6 +1104,9 @@ from: CMS-37
 ### CMS-193
 from: CMS-37
 
+**Notes**
+- 29 Dec: Michael 29 Dec: keep them cheap and small first, as there are no customers yet; scale up later. So today's defaults stay: 7 days of backups, 30 days of logs, 50 GB disk limit. Look again before the first external customer; the low-space warning is still to build.
+
 ### CMS-194
 from: CMS-37
 
