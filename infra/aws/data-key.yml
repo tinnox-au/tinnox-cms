@@ -1,0 +1,167 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  TINNOX CMS, the encryption key of one environment's data (board card CMS-192): one key in
+  AWS KMS for the database, the server's two disks and the database's master password, and an
+  e-mail when someone disables the key, schedules its deletion or changes its policy. One
+  stack per environment, created after account.yml and before environment.yml. See
+  infra/aws/README.md.
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    AllowedPattern: '^[a-z][a-z0-9]{1,11}$'
+    ConstraintDescription: 2 to 12 lower-case letters and digits, starting with a letter.
+    Description: >-
+      The same name as in the environment stack that will use the key. It has no default:
+      the environment "test" takes no key of its own (see DataKeyArn in environment.yml).
+      Never change it on an existing stack.
+  AlertEmail:
+    Type: String
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    ConstraintDescription: One e-mail address.
+    Description: >-
+      Who is told when the key is disabled, its deletion is scheduled or its policy is
+      changed. AWS first sends a link to this address, and nothing else until it is opened:
+      open it before anything uses the key. It is stored in the stack, not in this repository.
+
+Rules:
+  AustraliaOnly:
+    Assertions:
+      - Assert: !Contains [[ap-southeast-2, ap-southeast-4], !Ref 'AWS::Region']
+        AssertDescription: >-
+          All data stays in Australia (DEC-13): this stack may only be created in
+          Sydney (ap-southeast-2) or Melbourne (ap-southeast-4).
+
+Resources:
+  # The database, its backups, both disks of the server, their snapshots and the secret with
+  # the database's master password are encrypted under this key, and none of it can be read
+  # without it. It is a key of its own, apart from SecretsKey of environment.yml, so that the
+  # right to read the server's settings is not the right to read a disk or a backup.
+  #
+  # An ordinary key of one Region, which cannot be made a multi-Region key later. KMS makes
+  # new key material once a year and keeps the old, so what was encrypted before stays
+  # readable and the key's ARN does not change.
+  #
+  # Kept when the stack is deleted or the key would be replaced, because the data outlives
+  # the stack; removed when the stack's own creation is rolled back, when nothing can have
+  # used it yet. The alias, the alert and its topic go with the stack: a key that is kept
+  # after its stack has no alert any more.
+  DataKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub 'TINNOX CMS ${EnvironmentName} - database, disks and master password'
+      KeySpec: SYMMETRIC_DEFAULT
+      KeyUsage: ENCRYPT_DECRYPT
+      MultiRegion: false
+      Enabled: true
+      EnableKeyRotation: true
+      PendingWindowInDays: 30
+      # Never true: with the check on, KMS refuses a policy that would lock this account out
+      # of the key.
+      BypassPolicyLockoutSafetyCheck: false
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          # Who may use the key is decided by IAM policies in this account.
+          - Sid: AccountAdministersThroughIam
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'
+            Action: kms:*
+            Resource: '*'
+          # A deletion always waits the full 30 days, whoever asks and whatever their own
+          # policy allows, so the alert below leaves time to cancel it. It does not bind an
+          # administrator, who can change this policy first; the alert tells of that too.
+          - Sid: NoDeletionSoonerThan30Days
+            Effect: Deny
+            Principal: '*'
+            Action: kms:ScheduleKeyDeletion
+            Resource: '*'
+            Condition:
+              NumericLessThan:
+                kms:ScheduleKeyDeletionPendingWindowInDays: 30
+
+  DataKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/tinnox-cms-${EnvironmentName}-data'
+      TargetKeyId: !Ref DataKey
+
+  # ------------------------------------------------------------------ alert
+  # Not encrypted with the data key, or with any key of ours: the alert must arrive when the
+  # key is the thing that is broken.
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub 'tinnox-cms-${EnvironmentName}-data-key'
+
+  AlertTopicEmail:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # The three calls that take the key away or change who may take it away. CloudTrail hands
+  # every call it records to EventBridge, so nothing arrives here without the account's
+  # trail (account.yml). The calls do not name the key in the same place: the request holds
+  # what the caller typed, the key's id or its ARN, and the answer is empty for
+  # PutKeyPolicy. So the rule takes a call that names the key in its request, in either
+  # form, or in the list of resources that CloudTrail adds. It does not look at whether the
+  # call succeeded. The e-mail is the recorded call as JSON: eventName is what was done,
+  # userIdentity who did it.
+  AlertRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: !Sub 'TINNOX CMS ${EnvironmentName} - the data key was disabled, scheduled for deletion or its policy changed'
+      State: ENABLED
+      EventPattern:
+        source: [aws.kms]
+        detail-type: [AWS API Call via CloudTrail]
+        detail:
+          eventSource: [kms.amazonaws.com]
+          eventName: [DisableKey, ScheduleKeyDeletion, PutKeyPolicy]
+          $or:
+            - requestParameters:
+                keyId: [!Ref DataKey, !GetAtt DataKey.Arn]
+            - resources:
+                ARN: [!GetAtt DataKey.Arn]
+      Targets:
+        - Id: alert-topic
+          Arn: !Ref AlertTopic
+
+  # Among AWS services only this rule may publish, and no person or role may: a message on
+  # this topic then means that the rule matched. It does not bind an administrator, who can
+  # change this policy.
+  AlertTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AlertTopic]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TheAlertRulePublishes
+            Effect: Allow
+            Principal: { Service: events.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt AlertRule.Arn
+          - Sid: NoPersonOrRolePublishes
+            Effect: Deny
+            Principal: '*'
+            Action: sns:Publish
+            Resource: !Ref AlertTopic
+            Condition:
+              Bool:
+                aws:PrincipalIsAWSService: 'false'
+
+Outputs:
+  DataKeyArn:
+    Description: >-
+      The key's full ARN: the parameter DataKeyArn of environment.yml and database.yml when
+      this environment's stacks are created.
+    Value: !GetAtt DataKey.Arn
