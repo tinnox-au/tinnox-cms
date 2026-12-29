@@ -1213,6 +1213,7 @@ from: CMS-206
 - 28 Dec: First add four fixed tests that the last review of 408 found missing (the code is right). 1: a hidden place, or one on another level, never decides whether a room's name is the only one on its level.
 - 28 Dec: The other three tests: the exit pays the work limit too; a thing pays only after its point tells the way; the corners of every room count, not only the first. Then the claim on tests in plan 14.68 is true.
 - 28 Dec: The four missing tests of the notes above were added in 408 itself before its merge; nothing is left of them for this card.
+- 29 Dec: Agreed rules: up to 5 stops in the order added; Next stop only by a press; an emergency place clears the later stops; sharing covers the current stop only; a reload forgets the stops. Goes to an outside agent, branch outsource/cms-213-several-stops. Not together with CMS-212.
 
 ### CMS-214
 from: CMS-206
