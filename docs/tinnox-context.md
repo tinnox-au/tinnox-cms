@@ -202,7 +202,7 @@ PROPOSED: the CMS uses TINNOX's own brand assets supplied by TINNOX and an origi
 - The published SLA and on-site warranty make **remote diagnostics, SLA timers and an audited support path** a day-one requirement (INFERRED from section 3). Staff access to customer content follows the opt-in grant model recommended in `research/round2/R2-support-access-models.md` (PROPOSED, B+).
 - Release 1 is **Australia only** (DECIDED, TINNOX Q6). Site-local **Australian time zones with daylight-saving correctness** are a day-one requirement. New Zealand is added later as zone data.
 - Documents: **PDF in release 1; PowerPoint and web pages in release 2**, on TINNOX-player routes only. TINNOX accepts either release (DECIDED, TINNOX Q11); this split and the route limit are PROPOSED (`research/round2/R99-critic.md` C7).
-- All CMS data stays in Australia (DECIDED, TINNOX Q9; section 10), but for the billing data that DEC-13 lets Stripe hold once it is in use.
+- All CMS data stays in Australia (DECIDED, TINNOX Q9; section 10), but for the billing data that DEC-13 lets Stripe hold once it is in use, and the e-mails that DEC-13 lets go to a mailbox abroad.
 
 ## 9. Gaps to close with TINNOX
 
@@ -230,7 +230,7 @@ TINNOX's own back-office tools and the CMS have different data locations. They m
 |---|---|---|---|
 | Website back office: HubSpot (CRM and quote form), Zoho Desk (support tickets), Google Analytics and Ads, Meta Pixel, Cloudflare Web Analytics | The privacy policy says these "may store and process information outside Australia, including in the United States" | VERIFIED_FULL_PAGE | https://tinnox.com.au/privacy-policy/ |
 | Zoho Desk Australian data centre | Zoho runs an Australian data centre (desk.zoho.com.au, Sydney and Melbourne, launched 2019). Which data centre TINNOX's Desk uses today is UNKNOWN. | THIRD PARTY / OFFICIALLY DOCUMENTED (search summary) | https://www.techpartner.news/news/zoho-expects-channel-boost-from-new-local-data-centres-531232 ; https://help.zoho.com/portal/en/kb/accounts/manage-your-zoho-account/articles/data-center-for-zoho-account |
-| TINNOX CMS | All customer data and media in Australia: AWS Sydney (ap-southeast-2) primary, Melbourne (ap-southeast-4) for backups and disaster recovery, CDN limited to the Australia price class. Exception, once Stripe is in use: the billing data that DEC-13 names may be held by Stripe outside Australia | DECIDED (TINNOX Q9: "we strictly follow AU compliance for data and security"); provider choice PROPOSED | `research/round2/R3-au-hosting-compliance.md` Option A |
+| TINNOX CMS | All customer data and media in Australia: AWS Sydney (ap-southeast-2) primary, Melbourne (ap-southeast-4) for backups and disaster recovery, CDN limited to the Australia price class. Exception, once Stripe is in use: the billing data that DEC-13 names may be held by Stripe outside Australia. Exception for mailboxes: e-mails may go to one outside Australia as DEC-13 says | DECIDED (TINNOX Q9: "we strictly follow AU compliance for data and security"); provider choice PROPOSED | `research/round2/R3-au-hosting-compliance.md` Option A |
 
 Modelled monthly cost of the all-AU AWS build (Option A, AUD, base case of 3 GB of media per screen per month; prices VERIFIED_FULL_PAGE, sizing INFERRED; FX 1 AUD = 0.69 USD, rounded from 0.6928 on 1 Oct 2026, THIRD PARTY, RBA to confirm; source `research/round2/R3-au-hosting-compliance.md`):
 
@@ -241,8 +241,8 @@ Modelled monthly cost of the all-AU AWS build (Option A, AUD, base case of 3 GB 
 
 Rules for the boundary (PROPOSED, from `research/round2/R99-critic.md` C14 and `research/round2/R5-tinnox-site.md` Analysis 6):
 
-1. CMS data stays in Australia, except as DEC-13 says of billing through Stripe. No CMS content, media, user data or audit records go into HubSpot, Zoho Desk, Google or Meta.
+1. CMS data stays in Australia, except as DEC-13 says of billing through Stripe and of e-mails to mailboxes abroad. No CMS content, media, user data or audit records go into HubSpot, Zoho Desk, Google or Meta.
 2. A link from the CMS to a Zoho Desk ticket carries only the ticket ID and the device serial number. It never carries content or personal data.
 3. Moving TINNOX's Zoho Desk to the Australian data centre is a TINNOX decision (question Q-T14).
-4. TINNOX CMS has its own privacy statement, separate from the website's. It states that CMS data is held in Australia and lists the data locations. Before any customer's details go to Stripe, it also says what Stripe may hold outside Australia (DEC-13).
+4. TINNOX CMS has its own privacy statement, separate from the website's. It states that CMS data is held in Australia and lists the data locations. Before any customer's details go to Stripe, it also says what Stripe may hold outside Australia (DEC-13). Before the CMS sends customers e-mail, it also says that an e-mail goes to the mailbox the customer named, wherever that is hosted (DEC-13).
 5. Vendor clouds (NovaStar VNNOX, the Huidu cloud) are not used by default, because no Australian region has been documented for them (UNKNOWN). See `architecture-and-hardware.md`.

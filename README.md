@@ -145,7 +145,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 - **DECIDED versus PROPOSED.** Rows marked DECIDED came from TINNOX's answers to Q1 to Q12. Rows marked PROPOSED are recommendations. These are where your judgement matters most.
 - **Commercial assumptions:** pricing tiers (DEC-25), plan retention (DEC-19), and "a lapse locks publishing at once, and playback only after a warning" (DEC-26).
 - **Support access (DEC-17, "B+").** Should TINNOX staff see customer content only when the customer grants access?
-- **Hosting (DEC-13).** All customer data stays in Australia, on AWS Sydney with disaster recovery in Melbourne. Billing data has an exception once Stripe is in use, which it is not yet. Sign-in traffic passes through AWS's worldwide network (DEC-55 D).
+- **Hosting (DEC-13).** All customer data stays in Australia, on AWS Sydney with disaster recovery in Melbourne. Billing data has an exception once Stripe is in use, which it is not yet. E-mails may go to a mailbox abroad when the customer named the address or it is TINNOX's own. Sign-in traffic passes through AWS's worldwide network (DEC-55 D).
 - **Hardware (DEC-20, DEC-21)**: Raspberry Pi CM5 boxes for LED walls, RK3588 Android boxes for kiosks, and Huidu cards driven directly for simple signs.
 - Anything in the docs that contradicts what you know about TINNOX's products, customers or installed base.
 

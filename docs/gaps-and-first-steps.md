@@ -123,6 +123,7 @@ The TINNOX website describes a compliance function (`tinnox-context.md` section 
 - The optional Xibo Cloud bridge gives Xibo staff standing access to customer accounts (DEC-28). Avoid it unless a sale depends on it.
 - The spec allows offshore media storage with a written opt-in (spec section 10 item 7). Keep it off for release 1.
 - Stripe may hold the billing data of a customer that is invoiced through it outside Australia, once it is in use (DEC-13). Payment through Stripe is built, not released, and a customer who refuses is invoiced without it.
+- E-mails of the CMS may go to a mailbox outside Australia when the customer named the address or it is TINNOX's own (DEC-13). The mail service must send them from Australia.
 
 **To check with an adviser** (the pack is silent on all three; whether they apply is OUTSIDE KNOWLEDGE, unverified):
 - Regulatory marking (RCM) for the player boxes TINNOX would supply.

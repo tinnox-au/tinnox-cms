@@ -38,7 +38,7 @@ Personal information held is small: the member's OIDC subject, their display nam
 | Uploaded file | Hostile input | May target the image or video parser |
 | Developer and CI | Trusted, but accounts and dependencies can be compromised | |
 | Database administrator / host administrator | Trusted with residual access | Can bypass row-level security and triggers |
-| E-mail provider (SMTP) and alert recipients' mailboxes | Outside TINNOX's control | Receive screen, site and organisation names and the confirmation link (CMS-15, section 15); Mailpit on 127.0.0.1 in development |
+| E-mail provider (SMTP) and alert recipients' mailboxes | Outside TINNOX's control; a mailbox may be outside Australia (DEC-13) | Receive screen, site and organisation names and the confirmation link (CMS-15, section 15); Mailpit on 127.0.0.1 in development |
 | Future: LED controller and vendor software | Untrusted until verified per model | Not connected in M0 |
 | Stripe, the payment provider (licence payment phase, section 31; built, not released) | Outside TINNOX's control. Its word is taken that an invoice is paid, when the API reads the invoice back with its own key; a message of its own is only a reason to ask | Takes the money on its own pages, so card and bank details never reach the CMS. The API sends it an invoice's id and nothing of a customer. Whoever can mark an invoice as paid in its Dashboard is believed too (RES-163) |
 | File host of the Linux device player's releases (U4 of the update design) | None: every file it serves is checked against a manifest signed by a release key | Can withhold releases and key sets; holds no device token |
