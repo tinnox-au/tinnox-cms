@@ -15,6 +15,7 @@ import {
   type AppDto,
   type AppType,
   type DisplayDto,
+  type FitMode,
   type TextSettings,
 } from '@tinnox/contracts';
 import type { TextSizeFit } from '@tinnox/app-render';
@@ -520,6 +521,8 @@ export interface PreviewShapeOption {
   readonly value: string;
   readonly label: string;
   readonly shape: CanvasPreviewShape;
+  /** Of a screen; a general shape has none (`shownFit`). */
+  readonly defaultFit?: FitMode;
 }
 
 function whole(width: number, height: number): CanvasPreviewShape {
@@ -533,7 +536,7 @@ export function screenShapeLabel(display: Pick<DisplayDto, 'name' | 'canvas'>): 
 
 /** The "Preview on" choices: landscape, portrait and square full HD, then each screen with its content rectangle. */
 export function previewShapes(
-  displays: readonly Pick<DisplayDto, 'id' | 'name' | 'canvas' | 'contentRect'>[],
+  displays: readonly Pick<DisplayDto, 'id' | 'name' | 'canvas' | 'contentRect' | 'defaultFit'>[],
 ): readonly PreviewShapeOption[] {
   return [
     { value: 'landscape', label: 'Landscape 1920 × 1080', shape: whole(1920, 1080) },
@@ -543,6 +546,7 @@ export function previewShapes(
       value: display.id,
       label: screenShapeLabel(display),
       shape: shapeOfDisplay(display),
+      defaultFit: display.defaultFit,
     })),
   ];
 }

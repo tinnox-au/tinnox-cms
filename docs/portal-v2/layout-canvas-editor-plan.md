@@ -295,10 +295,12 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 The canvas redraws from the draft on every edit.
 
-Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors and Viewers, from the playlists the page has already read (`previewMediaIds`), so there is no new read. There is still no playback and no 1:1 zoom (SH-36).
+Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors and Viewers, from the playlists the page has already read (`previewMediaIds`, and its fit in `previewFit`), so there is no new read. There is still no playback and no 1:1 zoom (SH-36).
 
 - **One picture, not the mosaic.** On real screenshots the seams of a mosaic looked like the edges of zones, and a thin band showed strips behind its label. One picture is also one or two media requests per zone instead of up to eight.
-- It is decoration (`aria-hidden`): the frame's description is unchanged. It is not what a screen shows, whose fit and crop differ, and no text says it is.
+- **Fitted as the screen fits it (CMS-258).** The picture is whole with bars (Contain) or fills the zone with its edges cut (Cover), by the player's own rule: the item's fit, else the Default fit of the screen chosen in "Preview on", else Contain for a general shape, which is what a new screen starts with (`shownFit` in `lib/playlistPreview.ts`, which the playlist preview uses too). The bars are the panel's own dark. Before this it always filled the zone, while a new screen showed bars.
+- What still differs from a screen: it is the playlist's first picture and stands still, whatever plays before it or after it; an app, a map or a web page is not drawn; and it is a small thumbnail, or the first frame of a video.
+- It is decoration (`aria-hidden`): the frame's description is unchanged.
 - It lies 3 px inside the zone, so the outline keeps the panel under it. The label and the short form have a backing in the panel's colour, or `Canvas` in a contrast theme.
 - In a zone that is too small it is drawn at 40 %, so the hatch shows through. In zones that overlap it is hidden, because the upper picture would veil the label and the edge of the zone underneath.
 - It takes no pointer events, and a drag neither remounts it nor asks for it again.

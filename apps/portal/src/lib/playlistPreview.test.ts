@@ -2,7 +2,7 @@ import { DEFAULT_LIMITS, ROUTES } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { app, media, wayfindingApp, webPage } from './mediaLibrary.test-support.ts';
 import type { DraftDocumentItem, DraftItem, DraftMediaItem } from './playlistDraft.ts';
-import { playlistPreviewPlan } from './playlistPreview.ts';
+import { playlistPreviewPlan, shownFit } from './playlistPreview.ts';
 
 const STAMP = '2026-12-28T09:00';
 const plan = (items: readonly DraftItem[]) => playlistPreviewPlan(items, DEFAULT_LIMITS, STAMP);
@@ -24,6 +24,19 @@ const document: DraftDocumentItem = {
     { page: 3, durationMs: 6_500 },
   ],
 };
+
+describe('shownFit (CMS-258)', () => {
+  it('is the item’s own, else the screen’s default, else what a new screen starts with', () => {
+    expect(shownFit('contain', { defaultFit: 'cover' })).toBe('contain');
+    expect(shownFit('cover', { defaultFit: 'contain' })).toBe('cover');
+    expect(shownFit(null, { defaultFit: 'cover' })).toBe('cover');
+    expect(shownFit(null, { defaultFit: 'contain' })).toBe('contain');
+    // A general shape, and no shape.
+    expect(shownFit(null, {})).toBe('contain');
+    expect(shownFit(null, undefined)).toBe('contain');
+    expect(shownFit('cover', undefined)).toBe('cover');
+  });
+});
 
 describe('playlistPreviewPlan', () => {
   it('keeps draft positions and exact times, expands pages and keeps addresses out of cards', () => {

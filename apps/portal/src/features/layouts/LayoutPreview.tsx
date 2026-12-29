@@ -23,6 +23,7 @@ import {
   type EdgePixels,
   type ZoneSize,
 } from '../../lib/layouts.ts';
+import { shownFit } from '../../lib/playlistPreview.ts';
 import { Card, CardHeader, cssVars, cx, Field, Icon, Select, Truncate } from '../../ui/index.ts';
 import { TriangleExclamationPoint } from '../../ui/icons.ts';
 import { useMediaQuery } from '../../shell/useMediaQuery.ts';
@@ -211,8 +212,8 @@ function ZoneReadout({
  * rounds as the player does; the others are left out and keep their index. The frame is a
  * picture: its accessible description gives the pixel sizes, the overlaps and a part no zone
  * covers, which a line under the frame says too, and a zone under 16 px is named in a warning,
- * never shown by colour alone. Behind its label a zone shows the first thumbnail of its playlist,
- * which is decoration: not what a screen shows, whose fit and crop differ.
+ * never shown by colour alone. Behind its label a zone shows the first picture of its playlist, as
+ * the chosen screen fits it (`shownFit`): decoration, and not playback.
  * For an editor (plan slice 2) the selected zone is outlined solid,
  * and its handles sit on its inner edges in an overlay over it; a press drags an edge, or the zone
  * where it has room, or onto another to swap the two where it has none; `ZoneReadout` gives its
@@ -346,6 +347,7 @@ export function LayoutPreview({
                         // One picture: the seams between two would look like the edges of zones.
                         mediaIds={playlist.previewMediaIds.slice(0, 1)}
                         kinds={playlist.kinds}
+                        fit={shownFit(playlist.previewFit, option)}
                       />
                     )}
                     <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>

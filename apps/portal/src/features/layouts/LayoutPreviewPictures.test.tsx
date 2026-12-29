@@ -190,6 +190,41 @@ describe('LayoutPreview: the picture of each zone’s playlist (CMS-183)', () =>
     expect(drawn(screen)).toEqual(ids([11], [21]));
   });
 
+  it('is whole or fills its zone, as the chosen screen shows it (CMS-258)', async () => {
+    const covering = { ...display(8, 1920, 1080, null), defaultFit: 'cover' as const };
+    const screen = await renderPictures(
+      [
+        shows(1, [11]),
+        shows(2, [21], { previewFit: 'cover' }),
+        shows(3, [31], { previewFit: 'contain' }),
+      ],
+      'editor',
+      [display(7, 1920, 1080, null), covering],
+    );
+    const fits = () =>
+      [0, 1].map((index) =>
+        mediaOf(zoneOf(screen, index))
+          .map((media) => getComputedStyle(media).objectFit)
+          .join(),
+      );
+    const on = screen.getByLabelText('Preview on');
+    // Playlist 1 leaves it to the screen; a general shape is a new screen, whose default is Contain.
+    await expect.poll(fits).toEqual(['contain', 'cover']);
+    await on.selectOptions('Screen 8 · 1920 × 1080');
+    await expect.poll(fits).toEqual(['cover', 'cover']);
+    await screen.getByTestId('layout-zone-1-playlist').selectOptions('Playlist 3');
+    await expect.poll(fits).toEqual(['cover', 'contain']);
+    await on.selectOptions('Screen 7 · 1920 × 1080');
+    await expect.poll(fits).toEqual(['contain', 'contain']);
+
+    // Beside a whole picture is the panel's own dark, not the zone's tint.
+    await expect.poll(() => drawn(screen)).toEqual(ids([11], [31]));
+    const colour = (at: Element | null) => at && getComputedStyle(at).backgroundColor;
+    expect(colour(zoneOf(screen, 1).querySelector('.tx-thumb'))).toBe(
+      colour(screen.getByTestId('layout-preview').element()),
+    );
+  });
+
   it('leaves the plain outline and its label where there is nothing to show', async () => {
     const screen = await renderPictures([
       shows(1, [11]),
