@@ -304,6 +304,9 @@ from: CMS-13
 ### CMS-27
 from: CMS-23
 
+**Notes**
+- 29 Dec: 29 Dec: Michael's answer is yes, for the address the customer names, wherever the mailbox is hosted. The exception still has to be written into DEC-13; Michael sees its final text first.
+
 ### CMS-35
 from: CMS-27
 
