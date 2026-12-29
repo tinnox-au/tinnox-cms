@@ -113,7 +113,7 @@ Section 1 lists what each says for this phase.
    - Michael's choice D3 a of stage C (`docs/portal-v2/stage-c-roles-decision.md:408`).
    - DEC-44 makes e-mail optional at sign-in.
 2. **"Sent" can only mean "handed to our mail provider".** `apps/api/src/mail.ts:21-44` hands each message to the SMTP host of the configuration. Hence the one-click confirmation.
-3. **Production sends no e-mail today.** `REVIEWED_SMTP_HOSTS` is empty (`apps/api/src/config.ts:381`; RES-114).
+3. **Production sends no e-mail today.** `REVIEWED_SMTP_HOSTS` is empty (`apps/api/src/config.ts:381`; RES-114). _Note, 2026-12-29: the list holds Amazon SES in Sydney; production still sends none until `SMTP_HOST` is set._
 4. **The manifest route answers "unchanged" by id alone** (`apps/api/src/routes/player.ts:529-537`). A holding manifest's id must change whenever its content would.
 5. **An empty answer cannot clear a screen.** It is a 204, and a player keeps what it has (`player.ts:524-527`).
 6. **The heartbeat refuses ids that are not publications of the screen** (409, `player.ts:748-768`), and the stored columns point at real publications (`0001_schema.sql:338-345`).
@@ -969,7 +969,7 @@ This phase starts after parked screens (0028) and trials (0029) have merged. Mod
 | E9 | Documents: protocol, ENT tests, decision draft, B26.8 (with all three sentences of section 9.3, the point-11 one, the confirmation one and the who-confirms one, in its residual column), DEC-52 and the trials design reworded from "at least one confirmed licence contact" to "at least one licence contact, which then confirms by link" (2026-12-21), the new residual of section 9.3, T23, RES-136, residuals, retention, runbook, AGENTS.md. The guard test `packages/contracts/src/licence-contact-line.test.ts` is not part of E9: it lands in the commit that sets the contact line's value (decision 23) | E7 and E8; items 29, 31 to 34 and 36 to 41 | Sonnet | Fable |
 | E10 | ENT-01's SIM half; the player test; the bench Pi once | E9 | Opus | Fable |
 
-- **The contact line and replies** (items 44 and 45; decision 22 point 4 and decision 23): both answers came on 2026-12-26, the value `support@tinnox.com.au` and that replies to MAIL_FROM will be read. MAIL_FROM must therefore be a mailbox that exists and that a person reads.
+- **The contact line and replies** (items 44 and 45; decision 22 point 4 and decision 23): both answers came on 2026-12-26, the value `support@tinnox.com.au` and that replies to MAIL_FROM will be read. MAIL_FROM must therefore be a mailbox that exists and that a person reads. _Note, 2026-12-29: with `MAIL_REPLY_TO` set, replies go there, and that is the mailbox a person must read._
 - **No hold before a notice.** E6 cannot fire before E5 has recorded a confirmed `ended` or `parked` notice in the same environment.
 - **Copied players.** E6 lands before copied players' heartbeat work.
 - **Releases** (shared decision 13, DECIDED). What the portal reads changes in E6 (the `held` status, a new value of a strict contract) and E8. Both ship in the grouped release of the licence phases, with one reload note.

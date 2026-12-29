@@ -668,7 +668,29 @@ describe('e-mail (SMTP)', () => {
       user: null,
       password: null,
       from: 'alerts@tinnox-dev.invalid',
+      replyTo: null,
     });
+  });
+
+  it('reads MAIL_REPLY_TO, and refuses one that is not an address', () => {
+    const mail = {
+      ...development,
+      SMTP_HOST: '127.0.0.1',
+      MAIL_FROM: 'alerts@tinnox-dev.invalid',
+    };
+    expect(loadConfig({ ...mail, MAIL_REPLY_TO: 'support@tinnox-dev.invalid' }).mail).toMatchObject(
+      {
+        from: 'alerts@tinnox-dev.invalid',
+        replyTo: 'support@tinnox-dev.invalid',
+      },
+    );
+    // An empty value counts as unset, as for every setting.
+    expect(loadConfig({ ...mail, MAIL_REPLY_TO: '' }).mail?.replyTo).toBeNull();
+    for (const value of ['Support <support@example.com>', 'a@example.com\r\nBcc: b@example.com']) {
+      expect(problems({ ...mail, MAIL_REPLY_TO: value }).join(' ')).toContain(
+        'MAIL_REPLY_TO must be an e-mail address',
+      );
+    }
   });
 
   it('needs MAIL_FROM with SMTP_HOST, and the user and password together', () => {
@@ -719,10 +741,12 @@ describe('[B17] production mail host (D23, DEC-13)', () => {
   };
   const refusal = 'SMTP_HOST is not a reviewed mail host';
 
-  it('lists no host until the provider review names an Australian endpoint', () => {
-    expect(REVIEWED_SMTP_HOSTS).toEqual([]);
+  it('lists only Amazon SES in Sydney, and refuses its other regions', () => {
+    const sydney = 'email-smtp.ap-southeast-2.amazonaws.com';
+    expect(REVIEWED_SMTP_HOSTS).toEqual([sydney]);
+    expect(loadConfig({ ...smtp, SMTP_HOST: sydney }).mail?.host).toBe(sydney);
     expect(
-      problems({ ...smtp, SMTP_HOST: 'email-smtp.ap-southeast-2.amazonaws.com' }).join(' '),
+      problems({ ...smtp, SMTP_HOST: 'email-smtp.us-east-1.amazonaws.com' }).join(' '),
     ).toContain(refusal);
   });
 

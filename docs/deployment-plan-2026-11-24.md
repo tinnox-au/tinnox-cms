@@ -226,7 +226,7 @@ Second month:
 | Container logs in CloudWatch (built that way on 25 Nov, instead of files on the instance) | Yes | Free under 5 GB a month | |
 | Central logs and metrics (CloudWatch) | No | | Stage 1. Free under 5 GB a month, then about A$1 per GB |
 | Paging (Better Stack paid) | No | | Stage 1. About A$45 |
-| E-mail (SES Sydney) | No | | Stage 1. Under A$1; needs CMS-35 and CMS-27 first |
+| E-mail (SES Sydney) | No | | Stage 1. Under A$1; switched on in the order of section 8.5 of the operations checklist (CMS-35, CMS-27) |
 | Backup copies in Melbourne | No | | Stage 1. A few dollars |
 | Threat detection (GuardDuty) | No | | Stage 1. About A$5 to A$10 |
 | Load balancer | No | | Stage 2. Extra now: about A$35 |

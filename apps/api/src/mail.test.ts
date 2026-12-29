@@ -8,7 +8,14 @@ vi.mock('nodemailer', () => ({ createTransport }));
 
 const { createMailer } = await import('./mail.ts');
 
-const base = { port: 587, secure: false, user: null, password: null, from: 'alerts@example.com' };
+const base = {
+  port: 587,
+  secure: false,
+  user: null,
+  password: null,
+  from: 'alerts@example.com',
+  replyTo: null,
+};
 
 describe('[B17] createMailer', () => {
   beforeEach(() => createTransport.mockClear());
@@ -57,5 +64,17 @@ describe('[B17] createMailer', () => {
       text: 'T',
       signal: expect.any(AbortSignal) as AbortSignal,
     });
+  });
+
+  it('names the reply address when one is set, and leaves the sender as it is', async () => {
+    const mailer = createMailer({
+      ...base,
+      host: 'smtp.example.com',
+      replyTo: 'support@example.net',
+    });
+    await mailer?.send({ to: 'ops@example.com', subject: 'S', text: 'T' });
+    expect(sendMail).toHaveBeenLastCalledWith(
+      expect.objectContaining({ from: 'alerts@example.com', replyTo: 'support@example.net' }),
+    );
   });
 });
