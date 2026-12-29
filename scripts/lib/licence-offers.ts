@@ -513,7 +513,7 @@ export async function withdrawOffer(tx: OrgTx, id: string, now: number): Promise
 
 /** Said again when the command is run again: the first answer may have been lost. */
 export const VOID_ITS_INVOICES =
-  'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has. Licences already paid stay as they are.';
+  'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has (first read the rule about voiding in section 7.8). Licences already paid stay as they are.';
 
 export const withdrawnLines = (id: string): string[] => [
   `Offer ${id} is withdrawn.`,

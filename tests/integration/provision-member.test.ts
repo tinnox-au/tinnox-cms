@@ -4251,7 +4251,7 @@ describe('provision-member licences', () => {
       const followed = await again(next, two.offerId);
       expect(followed.slice(1, 4)).toEqual([
         `Offer ${one.offerId} is withdrawn.`,
-        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has. Licences already paid stay as they are.',
+        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has (first read the rule about voiding in section 7.8). Licences already paid stay as they are.',
         'For the invoice in Stripe:',
       ]);
       bought(await payOffer(org.orgId, two.offerId));
@@ -4484,7 +4484,7 @@ describe('provision-member licences', () => {
       const { offerId, lines } = await write(org, name, { ...LATER, ...follows(old.offerId) });
       expect(lines.slice(1, 4)).toEqual([
         `Offer ${old.offerId} is withdrawn.`,
-        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has. Licences already paid stay as they are.',
+        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has (first read the rule about voiding in section 7.8). Licences already paid stay as they are.',
         'For the invoice in Stripe:',
       ]);
       expect(lines).toContain(
@@ -5384,7 +5384,7 @@ describe('provision-member licences', () => {
       expect(code).toBe(0);
       expect(out.slice(0, 3)).toEqual([
         `Offer ${offerId} is withdrawn.`,
-        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has. Licences already paid stay as they are.',
+        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe, but not one whose number a licence has (first read the rule about voiding in section 7.8). Licences already paid stay as they are.',
         `Organisation ${JSON.stringify(name)} (${org.orgId}): 1 licence.`,
       ]);
       expect(await everywhere()).toEqual({ ...before, audit: before.audit + 1 });
