@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 254
+next_id: 255
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -120,6 +120,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
 | CMS-205 | 29 Dec | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
@@ -1455,3 +1456,8 @@ from: CMS-102
 
 ### CMS-253
 from: CMS-203
+
+### CMS-254
+
+**Evidence**
+Deploy green; eight of nine checks passed, the ninth had nothing to open
