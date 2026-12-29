@@ -8,6 +8,7 @@ import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import { expectAccessible, usePageDocument } from './a11y.test-support.ts';
 import { startWhole } from './app.test-support.ts';
 import type { AppDependencies } from './app.ts';
+import { addStop } from './centre.test-support.ts';
 import { parseFragment } from './core/fragment.ts';
 import { checkSite } from './core/site.ts';
 import type { LinkLoad } from './platform/page-source.ts';
@@ -112,6 +113,24 @@ const STATES: readonly (readonly [string, () => Promise<void>])[] = [
       byId('share').click();
       await vi.waitFor(() => expect(byId('share-note').hidden).toBe(false));
       byId('about').setAttribute('open', '');
+    },
+  ],
+  [
+    'adding a stop',
+    async () => {
+      await open(`&from=${START}&to=${SHOP}`);
+      byId('add-stop').click();
+      expect(byId('stop-search').checkVisibility()).toBe(true);
+    },
+  ],
+  [
+    'a route with five stops',
+    async () => {
+      await open(`&from=${START}&to=${SHOP}`);
+      for (const name of ['Orbit Toys', 'Bean Theory', 'Gwindle Gifts', 'Food Court'])
+        addStop(name);
+      expect(document.querySelectorAll('#stops li')).toHaveLength(5);
+      expect(byId('next-stop').checkVisibility()).toBe(true);
     },
   ],
   [

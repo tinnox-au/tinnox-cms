@@ -12,6 +12,7 @@ import {
   parseHeightText,
   placeOf,
   reduceSession,
+  shareNote,
   viewSession,
   type SessionEvent,
   type SessionState,
@@ -74,22 +75,6 @@ const TICK_MS = 1000;
 const OFFLINE =
   'Your phone has no internet connection. This page still works, but do not reload it. Paths closed since you opened it may not be shown.';
 
-/** What the page says after "Share this route"; the phone's own share sheet says the rest. */
-const SHARE_NOTES: Readonly<Record<ShareResult, string | null>> = {
-  shared: null,
-  closed: null,
-  copied: 'The address of this route is copied. Paste it into a message to share the route.',
-  failed:
-    'This browser could not share or copy the route. Open the map in your phone’s main browser and try again.',
-};
-
-/** The same where the route starts at the phone's position, which no address holds. */
-const SHARE_NOTES_NO_START: typeof SHARE_NOTES = {
-  ...SHARE_NOTES,
-  shared: 'The address you shared holds your destination, not where you are.',
-  copied: 'The address is copied. It holds your destination, not where you are.',
-};
-
 function findingList(lines: readonly string[]): HTMLOListElement {
   return el(
     'ol',
@@ -100,8 +85,8 @@ function findingList(lines: readonly string[]): HTMLOListElement {
 
 const MODES: readonly TravelMode[] = ['walk', 'step_free', 'vehicle'];
 
-/** Which picker the sheet shows: the start's, the destination's, or none (the route). */
-type Picking = 'start' | 'destination';
+/** Which picker the sheet shows, or none (the route). */
+type Picking = 'start' | 'destination' | 'stop';
 
 /**
  * The picker on show: the one the person opened, else the destination's while none is asked for,
@@ -141,7 +126,7 @@ export function startApp(deps: AppDependencies): void {
   const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
   const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
   const share = requireElement('share', HTMLButtonElement);
-  const shareNote = requireElement('share-note', HTMLParagraphElement);
+  const shareNoteLine = requireElement('share-note', HTMLParagraphElement);
   const summaryWithSteps = requireElement('summary-with-steps', HTMLParagraphElement);
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
@@ -153,6 +138,12 @@ export function startApp(deps: AppDependencies): void {
   const choosePanel = requireElement('choose-panel', HTMLElement);
   const startHost = requireElement('start-picker', HTMLDivElement);
   const destinationHost = requireElement('destination-picker', HTMLDivElement);
+  const stopHost = requireElement('stop-picker', HTMLDivElement);
+  const addStop = requireElement('add-stop', HTMLButtonElement);
+  const nextStop = requireElement('next-stop', HTMLButtonElement);
+  const stopNote = requireElement('stop-note', HTMLParagraphElement);
+  const stopMessage = requireElement('stop-message', HTMLParagraphElement);
+  const stops = requireElement('stops', HTMLOListElement);
   const mode = requireElement('mode', HTMLFieldSetElement);
   const heightField = requireElement('height-field', HTMLDivElement);
   const height = requireElement('height', HTMLInputElement);
@@ -181,6 +172,10 @@ export function startApp(deps: AppDependencies): void {
   let fittedFor: string | null = null;
   let startPicker: PlacePicker | null = null;
   let destinationPicker: PlacePicker | null = null;
+  let stopPicker: PlacePicker | null = null;
+  let stopSignature = '';
+  let announcedEdit: SessionView['stopEdit'] = null;
+  const removeButtons = new Map<string, HTMLButtonElement>();
   const pickerSignatures = new Map<PlacePicker, string>();
   const levelButtonByRef = new Map<string, HTMLButtonElement>();
   let opened: Picking | null = null;
@@ -188,7 +183,7 @@ export function startApp(deps: AppDependencies): void {
   let stepButtons: HTMLButtonElement[] = [];
   let noteSignature = '';
   /** What came of sharing, and the address it was of: another route takes the sentence away. */
-  let shared: { readonly address: string; readonly result: ShareResult } | null = null;
+  let shared: { readonly address: string; readonly note: string | null } | null = null;
   /** True from a press on "Share this route" until the browser has answered it. */
   let sharing = false;
   let levelSignature = '';
@@ -235,7 +230,7 @@ export function startApp(deps: AppDependencies): void {
     swap.disabled = !view.canSwap;
   };
 
-  for (const host of [startHost, destinationHost]) {
+  for (const host of [startHost, destinationHost, stopHost]) {
     host.addEventListener('focusin', () => document.body.classList.add('is-in-picker'));
   }
 
@@ -246,12 +241,59 @@ export function startApp(deps: AppDependencies): void {
     mapView?.setChoosable((ref) => start || ends.has(ref));
   };
 
+  const afterEditButton = () => {
+    const ref = state.stopEdit?.focusRemove;
+    return ref ? (removeButtons.get(ref) ?? addStop) : addStop;
+  };
+
+  const renderStops = (view: SessionView) => {
+    addStop.hidden = !view.canAddStop;
+    nextStop.hidden = !view.canAdvance;
+    setLine(stopNote, view.stopNote);
+    // Announce each edit once. Different places can have the same name, hence the same words.
+    if (announcedEdit !== view.stopEdit) {
+      announcedEdit = view.stopEdit;
+      stopMessage.className = announcedEdit?.announceOnly ? 'visually-hidden' : 'stop-message';
+      stopMessage.hidden = announcedEdit === null;
+      stopMessage.replaceChildren(...partNodes(announcedEdit?.message ?? []));
+    }
+    // A fix or a tick must not replace a button that has the focus.
+    const signature = JSON.stringify(view.stops);
+    if (signature === stopSignature) return;
+    stopSignature = signature;
+    stops.hidden = view.stops.length === 0;
+    removeButtons.clear();
+    stops.replaceChildren(
+      ...view.stops.map((stop, index) => {
+        const name = el('bdi', { className: 'stop-name', text: stop.name });
+        name.id = `stop-name-${index}`;
+        const remove = el('button', { className: 'stop-button', text: 'Remove' });
+        remove.type = 'button';
+        remove.id = `remove-stop-${index}`;
+        remove.setAttribute('aria-labelledby', `${remove.id} ${name.id}`);
+        remove.addEventListener('click', () => {
+          dispatch({ type: 'stop_removed', ref: stop.ref });
+          afterEditButton().focus();
+        });
+        removeButtons.set(stop.ref, remove);
+        const label = el('span', {}, [name]);
+        if (stop.current)
+          label.append(el('span', { className: 'stop-current', text: 'Current stop' }));
+        return el('li', {}, [el('div', { className: 'stop-row' }, [label, remove])]);
+      }),
+    );
+  };
+
   let pickerBefore: Picking | null = null;
   /** The sheet: a picker, or the route's summary and steps. */
   const renderSheet = (view: SessionView) => {
+    // A swap with no start can take away the destination while this picker is open.
+    if (opened === 'stop' && !view.canAddStop) opened = null;
     const shown = state.site === null ? null : pickerShown(opened, state);
     startHost.hidden = shown !== 'start';
     destinationHost.hidden = shown !== 'destination';
+    stopHost.hidden = shown !== 'stop';
+    addStop.setAttribute('aria-expanded', String(shown === 'stop'));
     startField.setAttribute('aria-expanded', String(shown === 'start'));
     destinationField.setAttribute('aria-expanded', String(shown === 'destination'));
     startPicker?.setClosable(true);
@@ -263,6 +305,7 @@ export function startApp(deps: AppDependencies): void {
       tellChoosable();
     }
     pickerBefore = shown;
+    renderStops(view);
     stepsPanel.hidden = shown !== null || view.steps.length === 0;
     const summary = view.summary;
     routeSummary.hidden = summary === null;
@@ -270,11 +313,7 @@ export function startApp(deps: AppDependencies): void {
     setLine(summaryWithSteps, view.withSteps);
     const address = routeToShare(linkAddress, state);
     share.hidden = address === null;
-    const shareNotes = state.start?.kind === 'gps' ? SHARE_NOTES_NO_START : SHARE_NOTES;
-    setLine(
-      shareNote,
-      shared !== null && shared.address === address ? shareNotes[shared.result] : null,
-    );
+    setLine(shareNoteLine, shared !== null && shared.address === address ? shared.note : null);
     if (summary !== null) {
       if (summaryDistance.textContent !== summary.distance) {
         summaryDistance.textContent = summary.distance;
@@ -446,9 +485,10 @@ export function startApp(deps: AppDependencies): void {
     // The sentence goes first, so that the same one is announced again.
     shared = null;
     render();
+    const sharedRoute = state;
     void deps.share(address).then((result) => {
       sharing = false;
-      shared = { address, result };
+      shared = { address, note: shareNote(sharedRoute, result) };
       render();
     });
   });
@@ -565,9 +605,11 @@ export function startApp(deps: AppDependencies): void {
   const openPicker = (which: Picking) => {
     const shown = pickerShown(opened, state);
     opened = shown === which && opened === which ? null : which;
-    render();
-    const picker = which === 'start' ? startPicker : destinationPicker;
-    if (pickerShown(opened, state) === which) picker?.focus();
+    if (opened === 'stop') dispatch({ type: 'stop_picker_opened' });
+    else render();
+    const picker =
+      which === 'start' ? startPicker : which === 'stop' ? stopPicker : destinationPicker;
+    if (pickerShown(opened, state) === which) picker?.focus(which === 'stop');
   };
 
   /**
@@ -593,14 +635,25 @@ export function startApp(deps: AppDependencies): void {
   };
 
   /**
-   * A place tapped on the map: the start while the start's picker is open, else the destination.
+   * A place tapped on the map: the start or a later stop while its picker is open, else the destination.
    * A tap the session refuses (a kiosk as a destination) changes nothing.
    */
   const choosePlace = (ref: string) => {
     const before = state;
-    if (pickerShown(opened, state) === 'start') {
+    const picking = pickerShown(opened, state);
+    if (picking === 'start') {
       dispatch({ type: 'start_chosen', start: { kind: 'place', ref } });
       if (state !== before) afterChoice(startField);
+    } else if (picking === 'stop') {
+      dispatch({ type: 'stop_added', ref });
+      if (state === before) return;
+      if (state.stopEdit === null) afterChoice(destinationField);
+      else {
+        const field = afterEditButton();
+        closePicker(field);
+        // Keep the other stops and Next stop in sight above the last Remove button.
+        if (field !== addStop) field.scrollIntoView({ block: 'end' });
+      }
     } else {
       dispatch({ type: 'destination_chosen', ref });
       if (state !== before) afterChoice(destinationField);
@@ -609,6 +662,11 @@ export function startApp(deps: AppDependencies): void {
 
   startField.addEventListener('click', () => openPicker('start'));
   destinationField.addEventListener('click', () => openPicker('destination'));
+  addStop.addEventListener('click', () => openPicker('stop'));
+  nextStop.addEventListener('click', () => {
+    dispatch({ type: 'next_stop', at: deps.clock() });
+    afterChoice(destinationField);
+  });
   swapIcon.replaceChildren(icon('swap'));
   swap.addEventListener('click', () => dispatch({ type: 'swap_requested' }));
 
@@ -662,6 +720,15 @@ export function startApp(deps: AppDependencies): void {
     });
     startHost.replaceChildren(startPicker.element);
     destinationHost.replaceChildren(destinationPicker.element);
+    stopPicker = placePicker({
+      id: 'stop',
+      heading: 'Add a stop',
+      places: site.stopChoices,
+      onChoose: choosePlace,
+      onClose: () => closePicker(addStop),
+    });
+    stopPicker.setClosable(true);
+    stopHost.replaceChildren(stopPicker.element);
     // The level picker: every level by name, the short name as a hint, in `pickerLevels` order.
     levelButtonByRef.clear();
     levelButtons.replaceChildren(

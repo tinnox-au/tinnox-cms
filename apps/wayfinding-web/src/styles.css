@@ -150,6 +150,8 @@ button:disabled {
 .level,
 .step-button,
 .level-note,
+.stop-message,
+.stop-row,
 .picker-chosen,
 .trip-name,
 .trip-detail {
@@ -577,6 +579,7 @@ button:disabled {
 .status-detail,
 .position-detail,
 .wake-note,
+.stop-note,
 .summary-pace,
 .steps-intro,
 .picker-chosen,
@@ -588,6 +591,7 @@ button:disabled {
 }
 
 .position-alert,
+.stop-message,
 .share-note {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
@@ -599,6 +603,54 @@ button:disabled {
 .position-alert.is-warning {
   background: var(--warn-bg);
   color: var(--warn-fg);
+}
+
+/* Stops are part of the sheet even without directions, including on arrival. */
+.stop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.625rem;
+}
+
+.stop-actions .stop-button {
+  margin-top: 0.625rem;
+}
+
+#next-stop {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.stops {
+  margin: 0.5rem 0 0;
+  padding-left: 1.5rem;
+}
+
+.stop-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+/* With large text, put Remove below the name instead of squeezing it to a letter per line. */
+.stop-row > span {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.stop-current {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.stop-button:hover {
+  text-decoration: underline;
 }
 
 /* The route: how far and how long, then the steps. */
@@ -733,6 +785,7 @@ button:disabled {
 }
 
 .picker-close,
+.stop-button,
 .share {
   display: inline-flex;
   align-items: center;
