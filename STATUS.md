@@ -316,6 +316,7 @@ from: CMS-27
 - 29 Dec: 29 Dec: Michael chose Amazon SES in Sydney, if AWS answers three questions on data location in writing. The host is not listed on main before that.
 - 29 Dec: Michael chose the sender address: support@ on the product domain. The domain is registered with SES in Sydney and waits for its DNS records. Mail stays off.
 - 29 Dec: The sending domain is verified in SES, Sydney. Still open: the mailbox behind the sender address, the written answers from AWS, and leaving the starting mode. Mail stays off.
+- 29 Dec: Michael: "we just keep going forward, for the data rule, we figure out later". The setup no longer waits for written answers from AWS; the data-location questions stay open.
 
 ### CMS-37
 
