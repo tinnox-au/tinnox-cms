@@ -393,7 +393,9 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
 
 test('the layout is assigned and pushed from its own page', async () => {
   const page = operator.page;
-  // The page stands where the last test left it: no screen has the layout, so nothing to push.
+  // The screen plays the playlist the last test gave it, or the layout pushed before that would
+  // still be on it, with nothing waiting. The page stands where that test left it.
+  await operator.api.publish(mainId, displayId);
   await assignFromEditor(page, screenName, 'layout-assign-picker');
   await expect(notifications(page).getByText(`Layout assigned to ${screenName}`)).toBeVisible();
   expect(await assignedContent()).toMatchObject({
