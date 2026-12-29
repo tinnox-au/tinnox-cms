@@ -1300,6 +1300,7 @@ from: CMS-206
 **Notes**
 - 29 Dec: Agreed, outsourced in two pull requests: remove, then add from a list. Reverses 'hidden, never removed' (plan 14.43). Emergency places can only be hidden; that a kind can be changed first is accepted. New rows need latitude and longitude and start hidden.
 - 29 Dec: Pull request 435 is part 1 only, removing a place. Part 2, adding places from a list, has not started: the card stays open after the merge.
+- 29 Dec: Part 1 (remove a place) is merged, Pull request 435. Part 2 (add places from a list) is next; the card stays open until it is merged.
 
 ### CMS-218
 from: CMS-206
