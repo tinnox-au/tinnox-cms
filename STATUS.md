@@ -329,6 +329,7 @@ from: CMS-27
 - 29 Dec: Michael approved RES-114's new text: the data-location review is finished before the first e-mail to a customer or a held customer screen; until then only the test site sends, to TINNOX's own addresses.
 - 29 Dec: Pull requests 432 and 433 are merged (Michael: "Merge both"). Next: open port 587, store the settings, one release, one test e-mail.
 - 29 Dec: Port 587 is open on the test server (Michael: "Apply it"). Next: the mail settings.
+- 29 Dec: The mail settings are stored for the test site. Next: one release, then one test e-mail.
 
 ### CMS-37
 
