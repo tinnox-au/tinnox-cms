@@ -1137,6 +1137,7 @@ from: CMS-37
 - 26 Dec: The database ties each audit row to the organisation's row, so both stay while audit rows must stay. The design says what stays and where the deletion's own audit row goes. Question 7 for the lawyer (plan 9.3).
 - 29 Dec: To be outsourced to a Fable model in two parts: a design note with questions for Michael, then a stop. The build starts only after Michael has answered every question in the note. Tests on invented customers only.
 - 30 Dec: 30 Dec: Michael agreed all 16 recommendations of the design review ("Yes, agreed"). Pull request 436 is being corrected with his answers; part 2 starts only once it is merged. Still open for him: where the register of deletions is kept.
+- 30 Dec: Pull request 436 was merged with the old design, all answers still open. The corrected note with Michael's 16 answers comes in a pull request of its own. Part 2 starts only after that one is merged.
 
 ### CMS-196
 
