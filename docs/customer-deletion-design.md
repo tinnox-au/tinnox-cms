@@ -1,442 +1,829 @@
 # Deleting a departed customer's data (CMS-195)
 
-29 December 2026 · Part 1 · **Proposal awaiting the owner's answers** · Checked against
-`5c66dd693`, through migration 0043. No part of this note authorises a deletion.
+Part 1, the design. Decided by Michael on 30 December 2026 (section 1). Checked against the
+code through migration 0043. Nothing here is built, and no part of this note orders a deletion.
 
-**Staff cannot undo a deletion once the start transaction commits.** Recording a notice leaves
-the service running. Starting deletion closes the customer's public map links, ends access
-and records the target in one transaction. If work stops after that, the organisation stays
-closed. Staff resume the same case and check both the database and the disk before recording
-completion.
+A TINNOX person runs one command, `org-delete`, and follows one runbook (section 9). The command
+closes the customer first: its map links, sign-ins, screens and invites stop in one transaction.
+Then its data is deleted in small steps. After a crash the same command carries on.
 
-[DEC-55 E and F](decisions-2026-11.md) and the [deployment plan, §§9.1, 9.3 and 9.4](deployment-plan-2026-11-24.md)
-settle the policy. After 90 days locked, give notice, then wait at least another 90 days. A
-written customer request can bring deletion forward. A TINNOX person starts it. No timer,
-portal control or self-service. Publications go. Every audit row and its organisation row stay.
-Audit expiry belongs to another card. No contract promises deletion yet.
+**What it cannot do.** It cannot undo a start. It cannot reach copies outside the live database
+and the media folder (section 6). It cannot prove that two people really looked. It never says
+that the whole deletion is finished: a person records that.
 
-## 1. Decisions for the owner
+**Settled before this note** ([DEC-55 E and F](decisions-2026-11.md), [deployment
+plan](deployment-plan-2026-11-24.md) sections 9.1, 9.3 and 9.4): 90 days locked, a notice, then at
+least 90 more days, or sooner on a written request. Staff start it; there is no timer, portal page
+or self-service. Publications go. Every audit row stays, and so does the organisation row it needs.
+No contract promises deletion yet.
 
-Each recommendation below is open. Record a dated answer **in this table on main** for every
-row, including any changes to the proposal. Part 2 also needs an explicit instruction to start.
-A recommendation, comment or merge supplies no answer.
+**No real customer is deleted** until five things are done. The lawyer has answered (section 10). A restore
+drill has been done with the tool. A restored database can be updated without starting the service
+(the separate card of decision 14). Michael has named the place of the register (decision 15), and
+has looked at the limits again (decision 16). Building does not wait for any of them.
 
-| # | Question | Recommendation and consequence | Owner's answer |
+## 1. What Michael decided
+
+Michael answered "Yes, agreed" to all sixteen recommendations on 30 December 2026. The third
+column is what he agreed to give up, with its cost.
+
+| # | Decided | The other choice, and what it costs |
+| --- | --- | --- |
+| 1 | **Two different TINNOX people** start a deletion. One is enough to record a notice or to resume | One person: faster now; later one mistake or misused login loses a customer for good |
+| 2 | **Staff send the notice and record it with the command.** The database keeps the date and the second 90 days run from the recording. It can be withdrawn. A deletion can be cancelled until the start, never after | A date typed at the start: less to build; later a typing mistake shortens the wait and nothing notices |
+| 3 | **Early deletion:** an active Owner asks in writing, and staff check it through a second channel. It skips both waits and the notice, nothing else. Staff end any licence first; a refund is Michael's decision | Also other contacts: easier now; later a wrong person can end a customer |
+| 4 | **A customer that only tried the product:** the first 90 days run from the last sign-in, or from its creation when nobody signed in. Then the notice and 90 more days | Written request only: nothing to build; an abandoned try-out, with its people's names, stays for ever |
+| 5 | **When no address works, nothing counts as notice** until the lawyer names another proof. The data stays | Name a proof now: a deletion that cannot be undone, on a proof nobody has confirmed |
+| 6 | **Before the start staff confirm** no dispute, legal hold, open invoice or payment on its way. Late money is settled by hand. A returning customer starts empty, under a new id | Let the tool read Stripe: it would need access it does not have. Reopen the old id: needs a second tool, for data that is gone |
+| 7 | **No export tool in this card.** Staff ask the customer about a copy and record the answer. An export gets its own card when a customer first needs one | Build it now: weeks before any deletion tool exists |
+| 8 | **All member records go, and the name becomes "Deleted organisation".** Licence and offer records stay until the lawyer has answered | Delete licence records now: simpler, cannot be undone. Keep names: they stay in the database and in each new backup |
+| 9 | **Staff disable the sign-in accounts** before the member records go. Deleting the accounts waits for the lawyer | Leave them: people's e-mail addresses stay in Cognito, with nothing that points to them |
+| 10 | **Each final or hand-made snapshot gets a delete-by date and a named person.** None is deleted for one customer alone | Delete them all at once: every customer may lose its last way back |
+| 11 | **No pause for other customers.** If the build's race test finds anything left behind, one short API restart is the fallback | A full pause: no sign-in, phone map or emergency message for anyone, and false "screen offline" e-mails after 30 minutes |
+| 12 | **Staff run one fixed command on the server for the files.** The two database rules open for that one customer only (section 5) | A new AWS remote command: no result passed by hand, but a new command that starts as root, a stack update and more work |
+| 13 | **Screens:** the customer is asked to switch them off first, and staff list any not seen since the start | Wait for every screen: one lost screen blocks the deletion for ever |
+| 14 | **After a restore two people may repeat a recorded deletion** without new waits, and the service stays closed until that is done. This card lets the tool reach a restored database. Updating such a database without starting the service is a card of its own, due before the first real deletion | A new notice: the customer is back for at least 90 days, and staff are pushed towards hand-written SQL |
+| 15 | **A register of deletions outside AWS and GitHub**, in a restricted document that at least two people can open. The tool says only "database done"; a person records the whole deletion as finished. **Still to be named by Michael before the first real deletion:** the place | A list inside AWS: simpler, but lost or rolled back together with it |
+| 16 | **Michael owns the limits of section 11** and looks at them again by 15 March 2027, or before the first use if that is earlier | Refuse one: more has to be built first |
+
+**Not asked separately; it follows from decisions 6 and 8.** Two more records go. `billing_account`, the
+link to the customer in Stripe, goes because a late payment must find nobody. `licence_notice`, the
+list of licence e-mails sent, goes because its rows can point at screens. The kept audit rows still
+show both. Staff write the Stripe customer id in the register first.
+
+## 2. The command
+
+It runs from CloudShell through `infra/aws/provision.sh`, like the other staff tools, and connects
+with `connectMigrator`. It has no bulk mode, no search by name and no force option.
+
+`org-delete <mode> --org <id> [--request-ref DEL-<n>] [--executed-by <code>] [--approved-by <code>]`,
+with the mode's own arguments from the table.
+
+| Mode | What it does |
+| --- | --- |
+| `plan` | The dry run. Read only. Shows the state, the dates, the earliest day, what blocks the start, the counts per table, the open offers, the screens with their last report, and the kept tables. The files are not visible from here, and it says so |
+| `notice` | Records that the notice was sent: case, database time and the start of the clock it covers. The same case for the same clock keeps the first time |
+| `withdraw-notice --reason bounced\|objected\|sent-in-error\|overtaken` | Clears the recorded notice. "Overtaken": a new licence, or for a try-out a new sign-in, has ended its clock. Refused once the deletion has started |
+| `start --basis notice\|written_request\|restore` | Closes the customer (section 4, step 2). `restore` also needs `--started-on <time from the register>` and is for a restored copy only (section 9) |
+| `accounts` | Prints the sign-in id of every member, removed ones too, on the operator's own terminal and nowhere else. Works only after the start |
+| `run` | Carries on from the first step not done, until it prints its last line. Takes the server's line with `--files-result`, and `--accounts-handled <n>` |
+
+`--executed-by` and `--approved-by` are short staff codes, `--request-ref` is the case number. The
+exact name is typed at a prompt, never as an argument, so it stays out of the shell's history. A
+wrong name and an unknown id get one answer. Once the name has been replaced, the id and the case
+are enough, and only to read the result or to finish a restore.
+
+**The clock.** Full 24-hour periods on the database's clock. The state comes from `licenceStateOf`
+(`packages/domain/src/licence.ts`), which stores nothing.
+
+- *Locked:* the first 90 days run from the end of the latest licence that had started.
+- *Try-out* (no licence ever started): they run from the newest `auth.login` audit row with result
+  `success` in that organisation, or from `organization.created_at` when there is none. No new
+  column is needed: each sign-in writes that row (`apps/api/src/routes/auth.ts`).
+- The notice is recorded after those 90 days, and the start comes at least 90 days after that. A
+  notice recorded on day 110 makes day 200 the earliest start.
+- A notice holds for one clock. A new licence ends it; for a try-out, so does a new sign-in.
+- The licence e-mails in `licence_notice` are about playback and do not start this clock
+  (`db/migrations/0035_licence_notices.sql`).
+
+**What is refused, with nothing changed.** x: refused. "shown": the plan prints it.
+
+| Case | plan | notice | start | run |
+| --- | --- | --- | --- | --- |
+| The login is not `tinnox_migrator` | x | x | x | x |
+| Id and name do not match | x | x | x | x, until the name is replaced |
+| A table nobody decided about, or a schema version the tool does not know | x | x | x | x |
+| No case number, or not `DEL-` and digits; no staff code | - | x | x | x |
+| No second person, or the same one | - | - | x | - |
+| A licence that runs now or starts later | shown | x | x | - |
+| Under 90 days on the clock | shown | x | basis `notice` | - |
+| No notice, one for another clock or case, or under 90 days old | shown | - | basis `notice` | - |
+| Another notice is still recorded, for another case or clock: withdraw it first | shown | x | - | - |
+| An offer that is not withdrawn, paid or not: withdraw it with `licence-offer-withdraw`, which leaves paid licences as they are | shown | - | x | - |
+| `--started-on` in the future, or not later than this customer's newest audit row. Rows `org.licence_end` and `org.licence_offer_withdraw` whose `requestRef` is this case do not count: staff write them on the restored copy just before the start | - | - | basis `restore` | - |
+| Media still being checked | shown | - | x; basis `restore` marks it failed instead (section 4) | - |
+| Another case has started | shown | x | x | x |
+| Already finished | shown | x | x | prints the result again |
+| No fitting result from the server; for the end, one taken after the last deletion step (section 8) | - | - | - | before the purge, and before the end |
+| Accounts not confirmed, or another number than there are member rows | - | - | - | before the members |
+| Rows left in a table marked "deleted" | - | - | - | before the end; it names the tables |
+
+`withdraw-notice` and `accounts` have the checks on login, target, case and staff code. The database
+does not know of a dispute, a hold or an open invoice. `start` asks for each of them and records
+the yes. It then shows the environment, which `infra/aws/provision.sh` passes to it, the database
+host, the counts and the words "this cannot be undone", and the
+operator types the id again.
+
+**The last line** is `DATABASE DONE for <id>. The whole deletion is not finished.` Under it stand the
+time the media folder was last found absent and the open places of section 6. The case owner records
+the finish in the register, with the date and a second name, once every place is closed or marked
+"cannot be removed". The earliest day is when the last automatic backup, nightly disk snapshot and
+server log that hold the customer are gone. Nobody tells the customer "finished" before that.
+Nothing in the CMS says it: the audit event `org.deleted` means the database and the media folder.
+
+## 3. What a closed customer looks like
+
+**On the day.** On the ordinary route the customer has been locked for at least 180 days, so most
+of its connected screens already show "Screen paused".
+
+| Where | After the start | Until |
+| --- | --- | --- |
+| A screen that is online | At its next answered call (heartbeats are at most 60 seconds apart) it gets 401. It stops, deletes its credential and stored media, and shows "This player was unregistered" with the screen's name and a reset button (`apps/player-web/src/ui/screens.ts`) | Somebody resets it or switches it off. After a reset it shows a pairing code |
+| A screen that is offline, or a copied one | It keeps playing what it stored, also after a restart, with no time limit. TINNOX cannot reach it. A Linux player's stored media is not encrypted (RES-104) | It is online again (then as above), or it is reset or returned |
+| A web page on a screen | It is loaded from its own site, so it stops when the player stops | As above |
+| A printed map code | "This link does not open a map", as for a code that never existed | For good |
+| A map already open on a phone | The map | The page is loaded again |
+| A signed media address | 401, and 403 once it has expired | For good. Bytes already fetched stay |
+| The portal | The person is signed out and cannot sign in | For good |
+
+These were read in the code, not tried.
+
+**The kept row.** `organization` has five columns today: `id`, `name`, `created_at`,
+`web_pages_enabled` and `wayfinding_enabled`. The new columns of section 5 mark it as closed.
+
+| Who meets the row | What happens |
+| --- | --- |
+| Alerts, licence notices and copied players (`apps/api/src/alerts.ts`, `apps/api/src/licence-notices.ts`, `apps/api/src/copy-episodes.ts`): each lists every organisation | They skip a row whose deletion has started |
+| The media pipeline | It does **not** skip it: it finishes or refuses the rows in processing. The start is refused while there are any, except on basis `restore` (section 4) |
+| The hourly purges | They work by age. No change |
+| Licence, offer and billing commands; people, invites and owner recovery | They refuse: "this organisation is deleted or being deleted". Checked after the licence or membership lock they already take |
+| `licence-contact`, `org-feature set`, `display-assign`, `display-pin`, `display-unpin` | They refuse as well. `licence-contact` already locks the organisation row `FOR NO KEY UPDATE` (`replaceContacts` in `scripts/lib/provision.ts`) and checks after that. The other four do not lock it before they decide today. They must take it first, before any other row, and then check |
+| `licence-list` | It takes one organisation id. For a closed one it first says that the organisation is deleted or being deleted, then prints the kept licences and offers. It writes nothing |
+| The development seed | Refuses it |
+| A late payment | It finds no `billing_account` and switches nothing on (`apps/api/src/routes/stripe-webhook.ts`). When the invoice names an offer, staff get an e-mail. When it names none there is only a log line, which the weekly check of payments finds (operations checklist, section 7.8). They settle it by hand. An invoice paid outside our knowledge stays a limit (RES-164) |
+| A former member | No member row, so the sign-in is refused. The same account may later join another customer, once staff have enabled it again |
+
+One helper does the check, and a test runs every staff command against a closed organisation. A
+command without a case fails that test.
+
+## 4. The steps
+
+| Step | Transaction | Locks, in this order | Audit rows, in the same transaction | After a crash right after it | A second run |
+| --- | --- | --- | --- | --- | --- |
+| 0. Register entry | By hand | - | - | An intention; nothing changed | Carries on |
+| 1. Notice, or its withdrawal | One | Licence turn, organisation row | `org.deletion_notice` or `org.deletion_notice_withdrawn` | A working customer | Keeps the first time; a withdrawal finds nothing to do |
+| 2. **Start** | One | Licence turn, membership lock, organisation row, members, registrations, then the rest | `org.deletion_started`, and one `org.deletion_step` per kind of change | Maps closed, nobody signed in, every screen refused, no invite, no open offer, no payment link. All content still there | Sees the case and goes on. It never judges the dates again |
+| 3. The remaining access rows: `pairing_session`, `alert_recipient` | One | Organisation row, then the rows | `org.deletion_step` | As above | Takes what is left |
+| 4. Files, on the server | None: a disk cannot join a transaction | - | None yet | Some or all files gone; the database says "files due" | Runs again; an absent folder is the goal |
+| 5. Files recorded | One | Organisation row | `org.deletion_files` | Files gone, all rows there | Goes on |
+| 6. Plays, in rounds | One per round | Organisation row, the round's rows | `org.deletion_step` with the count | Fewer plays | Takes what is left |
+| 6b. `VACUUM` and `ANALYZE` of the play tables | None: `VACUUM` cannot run in one | Neither blocks reads or writes | None: no data changes | Plays gone | Runs again |
+| 7. The other groups of section 7, in order | One per group or round | Organisation row, the rows | `org.deletion_step` with the count | Later groups still there | Takes what is left |
+| 8. Accounts, then members | One | Licence turn, membership lock, organisation row, the rows | `org.deletion_step`, with the count of accounts staff confirmed | Only kept rows, no end mark | Counts again |
+| 9. Files again, on the server | None | - | - | As above | Runs again |
+| 10. End | One | Organisation row | `org.deleted` | Done | Prints the result, writes nothing |
+
+**Audit** (AGENTS.md section 3). Each transaction writes the row for its own change and commits with
+it. No row speaks for another transaction's change. A round that finds nothing writes none. The
+rows hold the case, the staff codes, the basis, times, the step and counts: no name, address, free
+text or path. A large customer leaves about 20 small rows per million plays, for good.
+
+**The start in detail.** At `READ COMMITTED`: `takeLicenceTurn`, then `lockOrgMembership`, then the
+organisation row `FOR NO KEY UPDATE`, as `scripts/lib/provision.ts` takes it. Never `FOR UPDATE`: that
+would block each insert that refers to the organisation, audit rows included. Then the command
+reads name, case, notice, licences and clock again, with the database's time after the wait, and
+decides. It marks the start, switches both features off, marks every active member removed, revokes
+every live registration with the existing reason `operator`, and deletes `session`,
+`pairing_claim_failure`, `member_invite`, `licence_contact` and `billing_account`. Last it counts the
+media rows in processing. If there is one, everything rolls back. On basis `restore` the API is stopped
+and nothing would ever finish them. There the start sets them to `failed` with the existing error
+code `inspection_failed`, in the same transaction, with an `org.deletion_step` row for the count.
+
+A payment that commits first blocks the start, because it adds a licence. A payment that comes
+second finds no `billing_account` (`db/migrations/0043_licence_payment.sql`).
+
+**Why no pause is needed.** Once the start has committed, the doors are closed by the checks that
+exist. Each change by a member reads the member again in its own transaction
+(`apps/api/src/auth/permissions.ts`). An upload also needs an active licence, and a start is refused
+when there is one. Players and pairing need a live registration or a live member. The order in the
+start matters: a running upload or pairing holds its member row, so it commits before the later
+statements look, or it is refused. The step for the last access rows is separate because two public
+routes lock those rows before the member row. A deadlock or a lock timeout rolls the step back;
+run it again. What a refused upload leaves in the shared folders is removed by the hourly clean-up.
+The build must prove this with an upload, a file check and a pairing that race the start. If
+anything is left behind, the fallback is one API restart after the start, as in a release.
+
+## 5. The two rules, and the migration
+
+Two database rules refuse any deletion today, for the table owner too. Published content can never be
+changed or deleted (`reject_change` on `publication`, `publication_asset` and
+`publication_map_asset`). An organisation always keeps an active Owner (`membership_guard`).
+
+**Published content**
+
+| Way | Locks | Risk to other customers | What the rule says afterwards |
 | --- | --- | --- | --- |
-| 1 | How do staff prove the two waits and the notice? | Count full 24-hour periods on the database clock. Staff send the notice to a verified authorised contact, keep delivery evidence in the case, then record it with this command. Start the second wait at recording. A missed or failed notice delays deletion. | Open |
-| 2 | Who can ask for earlier deletion, including in try-out? | Verify a written request from an authorised customer representative independently. It waives both waits and the notice only. Require this route for an organisation that has never had cover. Refuse active or future cover on either route. | Open |
-| 3 | Who checks the target and starts the work? | Two different TINNOX staff check the environment, id, exact name, authority, dates, billing and holds. One runs it. Record both work ids and one opaque case number. Typed ids alone cannot prove two people approved. | Open |
-| 4 | What stays identifiable? | Subject to §8, replace the organisation name with “Deleted organisation” at completion. Keep the original id, creation time, disabled switches and minimum deletion record. Delete even removed members and their names. Old audit ids will no longer resolve to names. | Open |
-| 5 | What happens to billing and a late payment? | Clear open invoices, renewals, disputes and outstanding payments with staff first. Remove the CMS billing link at the first commit and the other CMS licence and offer rows in the purge, subject to legal clearance. Reconcile late money by hand. Never reopen the old id. | Open |
-| 6 | May all customers have a maintenance pause? | Announce a pause to drain uploads, requests and jobs and close access, then reopen for everyone else before the large deletes. Screens can keep cached content. If uninterrupted service is required, design per-organisation draining before building. | Open |
-| 7 | Which people and machines get the exceptional access? | Keep the migrator in CloudShell. Approve only the scoped trigger exceptions in §4, the existing definer rights in §5 and a fixed, staff-only file operation on the server in §6. No new database grant. | Open |
-| 8 | What proves completion, including after a restore? | Require a fresh result from the correct disk, zero remaining in-scope rows and one final audit event. Keep the case register separately from both backups. Block reopening after a restore until all affected cases have been reconciled. | Open |
-| 9 | Who follows up copies and accepts the remaining risks? | Assign the case owner to track identity accounts, devices, providers and snapshots separately. Have the TINNOX owner decide the limits in §8 and assign a dated review before use. | Open |
+| **A, decided.** A trigger function of its own lets a DELETE through for this login, this organisation, this case and this step | `SHARE ROW EXCLUSIVE` on the three tables, once, in the migration. At run time only the rows | None: it reads the deleted row's own organisation | Never changed. Deleted only while its organisation is being deleted |
+| B. The rule refuses only UPDATE | The same | Any staff command could delete any customer's publications by mistake | Never changed; staff may delete |
+| C. Drop and make the triggers again in each deletion | `ACCESS EXCLUSIVE` on the three tables each time | Everybody's publishing waits | Ruled out by the task |
 
-## 2. One command and one runbook
+**The last active Owner**
 
-Staff run `org-delete` through `infra/aws/provision.sh` from the released checkout. The
-runbook belongs in `infra/aws/README.md`. There is no bulk selector, name search, force
-option or hand-written SQL step.
+| Way | Locks | Risk to other customers | What the rule says afterwards |
+| --- | --- | --- | --- |
+| **A, decided.** One more branch in `membership_guard`, for the start only | None on the table, in the migration | None: it reads the row's own organisation | At least one active Owner, except in an organisation whose deletion starts in this same transaction |
+| B. Leave the rule alone and keep one emptied member record | None | None | Unchanged, but each deleted customer keeps an "active Owner" who is nobody, and the account could sign in until its id is overwritten |
 
-| Mode | What staff do and what the command returns |
+**What the exceptions check.** Session user and current user are `tinnox_migrator`. The row, the
+transaction's organisation, the case and the step agree with the started, unfinished organisation
+row. `tinnox_app` can copy a setting, so a setting proves nothing: the marker in `organization` does,
+and the app may only read that table. An ordinary staff command on a closed organisation gets no
+exception, because it does not set the step.
+
+- The trigger names, the message `<operation> on table <table> is not allowed: rows are immutable` and
+  SQLSTATE 23001 stay the same. `scripts/backup-restore-check.sh` reads the message and the name
+  `publication_immutable`, for `publication` only. The new tests hold the code and the other two
+  tables.
+- `reject_change` and the three TRUNCATE triggers are not touched. `reject_change` also guards
+  `audit_event`. No step of this tool changes an audit row.
+- `membership_guard` also runs as `tinnox_app`, which may not execute the new helper. So the helper is
+  called only inside an `IF` on the session user, and the app still gets 23001 with the constraint
+  `membership_last_owner`.
+- No new role, grant, policy or `sec.*` function: a `sec.*` function must be executable by the app
+  (`packages/db/src/schema-invariants.ts`), so one that deletes would hand that power to the API.
+
+**Proposed text**, one migration with the next free number. This text ran on PostgreSQL 17.12 after migrations 0001 to
+0043, as `tinnox_migrator` (section 12). The migration runner and its checks have not seen it. The 90-day
+waits are not in the database: the command checks them. A recorded notice is never rewritten: staff
+withdraw it and record a new one, also after a renewal has ended it. The command sets
+`tinnox.deletion_ref` and `tinnox.deletion_step` with `SET LOCAL` only, because a setting left on the
+session would stay in force for the next transaction.
+
+```sql
+-- 0044: the record of a customer's deletion on its organisation row, and the two exceptions the
+-- deletion tool needs (docs/customer-deletion-design.md, section 5): publications of a started
+-- organisation may be deleted in their step, and the start may remove its last active Owner.
+--
+-- Locks: organization, ACCESS EXCLUSIVE to commit: nullable columns, no rewrite; the CHECKs scan one row per customer.
+-- Locks: publication, SHARE ROW EXCLUSIVE to commit, to replace a row trigger: publishing waits, reads do not; no scan, no rewrite.
+-- Locks: publication_asset, SHARE ROW EXCLUSIVE to commit, for the same reason; no scan, no rewrite.
+-- Locks: publication_map_asset, SHARE ROW EXCLUSIVE to commit, for the same reason; no scan, no rewrite.
+-- membership: no table lock; only the body of membership_guard is replaced.
+
+-- ------------------------------------------------------------ 1. the record
+
+ALTER TABLE public.organization
+  ADD COLUMN deletion_notice_ref     text,
+  ADD COLUMN deletion_notice_at      timestamptz,
+  -- The start of the lock, or of the try-out clock, that the notice covered.
+  ADD COLUMN deletion_notice_lock_at timestamptz,
+  ADD COLUMN deletion_ref            text,
+  ADD COLUMN deletion_basis          text,
+  ADD COLUMN deletion_started_at     timestamptz,
+  ADD COLUMN deletion_files_at       timestamptz,
+  ADD COLUMN deletion_done_at        timestamptz,
+  ADD CONSTRAINT organization_deletion_notice_ref_format CHECK (deletion_notice_ref ~ '^DEL-[0-9]{1,9}$'),
+  ADD CONSTRAINT organization_deletion_ref_format CHECK (deletion_ref ~ '^DEL-[0-9]{1,9}$'),
+  ADD CONSTRAINT organization_deletion_basis_known
+    CHECK (deletion_basis IN ('notice', 'written_request', 'restore')),
+  -- num_nonnulls and IS NULL are never NULL, so no half-filled row passes (0008).
+  ADD CONSTRAINT organization_deletion_notice CHECK (
+    num_nonnulls(deletion_notice_ref, deletion_notice_at, deletion_notice_lock_at) IN (0, 3)
+    AND (deletion_notice_at IS NULL OR deletion_notice_lock_at <= deletion_notice_at)),
+  ADD CONSTRAINT organization_deletion_start CHECK (
+    num_nonnulls(deletion_ref, deletion_basis, deletion_started_at) IN (0, 3)),
+  -- A start on the notice route names the case of the recorded notice.
+  ADD CONSTRAINT organization_deletion_notice_route CHECK (
+    deletion_basis IS DISTINCT FROM 'notice'
+    OR (deletion_notice_ref IS NOT DISTINCT FROM deletion_ref AND deletion_notice_ref IS NOT NULL
+        AND deletion_notice_at <= deletion_started_at)),
+  ADD CONSTRAINT organization_deletion_order CHECK (
+    (deletion_files_at IS NULL
+     OR (deletion_started_at IS NOT NULL AND deletion_files_at >= deletion_started_at))
+    AND (deletion_done_at IS NULL
+     OR (deletion_files_at IS NOT NULL AND deletion_done_at >= deletion_files_at))),
+  ADD CONSTRAINT organization_deletion_closed CHECK (
+    deletion_started_at IS NULL OR (NOT wayfinding_enabled AND NOT web_pages_enabled));
+
+-- ------------------------------------------------- 2. the record only goes forward
+
+CREATE FUNCTION public.organization_deletion_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+DECLARE
+  allowed public.organization;
+BEGIN
+  IF OLD.deletion_done_at IS NOT NULL THEN
+    RAISE EXCEPTION 'a deleted organisation cannot be changed'
+      USING ERRCODE = 'restrict_violation', CONSTRAINT = 'organization_deletion_guard';
+  END IF;
+
+  IF OLD.deletion_started_at IS NOT NULL THEN
+    -- The one row this update may leave: the old one with its next step, and nothing else. A
+    -- column added to this table later is closed here too.
+    allowed := OLD;
+    IF OLD.deletion_files_at IS NULL THEN
+      allowed.deletion_files_at := NEW.deletion_files_at;
+    ELSIF NEW.deletion_done_at IS NOT NULL THEN
+      allowed.deletion_done_at := NEW.deletion_done_at;
+      IF NEW.name = 'Deleted organisation' THEN
+        allowed.name := NEW.name;
+      END IF;
+    END IF;
+    IF NEW IS DISTINCT FROM allowed THEN
+      RAISE EXCEPTION 'a started deletion only goes forward, one step at a time'
+        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'organization_deletion_guard';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  -- Not started. A start is one step, and it leaves a recorded notice as it is.
+  IF NEW.deletion_started_at IS NOT NULL
+     AND (num_nonnulls(NEW.deletion_files_at, NEW.deletion_done_at) > 0
+          OR (NEW.deletion_notice_ref, NEW.deletion_notice_at, NEW.deletion_notice_lock_at)
+             IS DISTINCT FROM
+             (OLD.deletion_notice_ref, OLD.deletion_notice_at, OLD.deletion_notice_lock_at)) THEN
+    RAISE EXCEPTION 'a deletion starts with the notice as recorded and no later step'
+      USING ERRCODE = 'restrict_violation', CONSTRAINT = 'organization_deletion_guard';
+  END IF;
+
+  -- A recorded notice is withdrawn (all three cleared) or left alone, never rewritten.
+  IF OLD.deletion_notice_ref IS NOT NULL AND NEW.deletion_notice_ref IS NOT NULL
+     AND (NEW.deletion_notice_ref, NEW.deletion_notice_at, NEW.deletion_notice_lock_at)
+         IS DISTINCT FROM
+         (OLD.deletion_notice_ref, OLD.deletion_notice_at, OLD.deletion_notice_lock_at) THEN
+    RAISE EXCEPTION 'a recorded deletion notice is withdrawn, not changed'
+      USING ERRCODE = 'restrict_violation', CONSTRAINT = 'organization_deletion_guard';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.organization_deletion_guard() FROM PUBLIC;
+
+CREATE TRIGGER organization_deletion_guard BEFORE UPDATE ON public.organization
+  FOR EACH ROW EXECUTE FUNCTION public.organization_deletion_guard();
+
+-- --------------------------------------------- 3. is this row's organisation at this step
+
+-- True only for the login tinnox_migrator, in a transaction of that organisation which names its
+-- case and its step (SET LOCAL). The settings prove nothing by themselves: the row must agree.
+CREATE FUNCTION public.org_deletion_at(p_org uuid, p_step text) RETURNS boolean
+  LANGUAGE sql STABLE
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+  SELECT session_user = 'tinnox_migrator' AND current_user = 'tinnox_migrator'
+    AND p_step IN ('start', 'publications')
+    AND public.app_org_id() IS NOT DISTINCT FROM p_org
+    AND current_setting('tinnox.deletion_step', true) IS NOT DISTINCT FROM p_step
+    AND EXISTS (
+      SELECT 1 FROM public.organization o
+      WHERE o.id = p_org
+        AND o.deletion_done_at IS NULL
+        AND o.deletion_ref = current_setting('tinnox.deletion_ref', true)
+        AND CASE p_step
+              WHEN 'start' THEN o.deletion_files_at IS NULL
+                AND o.deletion_started_at = transaction_timestamp()
+              ELSE o.deletion_files_at IS NOT NULL
+            END)
+$$;
+REVOKE ALL ON FUNCTION public.org_deletion_at(uuid, text) FROM PUBLIC;
+
+-- ------------------------------------------------------------- 4. publications
+
+CREATE FUNCTION public.publication_reject_change() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+BEGIN
+  -- Two IFs: tinnox_app may not execute org_deletion_at, and gets the refusal below.
+  IF TG_OP = 'DELETE' AND session_user = 'tinnox_migrator' THEN
+    IF public.org_deletion_at(OLD.org_id, 'publications') THEN
+      RETURN OLD;
+    END IF;
+  END IF;
+  RAISE EXCEPTION '% on table % is not allowed: rows are immutable', TG_OP, TG_TABLE_NAME
+    USING ERRCODE = 'restrict_violation';
+END $$;
+REVOKE ALL ON FUNCTION public.publication_reject_change() FROM PUBLIC;
+
+-- The names stay, and so do reject_change and the three TRUNCATE triggers.
+CREATE OR REPLACE TRIGGER publication_immutable BEFORE UPDATE OR DELETE ON public.publication
+  FOR EACH ROW EXECUTE FUNCTION public.publication_reject_change();
+CREATE OR REPLACE TRIGGER publication_asset_immutable BEFORE UPDATE OR DELETE ON public.publication_asset
+  FOR EACH ROW EXECUTE FUNCTION public.publication_reject_change();
+CREATE OR REPLACE TRIGGER publication_map_asset_immutable BEFORE UPDATE OR DELETE ON public.publication_map_asset
+  FOR EACH ROW EXECUTE FUNCTION public.publication_reject_change();
+
+-- ------------------------------------------------------------- 5. the last Owner
+
+-- As in 0013, with one exception inside 'IF others = 0'.
+CREATE OR REPLACE FUNCTION public.membership_guard() RETURNS trigger
+  LANGUAGE plpgsql
+  SET search_path = pg_catalog, pg_temp
+  AS $$
+DECLARE
+  others integer;
+BEGIN
+  -- Fails closed outside the row's organisation, for every role and whether or not
+  -- row-level security applies (a script without app.org_id, a superuser, FORCE lifted).
+  IF public.app_org_id() IS DISTINCT FROM OLD.org_id THEN
+    RAISE EXCEPTION 'a membership is changed only inside its own organisation'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
+  -- A removal is final: removed_at and removed_by are set once and never changed or cleared,
+  -- and a removed member's role stays as it was. Only TINNOX's provisioning scripts, logged in
+  -- as tinnox_migrator, reactivate a removed member (see the file header).
+  IF TG_OP = 'UPDATE' AND OLD.removed_at IS NOT NULL AND session_user <> 'tinnox_migrator'
+     AND (NEW.removed_at IS DISTINCT FROM OLD.removed_at
+          OR NEW.removed_by IS DISTINCT FROM OLD.removed_by
+          OR NEW.role IS DISTINCT FROM OLD.role) THEN
+    RAISE EXCEPTION 'a removed member cannot be changed'
+      USING ERRCODE = 'restrict_violation', CONSTRAINT = 'membership_removed_final';
+  END IF;
+
+  -- An organisation always keeps an active Owner. One check at a time per organisation (the
+  -- lock the API and the scripts also take first); at READ COMMITTED each count takes a fresh
+  -- snapshot, so the second of two concurrent demotions sees the first one's commit. Under
+  -- REPEATABLE READ both would count the other as active, so any other level is refused.
+  -- Rows changed earlier by the same statement are visible here, so a multi-row demotion
+  -- fails on its last owner.
+  IF OLD.role = 'owner' AND OLD.removed_at IS NULL
+     AND (TG_OP = 'DELETE' OR NEW.role <> 'owner' OR NEW.removed_at IS NOT NULL) THEN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+      RAISE EXCEPTION 'membership changes run at READ COMMITTED'
+        USING ERRCODE = 'invalid_transaction_state';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('tinnox.membership:' || OLD.org_id::text, 0));
+    SELECT count(*) INTO others
+    FROM public.membership m
+    WHERE m.org_id = OLD.org_id AND m.id <> OLD.id AND m.role = 'owner' AND m.removed_at IS NULL;
+    IF others = 0 THEN
+      -- The start of a deletion removes every active member, the last Owner too. Nested IFs:
+      -- tinnox_app may not execute org_deletion_at, and gets the refusal below.
+      IF TG_OP = 'UPDATE' AND session_user = 'tinnox_migrator' THEN
+        IF NEW.role = OLD.role AND NEW.removed_at = transaction_timestamp()
+           AND public.org_deletion_at(OLD.org_id, 'start') THEN
+          RETURN NEW;
+        END IF;
+      END IF;
+      RAISE EXCEPTION 'an organisation keeps at least one active owner'
+        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'membership_last_owner';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END $$;
+```
+
+**How the tool reads and writes.** `changePreOrg` with `asDefiner` finds the row by id and exact name
+and returns its own id as `org_id`; the later steps use `changeOrgAsMigrator` with it. There is no
+cast and no `newOrgId`. `plan` runs in `changePreOrg`, as `licence-list` does, and returns
+`unaudited('nothing_changed')`. `readOrg` cannot be used, because `asDefiner` does not take its handle.
+The first statement after `enterOrg` is `SELECT set_config('transaction_read_only', 'on', true)`, so
+PostgreSQL refuses each write after it. `session`, `pairing_session`,
+`pairing_claim_failure` and `login_state` have forced row security and no policy, so the migrator
+sees no rows there and its count of 0 proves nothing. For the first three the tool uses `asDefiner`,
+whose role already holds the rights, limited to this organisation (for claim failures, to its
+members). Claim failures are counted before the members go: afterwards nothing links them.
+
+`VACUUM` cannot run on a transaction handle. So step 6b sends two fixed statements on the pool of
+`connectMigrator`, one `VACUUM` and one `ANALYZE`, each naming `public.play_record`, `public.play_batch`,
+`public.play_quarter` and `public.play_day`. `QUERY_OFF_TRANSACTION` in `eslint.config.js` is empty today. It
+gets one entry, for this file and exactly these two statements, with the reason.
+
+## 6. Places outside the database
+
+| Place | Who removes it | When | What cannot be removed |
+| --- | --- | --- | --- |
+| Media files, thumbnails and document pages: `objects/<org id>` | Staff, with the file command (section 8) | After the start, checked again at the end | Old blocks on the disk until they are written over |
+| Uploads in progress: `.tmp`, the job inbox and outbox | The API's own hourly clean-up | Usually within two hours of the start | - |
+| Screens that are online | The player itself | At its next answered call | The screen's name stays on its page until a reset |
+| Screens that are offline, and copied players | The customer, or staff who take the device back | At a reset, or when it is next online | Everything on it, if it is never seen again |
+| Maps open on phones, downloaded reports | Nobody | - | Outside our reach |
+| Sign-in accounts (Cognito) | Staff disable them, from the list of `accounts` | Before the member rows go | The account itself, until the lawyer has answered |
+| Stripe: customer, invoices, payments | Billing staff | Open invoices are voided before the start. The rest waits for the lawyer | Issued invoices |
+| Server logs (CloudWatch) | They expire | 30 days, or the environment's `LogRetentionDays` | One customer's lines alone |
+| E-mails already sent | Nobody for other mailboxes; staff for TINNOX's own | At the end of the case | Mail in other people's mailboxes |
+| Automatic database backups | They expire | 7 days by default | One customer alone |
+| Nightly disk snapshots | They expire | When seven newer ones exist | One customer alone |
+| Final and hand-made snapshots, exports, copies made for a drill | The person named for each in the register | By its delete-by date | One customer alone: each holds every customer |
+| The case and its register entry | Its owner | After the period the lawyer names | - |
+
+Only the member record leads to a sign-in account, so the list is made before those rows go. The
+weekly check of removed members (operations checklist, section 7) no longer sees these people
+afterwards. If the list was missed, an enabled account with no member row in the CMS is a candidate.
+
+The kept audit rows still hold Stripe customer ids and invoice numbers, which lead to the name in
+Stripe, and member and screen ids, address fingerprints and staff references (RES-157). They cannot
+be changed.
+
+## 7. What goes, table by table
+
+The inventory covers all 51 tables. The order below follows the foreign keys. The command reads the
+table list from the database and refuses to work when it holds a table that this list does not.
+
+| Order | Tables |
 | --- | --- |
-| Plan (default, also `--dry-run`) | Supply one environment, canonical lower-case organisation UUID and exact name. Show state, lock and notice instants, earliest permitted instant, blockers, counts by table, processing jobs and media bytes. Mark file facts unchecked unless inspected read-only on the correct volume. No changes, notices, audit writes, service stops or file creation. |
-| Record notice (`--record-notice`) | After confirming delivery, give the case reference and staff id. Recheck the first wait. Stamp the current lock and database time with an audit event. Repeating the same case for the same lock keeps its original time. |
-| Apply (`--apply`) | Require the same target, case, executor and different approver. Choose exactly one basis, `--after-notice` or `--written-request`. Read the name privately and require re-entry of the target id after showing the environment, counts and irreversible effect. Never take a path or a list of ids. |
-| Resume (`--resume`) | Run the same command with the same id and case, fresh staff checks and explicit confirmation. Read the committed state. Continue from the first outstanding check. Never start a second case or ask staff to undo the first. |
+| Start | `session`, `pairing_claim_failure`, `member_invite`, `licence_contact`, `billing_account` |
+| Right after it | `pairing_session`, `alert_recipient` |
+| Plays | `play_record`, `play_batch`, `play_quarter`, `play_day` |
+| Screens and messages | `heartbeat_log`, `display_delivery`, `display_alert`, `display_update`, `emergency_delivery`, `emergency_target`, `emergency_message`, `licence_notice` |
+| Publications | `publication_map_asset`, `publication_asset`, `publication` |
+| Screens | `player_registration`, `display_tag`, `display` |
+| Content | `schedule_event`, `schedule`, `layout_zone`, `layout`, `playlist_item`, `playlist`, `app`, `media_tag`, `tag`, `media` (pages before their document), `folder` |
+| Maps and sites | `wayfinding_link_day`, `wayfinding_closure`, `wayfinding_link`, then `wayfinding_map` and `wayfinding_map_version` in one statement, then `site` |
+| People | `membership`, after the accounts are confirmed |
 
-Use `--org`, `--request-ref`, `--executed-by` and `--approved-by` as in the other staff
-tools. Restrict the case number to a fixed non-secret format such as `DEL-123456` and staff
-ids to short assigned codes. Reject duplicate or conflicting options and missing evidence.
-Keep the correspondence, recipient, approval, billing checks and reason outside the CMS. No
-names in shell history, job output or logs. A wrong name and a missing id give the same refusal,
-without echoing the stored name. A completed case is looked up by id and case alone, since its
-name may have gone. It cannot authorise work on a new organisation with the same name.
+| Table | Decision | Data about people | Why |
+| --- | --- | --- | --- |
+| `organization` | **Kept**, name replaced | The name, until the end | Audit rows point at it |
+| `audit_event` | **Kept**, unchanged | Member and Stripe ids, staff references, address fingerprints | DEC-55 F |
+| `licence_grant` | **Kept** until the lawyer has answered | Staff code, reference, invoice id | Evidence of what was paid |
+| `licence_offer` | **Kept** with it: a paid licence points at its offer | Purchase order text in the customer's words, staff code | Evidence of what was agreed |
+| `membership` | Deleted | Name, sign-in id | Decision 8 |
+| `session` | Deleted at the start | Sign-in id, identity token | Ends access |
+| `member_invite` | Deleted at the start | Name and e-mail while pending | Ends access |
+| `pairing_session` | This customer's deleted | Address fingerprint | It blocks its screen |
+| `pairing_claim_failure` | Deleted at the start | Member id | Belongs to a member |
+| `alert_recipient` | Deleted | E-mail | Stops mail |
+| `licence_contact` | Deleted at the start | E-mail | Stops mail |
+| `billing_account` | Deleted at the start | Stripe customer id | A late payment must find nobody |
+| `licence_notice` | Deleted | None | Points at screens |
+| `site` | Deleted | Free text | Customer content |
+| `folder` | Deleted | Free text | Customer content |
+| `tag` | Deleted | Free text | Customer content |
+| `media` | Deleted | People in pictures, file names | Customer content |
+| `media_tag` | Deleted | None | Belongs to media |
+| `app` | Deleted | Names in a directory, web addresses | Customer content |
+| `playlist` | Deleted | Free text | Customer content |
+| `playlist_item` | Deleted | None | Belongs to a playlist |
+| `schedule` | Deleted | Free text | Customer content |
+| `schedule_event` | Deleted | None | Belongs to a schedule |
+| `layout` | Deleted | Free text | Customer content |
+| `layout_zone` | Deleted | None | Belongs to a layout |
+| `publication` | Deleted | What was shown | DEC-55 E |
+| `publication_asset` | Deleted | None | Points at media |
+| `publication_map_asset` | Deleted | None | Points at map versions |
+| `display` | Deleted | Free text | Customer content |
+| `display_tag` | Deleted | None | Belongs to a screen |
+| `display_delivery` | Deleted | None | State of a screen |
+| `display_alert` | Deleted | None | State of a screen |
+| `display_update` | Deleted | None | State of a screen |
+| `heartbeat_log` | Deleted | None | State of a screen |
+| `player_registration` | Revoked at the start, deleted later | None | Plays point at it |
+| `emergency_message` | Deleted | Free text | Customer content |
+| `emergency_target` | Deleted | None | Belongs to a message |
+| `emergency_delivery` | Deleted | None | Belongs to a message |
+| `play_record` | Deleted | None | Points at publications |
+| `play_batch` | Deleted | None | Groups the records |
+| `play_quarter` | Deleted | None | Totals |
+| `play_day` | Deleted | None | Totals |
+| `wayfinding_map` | Deleted | Free text | Customer content |
+| `wayfinding_map_version` | Deleted | Names of tenants and places | Customer content |
+| `wayfinding_link` | Deleted | Free text | Closes the codes |
+| `wayfinding_link_day` | Deleted | None | Belongs to a link |
+| `wayfinding_closure` | Deleted | Reason, member ids | Customer content |
+| `login_state` | Not touched; it expires | None that names a customer | No customer in the row |
+| `player_release` | Not touched | None | Shared by all |
+| `player_channel` | Not touched | None | Shared by all |
+| `schema_migrations` | Not touched | None | The schema's own history |
 
-**Eligibility.** Use `licenceStateOf` in `packages/domain/src/licence.ts:99` over all grants,
-including trials. Cover includes its start and excludes its end. Ignore void periods. Check
-separately for any non-void future grant, even during a gap. Without one, the ordinary route
-requires `locked`. Its start is the latest end of started, non-void cover. No such cover means
-`tryout`, however old the account. The deletion record takes precedence once started, even
-after every grant is gone.
+"Free text" may name a person. Many rows also hold the id of the member who made them; without the
+member row that id names nobody. Pairings with no organisation are not touched. When the lawyer has
+answered, removing the kept licence records is a small change of its own.
 
-A notice is valid only for the same case and uninterrupted lock. The ended and parked e-mails
-in `licence_notice` concern playback, so neither starts this clock
-(`db/migrations/0035_licence_notices.sql:214`). No backdating. The notice time must be at
-least 90 full days after that lock began. Deletion must be at least 90 full days after the
-recorded time. For example, a notice recorded on day 110 makes day 200 the earliest start.
-A renewal invalidates the notice. A new lock needs both waits again. A bounce or doubt about
-the recipient closes that case. A fresh notice under a new case replaces the previous notice
-before deletion starts and resets the second wait. A written request needs its own evidence
-even for a trial. An unverified request, missing reference, unresolved hold or
-payment uncertainty stops both routes. These human checks cannot be inferred from row counts.
+**Maps.** A published map points at its version and each version at its map, and a deleted map may not
+be updated (`db/migrations/0027_wayfinding_maps.sql`). One statement with two deleting common table
+expressions removes maps and versions together. Two statements fail in either order.
 
-## 3. Closing access without a race
+**Large customers.** Plays go in rounds of up to 500 batches, about 50,000 records. Other tables with
+many rows go in rounds too. Each round starts from what is left, with no offsets. The hourly
+purges are not used for this (RES-122).
 
-The licence gate still allows reads, removals and some emergency writes
-(`apps/api/src/auth/permissions.ts:71`). A signed-in member, a player past its credential
-check, an upload being inspected or a queued mail can outlive a licence check. A plan is never
-permission to apply.
+**Checks that touch other customers' rows.** PostgreSQL looks for rows that point at each deleted row. For
+two parent tables that is slow, because the largest tables point at them and have no index made for it:
 
-1. **Before any change**, check the case against the customer record and record the intended
-   action outside the restore set (§7). Resolve any return of data first. Reconcile Stripe
-   against the grants, close payment routes and confirm there is no unsettled invoice. Stop on
-   doubt. Do a fresh plan and compare the live schema with §5. An unclassified table or
-   unexpected schema version blocks the start. Arrange exclusive maintenance with no deploy,
-   restore or competing staff work on the target.
-2. **Drain.** Hold new traffic at the edge, including player, map and webhook requests. Finish
-   in-flight work, let validation finish and flush map counts. Stop all API processes, including
-   one-off jobs, and the worker. Check the correct host, mounts, stopped writers and empty
-   exchange (§6). A timeout, an unknown writer or any processing row for the target stops the
-   start. A licence lock alone cannot drain a file write or a cached response.
-3. **Decide again in the first transaction.** Resolve the exact target as in §4. At
-   `READ COMMITTED` take `takeLicenceTurn` first, then `lockOrgMembership`, then lock and
-   re-read the organisation row. Use `databaseNow` after the wait. Re-read name, case, flags,
-   notices, grants, pending work and eligibility before changing anything. Use the same payment
-   lock for recording notice. See `scripts/lib/licence-records.ts:89` and
-   `db/migrations/0043_licence_payment.sql:293`. A payment or staff grant committed first now
-   blocks deletion if it adds current or future cover. A timeout rolls the transaction back.
-4. **In that transaction**, mark the case started, switch off wayfinding and web pages, remove
-   the billing link, mark every active member removed, revoke every live player registration
-   with the existing `operator` reason and remove the access rows in §5. Leave earlier
-   revocations intact. Commit with the audit events in §7. There is no interval
-   in which deletion has begun but a public code still opens. The public lookup already requires
-   the switch (`db/migrations/0027_wayfinding_maps.sql:569`). An old map already on a phone
-   is a separate copy.
-5. **Before reopening**, check those effects and complete the file step. Leave the target closed
-   on any interruption. Reopen the other customers after proving the target has no live way in,
-   no processing row or pending file and the release understands the marker. A failed start
-   with confirmed rollback leaves the customer unchanged. An unknown commit needs a fresh read
-   before any restart decision.
+- `publication`: no index of `play_record` starts with the publication, on purpose
+  (`db/migrations/0021_play_records.sql`). The report index is used instead. It is quick for a screen
+  without plays, but not while millions of just-deleted entries still stand in it. So the command
+  runs `VACUUM` and then `ANALYZE` on the play tables after the plays step, and deletes the publications
+  with the default planner settings. `enable_seqscan = off` is not a safeguard: it was slower
+  without the `VACUUM` (section 12).
+- `player_registration`: no index of `play_batch` or `heartbeat_log` starts with the registration.
+  That migration assumes registrations are never deleted. Each one deleted reads every
+  customer's heartbeats of the last day and walks an index of all batches.
 
-If deletion wins the lock, a waiting payment can no longer add a licence. A duplicate may
-find its earlier grant, and a new payment finds no matching `billing_account`
-(`db/migrations/0043_licence_payment.sql:298`–318). A later webhook finds no organisation
-(`apps/api/src/routes/stripe-webhook.ts:259`). Reconcile delayed messages and money
-with billing staff under [the operations checklist, §7.8](security/operations-and-release-checklist.md).
-Never transfer the old customer id to someone else. A payment made externally but still unknown
-to the database is a real limit (RES-164).
+A few smaller tables have no index for such a check either; nothing special is done for them.
+Publications and registrations go in small rounds, committed one by one, with a statement limit. A round that runs into the limit
+stops the command with a plain message, and a second run carries on. An old open transaction can
+hold `VACUUM` back; the command says so when the dead rows are still there.
+If the build's measurement is not acceptable, an index comes back to Michael as a costed proposal.
 
-Every staff writer must recheck the marker **under the lock it shares with the start**. Licence,
-offer and billing commands check after the payment lock, people and owner recovery after the
-membership lock, contacts, feature switches and display assignments under the organisation row
-lock before their own writes. Remove pending invites at start, including any personal fields.
-Keep the closed id out of ordinary licence lists and provisioning. A returning customer needs
-a new id. The alert, licence-notice and copied-player jobs must skip marked rows before doing
-any work, including building staff mail. All three currently enumerate organisations
-(`apps/api/src/alerts.ts:100`, `apps/api/src/licence-notices.ts:283`,
-`apps/api/src/copy-episodes.ts:64`). Keep the pre-start drain for work already in memory,
-including `apps/api/src/map-counts.ts:14`. No old release may be restarted over a deletion.
+## 8. The file command
 
-## 4. Database authority and migration
+One file of the released API image, `org-files-delete` beside `apps/api/src/main.ts`. A person signs in
+to the server with Session Manager, as staff do today, and runs it in the running API container. If
+the API is stopped, it runs in a one-off container of the same image with the same settings and both
+volumes of the API, `media` and `jobs`. It gets no new login, AWS permission, document or role. It has the settings the API has,
+which include the API's other secrets, and no migrator login.
 
-**One new migration**, next free number on main (0044 at this review). Do not edit history.
-Add nullable fields on `organization` for the notice reference, recording time and lock it
-covered, then the deletion reference, basis, start, file verification and completion times.
-Only the notice route must match the notice reference. A notice alone leaves access unchanged.
-Constrain the pairs, order of times and both switches off from start onwards. A small invoker trigger
-prevents clearing or changing a started case, reversing a stage, or changing the closed row.
-Allow the neutral name only at completion. Keep evidence out of those columns. The existing
-table-wide reads by the app and definer include new columns. Store only facts suitable for that
-visibility. A marker written only by the migrator is authoritative. The app can insert an
-audit row, so an audit action alone can never authorise deletion.
+1. Arguments: the organisation id, the case, and whether to delete or only to look. No path.
+2. It connects as `tinnox_app`, takes the `OrgId` from the database's own list of organisations, and
+   reads the marker under `readOrg`. It refuses unless the deletion of this organisation has started
+   under this case, and while a media row of it is in processing. A database error is a refusal.
+3. The path is the fixed media root, `objects` and the id the database returned. The root,
+   `objects`, `.tmp` and the job folder's inbox and outbox must exist, so a missing or empty volume is
+   a failure. The command never creates them. The folder must be a real
+   directory whose real path is the path itself, as `packages/storage/src/local.ts` checks today.
+4. It lists the folder. An entry that is not a plain file with a lower-case UUID as its name stops
+   it before anything is deleted. A file with a second link is allowed: an interrupted upload can
+   leave one in `.tmp`.
+5. It unlinks each file by its name, which never follows a link, removes the empty folder without
+   recursion and checks that it is gone. It can be run again.
+6. It never deletes from `.tmp`, the inbox or the outbox. It counts the entries there that are older
+   than an hour, without the worker's own marker `.worker-alive`. A second link there would keep the
+   bytes. The end does not wait for them, because only a running API cleans these folders. `run`
+   prints a count above zero as an open place under its last line, and the case is not closed until a
+   later look, with the API running, reports none.
+7. It prints one line: database host, organisation, case, files removed, folder absent, old shared
+   entries, and the database's time, read before it looks at the folder. The host tells the
+   environments apart; the API has no setting that names its environment.
 
-| Boundary | Required behaviour |
-| --- | --- |
-| Login | `connectMigrator` checks both session and effective user (`packages/db/src/migrate.ts:90`). Refuse a superuser, role substitution and runtime login. Check again after a reconnect. Keep the migrator connection in CloudShell over the port forward (`infra/aws/provision.sh:21`). Never pass it to the server, API, worker, player or file helper. |
-| Target | Follow `scripts/lib/provision.ts:266`. Inside `changePreOrg`, use `asDefiner` for one parameterised id **and** exact-name match. Return the row's own id as `org_id`. Enter that `OrgId` once. No cast, `newOrgId`, free-form SQL or id from a file. Use `changeOrgAsMigrator` for subsequent steps with the resolved id. |
-| Plan | `readOrg` requires an existing `OrgId` and its handle cannot switch roles. Use the database package's existing transaction machinery (`packages/db/src/tx.ts:197`) to provide a migrator-only read-only lookup and exceptional counts, then `readOrg` for ordinary counts. No new opener in the runtime entry. Prove the plan refuses an attempted write. |
-| Scope | Keep forced row security and existing policies. Every tenant statement uses the scoped handle and its own organisation predicate. Each changing transaction locks the organisation, verifies the id, case and expected stage again, and stops on any mismatch. Acquire any payment and membership locks first in §3 order. No network or human wait inside a transaction. |
-| Publication exception | Point only the three immutability row triggers on `publication`, `publication_asset` and `publication_map_asset` at a dedicated invoker function. Permit **DELETE only** during the publication step, after file verification. Still reject all updates and truncates. Keep the insert guards intact (`db/migrations/0001_schema.sql:310`, `db/migrations/0030_wayfinding_on_screens.sql:137`). |
-| Last active Owner | In `membership_guard` preserve the organisation check, isolation check, lock, count and removed-member protections (`db/migrations/0013_roles_and_members.sql:96`). Permit only the start step setting that Owner's removal time to the recorded start, without changing role or other fields. No demotion, reactivation or direct deletion of the last active Owner. Later delete only already removed rows. |
-| Audit | Leave `public.reject_change`, `audit_event_no_update`, the database stamp, grants and policies untouched. The audit trigger shares that function today (`db/migrations/0001_schema.sql:386`). No deletion step targets audit data. The owner retains existing administrative power to delete rows for retention or alter DDL. The tool cannot protect against a malicious schema owner (T14). |
+The person gives that line to `org-delete run --files-result`. The command refuses another
+database host, organisation or case, a time before the start, and one older than an hour. For the
+end it also refuses a line that is not later than the newest `org.deletion_files` or
+`org.deletion_step` row of this case, so the line of the first pass never serves twice. The line passes through a person's hands and could be typed by hand. That is an accepted
+limit (section 11). The second look after the last row is the check on it.
 
-Both exceptions require **all** of the following, checked inside the trigger. The login and
-current role are both `tinnox_migrator`. The old row, transaction organisation and explicit
-transaction-local deletion target agree. The matching organisation has started that same case,
-has not finished and is at the right stage. The tool sets the target, case and step locally
-only for that transaction. Fail closed on null, missing, invalid or stale values. The command
-sets the start step only when it first marks the row and the publication step only after
-checking the preceding groups. A custom setting can be copied by the app. It proves no
-identity. A marked organisation alone grants no exception to an ordinary migrator session.
-Keep functions schema-qualified with a fixed
-search path and no public execute. No disabling triggers, changing replication mode, role-wide
-switch, cascade truncate or bypass of foreign keys.
+Deleting by the media rows' keys would leave files behind that have no row (RES-46). That is why the
+whole folder goes.
 
-**No new role, database grant, policy or `sec.*` function.** Every `sec.*` function must be
-executable by the app (`packages/db/src/schema-invariants.ts:119`). A privileged delete there
-would hand it to the API. A blanket maintenance switch would reach other customers. The
-exception instead checks each row. The owner can deliberately reproduce the approved path,
-so protect and review access to the controlled host.
+## 9. The runbook
 
-The migration's locks line must cover the exclusive lock and validation of the organisation
-table and the locks to replace the row triggers. Use nullable columns without a rewrite,
-change no historical data and take no index-build lock on play records. Run while quiet,
-under the runner's timeout. Apply before deploying the compatible release and enabling the
-command. Test the upgrade with existing rows and the new state entirely unset.
+It goes into `infra/aws/README.md`.
 
-## 5. What goes, in dependency order
+**Before**
 
-Inventory through 0043. Read each line left to right. A row includes soft-deleted, failed,
-expired, revoked and historical instances. A group may take many transactions. No table is
-emptied globally. The same inventory drives the plan, remaining counts and final check.
+1. Open a case and its register entry: case number, environment, id, exact name, basis, both people. The
+   entry is written before the first row goes.
+2. On the ordinary route, run `plan`. When the first 90 days have passed, send the notice and record it
+   the same day with `notice`, under this case. If it bounces or the customer objects, run
+   `withdraw-notice`. If no address works, stop: the data stays until the lawyer has named another
+   proof (decision 5). Go on when `plan` shows that the start is allowed.
+3. For an early request, check the Owner through a second channel. Then end the licence: `licence-end --now` if it has started,
+   `licence-end --void` if not. A refund is Michael's decision (operations checklist, section 7.8).
+4. Void open invoices in Stripe, but never one that was paid and opened again. Withdraw each offer that is not withdrawn yet, paid ones too,
+   with `licence-offer-withdraw`. Wait for money that is on its way.
+5. Ask about a copy of the data, and record the answer.
+6. Run `plan`. Save the list of screens with their last report, and the Stripe customer id, in the
+   register. The second person checks the id, the name and the dates.
+7. Tell the customer what its screens will show, and ask it to switch them off or reset them. Pick a
+   time outside its opening hours.
+8. Look at the customer in Stripe once more, directly before the start.
 
-| Step | Rows of this organisation | Reason or check |
+**During**
+
+1. Write "start tried" and the date in the register. Then `start`. It prints the start time: write that in
+   the register at once, because a restore needs it. If the answer was lost, `plan` prints it again.
+   Open one of its map codes: it must not open.
+2. `run`, which removes the last access rows and then asks for the files.
+3. The file command on the server; give its line to `run`.
+4. `accounts`. Disable each account in Cognito, or note why it stays (a TINNOX person's own, for
+   example). Write only the number in the register. Give it to `run`.
+5. The file command again, then `run` until it prints `DATABASE DONE`.
+
+**After.** Work through section 6 and enter each date. List the screens not seen since the start and
+every final or hand-made snapshot that still holds the customer. Close the case when all are
+closed. A case that is withdrawn or cancelled before the start is closed as "never started".
+
+**After a crash or a lost connection.** `plan` says what was committed. Run `run` with the same case.
+Never open a second case for the same deletion.
+
+**After a restore of the database**
+
+1. Keep the API, the worker and the edge stopped. The restored copy may hold a customer that was
+   deleted, with an old licence and no notice.
+2. Put the new host in both connection strings, but do not deploy: a release starts the API.
+3. Run `plan` against the restored database for every register entry with a start time. An entry without
+   one is never started with `restore`: its notice and dates count in the ordinary way. If such an entry
+   says "start tried", stop and ask Michael.
+   - The start is missing: `start --basis restore --started-on <time from the register>`. It skips the
+     two waits and the notice, marks media still in processing as failed, and changes no other rule.
+     It needs two people. If the copy shows a licence that runs or starts later, or an open offer,
+     end, void or withdraw it first, with this case number as `--request-ref`.
+   - The start is there and the end is not: `run`.
+   - The end is there: only the file command.
+   - The organisation is not there at all, because the copy is older than the customer: stop. Keep the
+     media disk apart and ask for help. The file command refuses, because no row records it.
+4. Run each to its end, files included. The file command runs in a one-off container and takes
+   `DATABASE_URL` from Parameter Store, because the server's settings file still names the old
+   database.
+5. Only then release, which starts the service. Then settle the payments of the operations checklist,
+   section 7.8. Two hours or more later, look once more with the file command for each case, until it
+   reports no old shared entries.
+
+**After a restore of the disk.** The same with the API stopped: the file command for every register
+entry. It accepts a finished case. Then start the API.
+
+**What the scripts cannot do today, and who closes it.** `infra/aws/provision.sh` reaches only the
+database of the stack, and a restore always makes a new one outside it. This card gives it the
+restored host as an argument, and it refuses unless that host is the one in the migrator's connection
+string. A restored copy older than the last migration must first be migrated without starting the
+API. `infra/deploy/release.sh` does both in one run, so a migrate-only release is the card of its own
+from decision 14. Until it exists the tool refuses such a copy, because it does not know the schema.
+The two restore sections of `infra/aws/README.md` say "deploy" and "start them"; both must point here first.
+
+## 10. Questions for the lawyer
+
+The numbers are those of section 9.3 of the deployment plan. This note takes no position on them.
+
+| Question | What waits for it | What the tool does until then |
 | --- | --- | --- |
-| Start, §3 | `session`, `pairing_session`, `pairing_claim_failure`, `member_invite`, `alert_recipient`, `licence_contact`, `billing_account` | End sessions, pairing, invites, confirmation links and payment routing. Keep the member and registration rows for their dependants. |
-| Files, §6 | All objects under the verified organisation directory | Includes files for which no row remains. |
-| Plays | `play_record` then `play_batch`, then `play_quarter`, `play_day` | Both totals are independent of record deletion. Count empty batches too. |
-| Screens and messages | `heartbeat_log`, `display_delivery`, `display_alert`, `display_update`, `emergency_delivery`, `emergency_target`, `emergency_message`, `licence_notice` | Delivery refers to publications, registrations and emergencies. Licence notices can refer to screens. Copied-player state in delivery goes with it. |
-| Publications | `publication_map_asset`, `publication_asset`, `publication` | Remove both kinds of binding before the manifest, and before map versions, screens or media. |
-| Screen records | `player_registration`, `display_tag`, `display` | Include parked and deleted screens. Remove assignments before their content. |
-| Content | `schedule_event`, `schedule`, `layout_zone`, `layout`, `playlist_item`, `playlist`, `app`, `media_tag`, `tag`, `media`, `folder` | Includes scheduled layouts, directories, web addresses, fallback images and document pages. Delete pages before parents and apps before fallback media. |
-| Maps and sites | `wayfinding_link_day`, `wayfinding_closure`, `wayfinding_link`, then **together** `wayfinding_map_version` and `wayfinding_map`, then `site` | Includes drafts, hidden content, published and already deleted maps. |
-| Licences and people | `licence_grant`, `licence_offer`, `membership` | Grants refer to offers. Delete each organisation's offer chain together, likewise members referring to their removers. Check for failed claims before losing the member ids. |
-| Retain | `organization`, `audit_event` | Keep every original audit event unchanged, including unscoped events. Only the organisation id is a foreign key. Member and player ids survive as values (`db/migrations/0001_schema.sql:367`). |
-| Outside the target | `login_state`, unassigned pairings, `player_release`, `player_channel`, `schema_migrations` | No customer key for login state or pending anonymous pairings. Leave normal expiry alone. Releases, channels and schema history are shared. Never infer ownership from an address, token or time. |
+| 1. The Privacy Act, and in which role | Use on a real customer | - |
+| 2. Periods for audit, support, billing and licence records, and what suspends disposal | Decisions 6 and 8 | Keeps every audit row, and the licence and offer records. No option deletes them |
+| 3. What may be promised, how backups are described, who may ask for an early deletion, and what proves a notice | Decisions 3, 5, 7, 10 and 15 | Nothing is promised. Only an active Owner may ask. Without a working address the data stays |
+| 4. The name of a removed member | Decisions 8 and 9 | A deletion removes every member record with its name, removed members too. A name can still stand by mistake in the purchase order text of a kept offer, or in a staff reference in an audit row (RES-157). Accounts are disabled, not deleted |
+| 5. One published picture on a person's request | Nothing here | This tool deletes whole customers only |
+| 6. The fingerprint of a failed map link | Nothing here | It stands in audit rows that name no organisation, so the tool leaves it |
+| 7. A departed customer's audit rows, and for how long | Decision 8 | Keeps them and the organisation row |
+| New: how long the register may keep the name and the letters | Decision 15 | Keeps them |
 
-**Rows the table owner cannot see.** The four pre-organisation tables have forced row security
-and no policies (`db/migrations/0001_schema.sql:446`). A zero as migrator proves nothing
-([PostgreSQL 17 row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)).
-For plan, deletion and verification use the existing `asDefiner` switch on the **same**
-transaction (`packages/db/src/definer.ts:111`, grants in 0001:494 and 0019). Limit session and
-pairing-session operations to the resolved org id, including completed and expired pairings.
-A pairing still naming a display blocks its deletion. For claim failures use only membership
-ids joined to that organisation. Count and remove them before members, verify zero while the
-join still works and retain the cascade as a backstop. Ignore `login_state` entirely. No
-selection or deletion by guesswork if an association is inconsistent. Reset the role before
-tenant work or audit. Never return tokens, names or fingerprints.
+## 11. Limits Michael accepted
 
-**The map cycle.** A published map points to one of its own versions and each version points
-back. Both foreign keys are immediate. Clearing the pointer fails on a deleted map
-(`db/migrations/0027_wayfinding_maps.sql:169`, 262, 314). Delete a selected map and *all* of
-its versions in a single statement using two data-changing common table expressions over the
-same preselected organisation and map ids. Neither depends on which executes first. Check
-both returned counts. The [statement boundary](https://www.postgresql.org/docs/17/sql-set-constraints.html)
-and [shared snapshot](https://www.postgresql.org/docs/17/queries-with.html#QUERIES-WITH-MODIFYING)
-matter. Separate statements in one transaction are insufficient. Keep the map guards and
-foreign keys unchanged.
+- Two typed staff codes do not prove that two people looked. This includes the basis `restore`: the
+  tool cannot prove that it runs on a restored copy.
+- The server's line passes through a person's hands.
+- Files and database cannot be deleted in one step. A crash leaves a closed customer until staff
+  resume.
+- Offline screens and copies outside TINNOX cannot be reached.
+- After a restore everything depends on the register.
+- A person who holds the staff database login can repeat the approved path by hand (SCR-26, T14).
 
-**Large customers.** Work screen by screen, selecting up to 500 remaining batches by receive
-time and id, deleting their records by batch key, then those batches, committing with actual
-counts. That is normally at most 50,000 records. The batch's declared size alone cannot prove
-its child count. Bound the child selection too, leaving a non-empty batch for the next pass.
-Use bounded key selections for totals, heartbeats, assets and publications. No offsets or
-persistent physical row addresses. Repeat from remaining rows and check for zero even after
-a short round. The hourly cross-organisation purges are unsuitable (RES-122). If housekeeping
-wins a row, count only what this command removed.
+Owner: Michael. Review: 15 March 2027, or before the first use if that is earlier. Part 2 enters them in
+`docs/security/controls.json` with this owner and date.
 
-The key from plays to publications contains organisation and display as well as publication.
-Empty plays **before** deleting any publication. The report index starts with organisation
-and display, the batch index with batch. There is deliberately no publication-first index
-(`db/migrations/0021_play_records.sql:211`–239). Foreign-key probes can still scan the other
-customers' records for each parent. Test the actual deletes after repeated executions, when
-the plan can change. Try discouraging sequential scans **only inside the parent-delete
-transaction** if needed, never globally. This [planner setting](https://www.postgresql.org/docs/17/runtime-config-query.html#RUNTIME-CONFIG-QUERY-ENABLE)
-cannot guarantee an index scan. Bound statement time, pause on pressure or lock failures,
-check disk headroom, WAL and vacuum progress. If the measured plan remains unsafe, stop and
-bring a separately costed index proposal back for review.
+Known residuals that also apply: RES-33, RES-46, RES-104, RES-136, RES-157, RES-164.
 
-## 6. The file operation
+## 12. What was tried
 
-The server holds the media and job volumes (`infra/deploy/compose.yml:66`). CloudShell can
-reach the database but has no mount. Scanning media keys misses abandoned objects (RES-46,
-also [round 1](reviews/2026-11-16-backend-round-1/README.md)). Putting the migrator into the
-API or a general-purpose deletion endpoint on the server would put both powers in one place.
+On 30 December 2026, in a throwaway PostgreSQL 17.12 with invented organisations, by hand in SQL. One
+laptop container with 2 GB: the times say nothing about production.
 
-1. Have the staff wrapper invoke **one fixed, non-listening operation** on the selected server,
-   using the released image and a restricted Systems Manager command separate from deployment.
-   The wrapper keeps the operator's rights outside the database container, as for the
-   existing feature switch. Limit any new permission to initiating this operation and reading
-   its result on that instance. Do not reuse or broaden the release document.
-   Allow only the intended staff, document and instance. No caller-supplied shell, host, mount,
-   image or path. Check environment, database endpoint, release, existing volume identities
-   and the maintenance lock. A missing or newly created empty volume is a failure. The server
-   process runs unprivileged with only the runtime database connection, the media mount and
-   read-only access to the job exchange. No migrator, provisioning secret or staff credentials.
-   No new power for the deploy role. The hosting permission and packaging require review.
-   The initial inspection of the host, volumes and shared directories is read-only. It can
-   run before the start transaction and cannot remove anything.
-2. The helper uses `createDatabase` and `assertRuntimeRole` as `tinnox_app`. From the existing
-   `displayAlertOrgs` id list take only the exact target's database-issued `OrgId`, then
-   `readOrg` to verify the matching started case and stage. The list continues to include
-   closed ids, with the three jobs skipping them under their scoped reads (§3). Do not expose
-   the list, take an id on faith or use an audit row as the marker. Require the live marker
-   **before** any removal, even if the directory appears absent. A database error fails closed.
-3. With writers stopped, check the shared `.tmp`, job inbox and outbox, including partial
-   uploads, verdicts, thumbnails and document pages. Only known service metadata may remain.
-   Their names need not identify a tenant (`packages/storage/src/local.ts:37`,
-   `apps/api/src/media/pipeline.ts:4`). Never sweep another customer's work to make this pass.
-   Let normal processing and stale-file cleanup finish before starting, or investigate and
-   retry. A leftover hard link can keep the bytes alive.
-4. Only operate under the fixed media root's `objects/<org uuid>`. Open and pin each directory
-   component without following links. Check mount, type and identity. Inspect the flat entries
-   before deletion. Refuse symlinks, subdirectories, mount crossings, unexpected names, multiple
-   links or non-regular files. Unlink plain object UUIDs relative to the pinned directory.
-   Never recurse, follow a link or rely on a string prefix or an earlier realpath check.
-   Recheck identity before removing the empty directory, sync the parent and verify absence.
-   Only a missing target under the proven parent counts as already clear. These are requirements
-   on the Linux implementation, including a [directory-relative unlink](https://man7.org/linux/man-pages/man2/unlink.2.html).
-5. Receive the matching fresh invocation result directly through the trusted channel. Bind it
-   to environment, instance, volume, organisation, case and attempt. Refuse stale or incomplete
-   output, a manually typed success, timeouts or an unexpected exit. The command records the
-   verification time and audit row together in the database. Before final completion get a
-   fresh, read-only absence check on that same disk. This check needs only the target
-   directory and the committed marker. Other customers' jobs may be running again.
-   If bytes return, stop and investigate under the maintenance procedure. A missing media
-   row says nothing about the file.
-
-A filesystem unlink cannot commit with PostgreSQL. The first transaction records the intent
-before removal. A crash halfway leaves that intent open. Retry the operation, even if all files
-have gone. The next database transaction records only what was verified. Never claim an
-exact total of previously unacknowledged unlinks. No change to the runtime storage API grants
-a customer this operation.
-
-## 7. Evidence, retries and recovery
-
-Write all events under the retained organisation in `audit_event`. Return them as
-`{ value, audit }` through the change wrappers. Use system actor, organisation object and
-its id, success and the database stamp. Use closed details with the case number, staff codes,
-basis, relevant instants, step code and actual counts only where needed. No personal names,
-addresses, free text, correspondence, paths, tokens, URLs, queries or credentials. Accept
-only the assigned codes and case format in §2 (RES-157).
-
-| Durable fact | Event committed with it | What a retry does |
-| --- | --- | --- |
-| A notice was recorded for this lock | `org.deletion_notice` | Keep its time. A fresh valid notice supersedes an invalid one, leaving its evidence. |
-| The customer is closed and files are due | `org.deletion_started` plus separate `org.deletion_step` events for each access change, including revocations, removals and disconnection from billing | Verify the same case and closed state. Never recompute eligibility from deleted licences. |
-| The correct directory is absent | `org.deletion_files` with the verification marker | Recheck the disk if the result or commit was lost. Never skip based on a staff assertion. |
-| A group or round committed | `org.deletion_step` for each changed set, identifying its operation and number removed | Work only on what remains. An empty pass changes nothing and earns no event. |
-| All live checks succeeded | `org.deleted` in the transaction that sets the completion time and neutral name | Reverify and report the existing result. Never append a second completion for the case. |
-
-Recheck every in-scope table with the appropriate role, the pre-membership claim check,
-both switches, the stopped access paths and fresh disk result. Compare the actual table
-catalogue with the reviewed inventory and refuse unknown tables or missing checks. Under the
-same row lock, only the transition from started and files verified to complete can emit
-`org.deleted`. A concurrent runner must re-read after waiting. No credentials, receipts or
-progress flags supplied by the caller can take the place of this state. Failure, lost commit
-reply or a missing verification returns a non-success status naming the outstanding stage.
-Reconnect, re-resolve and read committed facts. Never retry blindly or announce success from
-the last line of output. A failed audit insertion rolls back its entire database step. The
-file retry above covers the separate disk.
-
-**A restore must not resurrect a customer.** The database can roll back both the tombstone
-and the deletion audit. The disk can roll back independently. Automatic database recovery
-covers seven days and seven nightly disk snapshots are kept in today's setup. Final and manual
-snapshots need explicit disposal. Include copies in other regions and any exports. See
-`infra/aws/README.md:1054`, 1122, 1146 and 1195. Never delete a shared backup for one case.
-
-- Before starting, record the case, environment, organisation id, basis, evidence references
-  and approval in an access-controlled register outside both restore sets. Track intent,
-  confirmed start, progress and completion with times and snapshot follow-up. Resolve any
-  uncertain start manually. An intention alone is never authority to delete a restored customer.
-- After **any** database or disk restore, isolate the replacement before routing traffic or
-  starting jobs, mail or Stripe replay. Apply the compatible schema and compare **every**
-  affected case with both restored stores, including cases already complete in one of them.
-  A stale database may show old cover, a different name or no notice. Require both staff to
-  reconcile against the original authority and intervening payments. If the ordinary route's
-  notice is lost, use a reconciled copy that includes it or the start, or obtain fresh
-  authority under §2. Keep the restore isolated meanwhile. No backdating or override of
-  the live licence checks.
-- Resume a restored partial case. For a verified earlier copy, replay only that recorded
-  deletion under the same controls, recording the recovery in the register and restored
-  audit. Recheck the disk even for a completed database. A matched completed marker allows
-  a restore-only file pass under isolation, with a recovery step event and no second
-  `org.deleted`. If the database predates the organisation, the ordinary file helper must
-  refuse. Keep mismatched media isolated and rebuild from a reconciled copy. Missing evidence,
-  conflicting ids, live cover or any unresolved bytes block reopening. Verify unaffected
-  customers too, then reconcile unrelated payments and reopen.
-
-## 8. Limits and legal questions
-
-Completion describes the live CMS stores checked here. Deleting a row or unlinking a file
-does not establish physical overwrite. An offline or copied player can still show cached
-media. Arrange reset or return and track what could not be verified. Membership deletion
-frees the unique identity subject. Check the provider account separately before any reuse,
-and handle disablement and removal under the identity runbook. No automatic Cognito or
-Keycloak deletion. Previously downloaded maps, browser caches, exports, mailboxes, provider
-records, Stripe invoices, support cases, application and infrastructure logs and backups
-require separate follow-up. Existing audit details can still contain identifiers, payment
-facts and staff references. Name replacement alone cannot anonymise them.
-
-Carry forward SCR-26 (staff authority), RES-03 and RES-04 (audit test limits), RES-33
-(signed addresses), RES-46 (orphan bytes), RES-136 (unlocked licence reads), RES-157
-(references) and RES-164 (paid without cover). None authorises a new exception. Proposed
-additional limits are the maintenance interruption, trusted host and staff attestations,
-the gap between disk and database and the dependence on the external restore register.
-Proposed risk owner and approver is the TINNOX owner, review by 15 March 2027 or before
-first use, whichever comes first. No acceptance is recorded here.
-
-**Questions for counsel**, including all of [plan §9.3](deployment-plan-2026-11-24.md#93-questions-for-the-lawyer).
-These are open. Resolve applicable restrictions before running on customer data.
-
-1. Does the Privacy Act apply, in what role, and what customer, sector and other obligations apply?
-2. What minimum and maximum periods apply to audit, support access, licence, offer, billing,
-   invoice and payment evidence, including the proposed 24 months and seven years? What holds
-   suspend disposal?
-3. What can the contract and privacy statement say about timing, scope, evidence, backups,
-   manual snapshots, restored copies, devices, logs, providers and overseas copies? Who may
-   request early deletion and what proof of notice or authority is needed?
-4. How long may removed members' names, identity subjects and provider accounts remain?
-5. Must a published picture be removable sooner on an individual's request?
-6. How long may the keyed address fingerprint of a failed map link be kept?
-7. After departure may or must audit events stay, for how long, and what organisation and
-   actor identifiers, name, case evidence and recovery record must or may remain with them?
-
-## 9. Evidence and the Part 2 review
-
-**Local observations, 29 December 2026.** The earlier scratch experiment used PostgreSQL
-17.12 and two invented organisations. Its logs show a pairing blocking a display delete,
-both orders of separate map deletes failing, and the deleted-map update refused. Its final
-state has no target maps or publications and retains the other customer's published map,
-1,000 publications, 101,400 batches and 10,140,000 play records. That disposable copy included
-experimental guards. The released schema has no deletion path. The catalogue check against
-§5 covered 51 public tables and 113 foreign keys, including the map cycle and self-references
-on media, offers and membership.
-
-The second customer's log covers 12 groups of 100 reports, each storing 100 plays. Mean
-time per report within a group ranged from 9.9 to 12.1 ms. The slowest write took 46.2 ms
-and the slowest pair of report queries took 11.3 ms. These figures describe that local
-workload only. There is no matched baseline here to measure the cost to another customer.
-
-On that remaining data a read-only probe of the three play-record foreign-key columns for an
-absent target used `play_record_report_idx` (four shared-buffer hits, 0.072 ms execution in
-one warm run). A generic plan for the corresponding key-share lookup chose a sequential
-scan. Locally discouraging sequential scans produced a bitmap scan on the same report index.
-These probes give no end-to-end purge timing or production estimate. The command, host
-handoff, outage length, complete recovery and deletion time are **unverified pending runtime**.
-
-**What the build must prove**, on invented data only.
-
-- Populate two organisations across the inventory, including removed people, sessions, bad
-  claims, unassigned and claimed pairings, soft deletes, document pages, live and deleted maps,
-  both publication bindings, offers and plays. Preserve all unrelated rows, files and shared
-  data and every prior audit row. Fail the test on an unclassified new table.
-- Try the app with copied settings, a wrong login, an ordinary migrator, the wrong organisation
-  and the approved path. Check all publication operations, last-Owner protections and audit
-  immutability. Exercise rollback, stale settings on a reused connection and trigger bodies.
-- Prove no side effects for a plan or refusal. Test name, reference, staff, hold, request,
-  exact time boundaries, void and future grants, renewal, late payment on both sides of the
-  lock, competing staff tools, active uploads and in-flight jobs. Confirm the old sign-in
-  fails, a credential gets 401, map opens match unknown links and old ids and media addresses
-  match never-issued equivalents. A correctly signed, unexpired URL for a revoked or missing
-  registration gets 401. Signature and expiry checks still run first
-  (`apps/api/src/routes/player.ts:720`).
-- Interrupt after each commit and during each file phase, lose the result, run two copies,
-  fail every audit insert and rerun. Verify no false completion or duplicate final event.
-  Include a wrong mount, wrong or absent marker, link swaps, directories, hard links, orphans,
-  unrelated uploads, a partial unlink, missing receipt and database-only and disk-only restores.
-- Time large play sets beside another active customer's writes and reads. Report distribution,
-  batch and total times, parent-key checks and bystander impact in the build PR. No elapsed-time
-  assertion. Break each protection once, observe its test fail and restore it.
-
-**Build checklist.** Keep the changes together in Part 2 only.
-
-| Area | Registers and checks to revisit |
+| Tried | Result |
 | --- | --- |
-| Staff boundary | Root `package.json`, `infra/aws/provision.sh`, `apps/api/Dockerfile` provision and isolated helper packaging, server document and access controls, `scripts/lib/review-change.ts`, `packages/db/src/definer.ts`. In `eslint.config.js` justify the individual `MIGRATOR_URL_READERS`, `PRE_ORG_CHANGE_FILES`, `STATEMENT_ISSUERS` and helper-only `UNSCOPED_HELPER_FILES` entries and test their boundaries. Preserve `DB_ENTRIES` and the credential bans. |
-| Staff checks | `scripts/lib/provision-image.test.ts`, `scripts/lib/db-access-lint.test.ts`, `scripts/lib/banned-patterns-lint.test.ts` and `scripts/lib/legacy-transaction-lint.test.ts`. Exercise the tool and the refusal of the same powers elsewhere. Check the helper cannot import a migrator entry or receive administrator settings. |
-| Database | Next migration, `db/upgrade-tests.json`, upgrade and RLS tests, `packages/db/test/catalogue.integration.test.ts`, `packages/db/src/constraints.ts`, `packages/db/test/catalogue/never-mapped.ts`, `packages/db/test/catalogue/null-passing-checks.ts`, `packages/db/test/catalogue/grants.json` reasons and `packages/db/test/catalogue/sec-functions.ts` caller reasons. Verify no wider privileges. |
-| Evidence | Command-to-action table, `packages/contracts/src/audit.ts`, `OFF_ROUTE_AUDIT` in `apps/api/src/route-audit.ts`, `apps/api/src/route-audit.test.ts`, `apps/portal/src/lib/activity.ts`, `scripts/lib/audit-row-scan.ts`, `tests/integration/audit-failure.test.ts`, `tests/integration/cross-org.test.ts` and `tests/integration/backup-restore-check.test.ts`. The test audit-debt guard does not judge migrator writes. |
-| Operations and security | One runbook and restore gate in `infra/aws/README.md`, retention in [operations §3](security/operations-and-release-checklist.md#3-retention), threat model, control matrix (especially B4, B11, B13, F6 and P8), `docs/security/controls.json` and `docs/security/mutations.json`. Register only approved risks with evidence, owner and date. Name the tool and limited definer use in `AGENTS.md`, shortening elsewhere without losing a rule. Regenerate `.cursor/BUGBOT.md`. Keep the 16,384-byte limit. |
+| The whole order, with the text of section 5, for an organisation with rows in every table that can hold one | It ran to the end. Left: the organisation row, its audit rows, `licence_grant` and `licence_offer`. No kept row blocked a delete. The other organisation was identical, by checksum of every table |
+| A start with a media row in processing | Rolled back; nothing had changed |
+| Does deleting a member remove its sessions under forced row security? | Yes, and its claim failures, though the migrator sees none of them |
+| Can one statement delete maps and their versions? | Yes: published, deleted and draft maps. Two statements fail in either order |
+| 1,000 publications beside 8.2 million plays of another customer, for a target that never had plays | 0.19 s in rounds of 100. With a forced generic plan the whole table was read: about 0.4 s for each |
+| The same after 2 million plays of the target were deleted | Without a clean-up 0.4 s for each, and 2.3 s with `enable_seqscan = off`. After `VACUUM` (1.6 s) and `ANALYZE` (0.2 s): 800 in 0.14 s |
+| 50 registrations beside 2.4 million batches and 2 million heartbeats | 3.4 s in rounds of 10, nearly all of it reading `heartbeat_log` |
+| Publications by the migrator with no step, a wrong case, files not recorded, after the end, or for another organisation; UPDATE and TRUNCATE inside the path | Refused with today's text and code, or no row found |
+| The last Owner: by `tinnox_app` with copied settings, for another organisation, with a wrong case, by a demotion, or after the start | Refused: `membership_last_owner` |
+| Changing or deleting audit rows as `tinnox_app`; changing them as the migrator | Refused |
+| Clearing, changing, skipping or reversing a step on the organisation row, a switch turned on, a new name | Refused |
+
+The migrator can still delete audit rows, as today, for a later retention tool. This command does not.
+
+**Only read, not tried:** the wrapper and the server steps, the screens and phone pages after a start,
+the payment race, the restore steps.
+
+**Unverified until part 2 runs:** the command itself, its race with uploads and pairings, two operators
+at once, plays deleted in rounds, the time a large deletion takes in production, a restore drill.
+
+## 13. The build (part 2)
+
+Keep it in one pull request. A migration, grant, trigger change or residual that this note does not name
+goes back to Michael first.
+
+**What the tests must prove**, all with invented organisations:
+
+- Two organisations with a row in every table. After one is deleted, the other is the same row for row,
+  and so are its files. The table list comes from the database: a new table, or a new column of
+  `organization` or `audit_event`, fails the test until somebody decides about it.
+- Publications and the last Owner stay protected from `tinnox_app` with copied settings, from an
+  ordinary staff command, for another organisation, with a wrong case, before the files are recorded
+  and after the end. Audit rows cannot be changed on this path. The refusals keep their text and code.
+- Each refusal of section 2, with nothing changed. Dates to the second. A renewal, and for a try-out a
+  sign-in, after the notice. A withdrawn notice. A payment on both sides of the start.
+- An upload, a file check and a pairing that race the start leave no row, no file and no live player.
+- A stop after each step, a lost answer, a failed audit insert and two runs at once: the next run
+  finishes, writes one `org.deleted`, and never says "done" while something is left. The first file line,
+  given again at the end, is refused.
+- `plan` changes nothing. Every staff command refuses a closed organisation, except `licence-list`, which
+  only reads and says so; each hourly job skips it.
+- Afterwards old ids and media addresses answer like ids that never existed, the map link is closed, a
+  screen's credential gets 401 and its members cannot sign in.
+- The file command: no marker, a wrong case, a missing volume, a link in place of the folder or of a
+  file, an unexpected entry, a file with no row, a stop halfway, a second run.
+- The basis `restore`: a copy with an old licence that is ended there first under the same case, without the
+  notice, with media in processing, with an old file in `.tmp`, half deleted, and finished; a restore of
+  the disk alone.
+- Many plays beside another customer's: the time of the rounds, of the `VACUUM`, of the publications and
+  of the registrations goes in the pull request. No time limit in the test.
+
+Break each protection once, see a test fail, and restore it.
+
+| Area | Files and registers |
+| --- | --- |
+| The command | A script beside `scripts/org-feature.ts` with its library and its table list in `scripts/lib`; `package.json`; the provision image in `apps/api/Dockerfile`; `infra/aws/provision.sh` (the new tool, the restored host); `scripts/lib/provision-image.test.ts`; `scripts/lib/review-change.ts` |
+| The file command | A file in `apps/api/src`; `packages/storage/src/local.ts` only if its check is shared |
+| Closed organisation | `apps/api/src/alerts.ts`, `apps/api/src/licence-notices.ts`, `apps/api/src/copy-episodes.ts`, `scripts/lib/provision.ts`, `scripts/lib/licence-records.ts`, `scripts/lib/licence-offers.ts`, `scripts/lib/org-feature.ts`, `scripts/lib/player-update.ts`, `scripts/seed.ts` |
+| Database | The migration; `db/upgrade-tests.json`; the seed of the new level in `packages/db/test/levels`; `packages/db/test/catalogue.integration.test.ts`; `packages/db/src/constraints.ts`; `packages/db/test/catalogue/never-mapped.ts` (an `UNNAMED_GUARDS` entry, and the reason of `reject_change`); `packages/db/test/catalogue/null-passing-checks.ts`; the reasons in `packages/db/test/catalogue/grants.json` and `packages/db/test/catalogue/sec-functions.ts`; `CHECK_TWINS` in `tests/integration/twins-registers.ts` |
+| Access lint | `eslint.config.js`: `MIGRATOR_URL_READERS`, `PRE_ORG_CHANGE_FILES`, `STATEMENT_ISSUERS`, `UNSCOPED_HELPER_FILES`, and `QUERY_OFF_TRANSACTION` for the two statements of step 6b, each with its reason; `scripts/lib/db-access-lint.test.ts` (it expects that last list to be empty today), `scripts/lib/banned-patterns-lint.test.ts`, `scripts/lib/legacy-transaction-lint.test.ts` |
+| Evidence | The closed audit details in `packages/contracts/src/audit.ts`; `OFF_ROUTE_AUDIT` in `apps/api/src/route-audit.ts` and its test; `apps/portal/src/lib/activity.ts`; `scripts/lib/audit-row-scan.ts`; `tests/integration/audit-failure.test.ts`; `tests/integration/cross-org.test.ts`; `tests/integration/backup-restore-check.test.ts`, with `scripts/backup-restore-check.sh` unchanged; `tests/test-counts.json` |
+| Documents | `infra/aws/README.md`: this runbook, the steps for Cognito accounts, and the two restore sections; `docs/security/operations-and-release-checklist.md` sections 3 and 7; the threat model, `docs/security/control-matrix.md`, `docs/security/controls.json` and `docs/security/mutations.json`; `AGENTS.md`, which is at its limit of 16,384 bytes, and `.cursor/BUGBOT.md` generated from it |
