@@ -197,6 +197,17 @@ describe('LayoutEditor: moving the zones that touched a typed edge (CMS-259)', (
     await expect.element(offerOf(screen, 1)).not.toBeInTheDocument();
   });
 
+  it('keeps the edge typed first when a second edge of the same zone is taken along', async () => {
+    const screen = await renderPanels();
+    await type(screen, 1, 'left', '75');
+    await type(screen, 1, 'bottom', '40');
+    await expect.element(offerOf(screen, 1)).toHaveTextContent('Move zone 3 with it');
+    await offerOf(screen, 1).click();
+    await expect.element(edge(screen, 2, 'top')).toHaveValue('40');
+    await expect.element(edge(screen, 1, 'bottom')).toHaveValue('40');
+    await expect.element(edge(screen, 1, 'left')).toHaveValue('75');
+  });
+
   it('goes with any other change of the zones, and stays with a change of the name', async () => {
     const screen = await renderPanels();
     await type(screen, 0, 'right', '75');

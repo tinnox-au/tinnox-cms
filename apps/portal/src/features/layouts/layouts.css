@@ -508,6 +508,11 @@
     flex-wrap: nowrap;
   }
 
+  /* Only "Preview on" gives way to a long screen name, not the title. */
+  .tx-layout-preview-card .tx-card__heading {
+    flex: none;
+  }
+
   .tx-layout-preview .tx-screen-detail-stage--xl {
     --tx-screen-detail-frame-max: min(360px, calc(100vh - 460px - var(--tx-notice-h, 0px)));
   }
