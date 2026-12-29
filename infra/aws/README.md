@@ -1228,7 +1228,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   (`https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSDataLifecycleManagerServiceRole.html`,
   read on 29 December 2026), so in an environment with a data key the role also gets the
   rights to use that one key, and no other key of ours.
-- The data key (section 3, CMS-192) does not keep out an administrator of the account.
+- The limits of the data key (section 3, CMS-192), in this point and the three after it, are
+  RES-165, accepted by Michael on 29 December 2026.
+  The key does not keep out an administrator of the account.
   Its first statement leaves the key to IAM, as every key here, so whoever holds `kms:*`
   can use the key, and so read a disk, a snapshot or a backup; can disable it; can
   schedule its deletion, 30 days ahead; and can rewrite its policy, the 30 days included.
