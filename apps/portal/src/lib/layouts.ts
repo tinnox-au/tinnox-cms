@@ -927,6 +927,36 @@ export function zoneAnnouncement(label: string, box: LayoutBox): string {
   return `${label}: left ${percentText(box.x)} %, right ${percentText(box.x + box.width)} %, top ${percentText(box.y)} %, bottom ${percentText(box.y + box.height)} %.`;
 }
 
+/** One zone of a stored layout, for `LayoutZone` to draw. */
+export interface DrawnZone<P> {
+  /** In canvas pixels, as a push would resolve it. */
+  readonly rect: Rect;
+  /** `zoneLabelParts`. */
+  readonly words: readonly string[];
+  /** The summary that has its picture; undefined when `playlists` does not hold it. */
+  readonly playlist: P | undefined;
+}
+
+/** The zones of a stored layout on the shape, named as the editor names them. */
+export function drawnZones<P extends Pick<PlaylistSummaryDto, 'id'>>(
+  shape: CanvasPreviewShape,
+  zones: LayoutDto['zones'],
+  playlists: readonly P[],
+): readonly DrawnZone<P>[] {
+  const area = contentArea(shape);
+  const preset = bandPercentOf(zones) !== null;
+  return zones.map((zone, index) => ({
+    rect: zoneRect(area, zone),
+    words: zoneLabelParts(zoneLabel(index, preset), zone.name ?? '', zone.playlist.name),
+    playlist: playlists.find(({ id }) => id === zone.playlist.id),
+  }));
+}
+
+/** "Main zone: Menu. Zone 2 · Ticker: Notices.", for who does not see the picture. */
+export function drawnZonesSentence(zones: readonly Pick<DrawnZone<unknown>, 'words'>[]): string {
+  return zones.map(({ words }) => `${words.join('')}.`).join(' ');
+}
+
 type ScreenOfLayout = Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>;
 
 /** The screens that use this layout, in order, each with its shape. */

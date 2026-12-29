@@ -302,7 +302,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 The canvas redraws from the draft on every edit.
 
-Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors and Viewers, from the playlists the page has already read (`previewMediaIds`, and its fit in `previewFit`), so there is no new read. There is still no playback and no 1:1 zoom (SH-36).
+Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors and Viewers, from the playlists the page has already read (`previewMediaIds`, and its fit in `previewFit`), so there is no new read. There is still no playback and no 1:1 zoom (SH-36). Since CMS-256 the screen page draws an assigned layout the same way, on that screen's shape and with its Default fit: one component, `LayoutZone`, draws a zone in both, and the editor adds its marks and the pointer to it.
 
 - **One picture, not the mosaic.** On real screenshots the seams of a mosaic looked like the edges of zones, and a thin band showed strips behind its label. One picture is also one or two media requests per zone instead of up to eight.
 - **Fitted as the screen fits it (CMS-258).** The picture is whole with bars (Contain) or fills the zone with its edges cut (Cover), by the player's own rule: the item's fit, else the Default fit of the screen chosen in "Preview on", else Contain for a general shape, which is what a new screen starts with (`shownFit` in `lib/playlistPreview.ts`, which the playlist preview uses too). The bars are the panel's own dark. Before this it always filled the zone, while a new screen showed bars.
@@ -498,6 +498,7 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/useZoneDrag.ts` | new | 2 | Pointer handlers for one zone or handle: capture, the 3 px threshold, the offset in bp, commit or restore. Refs only, no effect. It exports the pure `settleDrag`. |
 | `apps/portal/src/features/layouts/useZoneNudge.ts` | new | CMS-201 | The arrow keys on the canvas: the aim, a run of presses, and the sliders a keyboard reaches (4.20). `useLayoutEdits` uses it, and the model has it as `keys`. |
 | `apps/portal/src/features/layouts/LayoutPreview.tsx` | changed | 1, 2, 4 | It takes the shape, its options and the per-zone boxes as props, draws the zones that read, and gets a neutral empty text (1). In edit mode: selection, the drag hook, the handle overlay, the hatch and overlap marks, the hint (2). Default shape and screen warnings (4). The SH-36 comment stays word for word. |
+| `apps/portal/src/features/layouts/LayoutZone.tsx`, `layoutZone.css` | new | CMS-256 | Split from `LayoutPreview.tsx` and `layouts.css`: one zone as it is drawn, with no mark of the editor. The screen page's preview draws it too. |
 | `apps/portal/src/features/layouts/LayoutZoneFields.tsx` | changed | 1, 2 | Four edge Steppers, the size line and the actions `Menu` (1). "Selected" and selection on focus (2). |
 | `apps/portal/src/features/layouts/LayoutEditor.tsx` | changed | 1, 2 | The shape state and displays read lifted from the preview; `editLayout`; history; Undo and Redo; the announcer; the main-zone fact line; the custom note removed; doc comment updated (1). Selection (2). |
 | `apps/portal/src/features/layouts/useLayoutEdits.ts` | new | CMS-161 | Split from `LayoutEditor.tsx`: every change of the draft with its history, messages, selection, focus and announcement. It uses `useZoneDrag`. |
@@ -521,7 +522,7 @@ The API stays the authority.
 | `tests/e2e/12-layouts-portal.spec.ts`, `tests/test-counts.json` | changed | 1, 2 | One e2e test each; exact counts; Vitest floors raised in every slice |
 | `docs/shortcuts.json`, `docs/portal-v2/stage-b.md`, `docs/portal-v2/design-system.md`, `docs/portal-v2/README.md`, `apps/portal/src/ui/README.md`, `tests/README.md` | changed | 1, 2 | Registers and documents (8.6) |
 
-**The look and the logic (CMS-187).** A new design replaces the `.tsx` files above and `layouts.css`. It keeps the `use*.ts` hooks beside them and `lib/layouts.ts`, `lib/layoutGeometry.ts`, `lib/layoutHistory.ts` and `lib/layoutFill.ts`.
+**The look and the logic (CMS-187).** A new design replaces the `.tsx` files above, `layouts.css` and `layoutZone.css`. It keeps the `use*.ts` hooks beside them and `lib/layouts.ts`, `lib/layoutGeometry.ts`, `lib/layoutHistory.ts` and `lib/layoutFill.ts`.
 
 - `LayoutEditor.tsx` calls `useLayoutEditor`, whose `LayoutEditorModel` lists what a screen shows and what it may call. The model holds no class name, no component and no arrangement of the page.
 - The page keeps its own notices: `onSaved` and `onSaveFailed` tell it when.
