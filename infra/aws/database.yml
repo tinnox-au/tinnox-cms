@@ -18,6 +18,7 @@ Metadata:
           - MultiAZ
           - BackupRetentionDays
           - DeletionProtection
+          - DataKeyArn
 
 Parameters:
   EnvironmentName:
@@ -72,6 +73,21 @@ Parameters:
     Description: >-
       Refuse to delete the database. Set to false, and update the stack, before the
       stack can be deleted.
+  DataKeyArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^arn:aws:kms:ap-southeast-[24]:[0-9]{12}:key/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    ConstraintDescription: >-
+      The full ARN of a key in Sydney or Melbourne (arn:aws:kms:...:key/...), or empty. Not
+      a key id and not an alias.
+    Description: >-
+      The DataKeyArn output of this environment's data-key.yml stack, the same value as in
+      the environment stack: the key that encrypts the database, its backups and the
+      secret with the master password. Empty for the environment "test" and for no other:
+      its database is encrypted with the account's RDS key and its secret with the
+      account's Secrets Manager key. Never change it, add it or leave it out on an
+      existing stack: the key of a database cannot change, so the update would try to
+      replace the database. See "The data key" in the README.
 
 Rules:
   AustraliaOnly:
@@ -80,9 +96,22 @@ Rules:
         AssertDescription: >-
           All data stays in Australia (DEC-13): this stack may only be created in
           Sydney (ap-southeast-2) or Melbourne (ap-southeast-4).
+  # Each assertion reads "not this case, or else that": CloudFormation refuses the stack
+  # when one is false.
+  DataKey:
+    Assertions:
+      - Assert: !Or [!Not [!Equals [!Ref EnvironmentName, test]], !Equals [!Ref DataKeyArn, '']]
+        AssertDescription: >-
+          The environment "test" has no key of its own: leave DataKeyArn empty. With a
+          key, this update would try to replace its database.
+      - Assert: !Or [!Equals [!Ref EnvironmentName, test], !Not [!Equals [!Ref DataKeyArn, '']]]
+        AssertDescription: >-
+          Every environment but "test" needs its own key (board card CMS-192): set
+          DataKeyArn to the DataKeyArn output of its data-key.yml stack.
 
 Conditions:
   OneZone: !Equals [!Ref MultiAZ, 'false']
+  HasDataKey: !Not [!Equals [!Ref DataKeyArn, '']]
 
 Resources:
   SubnetGroup:
@@ -97,6 +126,8 @@ Resources:
   # final snapshot. A replacement still loses the automatic backups and with them
   # point-in-time restore, so the properties that force one are fixed below and are
   # not parameters: the identifier, the master user name, encryption and the subnet group.
+  # The key is a parameter, because a key's ARN belongs in no public repository, and is
+  # never changed: see DataKeyArn.
   Database:
     Type: AWS::RDS::DBInstance
     DeletionPolicy: Snapshot
@@ -130,8 +161,11 @@ Resources:
       StorageType: gp3
       AllocatedStorage: !Ref StorageGiB
       MaxAllocatedStorage: !Ref MaxStorageGiB
-      # Encrypted with the account's RDS key. This cannot be changed later.
+      # Encrypted with the environment's own key (data-key.yml); without one, with the
+      # account's RDS key. The backups and snapshots use the same key. This cannot be
+      # changed later.
       StorageEncrypted: true
+      KmsKeyId: !If [HasDataKey, !Ref DataKeyArn, !Ref 'AWS::NoValue']
       DBSubnetGroupName: !Ref SubnetGroup
       VPCSecurityGroups:
         - Fn::ImportValue: !Sub '${EnvironmentStackName}-DatabaseSecurityGroupId'
@@ -142,11 +176,18 @@ Resources:
       CACertificateIdentifier: rds-ca-rsa2048-g1
       # The master user is for the role set-up and for incidents only; the application
       # never uses it. RDS creates its password, keeps it in Secrets Manager and changes
-      # it every seven days, so it appears in no template, parameter or file. The secret
-      # is encrypted with the account's Secrets Manager key, so anyone in the account
-      # whose policy allows secretsmanager:GetSecretValue on it can read it.
+      # it every seven days, so it appears in no template, parameter or file. Without a
+      # key of the environment's own, the secret is encrypted with the account's Secrets
+      # Manager key, so anyone in the account whose policy allows
+      # secretsmanager:GetSecretValue on it can read it. With one, the secret is encrypted
+      # with that key, and reading it also takes kms:Decrypt on the key. This cannot be
+      # changed later either.
       MasterUsername: tinnox_master
       ManageMasterUserPassword: true
+      MasterUserSecret: !If
+        - HasDataKey
+        - KmsKeyId: !Ref DataKeyArn
+        - !Ref 'AWS::NoValue'
       # No database is created here: the role set-up creates "tinnox", owned by
       # tinnox_migrator.
       EnableIAMDatabaseAuthentication: false

@@ -18,6 +18,7 @@ Metadata:
           - DataVolumeSizeGiB
           - DataVolumeSnapshotId
           - DataVolumeAttached
+          - DataKeyArn
       - Label: { default: Network and logs }
         Parameters: [VpcCidr, LogRetentionDays, AlarmEmail]
 
@@ -93,6 +94,20 @@ Parameters:
       Must be true when the stack is created. Set to false, with the server stopped,
       to detach the disk before the server is replaced; then true again in the update
       that replaces it. See "Replacing the server" in the README.
+  DataKeyArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^arn:aws:kms:ap-southeast-[24]:[0-9]{12}:key/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    ConstraintDescription: >-
+      The full ARN of a key in Sydney or Melbourne (arn:aws:kms:...:key/...), or empty. Not
+      a key id and not an alias.
+    Description: >-
+      The DataKeyArn output of this environment's data-key.yml stack: the key that
+      encrypts the server's two disks and their snapshots. Empty for the environment
+      "test" and for no other: its disks are encrypted with the account's EBS key. Never
+      change it, add it or leave it out on an existing stack: the key of a disk cannot
+      change, so the update would fail on the data disk or replace the server. See "The
+      data key" in the README.
   TerminationProtection:
     Type: String
     Default: 'false'
@@ -121,10 +136,11 @@ Parameters:
     AllowedPattern: '^$|^[^@\s]+@[^@\s]+\.[^@\s]+$'
     ConstraintDescription: One e-mail address, or empty.
     Description: >-
-      Who is told when the media worker refuses every upload, and when it takes them again.
-      AWS first sends a link to this address, and nothing else until it is opened. Empty -
-      the alarm shows in CloudWatch and tells nobody. It is stored in the stack, not in
-      this repository.
+      Who is told when the media worker refuses every upload, and when it takes them again;
+      with DataKeyArn, also when a nightly snapshot fails or is missing. AWS first sends a link to this
+      address, and nothing else until it is opened. Empty - the alarm shows in CloudWatch
+      and tells nobody; not allowed together with DataKeyArn. It is stored in the stack,
+      not in this repository.
 
 Rules:
   AustraliaOnly:
@@ -133,12 +149,29 @@ Rules:
         AssertDescription: >-
           All data stays in Australia (DEC-13): this stack may only be created in
           Sydney (ap-southeast-2) or Melbourne (ap-southeast-4).
+  # Each assertion reads "not this case, or else that": CloudFormation refuses the stack
+  # when one is false.
+  DataKey:
+    Assertions:
+      - Assert: !Or [!Not [!Equals [!Ref EnvironmentName, test]], !Equals [!Ref DataKeyArn, '']]
+        AssertDescription: >-
+          The environment "test" has no key of its own: leave DataKeyArn empty. With a
+          key, this update would replace its server.
+      - Assert: !Or [!Equals [!Ref EnvironmentName, test], !Not [!Equals [!Ref DataKeyArn, '']]]
+        AssertDescription: >-
+          Every environment but "test" needs its own key (board card CMS-192): set
+          DataKeyArn to the DataKeyArn output of its data-key.yml stack.
+      - Assert: !Or [!Equals [!Ref DataKeyArn, ''], !Not [!Equals [!Ref AlarmEmail, '']]]
+        AssertDescription: >-
+          With DataKeyArn, AlarmEmail is required: somebody must be told when a nightly
+          snapshot fails.
 
 Conditions:
   HasHostedZone: !Not [!Equals [!Ref HostedZoneId, '']]
   FromSnapshot: !Not [!Equals [!Ref DataVolumeSnapshotId, '']]
   AttachDataVolume: !Equals [!Ref DataVolumeAttached, 'true']
   HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
+  HasDataKey: !Not [!Equals [!Ref DataKeyArn, '']]
 
 Resources:
   # ------------------------------------------------------------------ network
@@ -481,7 +514,10 @@ Resources:
       Size: !Ref DataVolumeSizeGiB
       SnapshotId: !If [FromSnapshot, !Ref DataVolumeSnapshotId, !Ref 'AWS::NoValue']
       VolumeType: gp3
+      # With the environment's own key (data-key.yml); without one, the account's EBS key.
+      # The nightly snapshots are encrypted with the disk's key.
       Encrypted: true
+      KmsKeyId: !If [HasDataKey, !Ref DataKeyArn, !Ref 'AWS::NoValue']
       Tags:
         - { Key: Name, Value: !Sub 'tinnox-cms-${EnvironmentName}-data' }
         # DailySnapshots finds the volume by this tag and no other volume carries it.
@@ -520,7 +556,9 @@ Resources:
           Ebs:
             VolumeType: gp3
             VolumeSize: 16
+            # The same key as the data disk. A change of it replaces the server.
             Encrypted: true
+            KmsKeyId: !If [HasDataKey, !Ref DataKeyArn, !Ref 'AWS::NoValue']
             DeleteOnTermination: true
       PropagateTagsToVolumeOnCreation: true
       Tags:
@@ -703,7 +741,10 @@ Resources:
   # A snapshot of the data disk every night (16:30 UTC, which is 02:30 in Sydney and
   # 03:30 in summer), seven kept. The schedule below touches only the volume with this
   # environment's tag. The role itself, with AWS's managed policy, could snapshot and
-  # delete snapshots of any volume in the account.
+  # delete snapshots of any volume in the account whose key it may use: the managed policy
+  # holds no KMS right, so with a data key the role gets the rights to this one key below,
+  # and to no other. It may create a grant only for an AWS service that acts for it, which
+  # is how EBS uses a key.
   SnapshotRole:
     Type: AWS::IAM::Role
     Properties:
@@ -716,6 +757,28 @@ Resources:
             Action: sts:AssumeRole
       ManagedPolicyArns:
         - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole'
+      Policies: !If
+        - HasDataKey
+        - - PolicyName: data-key
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Sid: SnapshotsUnderTheDataKey
+                  Effect: Allow
+                  Action:
+                    - kms:Decrypt
+                    - kms:DescribeKey
+                    - kms:GenerateDataKey*
+                    - kms:ReEncrypt*
+                  Resource: !Ref DataKeyArn
+                - Sid: GrantsForAwsServicesOnly
+                  Effect: Allow
+                  Action: kms:CreateGrant
+                  Resource: !Ref DataKeyArn
+                  Condition:
+                    Bool:
+                      kms:GrantIsForAWSResource: 'true'
+        - !Ref 'AWS::NoValue'
 
   DailySnapshots:
     Type: AWS::DLM::LifecyclePolicy
@@ -737,6 +800,58 @@ Resources:
               Times: ['16:30']
             RetainRule:
               Count: 7
+
+  # A snapshot that was tried and failed. Data Lifecycle Manager counts the snapshots a policy could not create, retries within
+  # the hour included, under the policy's id. No number at all is the normal state, and
+  # also that of a policy that started nothing: SnapshotMissingAlarm tells of that. It mails
+  # once, when the count appears, and nothing when the hour has passed: a later mail would
+  # not mean that the night's snapshot exists. Made only with a data key, so the test
+  # stacks stay as they are. What to do: README.md section 6, "Backups".
+  SnapshotFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasDataKey
+    Properties:
+      AlarmName: !Sub 'tinnox-cms-${EnvironmentName}-snapshot-failed'
+      AlarmDescription: !Sub >-
+        A nightly snapshot of the data disk of ${EnvironmentName} could not be created. What
+        to do - infra/aws/README.md section 6, "Backups".
+      Namespace: AWS/EBS
+      MetricName: SnapshotsCreateFailed
+      Dimensions:
+        - { Name: DLMPolicyId, Value: !Ref DailySnapshots }
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      # The DataKey rule makes AlarmEmail, and so the topic, certain here.
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+
+  # A night without a finished snapshot, whatever the reason: a policy that is disabled, or
+  # that stopped with an error because its role may not use the key, may count no failure.
+  # So this one looks for the success, and no number at all is the alarm. 28 hours: one night
+  # to the next, the hour in which a snapshot may start, its hour of retries, and two to
+  # spare. A new stack is in alarm until its first night's snapshot is made.
+  SnapshotMissingAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasDataKey
+    Properties:
+      AlarmName: !Sub 'tinnox-cms-${EnvironmentName}-snapshot-missing'
+      AlarmDescription: !Sub >-
+        No nightly snapshot of the data disk of ${EnvironmentName} was completed in the last
+        28 hours. What to do - infra/aws/README.md section 6, "Backups".
+      Namespace: AWS/EBS
+      MetricName: SnapshotsCreateCompleted
+      Dimensions:
+        - { Name: DLMPolicyId, Value: !Ref DailySnapshots }
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 28
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
 
   # ------------------------------------------------------------------ DNS (optional)
   PortalRecord:

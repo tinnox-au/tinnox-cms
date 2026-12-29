@@ -1,11 +1,12 @@
 # AWS infrastructure for a deployed environment
 
-Seven CloudFormation templates, in Sydney (ap-southeast-2): four that create what stage 0
+Eight CloudFormation templates, in Sydney (ap-southeast-2): four that create what stage 0
 of `docs/deployment-plan-2026-11-24.md` runs on, `account.yml` for the account as a
-whole, `release-files.yml`, the file host of the Linux device player's updates, and
-`release-signing.yml`, the key that signs that player's production releases. They
-create infrastructure only. They start no container, hold no secret and run no
-migration: `bootstrap.sh` and a release do that (section 4).
+whole, `release-files.yml`, the file host of the Linux device player's updates,
+`release-signing.yml`, the key that signs that player's production releases, and
+`data-key.yml`, the key that encrypts the database and the disks of every environment
+but the test one. They create infrastructure only. They start no container, hold no
+secret and run no migration: `bootstrap.sh` and a release do that (section 4).
 
 **Status, 26 November 2026.** Five stacks exist in Sydney, created and updated from
 CloudShell: `tinnox-account` from `account.yml` (the trail is recording, the budget warns
@@ -61,13 +62,17 @@ Spend limits ended with activation. A budget warning by e-mail takes their place
 | `account.yml` | `tinnox-account` | For the whole account, not the CMS alone: a CloudTrail trail of management events from every Region into its own bucket (kept a year), and a monthly budget that e-mails a warning | cents |
 | `release-files.yml` | `tinnox-cms-test-release-files` | The Linux device player's file host (DEC-39, U4): a private, versioned bucket and a CloudFront distribution on `player-releases.test.tinnox-one.com.au`, with a function that refuses a listing | cents |
 | `release-signing.yml` | `tinnox-cms-production-release-signing` | The Linux device player's production release key (DEC-39, U1, U6; CMS-68): an Ed25519 key in KMS that never leaves it, and the role the signing workflow takes, the only principal that may sign with it. Created on 9 December 2026 | about US$1 |
+| `data-key.yml` | `tinnox-cms-production-data-key` | For every environment but `test` (CMS-192): one KMS key for the database, the server's two disks, their backups and snapshots and the master password's secret, and an e-mail when the key is disabled, its deletion is scheduled or its policy is changed. Created before that environment's other stacks (section 3, "The data key"). Not created yet | US$1, later US$3 |
 
 The costs are estimates from the prices of 24 November 2026: server US$15.50 (t4g.small),
 disks US$4.40, public address US$3.65, key US$1, snapshots and logs about US$1; database
 US$18.25, its disk US$2.76, the master password's secret US$0.40. Together about US$47,
 A$71 at the plan's rate. Two things can add to it: an RDS t4g instance bills CPU used above
 its daily allowance (about US$0.075 for each vCPU-hour, and RDS cannot turn that off), and
-the key costs US$1 more a month after each of its first two yearly rotations.
+the key costs US$1 more a month after each of its first two yearly rotations. That key is
+the one for the secrets. An environment with a data key pays for that key as well, the
+same way: US$1 a month, US$2 after its first yearly rotation and US$3 after its second,
+and no more after that (`https://aws.amazon.com/kms/pricing/`, read on 29 December 2026).
 
 The release file host costs cents while it stays inside CloudFront's always-free tier (1 TB
 out and 10 million requests a month, 2 million function invocations; read on 6 December
@@ -135,13 +140,18 @@ In Sydney, in this order. For every stack:
    - If it fails: read that log, then delete the stack. The server must be stopped first
      (EC2 console, Instance state, Stop), or the data disk may refuse to detach.
    - `AlarmEmail`: who is told when uploads are refused (section 6, "The upload alarm").
-   - When it is complete: update the stack with `TerminationProtection` true.
+   - `DataKeyArn`: empty for `test`, which the template enforces. For any other
+     environment, the `DataKeyArn` output of its data key stack, which is created first
+     ("The data key" below); `AlarmEmail` is then required.
+   - When it is complete: update the stack with `TerminationProtection` true and every other parameter at `UsePreviousValue=true`.
 2. **DNS**, if `HostedZoneId` was empty: three A records, `app.test.tinnox-one.com.au`,
    `player.test.tinnox-one.com.au` and `map.test.tinnox-one.com.au` (the public map page,
    `MapHostName`; docs/wayfinding-plan.md section 6.6), to the `ServerPublicIp` output. Optionally a CAA record
    `0 issue "letsencrypt.org"` on each. Caddy can only get certificates once these resolve.
 3. **`database.yml`** as `tinnox-cms-test-database`. `EnvironmentStackName` is the name
    from step 1; a wrong name fails at once ("No export named …"). About 10 minutes.
+   `DataKeyArn` as in step 1: empty for `test`, the same key as the environment stack for
+   any other environment.
 4. **`identity.yml`** as `tinnox-cms-test-identity`. `DomainPrefix` must be unused by any
    AWS customer in the Region. If the stack fails on the domain, update the failed stack
    with another prefix; do not delete and re-create it, which would leave an empty user
@@ -433,6 +443,224 @@ What holds, and what does not:
   another release can install. To retire it for good, schedule its deletion in the KMS
   console (30 days) once no device's key set needs a release it signs.
 
+### The data key (`data-key.yml`)
+
+Written on 29 December 2026 (board card CMS-192). **Not created yet. Nothing in this
+section has run in AWS**: the templates were read by `cfn-lint` and by the tests of
+`scripts/lib/data-key.test.ts` only, and the owner's checks at the end of this section are
+open. Each statement about AWS below names the page of AWS's documentation it was read
+from, on 29 December 2026; "not verified" marks what that documentation does not say.
+
+One stack per environment makes one key of our own, for four things: the database with its
+backups and snapshots, the data disk with its nightly snapshots, the server's system disk
+(which holds the API's settings file and the swap file), and the Secrets Manager secret
+with the database's master password. It is a key apart from the one for the secrets
+(`SecretsKey` of `environment.yml`). It is an ordinary key of one Region; Melbourne gets a
+key of its own when backup copies start, and nothing is built for that. KMS makes new key
+material once a year; the key and its ARN stay the same and KMS keeps the old material, so
+what was encrypted before stays readable
+(`https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html`).
+
+**The test environment has no data key and never gets one.** Its database and disks stay
+under the account's own keys. The key of an existing database cannot be changed
+(`https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html`), and
+CloudFormation cannot change the key of an existing disk: for the data disk the update is
+not supported, and for the system disk it replaces the server
+(`https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-ec2-volume.html`,
+`https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-ec2-instance-ebs.html`).
+So `environment.yml` and `database.yml` refuse a `DataKeyArn` for the environment `test`,
+and refuse every other environment without one. With `DataKeyArn` empty, each of the four
+properties and the snapshot role's policy are left out of the template altogether, and the
+alarms for the nightly snapshot are not made, so the two test stacks resolve to what they are
+today.
+
+**`DataKeyArn` is never changed, added or left out on an existing stack**, in
+`environment.yml` and in `database.yml` alike. A parameter that an update does not name
+takes the template's default
+(`https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_Parameter.html`),
+which here is empty: for a stack with a key, leaving it out is a change of key. So every
+update of such a stack names **every** parameter of the stack, each as
+`ParameterKey=…,UsePreviousValue=true` but the one being changed, and `DataKeyArn` always
+so. The rule stops the two mistakes it can see, a key on `test` and no key anywhere else.
+It does not help when `EnvironmentName` is left out too: that also goes back to its
+default, `test`, for which an empty key is right. And it cannot see another key in place of
+the right one. So make a change set first and read it, as for the upload alarm (section 6);
+if it replaces or changes `Database`, `Server` or `DataVolume`, do not run it. For the
+database stack, with one parameter changed:
+
+```bash
+aws cloudformation create-change-set --stack-name tinnox-cms-production-database --change-set-name bigger-disk --use-previous-template --parameters ParameterKey=EnvironmentName,UsePreviousValue=true ParameterKey=EnvironmentStackName,UsePreviousValue=true ParameterKey=InstanceClass,UsePreviousValue=true ParameterKey=StorageGiB,ParameterValue=… ParameterKey=MaxStorageGiB,UsePreviousValue=true ParameterKey=MultiAZ,UsePreviousValue=true ParameterKey=BackupRetentionDays,UsePreviousValue=true ParameterKey=DeletionProtection,UsePreviousValue=true ParameterKey=DataKeyArn,UsePreviousValue=true
+```
+
+**The order**, for an environment that gets a key:
+
+1. **`account.yml` exists in the account this environment is created in**, and its trail is
+   logging (`aws cloudtrail get-trail-status --name <the trail>`: `IsLogging` true). The
+   account of the test environment has it since 26 November. A new account for production
+   (deployment plan, section 9) has none until it is created there. The alert below is made of what
+   the account's trail records: EventBridge gets a call from CloudTrail only while a trail
+   is logging, so without the trail the alert never fires
+   (`https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html`).
+2. **The stack, in Sydney**, from CloudShell as in step 0 of this section, as
+   `tinnox-cms-<environment>-data-key`. It creates no IAM resource, so no
+   `--capabilities`, and it is created without `--disable-rollback`, like the file host:
+   a failed first creation is rolled back, which also removes the new key
+   (`RetainExceptOnCreate`). `EnvironmentName` is the environment's name and has no
+   default; `AlertEmail` is required.
+
+   ```bash
+   aws cloudformation create-stack --stack-name tinnox-cms-production-data-key --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-data-key.yml --tags Key=project,Value=tinnox-cms Key=environment,Value=production --parameters ParameterKey=EnvironmentName,ParameterValue=production ParameterKey=AlertEmail,ParameterValue=…
+   ```
+
+   Then turn on termination protection and read the output `DataKeyArn`.
+3. **Confirm the address, before anything uses the key.** AWS sends a link to `AlertEmail`
+   and nothing else until the address is confirmed. Do not open the link: every alert
+   carries an unsubscribe link, and after a confirmation by link anyone who holds the mail
+   can use it to switch the alert off without signing in. Copy the link, take the value of
+   `Token` out of it, and confirm from CloudShell, so that unsubscribing takes a sign-in to
+   AWS (`https://docs.aws.amazon.com/sns/latest/api/API_ConfirmSubscription.html`):
+
+   ```bash
+   aws sns confirm-subscription --topic-arn … --token … --authenticate-on-unsubscribe true
+   ```
+
+   If the 48 hours have passed, make the subscription again by hand (SNS console, the
+   topic, Create subscription, Email, the same address) and confirm that one. The rest
+   of the step holds either way: a subscription not confirmed within 48 hours is
+   deleted (`https://docs.aws.amazon.com/sns/latest/dg/sns-email-notifications.html`). In the SNS
+   console, Subscriptions, the subscription of the topic `tinnox-cms-<environment>-data-key`
+   must show "Confirmed". An alert to an address that was never confirmed reaches nobody.
+4. **The checks on a throwaway key** (the list at the end of this section), in the same
+   account and Region.
+5. **`environment.yml`, then `database.yml`**, as steps 1 and 3 of this section, each with
+   `DataKeyArn` set to the output of step 2, and `environment.yml` with `AlarmEmail`. The
+   person who creates the database stack must be allowed `kms:DescribeKey`, `kms:Decrypt`,
+   `kms:GenerateDataKey` and `kms:CreateGrant` on the key
+   (`https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html`); an
+   administrator of the account is, through IAM. `bootstrap.sh` reads the master password
+   as the person who runs it, which with a key of our own also takes `kms:Decrypt` on it
+   (`https://docs.aws.amazon.com/secretsmanager/latest/userguide/security-encryption.html`).
+6. **The checks after creation** (the same list).
+
+**What it costs.** US$1 a month, US$2 after the first yearly rotation, US$3 after the
+second and no more after that; a key that waits for its deletion costs nothing
+(`https://aws.amazon.com/kms/pricing/`). The requests that EBS, RDS and Secrets Manager
+make to the key, the rule and the e-mails were not priced: not verified, expected to be
+cents.
+
+**The key's policy** has two statements and no more. The first is the one `SecretsKey`
+has: the account administers the key, and IAM policies decide who may use it
+(`https://docs.aws.amazon.com/kms/latest/developerguide/key-policy-default.html`). The
+second refuses everyone a `kms:ScheduleKeyDeletion` whose waiting period is under 30 days,
+with the condition key AWS gives for it
+(`https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html#conditions-kms-schedule-key-deletion-pending-window-in-days`).
+KMS takes 7 to 30 days and waits 30 when a request names none
+(`https://docs.aws.amazon.com/kms/latest/APIReference/API_ScheduleKeyDeletion.html`).
+Whether the condition key is present in a request that names no period is not verified;
+such a request waits 30 days either way. The template never turns off the check that keeps
+a policy from locking the account out of its own key.
+
+**The alert.** An EventBridge rule takes three calls on this key out of what CloudTrail
+records, `DisableKey`, `ScheduleKeyDeletion` and `PutKeyPolicy`, and hands each to an SNS
+topic of the stack's own, which mails `AlertEmail`. The calls do not name the key in the
+same place: the request holds what the caller typed, the key's id or its ARN, and the
+answer is empty for `PutKeyPolicy`
+(`https://docs.aws.amazon.com/kms/latest/developerguide/ct-put-key-policy.html`). The rule
+takes a call that names the key in its request, in either form, or in the list of
+resources CloudTrail adds. The test runs that pattern against AWS's three sample entries;
+what EventBridge itself makes of the pattern is one of the owner's checks. The topic is
+not encrypted with a key of ours, so that the alert still arrives when the key is what is
+broken. Its policy lets the rule publish and refuses every person and role
+(`https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html#eb-sns-permissions`,
+`https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-principalisawsservice`).
+The e-mail is the recorded call as JSON: `eventName` is what was done, `userIdentity` who
+did it. The rule does not look at whether the call succeeded; whether a call that AWS
+refused mails too, and how long after a call the e-mail arrives, is not verified. An
+update of the data key stack that changes the key's policy raises the alert too:
+CloudFormation then calls `PutKeyPolicy` itself.
+
+**When the alert arrives**, act at once and in this order. A key that is disabled or
+waits for deletion can be used for nothing from that moment
+(`https://docs.aws.amazon.com/kms/latest/developerguide/unusable-kms-keys.html`), and how
+long the database and the server then keep running is not something to count on.
+
+1. Read `eventName` in the e-mail. For `ScheduleKeyDeletion`, cancel the deletion: KMS
+   console, the key, Key actions, Cancel key deletion, or
+   `aws kms cancel-key-deletion --key-id <DataKeyArn>`.
+2. Enable the key, after a `DisableKey` and after a cancelled deletion alike: cancelling
+   alone leaves the key disabled
+   (`https://docs.aws.amazon.com/kms/latest/APIReference/API_CancelKeyDeletion.html`). KMS
+   console, Key actions, Enable, or `aws kms enable-key --key-id <DataKeyArn>`.
+3. Look at the database in the RDS console. **There are seven days, not thirty.** With
+   backups on, RDS stops the database 2 hours after it notices that the key is gone, and it
+   can be started again for seven days only; after that it must be restored. A database
+   with a read replica gets no such days. If RDS has stopped it (status
+   `inaccessible-encryption-credentials-recoverable`), start it, which works only once the
+   key is enabled: `aws rds start-db-instance --db-instance-identifier tinnox-cms-<environment>`.
+   In the status `inaccessible-encryption-credentials` it cannot be started any more and
+   is restored from a backup or from the final snapshot RDS then takes ("Restoring the
+   database", section 6), which also needs the key enabled
+   (`https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html`).
+4. **Do not stop or replace the server, and do not detach its data disk, until the key is
+   enabled again.** A running server goes on working, because the host keeps each disk's
+   own key while the disk is attached; a disk that was detached cannot be attached again
+   without the KMS key
+   (`https://docs.aws.amazon.com/kms/latest/developerguide/unusable-kms-keys.html`).
+   Whether a stop and start alone, or the weekly update's restart, needs the key is not
+   verified: leave the server as it is.
+5. For `PutKeyPolicy`, read the key's policy in the KMS console. If it is not the two
+   statements of `data-key.yml`, put them back there (Key policy, Edit), which raises the
+   alert once more.
+6. Then find out who did it and why: `userIdentity` in the e-mail, and CloudTrail's event
+   history for what else that identity did.
+
+While the key cannot be used, every request to it fails. So expect the nightly snapshot
+to fail, the master password to be unreadable and unchanged by RDS, and a new server or
+disk to be refused.
+
+**What the key does not do** is in section 7.
+
+**Checks for the owner in AWS. Not yet done (29 December 2026).** None of them can be run
+from this repository. Tick each here, with the date and what was seen, when it is done.
+
+- [ ] **Before any update of the two test stacks with these templates**: a change set for
+      `tinnox-cms-test` and one for `tinnox-cms-test-database`, made as for the upload alarm
+      (section 6), with `DataKeyArn` left out: these stacks do not have the parameter yet,
+      and its default is the empty value they must keep. The change sets must show no
+      change to `Server`, `DataVolume`, `DataVolumeAttachment`, `SnapshotRole` or
+      `Database`. If one of the five is listed, do not run the change set, and report it.
+- [ ] **On a throwaway key with the same policy, never on the real one**: a second stack
+      from the same template, for example `tinnox-cms-keycheck-data-key` with
+      `EnvironmentName` `keycheck`, its address confirmed as in step 3. Then, each as the
+      account's administrator:
+  - `aws kms schedule-key-deletion --key-id … --pending-window-in-days 7` is refused
+    (`AccessDeniedException`).
+  - `aws kms disable-key --key-id …` with the key's id is followed by an e-mail. Enable the
+    key again, repeat it with the key's ARN, which must mail too, and enable it again.
+  - `aws kms get-key-policy --key-id … --policy-name default --query Policy --output text > policy.json`,
+    then `aws kms put-key-policy --key-id … --policy-name default --policy file://policy.json`,
+    which changes nothing, is followed by an e-mail.
+  - `aws sns publish --topic-arn … --message test` is refused.
+  - Last, because the key cannot be used after it:
+    `aws kms schedule-key-deletion --key-id … --pending-window-in-days 30` is accepted and
+    followed by an e-mail.
+  - Note whether the refused deletion of the first line mailed as well.
+
+  Leave the throwaway key waiting for its deletion and delete its stack: the stack keeps
+  the key, which is then deleted when the 30 days are over.
+- [ ] **After the environment's stacks are created**: the key shown for both volumes of
+      the server (EC2 console, Volumes, "KMS key ID"), for the database (RDS console, the
+      instance, Configuration, "AWS KMS key") and for the master password's secret
+      (Secrets Manager, the secret of the `MasterUserSecretArn` output, "Encryption key")
+      is the data key, not `aws/ebs`, `aws/rds` or `aws/secretsmanager`.
+- [ ] **Before the first customer**: one nightly snapshot of the data disk has completed
+      under the key (EC2 console, Snapshots, after 16:30 UTC: status "Completed", the
+      data key as its KMS key), and the alarm `tinnox-cms-<environment>-snapshot-failed`
+      mails `AlarmEmail` when it is set off by hand (as step 3 of "The upload alarm",
+      with this alarm's name; it mails once, not twice). The alarm
+      `tinnox-cms-<environment>-snapshot-missing`, which is on from the stack's creation, has
+      gone back to OK.
+
 ## 4. Before the first release, and what a release does
 
 **`bootstrap.sh`**, once per environment, by a person in CloudShell with their own rights:
@@ -533,12 +761,18 @@ run on the server; containers cannot use the server's role (metadata hop limit o
 The database's master password is not among the parameters. RDS keeps it in Secrets
 Manager (`MasterUserSecretArn` output) and changes it every seven days. The server's role
 cannot read it; anyone whose own policy allows `secretsmanager:GetSecretValue` on it can.
+In an environment with a data key (section 3) the secret is encrypted with that key, and
+reading it also takes `kms:Decrypt` on the key.
 
 **What is on the data disk.** Docker keeps each container's settings, the API's secrets
 among them, in plain text in its own directory, which is on the data disk, beside Caddy's
-certificate keys. The nightly snapshots and the final snapshot contain them. The disk and
-its snapshots are encrypted with the account's EBS key, so anyone in the account who may
-create and attach a volume from a snapshot can read them.
+certificate keys. The nightly snapshots and the final snapshot contain them. In the test
+environment the disk and its snapshots are encrypted with the account's EBS key, so anyone
+in the account who may create and attach a volume from a snapshot can read them. In an
+environment with a data key (section 3) they are encrypted with that key, and that person
+must also be allowed to use the key
+(`https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption-requirements.html`,
+read on 29 December 2026).
 
 **Reaching the database.** Only the server can (security group). A person runs `psql`
 from a container on the server, in a Session Manager session, or forwards a port through
@@ -734,7 +968,8 @@ carries that text, or the page names a link Cognito does not show yet.
     `systemctl disable --now tinnox-data-fetcher.service tinnox-data-fetcher-addresses.timer tinnox-data-fetcher-firewall.service`.
 - **Never change on an existing stack**: `EnvironmentName`, `VpcCidr`,
   `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
-  release or an image names it.
+  release or an image names it. `DataKeyArn` is never changed, added or left out, in the
+  environment stack and the database stack alike (section 3, "The data key").
 
 ### The upload alarm
 
@@ -753,13 +988,18 @@ aws cloudformation create-change-set --stack-name tinnox-cms-test --change-set-n
 ```
 
 Leave out a parameter that the stack does not have yet; its default is used. A parameter left
-out by mistake goes back to its default. Look at the change set in the CloudFormation console:
+out by mistake goes back to its default. For a stack with a data key that must not happen to
+`DataKeyArn`: add `ParameterKey=DataKeyArn,UsePreviousValue=true` (section 3, "The data key").
+The test stack has no key, so the command above is right for it as it is. Look at the change
+set in the CloudFormation console:
 it should add `WorkerRefusingFilter`, `WorkerRefusingAlarm`, `AlarmTopic` and
 `AlarmTopicEmail`. **Do not run it if it replaces or changes `Server` or `DataVolume`**; see
 "Replacing the server". After it has run:
 
 1. Open the link in the e-mail that AWS sends to the address, within two days. Until then AWS
    sends it nothing else, and after that the link is dead: empty `AlarmEmail`, then set it again.
+   With a data key `AlarmEmail` may not be empty: make the subscription again by hand in the
+   SNS console instead (the topic, Create subscription, Email).
 2. Release, if the running release is older than the alarm: its worker does not write the line
    that the alarm counts.
 3. Test it, which does not touch the worker. Two e-mails must arrive: this one, and a second
@@ -816,6 +1056,40 @@ a power cut. The two are not taken at the same moment, so a restore of both can 
 media rows without files or files without rows. Neither has been restored yet; the plan's
 restore drill is in month two.
 
+In an environment with a data key (section 3) every one of these is encrypted with that
+one key: the database's backups and snapshots, because a snapshot of an encrypted database
+has the database's key, and the disk's snapshots, because a snapshot has its disk's key
+(`https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html`,
+`https://docs.aws.amazon.com/ebs/latest/userguide/how-ebs-encryption-works.html`, read on
+29 December 2026). None can be read without the key.
+
+**A failed nightly snapshot.** With a data key, the alarm
+`tinnox-cms-<environment>-snapshot-failed` mails `AlarmEmail` when Data Lifecycle Manager
+counts a snapshot of the `DailySnapshots` policy that it could not create: the metric
+`SnapshotsCreateFailed` in `AWS/EBS`, by `DLMPolicyId`, which includes the retries of the
+first hour
+(`https://docs.aws.amazon.com/ebs/latest/userguide/monitor-dlm-cw-metrics.html`, read on
+29 December 2026). The test stack has no such alarm. It mails once, and does not say when
+a later night went well.
+
+A second alarm, `tinnox-cms-<environment>-snapshot-missing`, mails when no snapshot of that
+policy was completed for 28 hours (`SnapshotsCreateCompleted`). It is there because the
+first may stay silent: a policy that is disabled starts nothing, and one whose role lacks a
+right may stop in an error state, which AWS reports as an event and not certainly as a
+count (`https://docs.aws.amazon.com/ebs/latest/userguide/monitor-cloudwatch-events.html`).
+A new stack is in this alarm until its first night's snapshot is made. The mail can come
+some hours later than the 28. When either arrives:
+
+1. Look at the data key first: KMS console, the key, its status must be "Enabled". If it
+   is not, go to "When the alert arrives" in section 3.
+2. EC2 console, Lifecycle Manager: the policy must be enabled and show no error. Look in
+   CloudTrail's event history for what the snapshot role was refused that night.
+3. Once the cause is gone, take that night's snapshot by hand: EC2 console, Volumes, the
+   data disk (`DataVolumeId` output), Actions, Create snapshot.
+
+What they do not tell: a snapshot that was made and later deleted; and a failed backup of
+the database, which nothing here watches.
+
 ### Replacing the server
 
 A new image id (`ImageId`) replaces the server. CloudFormation creates the new server
@@ -838,6 +1112,12 @@ before it removes the old one, and the data disk cannot be attached to both, so:
 
 The fixed address moves to the new server. Certificates and media are on the data disk.
 
+With a data key (section 3): every one of these updates names
+`ParameterKey=DataKeyArn,UsePreviousValue=true`, and the key must be enabled before step 1.
+The new system disk is made under the key and the data disk is attached again with it, so
+with a key that is disabled or waits for deletion, expect the old server to be stopped and
+no new one to come up. Never do this while an alert about the key is open.
+
 ### Going back to a snapshot of the data disk
 
 CloudFormation cannot change where an existing disk came from, so this is done beside the
@@ -852,6 +1132,14 @@ stack:
 To rebuild a whole environment from a snapshot instead, create a new environment stack
 with `DataVolumeSnapshotId` set and `DataVolumeSizeGiB` at least the snapshot's size.
 
+With a data key (section 3) a snapshot is encrypted with the key its disk had, and so is a
+volume made from it: **the old key must still be usable**, enabled and not waiting for
+deletion, or the volume of step 1 cannot be made or attached
+(`https://docs.aws.amazon.com/ebs/latest/userguide/how-ebs-encryption-works.html`, read on
+29 December 2026). A new environment stack built from such a snapshot takes the same
+`DataKeyArn`. Building it under another key needs the old key as well, to read the
+snapshot; that path is not written or tried.
+
 ### Restoring the database
 
 A restore, to a point in time or from a snapshot, always makes a new instance outside the
@@ -861,6 +1149,20 @@ into `DATABASE_URL` and `DATABASE_MIGRATOR_URL` and deploy. RDS does not manage 
 restored instance's master password until it is told to (Modify, "Manage master
 credentials in AWS Secrets Manager"). Bringing the restored instance under the stack
 (CloudFormation's "Import resources into stack") is not written yet.
+
+With a data key (section 3), two things more. **The old key must still be usable**: a
+backup or snapshot is encrypted with the key of the database it came from, and RDS cannot
+restore it while that key is disabled or waits for deletion
+(`https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html`, read
+on 29 December 2026). And **the master password's key must be named again**: for
+PostgreSQL the restore itself cannot hand the password to Secrets Manager, so it is done
+afterwards as above, and that Modify must name the data key for the secret ("Encryption
+key" in the console, or
+`aws rds modify-db-instance --db-instance-identifier … --manage-master-user-password --master-user-secret-kms-key-id <DataKeyArn>`).
+Left out, the new secret is encrypted with the account's Secrets Manager key, and the key
+of a secret that RDS manages cannot be changed afterwards
+(`https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html`, read
+on 29 December 2026).
 
 With payments through Stripe in use (built, not released), a restore also takes back licences,
 offers and Stripe customers that were written after the restore point. Stripe does not go back.
@@ -881,13 +1183,20 @@ waiting. The `STRIPE_` settings are for the running environment alone. No script
    off or unpair the test players. The fixed address is released with the stack, and
    another AWS customer may later receive it.
 2. Stop the server (EC2 console).
-3. Update each stack with its protection parameter false, and turn off stack termination
-   protection.
+3. Update each stack with its protection parameter false and every other parameter at
+   `UsePreviousValue=true`, and turn off stack termination protection.
 4. Delete the database stack, then the environment stack (the database uses the
-   environment's network).
+   environment's network). Leave the data key stack, if there is one: see below.
 
 What stays behind on purpose, and keeps costing until removed by hand:
 
+- the data key of an environment that has one (US$1 a month, US$3 after two yearly
+  rotations), **for as long as any backup or snapshot under it is wanted**: the final
+  database snapshot and the disk snapshots below cannot be read without it. Keep its
+  stack too. Deleting the stack keeps the key but removes its alias and its alert, and a
+  key without the alert can be disabled or scheduled for deletion with nobody told. Only
+  when nothing encrypted under the key is wanted any more: delete the stack, then schedule
+  the key's deletion in the KMS console (30 days; the key's policy refuses less);
 - the final database snapshot;
 - the trail's bucket (`account.yml`), with its files, which its own rule expires;
 - the final data disk snapshot and the last nightly ones (cents each);
@@ -915,6 +1224,34 @@ What stays behind on purpose, and keeps costing until removed by hand:
   other zone, by hand. The plan accepts this for stage 0.
 - The snapshot role carries AWS's managed policy, which can snapshot and delete snapshots
   of any volume in the account. Only the schedule is limited to this environment's disk.
+  That policy holds no KMS right
+  (`https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSDataLifecycleManagerServiceRole.html`,
+  read on 29 December 2026), so in an environment with a data key the role also gets the
+  rights to use that one key, and no other key of ours.
+- The limits of the data key (section 3, CMS-192), in this point and the three after it, are
+  RES-165, accepted by Michael on 29 December 2026.
+  The key does not keep out an administrator of the account.
+  Its first statement leaves the key to IAM, as every key here, so whoever holds `kms:*`
+  can use the key, and so read a disk, a snapshot or a backup; can disable it; can
+  schedule its deletion, 30 days ahead; and can rewrite its policy, the 30 days included.
+  The alert tells of the last three after they happened. Nothing prevents them, and
+  nothing tells of a use of the key.
+- A key that is disabled or waits for deletion stops working at once. The 30 days protect
+  the data, not the service: RDS stops the database after about 2 hours, and after seven
+  more days it can only be restored from a backup or snapshot.
+- Until copies under another key exist (Melbourne, not built), **every backup of an
+  environment with a data key depends on that one key**: the database's backups and
+  snapshots, the disk's snapshots and both final snapshots. A deleted key takes all of
+  them with it, together with the live data
+  (`https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html`, read on
+  29 December 2026).
+- The alert is only as good as its parts: the account's trail, the rule, the topic and one
+  confirmed address. If the address was confirmed by opening the link, anyone who holds an
+  alert mail can unsubscribe it. An administrator can remove any of them, and CloudTrail records that
+  without telling anyone. It does not tell of a grant that is retired or revoked, or of a
+  change to an IAM policy that takes a service's or a person's right to the key away.
+- The two alarms for the nightly snapshot see that none was completed, or that one failed,
+  and nothing else (section 6, "Backups").
 - The deploy role trusts a GitHub subject that proves the repository and the deployment
   environment, not the branch or the event. The branch rule and the reviewers are set in
   GitHub.
@@ -948,9 +1285,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   organisation's management account.
 - A record of data events (each object or parameter read). The trail records management
   events only.
-- Alarms but the upload alarm (section 6), dashboards, VPC flow logs: monitoring is left out
-  of stage 0 on purpose. So nothing tells of a server, an API or a media worker that is not
-  running at all.
+- Alarms but the upload alarm and, with a data key, the two for the nightly snapshot
+  (section 6), dashboards, VPC flow logs: monitoring is left out of stage 0 on purpose. So
+  nothing tells of a server, an API or a media worker that is not running at all.
 - S3 for media (month two), e-mail (off), a second zone, Melbourne.
 
 ## 9. Unverified pending runtime
@@ -1004,8 +1341,37 @@ What stays behind on purpose, and keeps costing until removed by hand:
   stack; and `EngineVersion: '17'` is accepted (it gave 17.9).
 - The organisation's resource control policy was not read.
 - The upload alarm (27 December 2026) has not been created on any stack: CloudFormation has not
-  read this version of `environment.yml`, `cfn-lint` was not run on it, and whether the
-  organisation's policies allow an SNS topic and an alarm is not known.
+  read this version of `environment.yml` (`cfn-lint` 1.64.0 passed it on 29 December 2026,
+  with the data key's changes), and whether the organisation's policies allow an SNS topic
+  and an alarm is not known.
+- The data key (CMS-192, 29 December 2026): nothing of it exists in AWS, and the owner's
+  checks in section 3 are open. `cfn-lint` 1.64.0 passed `data-key.yml`, `environment.yml`
+  and `database.yml`; `SnapshotMissingAlarm` of `environment.yml` was added after that run
+  and `cfn-lint` has not read it. And `scripts/lib/data-key.test.ts` reads the three as they are
+  written; CloudFormation has read none of them. Not verified, by AWS's documentation or
+  by a run:
+  - that EventBridge matches `resources.ARN` inside CloudTrail's list of resources. Its
+    documentation describes lists of values, not lists of objects; the rule also matches
+    on the request, and the test's own reading of a pattern is not EventBridge's;
+  - that EventBridge's publish to the topic counts as a call by an AWS service
+    (`aws:PrincipalIsAWSService`), which the topic's Deny relies on: AWS's example is
+    CloudTrail writing to S3. If it does not, no alert arrives, and the check on the
+    throwaway key shows it;
+  - whether a call that AWS refused raises the alert, and how soon an e-mail follows a call;
+  - which KMS actions Data Lifecycle Manager needs: its documentation says the role needs
+    permission to use the key and does not list them
+    (`https://docs.aws.amazon.com/ebs/latest/userguide/dlm-prerequisites.html`). The
+    role's are the ones EBS lists for a user
+    (`https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption-requirements.html`);
+  - whether Data Lifecycle Manager counts a failed snapshot when the key cannot be used (the
+    alarm for a missing snapshot does not depend on it);
+  - whether the key's Deny sees a deletion request that names no waiting period;
+  - whether a stop and start of the server, or the weekly update's restart, needs the key;
+  - whether the organisation's policies allow an EventBridge rule, an SNS topic with a
+    policy, and a key of our own on RDS and EBS;
+  - in Melbourne, which the template's rule allows and the organisation's region policy
+    does not yet: whether the trail in Sydney feeds a rule there;
+  - what the requests to the key, the rule and the e-mails cost.
 - `release-files.yml`: created for the test site on 6 December 2026 (validated by
   CloudFormation; `cfn-lint` still not run). Seen then: the region policy allowed ACM in
   us-east-1 and the CloudFront function; a missing file answers 404; `Range` gives 206

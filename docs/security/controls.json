@@ -3056,7 +3056,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-09 chat, asked to accept or refuse RES-121 as worded in pull request 133: \"accept\"",
       "acceptedOn": "2026-12-09",
-      "source": "infra/aws/README.md:425",
+      "source": "infra/aws/README.md:435",
       "controls": [
         "B19.10"
       ],
@@ -3794,6 +3794,23 @@
         "T31"
       ],
       "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-165"
+      ],
+      "reason": "The data key of an environment other than test (board card CMS-192, infra/aws/data-key.yml) encrypts the database, both disks of the server, the database's master password and every backup of them. The account administers the key through IAM, so an administrator of the AWS account can use it and so read a disk, a snapshot or a backup, can disable it, can schedule its deletion 30 days ahead, and can rewrite its policy, the 30 days included. An e-mail tells of the last three after they happened, as long as the account's trail, the rule, the topic and the confirmed address are in place, which an administrator can remove; nothing tells of a use of the key, of a grant retired or revoked, or of an IAM change that takes a right to the key away. A key that is disabled or waits for deletion stops working at once: RDS stops the database about 2 hours later, and after seven more days it can only be restored. Until copies under another key exist (Melbourne, not built), every backup depends on this one key, and its deletion takes them all with the live data. At acceptance nothing of the key exists in AWS, and the owner's checks in infra/aws/README.md section 3 are open.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-29 chat, told that an AWS administrator can still use the key, disable it or change its policy, and that every backup depends on this one key until Melbourne copies exist, and asked \"Do you accept the data key's limits as a recorded residual?\": \"Accept and record\"",
+      "acceptedOn": "2026-12-29",
+      "source": "infra/aws/README.md:1232",
+      "controls": [
+        "B13"
+      ],
+      "threats": [
+        "T14"
+      ],
+      "reviewBy": "2027-03-29"
     }
   ]
 }
