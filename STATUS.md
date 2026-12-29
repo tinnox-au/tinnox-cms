@@ -317,6 +317,7 @@ from: CMS-27
 - 29 Dec: Michael chose the sender address: support@ on the product domain. The domain is registered with SES in Sydney and waits for its DNS records. Mail stays off.
 - 29 Dec: The sending domain is verified in SES, Sydney. Still open: the mailbox behind the sender address, the written answers from AWS, and leaving the starting mode. Mail stays off.
 - 29 Dec: Michael: "we just keep going forward, for the data rule, we figure out later". The setup no longer waits for written answers from AWS; the data-location questions stay open.
+- 29 Dec: The test mail user may send only as the chosen sender address. Notices of undeliverable mail and complaints go for now to Michael's own mailbox (waits for the confirmation click); a reply address setting is built, not pushed. Later: a mailbox for the sender address.
 
 ### CMS-37
 
