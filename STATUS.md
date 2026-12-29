@@ -320,17 +320,16 @@ The exception is in DEC-13 on main, with the text Michael approved; whether TINN
 ### CMS-35
 from: CMS-27
 
+from: CMS-27
+
 **Notes**
 - 24 Nov: Production refuses any mail host that is not in REVIEWED_SMTP_HOSTS (apps/api/src/config.ts). Related question for TINNOX: CMS-27.
-- 29 Dec: Michael chose Amazon SES in Sydney, and support@ on the product domain as the sender. The domain is verified in SES.
+- 29 Dec: Michael chose Amazon SES in Sydney, and support@ on the product domain as the sender. The domain is verified in SES. Merged with pull requests 432 and 433.
 - 29 Dec: Michael: "we just keep going forward, for the data rule, we figure out later". The setup no longer waits for written answers from AWS; the data-location questions stay open.
 - 29 Dec: The test mail user may send only as the sender address. Notices of undeliverable mail and complaints go to Michael's own mailbox for now. Later: a mailbox for the sender address.
-- 29 Dec: Draft pull request 432: SES Sydney listed, port 587, a reply address, documents. No merge before the test server's second release is done. Mail stays off.
 - 29 Dec: Michael approved RES-114's new text: the data-location review is finished before the first e-mail to a customer or a held customer screen; until then only the test site sends, to TINNOX's own addresses.
-- 29 Dec: Pull requests 432 and 433 are merged (Michael: "Merge both"). Next: open port 587, store the settings, one release, one test e-mail.
-- 29 Dec: Port 587 is open on the test server (Michael: "Apply it"). Next: the mail settings.
-- 29 Dec: The mail settings are stored for the test site. Next: one release, then one test e-mail.
-- 29 Dec: The test site runs with the mail settings. Next: one test e-mail.
+- 29 Dec: Mail works on the test site: a confirmation e-mail arrived and its link worked (Michael: "Yes, it worked"). SES still lets us write to confirmed addresses only.
+- Open: licence notices on the test site (staff list), the data-location review, SES for any address, a mailbox for the sender address.
 
 ### CMS-37
 
