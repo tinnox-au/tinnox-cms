@@ -44,6 +44,7 @@ const mailerAt = (port: number, user: string | null) =>
     user,
     password: user === null ? null : 'test-only',
     from: 'alerts@tinnox.test',
+    replyTo: null,
   });
 const check = (port: number, user: string | null = 'alerts') => mailerAt(port, user)?.verify();
 

@@ -64,7 +64,12 @@ export function createMailer(config: AppConfig['mail']): SmtpMailer | null {
       await within(
         MAIL_SEND_LIMIT_MS,
         'the mail server',
-        transport.sendMail({ from: config.from, ...message, signal: abort.signal }),
+        transport.sendMail({
+          from: config.from,
+          ...(config.replyTo === null ? {} : { replyTo: config.replyTo }),
+          ...message,
+          signal: abort.signal,
+        }),
         () => abort.abort(),
       );
     },

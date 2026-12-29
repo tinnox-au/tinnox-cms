@@ -19,6 +19,7 @@ const mailer = createMailer({
   user: 'u',
   password: 'p',
   from: 'alerts@example.com',
+  replyTo: null,
 });
 
 describe.each([

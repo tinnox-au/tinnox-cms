@@ -280,6 +280,12 @@ const EnvSchema = z.object({
     .max(254)
     .regex(EMAIL_ADDRESS, 'must be an e-mail address such as alerts@example.com')
     .optional(),
+  /** Where a reply to our e-mails goes. Without it, to MAIL_FROM. Every recipient can see it. */
+  MAIL_REPLY_TO: z
+    .string()
+    .max(254)
+    .regex(EMAIL_ADDRESS, 'must be an e-mail address such as support@example.com')
+    .optional(),
   /**
    * TINNOX staff who get the rollback alert of a Linux player update (design 14.4): e-mail
    * addresses, comma separated. Optional: with none the alert is still claimed and audited, and
@@ -483,6 +489,8 @@ export interface AppConfig {
     readonly user: string | null;
     readonly password: string | null;
     readonly from: string;
+    /** Where a reply goes; null: to `from`. */
+    readonly replyTo: string | null;
   } | null;
   /** Null when the STRIPE_ settings are unset: no payment through Stripe. */
   readonly stripe: {
@@ -977,6 +985,7 @@ export function loadConfig(
             user: e.SMTP_USER ?? null,
             password: e.SMTP_PASSWORD ?? null,
             from: e.MAIL_FROM,
+            replyTo: e.MAIL_REPLY_TO ?? null,
           }),
     stripe:
       e.STRIPE_SECRET_KEY === undefined ||
