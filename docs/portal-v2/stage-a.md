@@ -56,7 +56,7 @@ Every new table: `ENABLE` and `FORCE ROW LEVEL SECURITY`, the `tenant_isolation`
 | `GET, POST /api/tags`; `PATCH, DELETE /api/tags/:id` | Tag management | `GET` takes `scope`. `TagDto { id, scope, name, colour, usageCount }`. Duplicate name answers 409 `conflict`. Audit `tag.create`, `tag.update`, `tag.delete`. |
 | `GET, POST /api/folders`; `PATCH, DELETE /api/folders/:id` | Folder management | `FolderDto { id, name, itemCount }`. Deleting a folder moves its media to the root. Audit `folder.create`, `folder.update`, `folder.delete`. |
 | `PUT /api/playlists/:id` | Unchanged | `PlaylistReplaceSchema` gains optional `description`. |
-| `GET /api/playlists` | Unchanged path | `PlaylistSummaryDto` gains `description`, `totalDurationMs`, `kinds` (media kinds present), `previewMediaIds` (first four distinct media ids), `assignedDisplayCount`. `PlaylistDto` gains `description`. |
+| `GET /api/playlists` | Unchanged path | `PlaylistSummaryDto` gains `description`, `totalDurationMs`, `kinds` (media kinds present), `previewMediaIds` (first four distinct media ids), `assignedDisplayCount`; since CMS-257 also `displayCount`, every screen that has the playlist: assigned itself, or in its schedule or its layout. `PlaylistDto` gains `description`. |
 | `POST /api/playlists/:id/duplicate` | Copy a playlist with its items | Name "Copy of X", trimmed to the limit. Audit `playlist.create` with `detail.duplicatedFrom`. |
 | `DELETE /api/playlists/:id` | Delete a playlist | 409 `playlist_in_use` (new error code) while any display has it assigned. Otherwise soft delete (`deleted_at`). Audit `playlist.delete`. |
 | `PATCH /api/displays/:id` | Existing | Also accepts `description`, `tagIds`, `assignedPlaylistId` (nullable). Assigning changes nothing on the display until a push. |
@@ -101,7 +101,7 @@ Two columns. Left: preview (image, or video with controls), then facts (kind, di
 
 ### 3.4 Playlists
 
-- List columns: checkbox, a four-up thumbnail mosaic and name, Description, Items, Length, Screens (how many have it assigned), Modified, actions. Row menu: Open, Assign to screen (dialog), Duplicate, Delete.
+- List columns: checkbox, a four-up thumbnail mosaic and name, Description, Items, Length, Screens (how many have it: assigned itself, or through a schedule or a layout, CMS-257), Modified, actions. Row menu: Open, Assign to screen (dialog), Duplicate, Delete.
 - **New playlist** is a small dialog asking for the name, then opens the editor.
 
 ### 3.5 Playlist editor

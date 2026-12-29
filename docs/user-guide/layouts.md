@@ -17,7 +17,7 @@ Set up a main picture with a strip of news along the bottom.
 
 Give the notice a fifth of the screen’s height.
 
-1. In **Preview on**, choose the screen you plan to use. **Preview** then shows the first picture or video of each zone as that screen fits it: whole with black bars, or filling the zone with its edges cut off. You can change the [fit in the playlist](playlists.md#set-the-time-and-fit).
+1. At the top of **Preview**, choose the screen you plan to use. **Preview** then shows the first picture or video of each zone as that screen fits it: whole with black bars, or filling the zone with its edges cut off. You can change the [fit in the playlist](playlists.md#set-the-time-and-fit).
 2. Under **Zones**, enter **20** in **Band height (%)**. The main zone takes the other 80%.
 3. Check the sizes. On a 1920 × 1080 screen, the band is 216 pixels high. Select **Save**.
 
@@ -34,7 +34,7 @@ Split the top part into two columns so a third playlist can play beside the pict
 
 Move the dividing line without leaving a gap or an overlap.
 
-1. Choose your screen in **Preview on**. Under **Zone edges in**, select **Pixels** for this example.
+1. Choose your screen at the top of **Preview**. Under **Zone edges in**, select **Pixels** for this example.
 2. Set the **Right (px)** edge of the left zone and the **Left (px)** edge of the right zone to the same number. On a screen 1920 pixels wide, use 1536 for both to put the line four-fifths of the way across. Or type one edge only, then select the button that appears under the zone’s size, such as **Move zone 3 with it**. It moves every zone that touched that edge.
 3. Check **Preview**. If you see **Overlaps the main zone.**, check that the two edges match. Select **Save**.
 

@@ -5,6 +5,7 @@ import { emulateColorScheme, emulateForcedColors } from '../../a11y.test-support
 import { publishHeight } from '../../shell/publishHeight.ts';
 import { withTouch } from '../../touchScreen.test-support.ts';
 import {
+  display,
   LAYOUT,
   renderLayoutEditor,
   summary,
@@ -352,15 +353,73 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
     await expect.element(label(0, 'Main zone: Playlist 1')).not.toBeVisible();
     await expect.element(label(1, 'Zone 2: Playlist 2')).not.toBeVisible();
   });
+
+  it('shows the name of a zone alone where the name of its playlist does not fit, and cuts neither', async () => {
+    await page.viewport(1280, 900);
+    listDisplays.mockResolvedValue([]);
+    const long = 'Opening hours of the whole building in every season of the year';
+    const screen = await renderLayoutEditor({
+      playlists: [summary(1), summary(2, { name: long })],
+    });
+    const words = `Zone 2 · Ticker: ${long}`;
+    const label = screen.getByTestId('layout-preview-zone-1').getByTitle(words);
+    /** The parts drawn on the label's one line, each whole. */
+    const drawn = () => {
+      const line = label.element().getBoundingClientRect();
+      const parts = [...label.element().children].filter(
+        (part) => part.getBoundingClientRect().top < line.bottom,
+      );
+      for (const part of parts) {
+        const { left, right } = part.getBoundingClientRect();
+        expect(left).toBeGreaterThanOrEqual(line.left);
+        expect(right).toBeLessThanOrEqual(line.right);
+      }
+      expect(line.height).toBe(16);
+      return parts.map((part) => part.textContent).join('');
+    };
+    await screen.getByTestId('layout-zone-1-name').fill('Ticker');
+    await screen.getByTestId('layout-zone-1-top').fill('80');
+    await expect.element(screen.getByTestId('layout-zone-1-top')).toHaveValue('80');
+    await screen.getByTestId('layout-zone-1-left').fill('1');
+    await expect.element(label).toBeVisible();
+    expect(drawn()).toBe(words);
+    await screen.getByTestId('layout-zone-1-right').fill('45');
+    await expect.poll(drawn).toBe('Zone 2 · Ticker');
+    await screen.getByTestId('layout-zone-1-right').fill('20');
+    await expect.poll(drawn).toBe('Zone 2');
+    // Every word is still there to be read.
+    await expect.element(label).toHaveTextContent(words);
+  });
 });
+
+it.each([320, 1100])(
+  'keeps a long screen name in Preview on inside the card, at %i px',
+  async (width) => {
+    await page.viewport(width, 900);
+    const long = {
+      ...display(7, 1920, 1080, LAYOUT.id),
+      name: 'Reception, left of the lifts, '.repeat(4),
+    };
+    listDisplays.mockResolvedValue([long]);
+    const screen = await renderLayoutEditor();
+    const shape = screen.getByTestId('layout-preview-shape');
+    await expect.element(shape).toHaveValue(long.id);
+    const card = screen.getByRole('region', { name: 'Preview', exact: true }).element();
+    expect(shape.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+      card.getBoundingClientRect().right - 16,
+    );
+    expect(shape.element().getBoundingClientRect().width).toBeGreaterThan(80);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  },
+);
 
 /** The page header as it is drawn on a wide window (shell.css): 88 px and its hairline. */
 const publishHeader = publishHeight('--tx-page-header-h');
 
 /** The editor in the portal's frame: beside the sidebar's width, under a header, inside the page's gutters. */
-async function renderInShell(width: number, height: number) {
+async function renderInShell(width: number, height: number, displays: DisplayDto[] = []) {
   await page.viewport(width, height);
-  listDisplays.mockResolvedValue([]);
+  listDisplays.mockResolvedValue(displays);
   const screen = await renderLayoutEditor({
     wrap: (children) => (
       <div className="tx-shell">
@@ -394,6 +453,7 @@ describe('LayoutEditor: the preview beside the fields', () => {
     [1100, 720],
     [1280, 800],
     [1440, 900],
+    [1512, 746],
   ])(
     'keeps the whole preview in view beside the last zone’s fields at %i × %i px',
     async (width, height) => {
@@ -415,6 +475,45 @@ describe('LayoutEditor: the preview beside the fields', () => {
       expect(sideways()).toBe(false);
     },
   );
+
+  it.each([1100, 1200])(
+    'keeps the title clear of Undo beside a long screen name at %i px',
+    async (width) => {
+      const long = {
+        ...display(7, 1920, 1080, LAYOUT.id),
+        name: 'Level 2 student lounge entrance, north wall by the lifts',
+      };
+      const { screen } = await renderInShell(width, 800, [long]);
+      const shape = screen.getByTestId('layout-preview-shape');
+      await expect.element(shape).toHaveValue(long.id);
+      const words = document.createRange();
+      words.selectNodeContents(
+        screen.getByRole('heading', { name: 'Preview', exact: true }).element(),
+      );
+      expect(words.getBoundingClientRect().right).toBeLessThan(
+        screen.getByTestId('layout-undo').element().getBoundingClientRect().left,
+      );
+      expect(shape.element().getBoundingClientRect().width).toBeGreaterThan(80);
+    },
+  );
+
+  it('draws a landscape screen as wide as the card at 1512 × 746 px, whole at the page’s end too, with the handles on its zone’s edges', async () => {
+    const { screen, rect } = await renderInShell(1512, 746);
+    const box = (id: string) => screen.getByTestId(id).element().getBoundingClientRect();
+    const frame = box('layout-preview');
+    // The panel round the frame has 16 px on each side.
+    expect(rect('Preview').width - 2 * 24 - frame.width).toBeLessThanOrEqual(2 * 16 + 2);
+    // The handle in the middle of the line between the main zone and the band, drawn once the frame is
+    // measured.
+    await expect.element(screen.getByTestId('layout-preview-handle-0-s')).toBeInTheDocument();
+    const handle = box('layout-preview-handle-0-s');
+    expect(handle.top + handle.height / 2).toBeCloseTo(box('layout-preview-zone-0').bottom, 0);
+    expect(handle.left + handle.width / 2).toBeCloseTo(frame.left + frame.width / 2, 0);
+
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await expect.poll(() => rect('Preview').top).toBe(89 + 12);
+    expect(rect('Preview').bottom).toBeLessThanOrEqual(746);
+  });
 
   it.each([
     { name: 'a window too low for the whole card', width: 1280, height: 719, beside: true },

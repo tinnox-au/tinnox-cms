@@ -121,6 +121,23 @@ describe('LayoutsPage', () => {
       .not.toMatchTextContent(/Used by/);
   });
 
+  it('gives the number of zones of each layout, and sorts by it', async () => {
+    const [main, band] = ONE.zones;
+    if (main === undefined || band === undefined) throw new Error('two zones expected');
+    const three = { ...TWO, zones: [main, band, { ...band, y: 0 }] };
+    const screen = await renderPage([ONE, three, THREE]);
+    const cell = (of: LayoutDto, text: string) =>
+      screen.getByTestId(`layouts-row-${of.id}`).getByRole('cell', { name: text, exact: true });
+    await expect.element(cell(ONE, '2')).toBeVisible();
+    await expect.element(cell(three, '3')).toBeVisible();
+    const sortByZones = screen.getByRole('button', { name: 'Zones' });
+    const last = () => screen.getByRole('row').elements().at(-1)?.textContent;
+    await sortByZones.click();
+    await expect.poll(last).toContain(three.name);
+    await sortByZones.click();
+    await expect.poll(last).not.toContain(three.name);
+  });
+
   it('EAX-14: Escape and Cancel put focus back on the row menu that asked', async () => {
     const screen = await renderPage([ONE, TWO]);
     const dialog = screen.getByTestId('layouts-delete-dialog');

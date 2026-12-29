@@ -18,6 +18,7 @@ import {
   playlistSummaryParts,
 } from '../../lib/mediaName.ts';
 import {
+  playlistScreenCount,
   playlistScreensLabel,
   DEFAULT_PLAYLIST_SORT,
   modifiedLabel,
@@ -216,10 +217,7 @@ export function PlaylistsPage() {
           name={playlist.name}
           to={`/playlists/${playlist.id}`}
           media={mosaic(playlist, 'sm')}
-          summary={[
-            ...playlistSummaryParts(playlist),
-            playlistScreensLabel(playlist.assignedDisplayCount),
-          ]}
+          summary={[...playlistSummaryParts(playlist), playlistScreensLabel(playlist)]}
         />
       ),
     },
@@ -276,11 +274,11 @@ export function PlaylistsPage() {
         <>
           <span
             aria-hidden="true"
-            className={playlist.assignedDisplayCount === 0 ? 'tx-playlists-list__none' : undefined}
+            className={playlistScreenCount(playlist) === 0 ? 'tx-playlists-list__none' : undefined}
           >
-            {playlist.assignedDisplayCount}
+            {playlistScreenCount(playlist)}
           </span>
-          <VisuallyHidden>{playlistScreensLabel(playlist.assignedDisplayCount)}</VisuallyHidden>
+          <VisuallyHidden>{playlistScreensLabel(playlist)}</VisuallyHidden>
         </>
       ),
     },
@@ -554,8 +552,8 @@ export function PlaylistsPage() {
                       <span className="tx-playlists-list__tile-summary">
                         {playlistSummaryLabel(playlist)}
                       </span>
-                      <StatusPill tone={playlist.assignedDisplayCount > 0 ? 'ok' : 'neutral'}>
-                        {playlistScreensLabel(playlist.assignedDisplayCount)}
+                      <StatusPill tone={playlistScreenCount(playlist) > 0 ? 'ok' : 'neutral'}>
+                        {playlistScreensLabel(playlist)}
                       </StatusPill>
                     </span>
                   }

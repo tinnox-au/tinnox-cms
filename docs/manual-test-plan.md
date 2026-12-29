@@ -331,7 +331,7 @@ Change the **Playlist name** to `Main loop X` (do not save) and click **Dashboar
 
 Expected:
 
-- [ ] Four playlists are listed with Items, Length and Screens ("No direct screens") columns. `Main loop` shows a small mosaic of its images.
+- [ ] Four playlists are listed with Items, Length and Screens ("No screens") columns. `Main loop` shows a small mosaic of its images.
 - [ ] Row menu of `Main loop` → **Duplicate**: toast 'Duplicated as "Copy of Main loop"' with an **Open copy** action. The copy appears in the list.
 - [ ] Row menu of the copy → **Delete**: the dialog "Delete this playlist?" explains that the media stays in the library; confirm. Toast that it was deleted.
 
@@ -637,12 +637,13 @@ Open **Layouts**.
 
 - [ ] "No layouts yet" with the explanation and **Create layout**.
 - [ ] Press **Create layout**. Submit with nothing chosen: "Enter a name.", "Choose a playlist for the main zone.", "Choose a playlist for the band."
+- [ ] Choose **Main zone and two zones beside it**: the fields read "Main zone playlist", "Zone 2 playlist (top right)" and "Zone 3 playlist (bottom right)", and the sentence about the band goes without anything moving. Choose **Main zone and a band along the bottom** again.
 - [ ] Name `Lobby with ticker`, **Main zone playlist** `Main loop`, **Band playlist** `Ticker band` (the hint under the starting shapes recommends a Ticker or Text app for the band). Create: toast "Layout created"; the editor opens.
 
 ### T12.2 The editor and preview
 
 - [ ] The **Zones** card shows two fieldsets **Main zone** and **Band**, then **Band height (%)** at 15 with the hint about the content area. Each fieldset has a Playlist select, an **Open playlist** link, a **Choose media or apps** button, four edges (**Left**, **Right**, **Top**, **Bottom**, in per cent) and a size line, and an **Actions for …** button beside it. **Undo** and **Redo** sit in the Preview card's header.
-- [ ] The **Preview** card draws two outlined boxes on a landscape frame, labelled "Main zone: Main loop" and "Band: Ticker band". **Preview on** switches to Portrait and to `Reception TV`.
+- [ ] The **Preview** card draws two outlined boxes on a landscape frame, labelled "Main zone: Main loop" and "Band: Ticker band". The list beside **Undo** and **Redo** in the card's top line (**Preview on** in the steps below) switches to Portrait and to `Reception TV`. In a zone too narrow for both names, the zone's name shows alone, never a cut one.
 - [ ] The help under the zones says which zone is heard on a screen with sound on: the main zone, or, if its playlist holds no video, the first zone whose playlist does.
 - [ ] Set Band height to `4`: the preview keeps the last valid zones. Press **Save**: the field shows "Enter a whole number from 5 to 50." and nothing is saved. Set `25`: the band grows in the preview. Set it back to `15`.
 - [ ] Type `33.33` in the band's **Top**: the Band height field goes and the band is called **Zone 2**; set the main zone's **Bottom** to `33.33` too and the size lines read 100 × 66.67 % and 100 × 33.33 %. From the main zone's actions choose **Split into columns** (a third zone appears, focus on its Playlist select), choose a playlist for it, then **Remove zone** on it, then **Undo**: the third zone comes back with its playlist. Press **Undo** until the band is at 15 % again: Band height comes back.

@@ -18,13 +18,14 @@ import {
   contentArea,
   sidePixels,
   ZONE_GAP_NOTE,
+  zoneLabelParts,
   zoneSizeSentence,
   zoneTitle,
   type EdgePixels,
   type ZoneSize,
 } from '../../lib/layouts.ts';
 import { shownFit } from '../../lib/playlistPreview.ts';
-import { Card, CardHeader, cssVars, cx, Field, Icon, Select, Truncate } from '../../ui/index.ts';
+import { Card, CardHeader, cssVars, cx, Icon, Select, Truncate } from '../../ui/index.ts';
 import { TriangleExclamationPoint } from '../../ui/icons.ts';
 import { useMediaQuery } from '../../shell/useMediaQuery.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
@@ -62,7 +63,7 @@ export interface LayoutPreviewProps {
   readonly pixels: EdgePixels;
   /** A part of the screen is in no zone (`leavesGap`). */
   readonly gap: boolean;
-  /** In the card's header: Undo and Redo for an editor. */
+  /** In the card's header, before "Preview on": Undo and Redo for an editor. */
   readonly actions?: ReactNode;
   /** The reader may change the layout: the canvas marks and hint show. */
   readonly editable: boolean;
@@ -263,13 +264,17 @@ export function LayoutPreview({
 
   return (
     <Card as="section" className="tx-layout-preview-card" aria-labelledby={titleId}>
-      <CardHeader id={titleId} title="Preview" size="title" actions={actions} />
-      <div className="tx-layout-preview">
-        <Field label="Preview on">
-          {(control) => (
+      <CardHeader
+        id={titleId}
+        title="Preview"
+        size="title"
+        actions={
+          <>
+            {actions}
+            {/* On the title's line: a line of its own would take its height from the canvas. */}
             <Select
-              {...control}
-              width="md"
+              size="sm"
+              aria-label="Preview on"
               value={option?.value ?? 'landscape'}
               data-testid="layout-preview-shape"
               onChange={(event) => {
@@ -282,8 +287,10 @@ export function LayoutPreview({
                 </option>
               ))}
             </Select>
-          )}
-        </Field>
+          </>
+        }
+      />
+      <div className="tx-layout-preview">
         <div
           className="tx-layout-preview__canvas"
           {...(keys !== undefined && {
@@ -316,6 +323,7 @@ export function LayoutPreview({
                     ? 'no playlist chosen'
                     : (playlistNames.get(playlistId) ?? 'Unknown playlist');
                 const playlist = playlists.find(({ id }) => id === playlistId);
+                const words = zoneLabelParts(labels[index] ?? '', names[index] ?? '', name);
                 return (
                   <div
                     key={index}
@@ -350,7 +358,11 @@ export function LayoutPreview({
                         fit={shownFit(playlist.previewFit, option)}
                       />
                     )}
-                    <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>
+                    <span className="tx-layout-preview__label" title={words.join('')}>
+                      {words.map((part, at) => (
+                        <span key={at}>{part}</span>
+                      ))}
+                    </span>
                     {/* In its place in a zone too narrow to show which one it is (layouts.css). */}
                     <span className="tx-layout-preview__short">
                       {index === 0 ? 'Main' : String(index + 1)}
