@@ -103,7 +103,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 **Wording that is no longer true.**
 - The empty state says a layout splits a screen "into a main zone and a band along the bottom" (`apps/portal/src/lib/guidance.ts:68-72`). Slice 1 changes it to "A layout splits a screen into two to four zones, each with its own playlist."
 - The create dialog's description names no band since CMS-173: "You size the zones next, in the editor." A playlist with no items is marked "(no items)". What is filled in counts as unsaved work when a session ends.
-- The list's Band column stays. It shows the band height for the preset and "Custom" for anything else (`lib/layouts.ts:364-368`), and that stays true. A picker shows "3 zones" (`:370-376`).
+- The list has a Zones column, the number of zones (CMS-257). Until then it had a Band column, which said "Custom" for every layout without a band. A picker shows "Band 15%" for the preset and "3 zones" for anything else (`layoutSummaryLabel`).
 
 ## 4. UX
 
@@ -1205,7 +1205,7 @@ Scope-and-questions critic:
 6. Rearranging the page is over-engineering and breaks "longer content in the wide column": **fixed** (4.1: today's arrangement stays; the sticky card, skeleton change, MID_WIDTH addition and `:214` rewrite are dropped; superseded by CMS-173, whose testers never had the preview and the fields on screen together).
 7. The editor's own Ctrl/Cmd+Z is over-engineering: **fixed** (buttons only; no form focusing, key handler or Escape cancel; the keys came with CMS-173).
 8. Fill space and a hand copy of `checkLayoutZones`: **fixed** (Fill space cut; Save runs `LayoutInputSchema.safeParse`; `overlapsOf` is kept only for the live "Overlaps" words; the equality property test is dropped).
-9. Texts still describe a band: **fixed** (section 3: `LAYOUTS_EMPTY` reworded; the Band column stays, with reasons; the create dialog was reworded with its starting shapes in CMS-173).
+9. Texts still describe a band: **fixed** (section 3: `LAYOUTS_EMPTY` reworded; the Band column stayed until CMS-257 made it Zones; the create dialog was reworded with its starting shapes in CMS-173).
 10. Q3 is not neutral: **fixed** (now Q4, with plain costs and what each option changes in the slices; the `stage-b.md:2844` record noted).
 
 Geometry-and-UX critic:

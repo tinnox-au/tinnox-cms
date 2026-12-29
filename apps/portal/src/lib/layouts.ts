@@ -985,18 +985,16 @@ export function defaultShapeValue(
 // ---------------------------------------------------------------------------
 // The list
 
-/** "15%" for the preset, otherwise "Custom". */
-export function bandLabel(layout: Pick<LayoutDto, 'zones'>): string {
-  const percent = bandPercentOf(layout.zones);
-  return percent === null ? 'Custom' : `${String(percent)}%`;
+/** The list's Main zone and Zones columns in words: "Main zone: Menu", "3 zones". */
+export function layoutSummaryParts({ zones }: Pick<LayoutDto, 'zones'>): readonly [string, string] {
+  return [`Main zone: ${zones[0]?.playlist.name ?? ''}`, countLabel(zones.length, 'zone')];
 }
 
 /** The second line of a layout in a picker: "Main zone: Menu · Band 15%" or "Main zone: Menu · 3 zones". */
 export function layoutSummaryLabel(layout: Pick<LayoutDto, 'zones'>): string {
   const percent = bandPercentOf(layout.zones);
-  const shape =
-    percent === null ? `${String(layout.zones.length)} zones` : `Band ${String(percent)}%`;
-  return `Main zone: ${layout.zones[0]?.playlist.name ?? ''} · ${shape}`;
+  const [main, zones] = layoutSummaryParts(layout);
+  return `${main} · ${percent === null ? zones : `Band ${String(percent)}%`}`;
 }
 
 /** "Used by 2 schedules", beside what is said of the screens; null for none. */
@@ -1022,8 +1020,7 @@ export function layoutScheduleNote(
 export const LAYOUT_SORT_ACCESSORS: SortAccessors<LayoutDto> = {
   name: (layout) => layout.name,
   playlist: (layout) => layout.zones[0]?.playlist.name,
-  // A custom layout has no band height; it sorts with the missing values.
-  band: (layout) => bandPercentOf(layout.zones),
+  zones: (layout) => layout.zones.length,
   screens: (layout) => layout.assignedDisplayCount,
   updated: (layout) => new Date(layout.updatedAt),
 };

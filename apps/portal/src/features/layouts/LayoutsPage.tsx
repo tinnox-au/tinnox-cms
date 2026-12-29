@@ -6,10 +6,10 @@ import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { LAYOUTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
-  bandLabel,
   DEFAULT_LAYOUT_SORT,
   filterLayoutList,
   LAYOUT_SORT_ACCESSORS,
+  layoutSummaryParts,
 } from '../../lib/layouts.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
@@ -91,9 +91,8 @@ export function LayoutsPage() {
   });
 
   const now = new Date();
-  // Columns of one priority leave together, and the kit has three steps for four columns, so
-  // the two least telling (Band, Updated) share the first. Main zone and Screens then leave one
-  // at a time: a phone keeps whether the layout is on a screen.
+  // Updated leaves first. Main zone and Zones leave together (priority 3): the name cell's second
+  // line then repeats both. Screens stays longest: a phone keeps whether the layout is on a screen.
   const columns: readonly DataTableColumn<LayoutDto>[] = [
     {
       id: 'name',
@@ -110,6 +109,7 @@ export function LayoutsPage() {
             </span>
           }
           meta={layout.description ?? undefined}
+          summary={layoutSummaryParts(layout)}
         />
       ),
     },
@@ -128,12 +128,13 @@ export function LayoutsPage() {
       },
     },
     {
-      id: 'band',
-      header: 'Band',
+      id: 'zones',
+      header: 'Zones',
       sortable: true,
-      nowrap: true,
-      priority: 4,
-      cell: (layout) => bandLabel(layout),
+      numeric: true,
+      align: 'end',
+      priority: 3,
+      cell: (layout) => layout.zones.length,
     },
     {
       id: 'screens',

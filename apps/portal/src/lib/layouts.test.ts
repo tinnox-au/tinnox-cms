@@ -5,7 +5,6 @@ import {
   assignedAreas,
   assignedScreenWarnings,
   BAND_PERCENT,
-  bandLabel,
   bandPercentOf,
   bandPercentValue,
   bandZones,
@@ -25,6 +24,7 @@ import {
   layoutIsDirty,
   layoutScheduleNote,
   layoutSummaryLabel,
+  layoutSummaryParts,
   leavesGap,
   mainFirst,
   NO_LAYOUT_ERRORS,
@@ -1104,9 +1104,12 @@ describe('zone sizes', () => {
 });
 
 describe('the list', () => {
-  it('labels the band and the summary line', () => {
-    expect(bandLabel(layout(5))).toBe('15%');
-    expect(bandLabel(layout(5, { zones: CUSTOM_ZONES }))).toBe('Custom');
+  it('gives the main zone and the number of zones in words, and the line of a picker', () => {
+    expect(layoutSummaryParts(layout(5))).toEqual(['Main zone: Menu', '2 zones']);
+    expect(layoutSummaryParts(layout(5, { zones: CUSTOM_ZONES }))).toEqual([
+      'Main zone: Menu',
+      '3 zones',
+    ]);
     expect(layoutSummaryLabel(layout(5))).toBe('Main zone: Menu · Band 15%');
     expect(layoutSummaryLabel(layout(5, { zones: CUSTOM_ZONES }))).toBe(
       'Main zone: Menu · 3 zones',
@@ -1152,20 +1155,16 @@ describe('the list', () => {
     expect(names('ticker')).toEqual(['Café board', 'Foyer', 'Lobby']);
   });
 
-  it('sorts by name first, and by band height with custom layouts last', () => {
+  it('sorts by name first, and by the number of zones', () => {
     const items = [
       layout(1, { name: 'b', zones: CUSTOM_ZONES }),
       layout(2, { name: 'c' }),
-      layout(3, {
-        name: 'a',
-        zones: bandZones(30, MAIN, BAND).map(({ playlistId, ...box }) =>
-          zone(playlistId, 'Menu', box),
-        ),
-      }),
+      layout(3, { name: 'a' }),
     ];
     const order = (sort: typeof DEFAULT_LAYOUT_SORT) =>
       sortRows(items, sort, LAYOUT_SORT_ACCESSORS).map((item) => item.name);
     expect(order(DEFAULT_LAYOUT_SORT)).toEqual(['a', 'b', 'c']);
-    expect(order({ columnId: 'band', direction: 'asc' })).toEqual(['c', 'a', 'b']);
+    expect(order({ columnId: 'zones', direction: 'desc' })[0]).toBe('b');
+    expect(order({ columnId: 'zones', direction: 'asc' })[2]).toBe('b');
   });
 });
