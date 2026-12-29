@@ -62,7 +62,6 @@ None.
 | CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
-| CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | proposed | - | 30 Dec |
 
 ## To do
 
@@ -108,6 +107,7 @@ None.
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #435 | 29 Dec |
 | CMS-261 | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | Michael 30 Dec | - | 30 Dec |
+| CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | - | 30 Dec |
 
 ## In review
 
