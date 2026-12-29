@@ -1526,3 +1526,4 @@ from: CMS-195
 - 30 Dec: 1 (Medium, partly older): kind changed in one save and removed or hidden in the next, a defibrillator visitors see goes and the publish dialog does not say it was one; past ten lost places it is not named. Say it at the first save too.
 - 30 Dec: 2: undo or remove pressed while a lost save is checked leaves the old version shown as Saved (new with 435). 3: 'Visitors could already see the room' is said of a room no visitor has seen.
 - 30 Dec: 4: removing or hiding one of two kiosks makes links and codes with no start, or an unknown one, begin at the kiosk left; nothing says so. 5 (older): 'can no longer be reached' is said falsely on maps with separate paths.
+- 30 Dec: Small: two places of one name are not told apart in a removal; hiding the last place of a category is not said. The files are in use by CMS-217 part 2: fix after it, or together with it.
