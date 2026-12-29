@@ -65,7 +65,6 @@ None.
 | CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | proposed | - | 29 Dec |
 | CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | proposed | - | 29 Dec |
 | CMS-257 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | proposed | - | 29 Dec |
-| CMS-259 | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | proposed | - | 29 Dec |
 
 ## To do
 
@@ -83,6 +82,7 @@ None.
 | CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | Michael 29 Dec | - | 29 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | - | 29 Dec |
 | CMS-258 | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | Michael 29 Dec | - | 29 Dec |
+| CMS-259 | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | Michael 29 Dec | - | 29 Dec |
 
 ## In progress
 
