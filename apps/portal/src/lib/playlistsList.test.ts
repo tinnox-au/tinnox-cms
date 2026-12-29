@@ -179,9 +179,17 @@ describe('counts', () => {
     expect(assignedScreensLabel(0)).toBe('Not assigned');
     expect(assignedScreensLabel(1)).toBe('1 screen');
     expect(assignedScreensLabel(4)).toBe('4 screens');
-    // A playlist may still play through a layout or a schedule, which the count leaves out.
-    expect(playlistScreensLabel(0)).toBe('No direct screens');
-    expect(playlistScreensLabel(4)).toBe('4 screens');
+  });
+
+  it('says how many screens have a playlist, through a schedule or a layout too', () => {
+    const label = (assignedDisplayCount: number, displayCount?: number) =>
+      playlistScreensLabel({ assignedDisplayCount, displayCount });
+    expect(label(0, 0)).toBe('No screens');
+    expect(label(0, 1)).toBe('1 screen');
+    expect(label(1, 4)).toBe('4 screens');
+    // An API from before that count gives only the screens that have the playlist itself.
+    expect(label(0)).toBe('No screens');
+    expect(label(2)).toBe('2 screens');
   });
 });
 
