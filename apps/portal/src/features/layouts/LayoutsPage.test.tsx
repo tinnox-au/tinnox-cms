@@ -101,12 +101,16 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-async function renderPage(items: LayoutDto[], role: Role = 'admin') {
+async function renderPage(
+  items: LayoutDto[],
+  role: Role = 'admin',
+  plan: PushContextValue['plan'] = null,
+) {
   listLayouts.mockResolvedValue(items);
   return render(
     <WithSession role={role}>
       <ToastProvider>
-        <PushContext value={PUSH}>
+        <PushContext value={{ ...PUSH, plan }}>
           <MemoryRouter initialEntries={['/layouts']}>
             <LayoutsPage />
             <Address />
@@ -381,5 +385,37 @@ describe('LayoutsPage: "Assign to screens"', () => {
     await screen.getByTestId('layouts-assign-push').click();
     expect(openDialog).toHaveBeenCalledOnce();
     await expect.element(result).not.toBeInTheDocument();
+  });
+
+  it('reads the push state of the layout that was assigned, and offers no push where it is blocked', async () => {
+    const screen = await renderPage([ONE], 'admin', {
+      items: [
+        {
+          display: { id: ID(11), name: 'Screen 11' },
+          playlist: { id: ID(8), name: 'Menu' },
+          schedule: null,
+          layout: { id: ONE.id, name: ONE.name },
+          state: 'blocked',
+          issues: [{ path: 'playlist', message: 'The playlist is empty.', code: 'playlist_empty' }],
+          lastPushedAt: null,
+        },
+      ],
+      pendingCount: 0,
+    });
+    listDisplays.mockResolvedValue([display(11, 1920, 1080, null)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValue(display(11, 1920, 1080, ONE.id));
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Assign to screens' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await picker.getByRole('checkbox', { name: /^Screen 11/ }).click();
+    await picker.getByRole('button', { name: 'Assign to 1 screen' }).click();
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(11)}`))
+      .toMatchTextContent(/Blocked/);
+    await expect.element(screen.getByTestId('layouts-assign-nothing-waiting')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('layouts-assign-push'))
+      .toHaveTextContent('Open Push to screens');
   });
 });
