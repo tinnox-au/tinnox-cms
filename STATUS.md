@@ -104,7 +104,6 @@ None.
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
-| CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | Michael 29 Dec | - | 29 Dec |
 
 ## In review
 
@@ -119,6 +118,7 @@ None.
 | CMS-259 | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | Michael 29 Dec | #438 | 29 Dec |
 | CMS-257 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | Michael 29 Dec | #439 | 29 Dec |
 | CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | Michael 29 Dec | #440 | 29 Dec |
+| CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | Michael 29 Dec | #441 | 29 Dec |
 
 ## Done, last 14 days
 
