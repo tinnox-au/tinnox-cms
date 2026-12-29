@@ -115,7 +115,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 
 ## Done, last 14 days
 
@@ -123,6 +122,7 @@ None.
 |---|---|---|---|
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-205 | 29 Dec | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
+| CMS-203 | 29 Dec | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | #393 |
 | CMS-189 | 29 Dec | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | #376 |
 | CMS-148 | 29 Dec | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | #269 |
 | CMS-79 | 29 Dec | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | #368 |
@@ -1160,6 +1160,9 @@ Merged on Michael's word, both parts (374 the base, 375 the dates), CI green, re
 - 27 Dec: The server counts a schedule's items before loading them. Leftover risks come to Michael one by one with their test result.
 - 27 Dec: Second pull request open for review: an event can show a layout (steps 6 to 10), on top of the base. Nothing merged; the switch is off.
 - 27 Dec: Base merged (pull request 378): manifest version 9 and the player's change of scene are on main, switched off, not deployed. Still to come: events (pull request 393, in review), the default as a layout, the Linux player. Leftover risks stay open.
+
+**Evidence**
+merged to main in two parts (378, 393), every check green, reviewed; switched off (MANIFEST_V9_ENABLED) and not deployed
 
 ### CMS-204
 from: CMS-112
