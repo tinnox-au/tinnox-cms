@@ -25,7 +25,6 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
@@ -108,6 +107,7 @@ None.
 | CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | Michael 29 Dec | - | 29 Dec |
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
+| CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | Michael 29 Dec | - | 29 Dec |
 
 ## In review
 
