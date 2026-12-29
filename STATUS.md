@@ -1237,6 +1237,9 @@ Merged with green checks and independent reviews: a member adds a place in the e
 ### CMS-212
 from: CMS-206
 
+**Notes**
+- 29 Dec: The first pull request here also puts the "Text for the plan" of pull request 430 (several stops, CMS-213) into docs/wayfinding-plan.md, as a section of its own after 14.71; it is not in the plan yet.
+
 ### CMS-213
 from: CMS-206
 
