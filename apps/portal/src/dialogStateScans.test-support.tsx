@@ -363,6 +363,11 @@ const WRITES: readonly Write[] = [
     }, click('Save as draft')),
   },
   {
+    scan: 'wayfinding place list dialog, reference removed since download',
+    endpoint: 'importWayfindingVersion',
+    send: click('Save as draft'),
+  },
+  {
     scan: 'wayfinding publish dialog',
     endpoint: 'publishWayfindingMap',
     send: inOrder(async (screen) => {

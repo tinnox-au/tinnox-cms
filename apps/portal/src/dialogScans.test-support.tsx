@@ -1807,10 +1807,11 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             </Host>
           );
         },
-        act: async () => {
-          const paste = document.querySelector('[data-testid="wayfinding-place-list-paste"]');
-          if (!(paste instanceof HTMLTextAreaElement)) throw new Error('no paste field');
-          await userEvent.fill(paste, 'Reference,Name\nkiosk,Welcome desk');
+        act: async (screen) => {
+          await screen
+            .getByTestId('wayfinding-place-list-paste')
+            .fill('Reference,Name\nkiosk,Welcome desk\nfront-gate,North gate');
+          await screen.getByRole('radio', { name: 'Left out (1)' }).click();
         },
         ready: (screen) => screen.getByText('The map has no place with the reference “kiosk”.'),
       },
