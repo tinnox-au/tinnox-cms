@@ -335,7 +335,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
    *
    * The screens of a playlist are those that have it assigned and those whose schedule or layout
    * plays it. `plays` holds each playlist of a schedule or a layout once, and a display has one of
-   * the three assigned (`display_one_assignment`), so no display counts twice.
+   * the three assigned (`display_one_assignment`), so no display counts twice. It reaches events
+   * and zones through their schedule or layout: neither has an index on `org_id`, and by that alone
+   * PostgreSQL reads the rows of every organisation.
    */
   app.get(ROUTES.playlists, async (request): Promise<PlaylistListResponse> => {
     const session = operatorOf(request);
@@ -345,16 +347,22 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
            SELECT s.org_id, s.id AS content_id, s.default_playlist_id AS playlist_id
            FROM schedule s WHERE s.org_id = app_org_id()
            UNION
-           SELECT e.org_id, e.schedule_id, e.playlist_id
-           FROM schedule_event e WHERE e.org_id = app_org_id() AND e.playlist_id IS NOT NULL
+           SELECT s.org_id, s.id, e.playlist_id
+           FROM schedule s
+           JOIN schedule_event e ON e.schedule_id = s.id AND e.org_id = s.org_id
+           WHERE s.org_id = app_org_id() AND e.playlist_id IS NOT NULL
            UNION
-           SELECT e.org_id, e.schedule_id, z.playlist_id
-           FROM schedule_event e
-           JOIN layout_zone z ON z.layout_id = e.layout_id AND z.org_id = e.org_id
-           WHERE e.org_id = app_org_id()
+           SELECT s.org_id, s.id, z.playlist_id
+           FROM schedule s
+           JOIN schedule_event e ON e.schedule_id = s.id AND e.org_id = s.org_id
+           JOIN layout l ON l.id = e.layout_id AND l.org_id = e.org_id
+           JOIN layout_zone z ON z.layout_id = l.id AND z.org_id = l.org_id
+           WHERE s.org_id = app_org_id()
            UNION
-           SELECT z.org_id, z.layout_id, z.playlist_id
-           FROM layout_zone z WHERE z.org_id = app_org_id()
+           SELECT l.org_id, l.id, z.playlist_id
+           FROM layout l
+           JOIN layout_zone z ON z.layout_id = l.id AND z.org_id = l.org_id
+           WHERE l.org_id = app_org_id()
          )
          SELECT p.id, p.name, p.description, p.created_at, p.updated_at,
                 COALESCE(s.item_count, 0) AS item_count,
