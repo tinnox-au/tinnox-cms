@@ -1278,6 +1278,9 @@ from: CMS-206
 ### CMS-217
 from: CMS-206
 
+**Notes**
+- 29 Dec: Agreed, outsourced in two pull requests: remove, then add from a list. Reverses 'hidden, never removed' (plan 14.43). Emergency places can only be hidden; that a kind can be changed first is accepted. New rows need latitude and longitude and start hidden.
+
 ### CMS-218
 from: CMS-206
 
