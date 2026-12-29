@@ -332,7 +332,9 @@ describe('when to go on', () => {
   );
 
   it('clears later stops and all stop controls for a named emergency, a map tap while adding or either nearest request', () => {
-    const state = run([...trip, add(tea), add(books), next()]);
+    // An edit just before: its sentence must not stay in an emergency.
+    const state = run([...trip, add(tea), next(), add(books)]);
+    expect(message(state)).not.toBe('');
     for (const event of [
       to('aed-g'),
       add('first-aid-g'),

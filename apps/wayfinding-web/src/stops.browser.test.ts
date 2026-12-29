@@ -167,6 +167,13 @@ describe('the list under the route status', () => {
       byId('stop-picker').querySelector<HTMLButtonElement>(`button[data-ref="${ref}"]`)!.click();
     }
     expect(names()).toEqual([first, 'Toilets', 'Toilets']);
+    const details = ['stop-detail-1', 'stop-detail-2'].map((id) => byId(id).textContent);
+    expect(details[0]).toContain('Ground');
+    expect(details[1]).toContain('Level 1');
+    details.forEach((detail, index) => {
+      expect(byId(`stop-detail-${index + 1}`).checkVisibility()).toBe(true);
+      expect(byId(`remove-stop-${index + 1}`)).toHaveAccessibleDescription(detail);
+    });
     const line = byId('stop-message');
     for (let n = 0; n < 2; n += 1) {
       const before = line.firstChild;

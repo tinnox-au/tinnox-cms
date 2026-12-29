@@ -276,12 +276,20 @@ export function startApp(deps: AppDependencies): void {
         remove.type = 'button';
         remove.id = `remove-stop-${index}`;
         remove.setAttribute('aria-labelledby', `${remove.id} ${name.id}`);
+        // Two stops can have one name: the level, and what is near, tells them apart.
+        const place = placeOf(state.site, stop.ref);
+        const detail = el('span', {
+          className: 'trip-detail',
+          text: place === null ? '' : placeDetail(place),
+        });
+        detail.id = `stop-detail-${index}`;
+        remove.setAttribute('aria-describedby', detail.id);
         remove.addEventListener('click', () => {
           dispatch({ type: 'stop_removed', ref: stop.ref });
           afterEditButton().focus();
         });
         removeButtons.set(stop.ref, remove);
-        const label = el('span', {}, [name]);
+        const label = el('span', {}, [name, detail]);
         if (stop.current)
           label.append(el('span', { className: 'stop-current', text: 'Current stop' }));
         return el('li', {}, [el('div', { className: 'stop-row' }, [label, remove])]);
