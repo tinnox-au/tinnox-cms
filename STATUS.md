@@ -104,7 +104,6 @@ None.
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
-| CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #435 | 29 Dec |
 | CMS-261 | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | Michael 30 Dec | - | 30 Dec |
 | CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | - | 30 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
@@ -121,6 +120,7 @@ None.
 | CMS-257 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | Michael 29 Dec | #439 | 29 Dec |
 | CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | Michael 29 Dec | #440 | 29 Dec |
 | CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | Michael 29 Dec | #441 | 29 Dec |
+| CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #443 | 30 Dec |
 
 ## Done, last 14 days
 
