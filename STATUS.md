@@ -1517,3 +1517,4 @@ from: CMS-195
 
 **Notes**
 - 30 Dec: 1: while adding a stop, searching for defibrillator or first aid says 'No place matches that' though the map has one. 2: Next stop goes away indoors when a GPS trip's position is rougher than 50 m, or when Avoid steps is turned on at a stop.
+- 30 Dec: 3: a double tap on Next stop skips a stop, on Remove takes two away, with no undo. 4: adding a stop before a start is chosen closes 'Where are you?', and a tap on the map then replaces the destination.
