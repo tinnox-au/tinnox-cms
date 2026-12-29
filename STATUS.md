@@ -121,13 +121,13 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
-| CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
+| CMS-205 | 29 Dec | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
 | CMS-148 | 29 Dec | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | #269 |
 | CMS-79 | 29 Dec | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | #368 |
 | CMS-78 | 29 Dec | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | #285 |
@@ -1169,6 +1169,9 @@ from: CMS-189
 - 27 Dec: Michael, "Yes to all": Michael updates our ffprobe when the weekly check goes red; videos with a second H.264 video as chapters are refused. "Merge when green": the newly accepted files are fine.
 - 27 Dec: Not tested: a real Raspberry Pi, recordings straight from a phone, real DV, QDesign or AMR sound.
 - 27 Dec: Before screens play sound (CMS-242), add the AAC decoder back: without it a damaged AAC header goes unnoticed.
+
+**Evidence**
+PR 391 merged, all checks green: our own smaller ffprobe with the weekly check for ffmpeg fixes. Not released yet; the AAC decoder has to come back before sound goes live (noted on CMS-242)
 
 ### CMS-206
 from: CMS-112
