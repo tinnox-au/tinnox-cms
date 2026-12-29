@@ -37,6 +37,7 @@ const FOYER: PortalPlaylistSummary = {
   kinds: ['app'],
   holdsWebPage: true,
   previewMediaIds: [],
+  previewFit: null,
   assignedDisplayCount: 0,
   createdAt: T,
   updatedAt: T,

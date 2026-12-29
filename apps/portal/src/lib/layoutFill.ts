@@ -113,6 +113,7 @@ function summaryOf(id: string, { draft }: ZoneContent): PortalPlaylistSummary {
     previewMediaIds: [
       ...new Set(items.flatMap((item) => ('media' in item ? [item.media.id] : []))),
     ].slice(0, PLAYLIST_PREVIEW_COUNT),
+    previewFit: items.find((item) => 'media' in item)?.fit ?? null,
     assignedDisplayCount: 0,
     createdAt: now,
     updatedAt: now,

@@ -212,6 +212,7 @@ describe('createLayoutFill: what a zone shows before Save', () => {
       holdsWebPage: true,
       holdsWayfinding: false,
       previewMediaIds: [SUNRISE.id, FILM.id],
+      previewFit: null,
     });
     expect(fill.contentOf(key)?.draft.name).toBe('Mixed');
     expect(fill.contentOf(ID(1))).toBeNull();

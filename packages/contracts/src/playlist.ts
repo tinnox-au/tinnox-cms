@@ -258,6 +258,12 @@ export const PlaylistSummaryDtoSchema = z
     holdsTouchMap: z.literal(true).optional(),
     /** The first distinct media ids in play order, for the thumbnail mosaic. */
     previewMediaIds: z.array(MediaIdSchema).max(PLAYLIST_PREVIEW_COUNT),
+    /**
+     * The fit of the item that shows the first of `previewMediaIds`, for a picture drawn as a
+     * screen shows it (CMS-258). Null: the screen's own default fit, or no media. An answer without
+     * it (an API from before it) reads as null.
+     */
+    previewFit: FitModeSchema.nullable().default(null),
     /** How many displays have this playlist assigned. */
     assignedDisplayCount: z.number().int().nonnegative(),
     createdAt: UtcTimestampSchema,

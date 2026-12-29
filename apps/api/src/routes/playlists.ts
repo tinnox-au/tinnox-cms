@@ -148,6 +148,7 @@ interface SummaryRow extends PlaylistRow {
   has_wayfinding: boolean;
   has_touch_map: boolean;
   preview_media_ids: string[];
+  preview_fit: FitMode | null;
   assigned_display_count: string;
 }
 
@@ -353,6 +354,10 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                             GROUP BY i.media_id) f
                       ORDER BY f.first_position
                       LIMIT $1)::text[] AS preview_media_ids,
+                (SELECT i.fit FROM playlist_item i
+                 WHERE i.playlist_id = p.id AND i.org_id = p.org_id AND i.media_id IS NOT NULL
+                 ORDER BY i.position
+                 LIMIT 1) AS preview_fit,
                 (SELECT count(*) FROM display d
                  WHERE d.assigned_playlist_id = p.id AND d.org_id = p.org_id)
                   AS assigned_display_count
@@ -398,6 +403,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             kinds: PLAYLIST_ITEM_KINDS.filter((kind) => present[kind]),
             ...(r.has_touch_map ? { holdsTouchMap: true as const } : {}),
             previewMediaIds: r.preview_media_ids,
+            previewFit: r.preview_fit,
             assignedDisplayCount: bigintToNumber(r.assigned_display_count),
             createdAt: iso(r.created_at),
             updatedAt: iso(r.updated_at),

@@ -36,6 +36,7 @@ function playlists(...entries: [number, string][]): PlaylistSummaryDto[] {
     totalDurationMs: 0,
     kinds: [],
     previewMediaIds: [],
+    previewFit: null,
     assignedDisplayCount: 0,
     createdAt: '2026-11-29T03:00:00.000Z',
     updatedAt: '2026-11-29T03:00:00.000Z',

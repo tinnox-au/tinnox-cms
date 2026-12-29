@@ -830,6 +830,7 @@ describe('the playlists a select lists', () => {
       totalDurationMs: 0,
       kinds: [],
       previewMediaIds: [],
+      previewFit: null,
       assignedDisplayCount: 0,
       createdAt: T,
       updatedAt: T,

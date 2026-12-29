@@ -35,6 +35,7 @@ const playlist = (id: string, name: string): PlaylistSummaryDto => ({
   totalDurationMs: 8_000,
   kinds: ['image'],
   previewMediaIds: [],
+  previewFit: null,
   assignedDisplayCount: 0,
   createdAt: T,
   updatedAt: T,

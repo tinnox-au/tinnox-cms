@@ -26,6 +26,7 @@ export function summary(
     totalDurationMs: 60_000,
     kinds: ['image'],
     previewMediaIds: [],
+    previewFit: null,
     assignedDisplayCount: 0,
     createdAt: T,
     updatedAt: T,

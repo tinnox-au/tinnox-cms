@@ -166,6 +166,7 @@ const summary: PlaylistSummaryDto = {
   totalDurationMs: 8000,
   kinds: ['image'],
   previewMediaIds: [MEDIA],
+  previewFit: null,
   assignedDisplayCount: 1,
   createdAt: AT,
   updatedAt: AT,
