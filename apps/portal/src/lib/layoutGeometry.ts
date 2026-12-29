@@ -28,6 +28,11 @@ export function percentText(units: number): string {
   return String(units / 100);
 }
 
+/** "85%": `part` of `whole`, for a stylesheet. */
+export function cssPercent(part: number, whole: number): string {
+  return `${String((part / whole) * 100)}%`;
+}
+
 /** "33.33" gives 3333; null unless 0 to 100 with at most two decimals. */
 export function unitsFromPercentText(text: string): number | null {
   const value = parseStepperValue(text);
