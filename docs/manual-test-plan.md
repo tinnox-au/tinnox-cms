@@ -637,6 +637,7 @@ Open **Layouts**.
 
 - [ ] "No layouts yet" with the explanation and **Create layout**.
 - [ ] Press **Create layout**. Submit with nothing chosen: "Enter a name.", "Choose a playlist for the main zone.", "Choose a playlist for the band."
+- [ ] Choose **Main zone and two zones beside it**: the fields read "Main zone playlist", "Zone 2 playlist (top right)" and "Zone 3 playlist (bottom right)", and the sentence about the band goes without anything moving. Choose **Main zone and a band along the bottom** again.
 - [ ] Name `Lobby with ticker`, **Main zone playlist** `Main loop`, **Band playlist** `Ticker band` (the hint under the starting shapes recommends a Ticker or Text app for the band). Create: toast "Layout created"; the editor opens.
 
 ### T12.2 The editor and preview

@@ -241,7 +241,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 ### 4.10 The preset
 
-- The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shapes (`lib/startingShapes.ts`; CMS-173, CMS-202) are not presets, so the editor shows no Band height field for them. The one exception is two halves, one above the other: those zones are a band of 50 %, so the editor and the list call the bottom half "Band".
+- The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shapes (`lib/startingShapes.ts`; CMS-173, CMS-202) are not presets, so the editor shows no Band height field for them. The one exception is two halves, one above the other: those zones are a band of 50 %, so the editor calls the bottom half "Band", and so does the create dialog, which takes the names of the zones from the same function (`zoneLabel`; CMS-257).
 - **The preset is worked out from the zones.** This happens after a drag, at the end of a run of arrow keys (4.20), after a menu action, after the zones that touched a typed edge are moved with it (4.6), after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
 - It is never worked out while someone types in an edge field. The first edge keystroke sets `bandPercent` to null at once. So the Band height field never jumps in above the field being typed in.
 - What follows:
