@@ -19,7 +19,7 @@ import {
   type SessionView,
   type TravelMode,
 } from './core/session.ts';
-import { pickerLevels, placeDetail } from './core/places.ts';
+import { pickerGroups, placeDetail } from './core/places.ts';
 import { checkSite } from './core/site.ts';
 import { DEVELOPER_TEXT } from './developer-text.ts';
 import { stepsSignature } from './core/steps.ts';
@@ -70,6 +70,21 @@ export interface AppDependencies {
 }
 
 const TICK_MS = 1000;
+
+/**
+ * Once the page has its new layout, move only the list, leaving the page and focus alone. The
+ * building's heading comes with the button when both fit: two buildings may each have a "G".
+ */
+function revealLevel(list: HTMLElement, button: HTMLButtonElement): void {
+  requestAnimationFrame(() => {
+    const frame = list.getBoundingClientRect();
+    const row = button.getBoundingClientRect();
+    const groupTop = button.closest('.level-group')?.getBoundingClientRect().top ?? row.top;
+    const top = row.bottom - groupTop <= frame.height ? groupTop : row.top;
+    if (top < frame.top) list.scrollTop -= Math.ceil(frame.top - top);
+    else if (row.bottom > frame.bottom) list.scrollTop += Math.ceil(row.bottom - frame.bottom);
+  });
+}
 
 /** Said while the phone reports no network and there is a map: all it needs is in the page. */
 const OFFLINE =
@@ -467,6 +482,13 @@ export function startApp(deps: AppDependencies): void {
     // The map is drawn again only when something it shows has changed, not on every tick.
     const stale = view.marker?.stale ?? null;
     if (mapView !== null && (drawnState !== state || drawnStale !== stale)) {
+      if (
+        drawnState?.shownLevel !== view.shownLevelRef &&
+        levelPicker.classList.contains('is-grouped')
+      ) {
+        const button = levelButtonByRef.get(view.shownLevelRef ?? '');
+        if (button) revealLevel(levelPicker, button);
+      }
       mapView.show(view);
       drawnState = state;
       drawnStale = stale;
@@ -743,19 +765,44 @@ export function startApp(deps: AppDependencies): void {
     });
     stopPicker.setClosable(true);
     stopHost.replaceChildren(stopPicker.element);
-    // The level picker: every level by name, the short name as a hint, in `pickerLevels` order.
+    // With at most one building the buttons stay directly in the Level group.
+    const groups = pickerGroups(site.levels);
+    const grouped = groups.length > 1;
+    levelPicker.classList.toggle('is-grouped', grouped);
     levelButtonByRef.clear();
     levelButtons.replaceChildren(
-      ...pickerLevels(site.levels).map((level) => {
-        const button = el('button', { className: 'level' }, [
-          el('span', { className: 'level-name', text: level.label }),
-          el('span', { className: 'level-hint', text: level.shortName }),
-        ]);
-        button.type = 'button';
-        button.setAttribute('aria-pressed', 'false');
-        button.addEventListener('click', () => dispatch({ type: 'level_shown', ref: level.ref }));
-        levelButtonByRef.set(level.ref, button);
-        return button;
+      ...groups.flatMap(({ name, levels }, index): HTMLElement[] => {
+        const buttons = levels.map((level) => {
+          const shared =
+            grouped &&
+            levels.some(
+              (other) => other !== level && other.name.toLowerCase() === level.name.toLowerCase(),
+            );
+          const wide = grouped && !shared ? level.name : level.label;
+          const button = el('button', { className: 'level' }, [
+            el('span', { className: 'level-name', text: wide }),
+            el('span', { className: 'level-hint', text: level.shortName }),
+          ]);
+          button.type = 'button';
+          if (wide !== level.label)
+            button.setAttribute('aria-label', `${level.label}, ${level.shortName}`);
+          button.setAttribute('aria-pressed', 'false');
+          button.addEventListener('click', () => dispatch({ type: 'level_shown', ref: level.ref }));
+          levelButtonByRef.set(level.ref, button);
+          return button;
+        });
+        if (!grouped) return buttons;
+        const group = el('div', { className: 'level-group' });
+        group.setAttribute('role', 'group');
+        if (name === null) group.setAttribute('aria-label', 'Other levels');
+        else {
+          const heading = el('h4', { text: name });
+          heading.id = `level-building-${index}`;
+          group.setAttribute('aria-labelledby', heading.id);
+          group.append(heading);
+        }
+        group.append(el('div', { className: 'level-buttons' }, buttons));
+        return [group];
       }),
     );
     levelPicker.hidden = site.levels.length < 2;

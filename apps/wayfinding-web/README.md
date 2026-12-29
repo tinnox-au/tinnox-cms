@@ -142,10 +142,16 @@ keyboard, or a screen reader.
 
 - **Status** (announced): what to choose, the route to a place and where it starts, why there is
   no route, "You have arrived", GPS and wake-lock notes. The route length is not announced.
-- **Map**, with a **level picker** above it (shown when the map has more than one level): a
-  button for each level in ordinal order, its name with the short name as a hint. The map shows
-  one level at a time: its areas, paths and places, the route on that level, and where the route
-  changes level. A line under the picker says which level is shown, and where the route
+- **Level buttons** over the map, when there is more than one level. A phone shows short names
+  in one column, a wide screen whole names in rows. With at most one building the indoor levels
+  come first, highest first, then the outdoor ones. When the public levels belong to several
+  buildings, each building has a heading, in name order, with its levels below it, highest first
+  including a roof deck. Levels with no building come last. The page opens on the first building
+  with an indoor ground floor unless a route, position or shared address decides it. With several
+  buildings the list scrolls to the level shown when it changes, with its building's heading when
+  both fit, and places and directions give the building too, for example "Level 2, East Building".
+- **Map** showing one level at a time, its areas, paths and places, the route on that level, and
+  where the route changes level. A line under the picker says which level is shown, and where the route
   continues ("Your route continues on Level 2 by the lift, Lift A", "comes from Ground"; "not on
   this level" with where it starts). The map stays on the level the person chose while fixes
   come and go; it goes to the first step's level only when the start, the destination or the

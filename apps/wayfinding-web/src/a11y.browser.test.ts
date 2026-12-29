@@ -9,6 +9,7 @@ import { expectAccessible, usePageDocument } from './a11y.test-support.ts';
 import { startWhole } from './app.test-support.ts';
 import type { AppDependencies } from './app.ts';
 import { addStop } from './centre.test-support.ts';
+import { twoBuildings } from './core/buildings.test-support.ts';
 import { parseFragment } from './core/fragment.ts';
 import { checkSite } from './core/site.ts';
 import type { LinkLoad } from './platform/page-source.ts';
@@ -113,6 +114,19 @@ const STATES: readonly (readonly [string, () => Promise<void>])[] = [
       byId('share').click();
       await vi.waitFor(() => expect(byId('share-note').hidden).toBe(false));
       byId('about').setAttribute('open', '');
+    },
+  ],
+  [
+    'a route between two buildings',
+    async () => {
+      const result = checkSite({ kind: 'v2', document: twoBuildings() });
+      if (!result.ok) throw new Error(result.faults.join('\n'));
+      await open('&from=east-2-office&to=west-1-toilet&step-free=1', {
+        ...LINK,
+        checked: result.checked,
+      });
+      expect(status()).toBe('Route to Toilets');
+      expect(byId('level-picker').querySelectorAll('[role="group"]')).toHaveLength(3);
     },
   ],
   [
