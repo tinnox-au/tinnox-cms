@@ -247,6 +247,7 @@ export function startApp(deps: AppDependencies): void {
   };
 
   const renderStops = (view: SessionView) => {
+    const losingNext = !view.canAdvance && document.activeElement === nextStop;
     addStop.hidden = !view.canAddStop;
     nextStop.hidden = !view.canAdvance;
     setLine(stopNote, view.stopNote);
@@ -259,7 +260,11 @@ export function startApp(deps: AppDependencies): void {
     }
     // A fix or a tick must not replace a button that has the focus.
     const signature = JSON.stringify(view.stops);
-    if (signature === stopSignature) return;
+    if (signature === stopSignature) {
+      // The same trip, but a fix took the route away. The current stop can still be removed.
+      if (losingNext) stops.querySelector('button')?.focus();
+      return;
+    }
     stopSignature = signature;
     stops.hidden = view.stops.length === 0;
     removeButtons.clear();
@@ -610,6 +615,7 @@ export function startApp(deps: AppDependencies): void {
     const picker =
       which === 'start' ? startPicker : which === 'stop' ? stopPicker : destinationPicker;
     if (pickerShown(opened, state) === which) picker?.focus(which === 'stop');
+    else if (which === 'stop') addStop.focus();
   };
 
   /**

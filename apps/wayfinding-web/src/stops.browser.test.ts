@@ -118,6 +118,11 @@ describe('the list under the route status', () => {
       expect(byId('stop-picker').querySelector('button.place')).toBeNull();
     }
     await button('Close').click();
+    // A tap need not focus a button (WebKit). Toggling it closed also returns focus.
+    byId('add-stop').click();
+    focused(byId('stop-search'));
+    byId('add-stop').click();
+    focused(byId('add-stop'));
     addStop('Orbit Toys');
     const note = byId('stop-note');
     expect(note.closest('[role="status"], [aria-live], [role="alert"]')).toBeNull();
@@ -268,6 +273,31 @@ describe('on the way to a stop', () => {
     expect(byId('start-name').textContent).toBe(start);
     expect(byId('status').textContent).toBe('Route to Orbit Toys');
     expect(shown('steps-panel')).toBe(true);
+  });
+
+  it('moves focus to Remove if a fix takes away the route while Next stop has focus', async () => {
+    let send: (fix: Fix) => void = () => undefined;
+    await withoutMap(
+      {
+        positionWatch: {
+          start: (onFix) => {
+            send = onFix;
+            return () => undefined;
+          },
+        },
+      },
+      LINK,
+      `&to=${refOf(first)}`,
+    );
+    await button('Use my position (GPS)').click();
+    const [lon, lat] = placeCalled('Main Gate').geometry.coordinates;
+    send({ lon, lat, at: 1000, accuracyM: 5 });
+    addStop('Orbit Toys');
+    byId('next-stop').focus();
+    focused(byId('next-stop'));
+    send({ lon: 135.02, lat: -30.02, at: 2000, accuracyM: 5 });
+    expect(shown('next-stop')).toBe(false);
+    focused(button(`Remove ${first}`).element());
   });
 
   it('adds with a map tap, keeps the map still on removal, replaces from the map and gives an emergency priority', async () => {
