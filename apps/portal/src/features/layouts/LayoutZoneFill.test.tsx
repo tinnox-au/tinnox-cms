@@ -270,6 +270,50 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     expect(reread).toHaveBeenCalled();
   });
 
+  it('gives all that is chosen one fit, seen in the preview at once and saved (CMS-258)', async () => {
+    const screen = await openEditor();
+    const fit = (id: string) => screen.getByTestId(`layout-fill-fit-${id}`);
+    const whole = () =>
+      screen
+        .getByTestId('layout-preview-zone-0')
+        .element()
+        .querySelector('.tx-thumb')
+        ?.classList.contains('tx-thumb--contain');
+    await opener(screen).click();
+    await expect.element(fit('default')).toBeChecked();
+    for (const name of ['Clock 7', 'sunrise.png', 'film.mp4']) await file(screen, name).click();
+    await confirm(screen).click();
+    await closed(screen);
+    // The Default fit of a new screen.
+    await expect.poll(whole).toBe(true);
+
+    await opener(screen).click();
+    await fit('cover').click();
+    await expect.element(dialog(screen)).toMatchTextContent('Fills the frame, edges may be cut.');
+    await confirm(screen).click();
+    await closed(screen);
+    await expect.poll(whole).toBe(false);
+    await opener(screen).click();
+    await expect.element(fit('cover')).toBeChecked();
+    await dialog(screen).getByRole('button', { name: 'Cancel' }).click();
+    await closed(screen);
+    // Another zone starts with its own choice.
+    await opener(screen, 1).click();
+    await expect.element(fit('default')).toBeChecked();
+    await dialog(screen).getByRole('button', { name: 'Cancel' }).click();
+    await closed(screen);
+
+    await save(screen);
+    await isUnsaved(screen, false);
+    expect(api.replacePlaylist.mock.calls.map(([, { items }]) => items)).toEqual([
+      [
+        { appId: CLOCK.id, durationMs: 10_000 },
+        { mediaId: SUNRISE.id, durationMs: 7000, fit: 'cover' },
+        { mediaId: FILM.id, durationMs: null, fit: 'cover' },
+      ],
+    ]);
+  });
+
   it('is one step for Undo and Redo; an undone choice makes no playlist', async () => {
     const screen = await openEditor();
     await fillZone(screen, ['sunrise.png']);

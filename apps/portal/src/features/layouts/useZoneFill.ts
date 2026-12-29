@@ -1,6 +1,12 @@
+import type { FitMode } from '@tinnox/contracts';
 import { useState } from 'react';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
-import { NOTHING_CHOSEN, zoneContentName, type ZoneContent } from '../../lib/layoutFill.ts';
+import {
+  NOTHING_CHOSEN,
+  withFit,
+  zoneContentName,
+  type ZoneContent,
+} from '../../lib/layoutFill.ts';
 import { itemName, removeItem } from '../../lib/playlistDraft.ts';
 import {
   addedAnnouncement,
@@ -35,6 +41,8 @@ export interface ZoneFill {
   readonly zone: number;
   /** What is chosen, in the order it plays. */
   readonly draft: EditorDraft;
+  /** The one fit of all that is chosen; null for "Screen default". */
+  readonly fit: FitMode | null;
   /** Why a playlist cannot be made of it, found when it was to be used. */
   readonly problem: string | null;
   /** For a live region; `seq` tells the same words said twice apart. */
@@ -44,6 +52,7 @@ export interface ZoneFill {
   /** Where the file or app went, or null when it was refused. */
   readonly add: (entry: LibraryEntry) => number | null;
   readonly removeLast: () => void;
+  readonly chooseFit: (fit: FitMode | null) => void;
   readonly use: () => void;
 }
 
@@ -63,6 +72,7 @@ export function useZoneFill({
   const { limits } = useSession();
   const [at, setAt] = useState({ opened: false, zone: 0 });
   const [draft, setDraft] = useState(NOTHING_CHOSEN);
+  const [fit, setFit] = useState<FitMode | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState({ text: '', seq: 0 });
 
@@ -75,10 +85,13 @@ export function useZoneFill({
   return {
     ...at,
     draft,
+    fit,
     problem,
     announcement,
     open: (zone) => {
-      setDraft(contentOf(zone)?.draft ?? NOTHING_CHOSEN);
+      const content = contentOf(zone);
+      setDraft(content?.draft ?? NOTHING_CHOSEN);
+      setFit(content?.fit ?? null);
       setProblem(null);
       setAnnouncement({ text: '', seq: 0 });
       setAt({ opened: true, zone });
@@ -101,6 +114,7 @@ export function useZoneFill({
         removedAnnouncement(itemName(last), draft.items.length),
       );
     },
+    chooseFit: setFit,
     use: () => {
       if (!at.opened || draft.items.length === 0) return;
       // The zone's own content of before gives way, so its name is free: unless another zone holds
@@ -111,7 +125,10 @@ export function useZoneFill({
       const taken = [...stored, ...playlists.filter(({ id }) => kept || id !== replaced)].map(
         ({ name }) => name,
       );
-      const named = { ...draft, name: zoneContentName(draft.items, layoutName, taken) };
+      const named = {
+        ...withFit(draft, fit),
+        name: zoneContentName(draft.items, layoutName, taken),
+      };
       const checked = validateEditorDraft(named, limits);
       if (!checked.ok) {
         const [first] = listProblems(named, checked.errors);
@@ -121,7 +138,7 @@ export function useZoneFill({
       setAt({ ...at, opened: false });
       // The same again is the same content: a playlist may have been made of it already.
       if (JSON.stringify(before?.body.items) === JSON.stringify(checked.value.items)) return;
-      onUse(at.zone, { draft: named, body: checked.value });
+      onUse(at.zone, { draft: named, fit, body: checked.value });
     },
   };
 }

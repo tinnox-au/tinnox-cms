@@ -1,12 +1,16 @@
+import { zoneFitHint } from '../../lib/layoutFill.ts';
 import { zoneInSentence } from '../../lib/layouts.ts';
 import { countLabel } from '../../lib/listView.ts';
 import { itemName } from '../../lib/playlistDraft.ts';
+import { FIT_CHOICES } from '../../lib/playlistEditor.ts';
 import { useSession } from '../../session/AuthenticatedSession.tsx';
-import { Banner, Button, Dialog, Truncate } from '../../ui/index.ts';
+import { Banner, Button, Dialog, FieldGroup, Segmented, Truncate } from '../../ui/index.ts';
 import { LibraryCard } from '../playlists/editor/LibraryCard.tsx';
 import { useLibrary } from '../playlists/editor/useLibrary.ts';
 import type { ZoneFill } from './useZoneFill.ts';
 import './layouts.css';
+
+const FIT_OPTIONS = FIT_CHOICES.map(({ id, label }) => ({ value: id, label }));
 
 export interface LayoutZoneFillProps {
   readonly fill: ZoneFill;
@@ -32,7 +36,8 @@ function Library({ fill }: { readonly fill: ZoneFill }) {
 /**
  * Chooses the media and apps a zone plays, from the playlist editor's own library: each press adds
  * one, in the order they play. What it does is in `useZoneFill`. The footer counts them on one line
- * and names the last, which "Remove last" takes back, so that a choice moves neither button.
+ * and names the last, which "Remove last" takes back, so that a choice moves neither button. One fit
+ * goes for all of it.
  */
 export function LayoutZoneFill({ fill, label }: LayoutZoneFillProps) {
   const count = fill.draft.items.length;
@@ -88,6 +93,17 @@ export function LayoutZoneFill({ fill, label }: LayoutZoneFillProps) {
             {fill.problem}
           </Banner>
         )}
+        <FieldGroup legend="Fit of images, videos and documents" hint={zoneFitHint(fill.fit)}>
+          <Segmented
+            label="Fit"
+            options={FIT_OPTIONS}
+            value={fill.fit ?? 'default'}
+            onChange={(id) => {
+              fill.chooseFit(id === 'default' ? null : id);
+            }}
+            testId="layout-fill-fit"
+          />
+        </FieldGroup>
         <Library fill={fill} />
       </div>
     </Dialog>

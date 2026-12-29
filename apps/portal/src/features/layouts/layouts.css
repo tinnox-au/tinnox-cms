@@ -829,6 +829,11 @@
   .tx-dialog__footer-start:has(> .tx-layout-fill__chosen) {
     flex-basis: 100%;
   }
+
+  /* What a fit does takes one line or two: room for two, so a choice does not move the library. */
+  .tx-layout-fill .tx-field__hint {
+    min-block-size: 36px;
+  }
 }
 
 /* Too short for the title, the footer and a file between them (a page at 400 %): all of it scrolls. */

@@ -365,6 +365,7 @@ A zone still holds one playlist, so the database, the API, the manifest and the 
 - **The name** says the content first and then the layout: "sunrise.jpg and 2 more · Foyer", cut to the limit of a name, with " (2)" when a playlist has that name. A select and a zone's label cut the end of a long name, so what tells two apart comes first. The zone is left out, because its label changes ("Make main zone").
 - **Several items, no order or lengths.** One item only would make every zone of two pictures a trip to the playlist editor. Order by hand, lengths, transitions and random order stay there, one press away once the layout is saved.
 - **A refusal of the content** (a file deleted since it was chosen, web pages switched off) shows at each zone that holds it, names the item, and keeps the choice.
+- **One fit for all of it (CMS-258):** "Screen default", "Contain" or "Cover", the playlist editor's own words, over the library. It is given to every image, video and document when they are used, and the preview shows it at once. Apps, web pages and maps have no fit. A document has no "Screen default" either, so it is then whole, as when it is added to a playlist, and the hint says so. A fit for one item alone stays in the playlist editor.
 - A Viewer gets no button and no dialog. While a save is on its way the button does nothing.
 
 The rules are in `lib/layoutFill.ts` and `useZoneFill.ts`, the markup in `LayoutZoneFill.tsx`.

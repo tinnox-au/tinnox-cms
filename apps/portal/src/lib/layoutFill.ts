@@ -11,6 +11,7 @@ import {
   NameSchema,
   PLAYLIST_ITEM_KINDS,
   PLAYLIST_PREVIEW_COUNT,
+  type FitMode,
   type LayoutInput,
   type PlaylistDto,
   type PlaylistInput,
@@ -20,7 +21,7 @@ import type { StoredVersion } from '../api/endpoints.ts';
 import type { PortalPlaylistSummary } from '../api/playlistSummary.ts';
 import type { LayoutDraft, LayoutErrors } from './layouts.ts';
 import { itemName, type DraftItem } from './playlistDraft.ts';
-import { editorIsDirty, type EditorDraft } from './playlistEditor.ts';
+import { editorIsDirty, FIT_CHOICES, type EditorDraft } from './playlistEditor.ts';
 
 /** The draft of the playlist to be made: no items, and the playback options a new playlist has. */
 export const NOTHING_CHOSEN: EditorDraft = {
@@ -34,6 +35,8 @@ export const NOTHING_CHOSEN: EditorDraft = {
 /** What was chosen for a zone: the playlist to make of it, and its body as the checks passed it. */
 export interface ZoneContent {
   readonly draft: EditorDraft;
+  /** The one fit chosen for all of it (`withFit`), for the dialog when it opens again. */
+  readonly fit: FitMode | null;
   readonly body: PlaylistInput;
 }
 
@@ -86,6 +89,29 @@ export function zoneContentName(
     const name = nameOf(n === 1 ? '' : ` (${String(n)})`);
     if (!used.has(name.toLowerCase())) return name;
   }
+}
+
+/**
+ * The draft with one fit for all it holds (CMS-258), null for "Screen default". An app, a web page
+ * and a map have no fit. A document has no "Screen default": it is whole, as when it was added.
+ */
+export function withFit(draft: EditorDraft, fit: FitMode | null): EditorDraft {
+  return {
+    ...draft,
+    items: draft.items.map((item) =>
+      item.source === 'media'
+        ? { ...item, fit }
+        : item.source === 'document'
+          ? { ...item, fit: fit ?? 'contain' }
+          : item,
+    ),
+  };
+}
+
+/** What a fit does to what is chosen for a zone, under the choice. */
+export function zoneFitHint(fit: FitMode | null): string {
+  const hint = FIT_CHOICES.find((choice) => choice.value === fit)?.hint ?? '';
+  return `${hint}.${fit === null ? ' Documents are shown whole.' : ''}`;
 }
 
 /** What the list of playlists will say of it, for the select, the preview and the zones' notices. */
