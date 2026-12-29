@@ -15,6 +15,7 @@ import {
   edgeFromPixels,
   edgeInPixels,
   edgeMessage,
+  edgeOffer,
   fillZone,
   filterLayoutList,
   LAYOUT_SORT_ACCESSORS,
@@ -53,7 +54,7 @@ import {
   usedBySchedulesLabel,
   type LayoutDraft,
 } from './layouts.ts';
-import { unitsFromPercentText } from './layoutGeometry.ts';
+import { unitsFromPercentText, type Side } from './layoutGeometry.ts';
 import { sortRows } from './listView.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 import { descriptionProblem } from './playlistEditor.ts';
@@ -467,6 +468,45 @@ describe('the draft', () => {
         { id: CLOCK, kinds: ['image', 'video'] },
       ]),
     ).toBe(2);
+  });
+});
+
+describe('edgeOffer: the zones that touched an edge before it was typed', () => {
+  const LANDSCAPE = { area: { width: 1920, height: 1080 }, min: MIN };
+  const draftOf = (zones: LayoutDto['zones']) => layoutDraftFromDto(layout(1, { zones }));
+  const offer = (zones: LayoutDto['zones'], index: number, side: Side, text: string) =>
+    edgeOffer(zones, withEdge(draftOf(zones), index, side, text), index, side, LANDSCAPE);
+
+  it('names one zone, several, and the main zone, in the editor’s own words', () => {
+    const two = layout(1).zones;
+    expect(offer(two, 0, 'bottom', '80')).toMatchObject({
+      text: 'Move zone 2 with it',
+      done: 'Zone 2 moved with the bottom edge of the main zone',
+    });
+    expect(offer(two, 1, 'top', '80')).toMatchObject({
+      text: 'Move the main zone with it',
+      done: 'The main zone moved with the top edge of zone 2',
+    });
+    expect(offer(CUSTOM_ZONES, 0, 'bottom', '75')?.text).toBe('Move zones 2 and 3 with it');
+    expect(offer(CUSTOM_ZONES, 2, 'top', '75')).toMatchObject({
+      text: 'Move the main zone and zone 2 with it',
+      done: 'The main zone and zone 2 moved with the top edge of zone 3',
+    });
+  });
+
+  it('gives the boxes with every edge at exactly the value typed', () => {
+    expect(offer(CUSTOM_ZONES, 0, 'bottom', '72.92')?.boxes).toMatchObject([
+      { x: 0, y: 0, width: 5000, height: 7292 },
+      { x: 5000, y: 0, width: 5000, height: 7292 },
+      { x: 0, y: 7292, width: 10_000, height: 2708 },
+    ]);
+  });
+
+  it('is null while the edge does not read, has not moved, or cannot stop there', () => {
+    for (const text of ['', '72.923', '72px', '80', '080', '100', '0']) {
+      expect(offer(CUSTOM_ZONES, 0, 'bottom', text), text).toBeNull();
+    }
+    expect(offer(CUSTOM_ZONES, 0, 'left', '5')).toBeNull();
   });
 });
 

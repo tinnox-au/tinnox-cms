@@ -33,6 +33,7 @@ import {
   percentText,
   pixelsOf,
   splitBox,
+  takenAlong,
   unitsFromPercentText,
   unitsFromPixels,
   type leastSize,
@@ -437,6 +438,49 @@ function zoneLabels(draft: LayoutDraft): readonly string[] {
 export function zoneInSentence(label: string): string {
   const lower = label.toLowerCase();
   return lower === 'main zone' || lower === 'band' ? `the ${lower}` : lower;
+}
+
+const NAME_LIST = new Intl.ListFormat('en-AU', { style: 'long', type: 'conjunction' });
+
+/** "zone 2", "zones 2 and 3", "the main zone and zone 3": zones named together in a sentence. */
+function zonesInSentence(labels: readonly string[]): string {
+  const names = labels.map(zoneInSentence);
+  return names.length > 1 && names.every((name) => name.startsWith('zone '))
+    ? `zones ${NAME_LIST.format(names.map((name) => name.slice('zone '.length)))}`
+    : NAME_LIST.format(names);
+}
+
+/** What the editor offers after an edge was typed away from the zones that touched it. */
+export interface EdgeOffer {
+  /** "Move zones 2 and 3 with it" */
+  readonly text: string;
+  /** "Zones 2 and 3 moved with the right edge of the main zone": the Undo step, and what is said. */
+  readonly done: string;
+  readonly boxes: readonly LayoutBox[];
+}
+
+/**
+ * To take along the zones that touched edge `side` of zone `index` in `start`, the boxes before
+ * it was typed (`takenAlong`). Null while the edge does not read, and when a drag could not leave
+ * it exactly where it was typed.
+ */
+export function edgeOffer(
+  start: readonly LayoutBox[],
+  draft: LayoutDraft,
+  index: number,
+  side: Side,
+  limits: { readonly area: NamedArea['area']; readonly min: PerAxis },
+): EdgeOffer | null {
+  const to = unitsFromPercentText(draft.zones[index]?.[side] ?? '');
+  const taken = to === null ? null : takenAlong(start, index, side, to, limits);
+  if (taken === null) return null;
+  const labels = zoneLabels(draft);
+  const zones = zonesInSentence(taken.zones.map((at) => labels[at] ?? ''));
+  return {
+    text: `Move ${zones} with it`,
+    done: `${zones.charAt(0).toUpperCase()}${zones.slice(1)} moved with the ${side} edge of ${zoneInSentence(labels[index] ?? '')}`,
+    boxes: taken.boxes,
+  };
 }
 
 export const OVERLAPS = 'Overlaps ';
