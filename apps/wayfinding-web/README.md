@@ -151,9 +151,20 @@ keyboard, or a screen reader.
   come and go; it goes to the first step's level only when the start, the destination or the
   way of travelling changes. North is always up; names appear on the map when zoomed in,
   and a start and destination always. A tap on a place's marker, or inside a shop, chooses it:
-  as the start while the start's picker is open, else as the destination. The markers are
-  buttons too: one stop of the Tab key, the arrow keys between those in sight, Enter or a screen
+  as the start while the start's picker is open, as a later stop while "Add a stop" is open,
+  otherwise as the destination. The markers are buttons too: one stop of the Tab key,
+  the arrow keys between those in sight, Enter or a screen
   reader's press to choose. A finger or a mouse on one is the map's (it pans from there too).
+- **Stops** sit below the status in the sheet. After choosing a destination, use **Add a stop**
+  to choose up to five stops in all, in visiting order. With two or more, a numbered list marks
+  the current stop and lets you remove any stop. Choosing another destination replaces the
+  current stop. Swap is unavailable while there are later stops. Asking for the nearest
+  defibrillator or first aid, or choosing an emergency place, clears the later stops.
+- **Next stop** starts the next route only when pressed. A place start moves to the stop just
+  left. A GPS start stays on the same outdoor level and falls back to that stop, including when
+  the last fix is over 10 seconds old at the press. The page works out the route, distance and
+  time for the current stop only. If a later stop has no route, you find out when it becomes
+  current. Remove it to keep the same start and try the next stop.
 - **Directions**: the route's steps as an ordered list, each rendered from the directions'
   `parts` (our words as text, each name from the map in its own bold, quoted element, so a name
   never reads as an instruction; never HTML), with the level it is on. Choosing a step shows its
@@ -215,7 +226,8 @@ keyboard, or a screen reader.
   mode), all on its own origin
   (`connect-src 'self'`).
 - Nothing is stored: no cookie, no localStorage, sessionStorage or IndexedDB, no service worker.
-  Closing the tab forgets everything.
+  The stop list stays in memory, out of the address and browser history. Reloading forgets the
+  stops. Closing the tab forgets everything.
 - No analytics, no error reporting, no fonts or tiles from anywhere else. The map style names no
   URL: no tiles, sprite or glyphs. Place names are DOM elements whose text is set with
   `textContent`.
@@ -391,7 +403,8 @@ Caddy profile, Remove Profile. On the Mac, deleting
   map" (`index.html`; the draft text is `docs/wayfinding-privacy-draft.md`).
 - **"Share this route"** (CMS-207), beside the summary of a walking or step-free route: the link's
   address with `from`, `to` and `step-free`, to the phone's share sheet, else copied. A start at
-  the phone's position is left out, and the page says so. None for a vehicle, for the nearest
+  the phone's position is left out, and the page says so. With later stops, the page says that
+  only the route to the current stop was shared or copied. None for a vehicle, for the nearest
   defibrillator or first aid, or in the files mode.
 - **With no internet** (CMS-208) an open page goes on: it asks for nothing after its map is drawn
   (`offline.browser.test.ts`), and says that it still works and is not to be reloaded, where that

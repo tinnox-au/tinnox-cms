@@ -96,3 +96,16 @@ export async function drawn(part?: DOMRect): Promise<ImageData> {
   context.drawImage(image, -box.left - scrollX, -box.top - scrollY);
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
+
+/** Opens the stop picker and chooses a place by name. */
+export function addStop(name: string): void {
+  byId('add-stop').click();
+  const input = byId('stop-search') as HTMLInputElement;
+  input.value = name;
+  input.dispatchEvent(new Event('input'));
+  const result = [...byId('stop-picker').querySelectorAll<HTMLButtonElement>('button.place')].find(
+    (button) => button.querySelector('.place-name')?.textContent === name,
+  );
+  if (!result?.checkVisibility()) throw new Error(`no visible result for ${name}`);
+  result.click();
+}

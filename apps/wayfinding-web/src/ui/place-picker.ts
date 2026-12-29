@@ -62,8 +62,8 @@ export interface PlacePicker {
   }): void;
   /** Whether the close button is offered (there is something to go back to). */
   setClosable(closable: boolean): void;
-  /** Moves the focus to the search box. */
-  focus(): void;
+  /** Moves the focus to the search box, optionally starting a fresh search. */
+  focus(clearSearch?: boolean): void;
 }
 
 function placeButton(place: PlaceEntry, onChoose: (ref: string) => void): HTMLLIElement {
@@ -305,7 +305,11 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
     setClosable(closable) {
       close.hidden = !closable || options.onClose === undefined;
     },
-    focus() {
+    focus(clearSearch = false) {
+      if (clearSearch) {
+        input.value = '';
+        showResults();
+      }
       input.focus();
     },
   };

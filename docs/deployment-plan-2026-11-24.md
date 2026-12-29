@@ -91,7 +91,7 @@ Beside the instance:
 | Portal and player bundles | Production builds | The same builds | Yes |
 | Media worker | The production image, one copy | The same | Yes |
 | Database | RDS PostgreSQL 17, one zone, smallest size | RDS PostgreSQL 17, two zones, larger | Yes; only size and failover differ |
-| Encryption of the database and the server's disks | AWS's default key | A key of our own (section 9) | Partly: the templates have no setting for it yet |
+| Encryption of the database and the server's disks | AWS's default key | A key of our own (section 9) | Partly: the templates take such a key (`DataKeyArn`, `infra/aws/data-key.yml`), and the test environment stays under AWS's default key |
 | Database backups | Automatic, 7 days, restore to any minute | The same, plus copies in Melbourne | Yes, without Melbourne |
 | Media storage | Disk first, then a private S3 bucket | Private S3 bucket | Yes from the second month |
 | Sign-in | Cognito, MFA required | The same | Yes |

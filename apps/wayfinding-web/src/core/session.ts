@@ -23,6 +23,7 @@ import {
   type WayfindingRouteV2,
   type WayfindingStepV2,
 } from '@tinnox/domain';
+import type { ShareResult } from '../platform/share.ts';
 import {
   closedAt,
   inForce,
@@ -65,6 +66,8 @@ import { formatDistance, routeSummary, type RouteSummary } from './summary.ts';
 
 /** The thresholds the page decides by. */
 export const SESSION_LIMITS = Object.freeze({
+  /** The current destination and the places to go to after it. */
+  maxStops: 5,
   /** With no fix for this long, the dot greys and the page says "No recent position". */
   staleAfterMs: 10_000,
   /** A fix whose accuracy radius is larger than this is "GPS is weak", and never "arrived". */
@@ -165,6 +168,8 @@ export interface Site {
   readonly places: readonly PlaceEntry[];
   /** The places a person can ask to go to: all but the kiosks. */
   readonly destinations: readonly PlaceEntry[];
+  /** The same list without emergency places, which always take priority. */
+  readonly stopChoices: readonly PlaceEntry[];
   readonly categories: readonly CategoryGroup[];
   /** The start when none is chosen: the map's kiosk, when it has exactly one. */
   readonly kiosk: PlaceEntry | null;
@@ -275,6 +280,14 @@ export interface NearestAsked {
   } | null;
 }
 
+interface StopEdit {
+  readonly message: Parts;
+  /** After this edit, focus this place's Remove button, or Add a stop when null. */
+  readonly focusRemove: string | null;
+  /** Back to one destination: announce the removal without leaving a line above the route. */
+  readonly announceOnly?: boolean;
+}
+
 export interface SessionState {
   readonly site: Site | null;
   /** True when the map files could not be loaded or have faults: there will be no site. */
@@ -282,11 +295,15 @@ export interface SessionState {
   readonly start: ChosenStart | null;
   /**
    * The place a route starts from when the position is the start but cannot be used (none yet,
-   * rough, indoors, off every path): the last place chosen as a start, else the map's one kiosk.
+   * rough, indoors, off every path): the stop just left, the last start place or the one kiosk.
    */
   readonly fallbackRef: string | null;
   /** The destination's reference as the map writes it. */
   readonly destinationRef: string | null;
+  /** Stops after the destination, in order. Only the current destination is routed to. */
+  readonly laterStopRefs: readonly string[];
+  /** The outcome of the last edit to the stops, announced separately from the route. */
+  readonly stopEdit: StopEdit | null;
   /** Set while the destination is the nearest of a kind. */
   readonly nearest: NearestAsked | null;
   readonly mode: TravelMode;
@@ -330,6 +347,10 @@ export type SessionEvent =
    */
   | { readonly type: 'start_chosen'; readonly start: StartChoice | null; readonly at?: number }
   | { readonly type: 'destination_chosen'; readonly ref: string | null }
+  | { readonly type: 'stop_picker_opened' }
+  | { readonly type: 'stop_added'; readonly ref: string }
+  | { readonly type: 'stop_removed'; readonly ref: string }
+  | { readonly type: 'next_stop'; readonly at: number }
   /** The way to the nearest place of a kind, from the start as it is or will be. */
   | {
       readonly type: 'nearest_chosen';
@@ -369,6 +390,8 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   start: null,
   fallbackRef: null,
   destinationRef: null,
+  laterStopRefs: [],
+  stopEdit: null,
   nearest: null,
   mode: 'walk',
   heightM: null,
@@ -399,6 +422,7 @@ export function siteOf(checked: CheckedWayfindingMap): Site {
     levels,
     places,
     destinations,
+    stopChoices: destinations.filter((place) => !isWayfindingEmergencyKind(place.kind)),
     categories: categoryGroups(destinations),
     kiosk: kiosks.length === 1 ? (kiosks[0] ?? null) : null,
     opening: openingLevel(levels),
@@ -945,11 +969,27 @@ function positionFailed(state: SessionState, reason: PositionFailure): SessionSt
  * that place is one a person can ask to go to (a kiosk is a start only).
  */
 export function canSwap(state: SessionState): boolean {
-  if (state.site === null) return false;
+  if (state.site === null || state.laterStopRefs.length > 0) return false;
   if (state.start?.kind === 'gps') return false;
   if (state.start === null) return state.destinationRef !== null;
   const startKey = wayfindingRefKey(state.start.ref);
   return state.site.destinations.some((place) => wayfindingRefKey(place.ref) === startKey);
+}
+
+function canAddStop(state: SessionState): boolean {
+  const current = placeOf(state.site, state.destinationRef);
+  return (
+    current !== null &&
+    !isWayfindingEmergencyKind(current.kind) &&
+    state.laterStopRefs.length + 1 < SESSION_LIMITS.maxStops
+  );
+}
+
+function canAdvance({ laterStopRefs, plan }: SessionState): boolean {
+  return (
+    laterStopRefs.length > 0 &&
+    (plan.kind === 'route' || plan.kind === 'arrived' || plan.kind === 'indoors')
+  );
 }
 
 export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
@@ -966,6 +1006,8 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           start,
           fallbackRef: site.kiosk?.ref ?? null,
           destinationRef: null,
+          laterStopRefs: [],
+          stopEdit: null,
           nearest: null,
           heightFault: null,
           // A map of roads alone has no path to walk: it opens on the vehicle's route.
@@ -1012,20 +1054,93 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
             state,
           );
     }
+    case 'stop_picker_opened':
+      // The same refusal on a second attempt must be heard again.
+      return state.stopEdit === null ? state : { ...state, stopEdit: null };
+    case 'stop_added':
     case 'destination_chosen': {
       if (event.ref === null)
-        return withPlan({ ...state, destinationRef: null, nearest: null }, state);
-      const chosen = state.site?.destinations.find(
-        (place) => wayfindingRefKey(place.ref) === wayfindingRefKey(event.ref ?? ''),
+        return withPlan(
+          { ...state, destinationRef: null, nearest: null, laterStopRefs: [], stopEdit: null },
+          state,
+        );
+      const chosen = placeOf(state.site, event.ref);
+      if (chosen === null || chosen.kind === 'kiosk') return state;
+      const emergency = isWayfindingEmergencyKind(chosen.kind);
+      // A tap on an emergency place always goes there, even while adding a stop.
+      if (event.type === 'stop_added' && !emergency) {
+        if (!canAddStop(state)) return state;
+        if (chosen.ref === state.destinationRef || state.laterStopRefs.includes(chosen.ref))
+          return {
+            ...state,
+            stopEdit: { message: P(N(chosen.name), ' is already a stop.'), focusRemove: null },
+          };
+        const laterStopRefs = [...state.laterStopRefs, chosen.ref];
+        return {
+          ...state,
+          laterStopRefs,
+          stopEdit: {
+            message: P('Added ', N(chosen.name), '.'),
+            focusRemove: laterStopRefs.length + 1 === SESSION_LIMITS.maxStops ? chosen.ref : null,
+          },
+        };
+      }
+      return withPlan(
+        {
+          ...state,
+          destinationRef: chosen.ref,
+          nearest: null,
+          laterStopRefs: emergency ? [] : state.laterStopRefs.filter((ref) => ref !== chosen.ref),
+          stopEdit: null,
+        },
+        state,
       );
-      return chosen === undefined
-        ? state
-        : withPlan({ ...state, destinationRef: chosen.ref, nearest: null }, state);
+    }
+    case 'stop_removed': {
+      const removed = placeOf(state.site, event.ref);
+      const [next, ...rest] = state.laterStopRefs;
+      if (next === undefined || removed === null) return state;
+      const index = [state.destinationRef, ...state.laterStopRefs].indexOf(removed.ref);
+      if (index === -1) return state;
+      const stopEdit = {
+        message: P('Removed ', N(removed.name), '.'),
+        focusRemove: rest.length === 0 ? null : (state.laterStopRefs[index] ?? null),
+        announceOnly: rest.length === 0,
+      };
+      if (removed.ref === state.destinationRef)
+        return withPlan({ ...state, destinationRef: next, laterStopRefs: rest, stopEdit }, state);
+      return {
+        ...state,
+        laterStopRefs: state.laterStopRefs.filter((ref) => ref !== removed.ref),
+        stopEdit,
+      };
+    }
+    case 'next_stop': {
+      const left = state.destinationRef;
+      const [next, ...rest] = state.laterStopRefs;
+      if (left === null || next === undefined || !canAdvance(state)) return state;
+      // GPS may have stopped at the entrance. Keep watching on the same level, but start at
+      // the stop just left until a usable fix comes.
+      const stale = state.fix !== null && isStale(state.fix, event.at);
+      return withPlan(
+        {
+          ...state,
+          start: state.start?.kind === 'place' ? { kind: 'place', ref: left } : state.start,
+          fallbackRef: left,
+          ...(stale ? { fix: null, decidingFix: null, trail: [] } : {}),
+          destinationRef: next,
+          laterStopRefs: rest,
+          stopEdit: null,
+        },
+        state,
+      );
     }
     case 'nearest_chosen':
       return withPlan(
         {
           ...state,
+          laterStopRefs: [],
+          stopEdit: null,
           // A place chosen by its name is no answer to it; the last position is still a start.
           nearest: {
             kind: event.kind,
@@ -1048,6 +1163,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           start: to === null ? null : { kind: 'place', ref: to },
           fallbackRef: to ?? state.fallbackRef,
           destinationRef: from,
+          stopEdit: null,
           nearest: null,
         },
         state,
@@ -1192,6 +1308,13 @@ export interface SessionView {
   readonly withSteps: string | null;
   /** True when the start and the destination can change places. */
   readonly canSwap: boolean;
+  readonly canAddStop: boolean;
+  readonly canAdvance: boolean;
+  /** The numbered list, empty for a single destination. */
+  readonly stops: readonly { ref: string; name: string; current: boolean }[];
+  /** How many follow. Kept out of the live region that announces the route. */
+  readonly stopNote: string | null;
+  readonly stopEdit: StopEdit | null;
   /** A problem with the position, announced when it changes; null when there is none. */
   readonly positionAlert: string | null;
   /** Accuracy and age of the last fix. Not announced: it changes every second. */
@@ -1231,6 +1354,32 @@ export interface SessionView {
 const INDOORS = 'You are indoors: follow the steps';
 
 const SHOW_POSITION = '“Show my position”';
+
+/** What the page says after "Share this route"; the phone's own share sheet says the rest. */
+const SHARE_NOTES: Readonly<Record<ShareResult, string | null>> = {
+  shared: null,
+  closed: null,
+  copied: 'The address of this route is copied. Paste it into a message to share the route.',
+  failed:
+    'This browser could not share or copy the route. Open the map in your phone’s main browser and try again.',
+};
+
+/** The same where the route starts at the phone's position, which no address holds. */
+const SHARE_NOTES_NO_START: typeof SHARE_NOTES = {
+  ...SHARE_NOTES,
+  shared: 'The address you shared holds your destination, not where you are.',
+  copied: 'The address is copied. It holds your destination, not where you are.',
+};
+
+/** A shared address always ends at the current stop, even when more are listed. */
+export function shareNote(state: SessionState, result: ShareResult): string | null {
+  const notes = state.start?.kind === 'gps' ? SHARE_NOTES_NO_START : SHARE_NOTES;
+  const note = notes[result];
+  if (state.laterStopRefs.length === 0 || (result !== 'shared' && result !== 'copied')) return note;
+  return note === null
+    ? 'You shared only the route to this stop.'
+    : `${note} The address includes only the route to this stop.`;
+}
 
 /** No fix for `staleAfterMs`. */
 function isStale(fix: Fix, now: number): boolean {
@@ -1741,6 +1890,7 @@ export function viewSession(state: SessionState, now: number, mapDrawn = true): 
         };
   const route = plan.kind === 'route' ? plan : null;
   const longer = withStepsM(plan);
+  const later = state.laterStopRefs.length;
   return {
     status: partsText(status),
     statusParts: status,
@@ -1753,6 +1903,23 @@ export function viewSession(state: SessionState, now: number, mapDrawn = true): 
         : null,
     withSteps: longer === null ? null : `With steps it is ${formatDistance(longer)}.`,
     canSwap: canSwap(state),
+    canAddStop: canAddStop(state),
+    canAdvance: canAdvance(state),
+    stops:
+      later === 0
+        ? []
+        : [state.destinationRef, ...state.laterStopRefs].flatMap((ref) => {
+            const place = placeOf(site, ref);
+            return place === null
+              ? []
+              : [{ ref: place.ref, name: place.name, current: ref === state.destinationRef }];
+          }),
+    stopNote:
+      later === 0
+        ? null
+        : `${later} stop${later === 1 ? '' : 's'} after this one.` +
+          (route === null ? '' : ' Distance and time are for this stop only.'),
+    stopEdit: state.stopEdit,
     positionAlert:
       position.alert ??
       (state.tracking === 'on' && indoors && state.fix !== null && !isStale(state.fix, now)

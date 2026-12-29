@@ -25,7 +25,6 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
@@ -105,9 +104,9 @@ None.
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 | CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
-| CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | Michael 29 Dec | - | 29 Dec |
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
+| CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | Michael 29 Dec | - | 29 Dec |
 
 ## In review
 
@@ -122,6 +121,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
+| CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
 | CMS-205 | 29 Dec | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
 | CMS-203 | 29 Dec | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | #393 |
 | CMS-189 | 29 Dec | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | #376 |
@@ -304,11 +304,20 @@ from: CMS-13
 ### CMS-27
 from: CMS-23
 
+**Notes**
+- 29 Dec: 29 Dec: Michael's answer is yes, for the address the customer names, wherever the mailbox is hosted. The exception still has to be written into DEC-13; Michael sees its final text first.
+- 29 Dec: Michael approved the text of the exception ("Yes to both"). It is written into DEC-13 on a local branch, not merged yet.
+
 ### CMS-35
 from: CMS-27
 
 **Notes**
-- 24 Nov: The list is REVIEWED_SMTP_HOSTS in apps/api/src/config.ts, empty today. Until a host is added, production refuses any SMTP_HOST and the alert job exits 1 there. Related question for TINNOX: CMS-27.
+- 24 Nov: Production refuses any mail host that is not in REVIEWED_SMTP_HOSTS (apps/api/src/config.ts). Related question for TINNOX: CMS-27.
+- 29 Dec: Michael chose Amazon SES in Sydney, and support@ on the product domain as the sender. The domain is verified in SES.
+- 29 Dec: Michael: "we just keep going forward, for the data rule, we figure out later". The setup no longer waits for written answers from AWS; the data-location questions stay open.
+- 29 Dec: The test mail user may send only as the sender address. Notices of undeliverable mail and complaints go to Michael's own mailbox for now. Later: a mailbox for the sender address.
+- 29 Dec: Draft pull request 432: SES Sydney listed, port 587, a reply address, documents. No merge before the test server's second release is done. Mail stays off.
+- 29 Dec: Michael approved RES-114's new text: the data-location review is finished before the first e-mail to a customer or a held customer screen; until then only the test site sends, to TINNOX's own addresses.
 
 ### CMS-37
 
@@ -1090,6 +1099,7 @@ from: CMS-37
 - 26 Dec: Michael 26 Dec, "Yes, every disk": the key covers the server's system disk too. Give the nightly snapshot role the right to use the key, and see one completed snapshot before the first customer.
 - 26 Dec: Also: refuse a deletion wait under 30 days, alert when the key is disabled or scheduled for deletion, and settle the key of the database's master password and the key in Melbourne.
 - 29 Dec: Michael 29 Dec, "Yes, agreed": the database's master password uses the same new key; Melbourne gets a key of its own when copies start; the alarm for a failed nightly snapshot is part of this card. Outside agent, branch outsource/cms-192-data-key. Not together with CMS-193.
+- 29 Dec: Pull request 431 is merged: templates, tests and instructions only; nothing has run in AWS. The card stays open until Michael has done the owner's checks in infra/aws/README.md section 3, The data key. Its limits are accepted as RES-165, review by 29 March 2027.
 
 ### CMS-193
 from: CMS-37
@@ -1230,6 +1240,9 @@ Merged with green checks and independent reviews: a member adds a place in the e
 ### CMS-212
 from: CMS-206
 
+**Notes**
+- 29 Dec: The first pull request here also puts the "Text for the plan" of pull request 430 (several stops, CMS-213) into docs/wayfinding-plan.md, as a section of its own after 14.71; it is not in the plan yet.
+
 ### CMS-213
 from: CMS-206
 
@@ -1238,6 +1251,9 @@ from: CMS-206
 - 28 Dec: The other three tests: the exit pays the work limit too; a thing pays only after its point tells the way; the corners of every room count, not only the first. Then the claim on tests in plan 14.68 is true.
 - 28 Dec: The four missing tests of the notes above were added in 408 itself before its merge; nothing is left of them for this card.
 - 29 Dec: Agreed rules: up to 5 stops in the order added; Next stop only by a press; an emergency place clears the later stops; sharing covers the current stop only; a reload forgets the stops. Goes to an outside agent, branch outsource/cms-213-several-stops. Not together with CMS-212.
+
+**Evidence**
+Pull request 430 merged with every check green: up to five stops, one route at a time, Next stop by a press. Not yet tried on a real phone with GPS or a screen reader
 
 ### CMS-214
 from: CMS-206
@@ -1368,6 +1384,7 @@ from: CMS-218
 - 28 Dec: Also from the last review of pull request 390, all Low: correct plan 14.62 (a destination's name can lie partly under the no-internet line on a wide screen); a test at 1366x768 with 150 % text; the pin under the level buttons on 2 routes.
 - 28 Dec: 28 Dec: pull request 407 is merged. Its second review found one Medium (on a narrow screen with no internet, the arrow keys scroll the page away from the place they reach) and three Low: a small follow-up pull request is in work.
 - 28 Dec: Pull request 416, the follow-up, is merged: all 12 problems and what the reviews found are fixed on main. Left on this card: a person's VoiceOver and TalkBack passes on real phones, after the next deploy.
+- 29 Dec: The real phone pass also covers several stops in one route (CMS-213, pull request 430): walk two stops with GPS and press Next stop; add, remove and Next stop with VoiceOver and TalkBack. Never press Call 000.
 
 ### CMS-244
 from: CMS-243
