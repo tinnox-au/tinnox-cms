@@ -2801,3 +2801,17 @@ When 2 to 20 public places of one level would be listed alike (the same name and
 - The map, its search, its routes and shared addresses are unchanged.
 
 **Limits.** A map made for it, with thousands of landmarks in a ring around thousands of places of shared names, took about 2 seconds to list on a desktop computer; a dense grid of the same size took 54 ms. Not measured on a phone. The touch kiosk's list still shows the name and level only: that half of the card is open and needs a player release.
+
+### 14.72 Several stops on the phone page (CMS-213, 29 December 2026)
+
+Visitors can choose up to five stops in all, including the current destination, in the order they plan to visit them. Directions, distance, time and sharing cover the current stop only. **Next stop** starts from the stop just left or keeps using GPS when available. The page discovers a later stop has no route only when it becomes current, and the visitor can remove it then. Reloading forgets the list.
+
+### 14.73 Several buildings on the phone page (CMS-212, 29 December 2026)
+
+When the public map has levels in two or more buildings, the level buttons stand under the buildings' names, in name order. Each building starts with its highest level, even a roof deck. Levels with no building come last, under no visible heading. A screen reader calls that group "Other levels".
+
+- References keep two buildings of one name apart. An unnamed building is "Unnamed building", numbered in reference order when there are several. A building with no public level has no say.
+- "Level 2, East Building" in the lists, the stops and the line under each step, even when no other building has a Level 2. The step's sentence stays the one the kiosk uses. The first building with an indoor ground floor supplies the opening level when nothing else decides it. The order GPS uses stays as it was.
+- One scrolling column of short names on a phone, rows of names under each heading on a wide screen. Where two in a group read alike, the wide buttons use the whole label. The list brings a changed level into sight and leaves a visitor's own scroll alone between changes.
+
+**Limits.** Still 30 levels at most. No building chooser or search by building. Tried with invented maps in a browser, including a step-free route through two lifts and two entrances. As in 14.62, on a short screen a visitor may have to scroll the page to see the map. A real phone and a screen reader were not tried.

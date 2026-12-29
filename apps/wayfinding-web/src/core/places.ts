@@ -37,19 +37,38 @@ export interface LevelEntry {
   readonly shortName: string;
   readonly ordinal: number;
   readonly outdoor: boolean;
-  /** The building's name, when the level is in a named building. */
+  /** The heading's name, supplied for unnamed buildings on a map with several buildings. */
   readonly buildingName: string | null;
   /** The reference of the building the level belongs to, or null for the ground of the site. */
   readonly buildingRef: string | null;
-  /** What the page calls it: the name, with its building when another level has the same name. */
+  /** What the page calls it, including its building on a map of several buildings. */
   readonly label: string;
+}
+
+/** The numeric sort can tie on distinct references such as "hall-1" and "hall-01". */
+function byRef(a: string, b: string): number {
+  return byName.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
 /** The levels in ordinal order (lowest first), then by name, then by reference. */
 export function levelEntries(map: PublicMap): readonly LevelEntry[] {
+  const used = new Set(map.levels.features.map(({ properties }) => properties.building));
   const buildings = new Map(
-    map.buildings.features.map(({ properties }) => [properties.ref, properties.name]),
+    map.buildings.features
+      .filter(({ properties }) => used.has(properties.ref))
+      .map(({ properties }) => [properties.ref, properties.name]),
   );
+  if (buildings.size > 1) {
+    const unnamed = [...buildings]
+      .flatMap(([ref, name]) => (name === null ? [ref] : []))
+      .sort(byRef);
+    unnamed.forEach((ref, index) => {
+      buildings.set(
+        ref,
+        unnamed.length === 1 ? 'Unnamed building' : `Unnamed building ${index + 1}`,
+      );
+    });
+  }
   const raw = map.levels.features.map(({ properties }) => ({
     ref: properties.ref,
     name: properties.name,
@@ -60,8 +79,8 @@ export function levelEntries(map: PublicMap): readonly LevelEntry[] {
     buildingName:
       properties.building === null ? null : (buildings.get(properties.building) ?? null),
   }));
-  // A name two levels share gets its building, then its short name, then its reference, until
-  // no two levels have the same label: the picker must tell them apart.
+  // With one building only a shared name gets its building. Break any remaining ties with
+  // the short name, then the reference.
   const count = (labels: readonly string[]) => {
     const seen = new Map<string, number>();
     for (const label of labels)
@@ -71,7 +90,7 @@ export function levelEntries(map: PublicMap): readonly LevelEntry[] {
   const named = raw.map((level) => level.name);
   const shared = count(named);
   const withBuilding = raw.map((level, n) =>
-    shared(named[n] ?? '') && level.buildingName !== null
+    (buildings.size > 1 || shared(named[n] ?? '')) && level.buildingName !== null
       ? `${level.name}, ${level.buildingName}`
       : level.name,
   );
@@ -95,11 +114,8 @@ export function levelEntries(map: PublicMap): readonly LevelEntry[] {
     );
 }
 
-/**
- * The levels as the level picker stacks them: the levels of buildings highest first, as they
- * stand, then the outdoor levels (in the order of `levels`).
- */
-export function pickerLevels(levels: readonly LevelEntry[]): readonly LevelEntry[] {
+/** The original stack: indoors highest first, then outdoors in the order of `levels`. */
+function stack(levels: readonly LevelEntry[]): LevelEntry[] {
   return [
     ...levels.filter((level) => !level.outdoor).reverse(),
     ...levels.filter((level) => level.outdoor),
@@ -107,15 +123,39 @@ export function pickerLevels(levels: readonly LevelEntry[]): readonly LevelEntry
 }
 
 /**
- * The level the map opens on, when nothing else decides it: a building's level of ordinal 0 (its
- * ground floor: the outdoor level of a shopping centre shows only roads and the building's empty
- * block), else an outdoor level of ordinal 0 (a truck yard, with no building), else the first
- * with ordinal 0, else the lowest. `levels` is never empty in a checked map. A route's first
- * step, and the position, still move the map to their own level (session.ts).
+ * One flat list, or one stack per building followed by the levels that belong to none.
+ * Only the new arrays are reversed. The order of the site's levels decides the GPS level.
+ */
+export function pickerGroups(levels: readonly LevelEntry[]) {
+  const buildings = grouped(levels, (level) => level.buildingRef);
+  const other = buildings.get(null);
+  buildings.delete(null);
+  if (buildings.size < 2) return [{ name: null, levels: stack(levels) }];
+  const groups = [...buildings.values()]
+    .sort(
+      ([a], [b]) =>
+        byName.compare(a.buildingName ?? '', b.buildingName ?? '') ||
+        byRef(a.buildingRef ?? '', b.buildingRef ?? ''),
+    )
+    .map((floors) => ({ name: floors[0].buildingName, levels: floors.reverse() }));
+  if (other) groups.push({ name: null, levels: stack(other) });
+  return groups;
+}
+
+export function pickerLevels(levels: readonly LevelEntry[]): readonly LevelEntry[] {
+  return pickerGroups(levels).flatMap((group) => group.levels);
+}
+
+/**
+ * Open on the first building in the picker with an indoor ground floor (ordinal 0).
+ * Otherwise prefer an outdoor level of ordinal 0 (a truck yard), then any ordinal 0, then the
+ * lowest. A route's first step and the position still show their own level (session.ts).
  */
 export function openingLevel(levels: readonly LevelEntry[]): LevelEntry | null {
   return (
-    levels.find((level) => level.ordinal === 0 && !level.outdoor && level.buildingRef !== null) ??
+    pickerLevels(levels).find(
+      (level) => level.ordinal === 0 && !level.outdoor && level.buildingRef !== null,
+    ) ??
     levels.find((level) => level.ordinal === 0 && level.outdoor) ??
     levels.find((level) => level.ordinal === 0) ??
     levels[0] ??
@@ -212,13 +252,13 @@ function comesFirst(a: PlaceEntry, b: PlaceEntry): boolean {
   return order === 0 ? a.ref < b.ref : order < 0;
 }
 
-function grouped(places: readonly PlaceEntry[], keyOf: (place: PlaceEntry) => string) {
-  const groups = new Map<string, [PlaceEntry, ...PlaceEntry[]]>();
-  for (const place of places) {
-    const key = keyOf(place);
+function grouped<T, K>(entries: readonly T[], keyOf: (entry: T) => K) {
+  const groups = new Map<K, [T, ...T[]]>();
+  for (const entry of entries) {
+    const key = keyOf(entry);
     const group = groups.get(key);
-    if (group === undefined) groups.set(key, [place]);
-    else group.push(place);
+    if (group === undefined) groups.set(key, [entry]);
+    else group.push(entry);
   }
   return groups;
 }
