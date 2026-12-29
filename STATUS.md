@@ -1099,6 +1099,7 @@ from: CMS-37
 - 26 Dec: Michael 26 Dec, "Yes, every disk": the key covers the server's system disk too. Give the nightly snapshot role the right to use the key, and see one completed snapshot before the first customer.
 - 26 Dec: Also: refuse a deletion wait under 30 days, alert when the key is disabled or scheduled for deletion, and settle the key of the database's master password and the key in Melbourne.
 - 29 Dec: Michael 29 Dec, "Yes, agreed": the database's master password uses the same new key; Melbourne gets a key of its own when copies start; the alarm for a failed nightly snapshot is part of this card. Outside agent, branch outsource/cms-192-data-key. Not together with CMS-193.
+- 29 Dec: Pull request 431 is merged: templates, tests and instructions only; nothing has run in AWS. The card stays open until Michael has done the owner's checks in infra/aws/README.md section 3, The data key. Its limits are accepted as RES-165, review by 29 March 2027.
 
 ### CMS-193
 from: CMS-37
