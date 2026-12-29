@@ -315,6 +315,7 @@ from: CMS-27
 - 24 Nov: The list is REVIEWED_SMTP_HOSTS in apps/api/src/config.ts, empty today. Until a host is added, production refuses any SMTP_HOST and the alert job exits 1 there. Related question for TINNOX: CMS-27.
 - 29 Dec: 29 Dec: Michael chose Amazon SES in Sydney, if AWS answers three questions on data location in writing. The host is not listed on main before that.
 - 29 Dec: Michael chose the sender address: support@ on the product domain. The domain is registered with SES in Sydney and waits for its DNS records. Mail stays off.
+- 29 Dec: The sending domain is verified in SES, Sydney. Still open: the mailbox behind the sender address, the written answers from AWS, and leaving the starting mode. Mail stays off.
 
 ### CMS-37
 
