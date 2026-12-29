@@ -1816,6 +1816,39 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         },
         ready: (screen) => screen.getByText('The map has no place with the reference “kiosk”.'),
       },
+      ...['new places', 'position refused'].map((state): DialogScan => ({
+        dialog: 'PlaceListDialog',
+        name: `wayfinding place list dialog, ${state}`,
+        element: () => (
+          <Host>
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={{ checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 }}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen
+            .getByTestId('wayfinding-place-list-paste')
+            .fill(
+              [
+                'Reference,Name,Use,Lat,Lon',
+                ',Studio,room,-30.0000,135.00010',
+                'kiosk,Desk,shop,,',
+                ',Unknown,room,-30.00001,',
+                ',Back office,office,-30.00049,135.00020',
+              ].join('\n'),
+            );
+          if (state === 'position refused')
+            await screen.getByRole('button', { name: 'Save as draft' }).click();
+          else await screen.getByRole('checkbox', { name: 'Select row 5, Back office' }).click();
+        },
+        ready: (screen) =>
+          screen.getByText(state === 'position refused' ? 'Row 5 Back office' : /10 m off or more/),
+      })),
     ],
   },
   'features/wayfinding/PublishMapDialog.tsx': {

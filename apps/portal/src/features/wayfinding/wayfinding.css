@@ -415,6 +415,27 @@
   overflow-wrap: anywhere;
 }
 
+/* Leave room for four counts of up to four digits each. */
+.tx-wf-list__views[data-count='4'] {
+  block-size: auto;
+  min-block-size: var(--h-md);
+}
+
+.tx-wf-list__views[data-count='4'] .tx-segmented__option {
+  padding-inline: var(--s-1);
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (max-width: 399px) {
+  .tx-wf-list__views[data-count='4'] {
+    display: inline-grid;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* A name or a sentence of a row, over as many lines as it needs. */
 .tx-wf-list__cell {
   display: grid;

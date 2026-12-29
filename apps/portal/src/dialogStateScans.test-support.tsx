@@ -368,6 +368,18 @@ const WRITES: readonly Write[] = [
     send: click('Save as draft'),
   },
   {
+    scan: 'wayfinding place list dialog, new places',
+    endpoint: 'importWayfindingVersion',
+    send: click('Save as draft'),
+  },
+  {
+    scan: 'wayfinding place list dialog, position refused',
+    endpoint: 'importWayfindingVersion',
+    send: inOrder(async (screen) => {
+      await screen.getByRole('checkbox', { name: 'Select row 5, Back office' }).click();
+    }, click('Save as draft')),
+  },
+  {
     scan: 'wayfinding publish dialog',
     endpoint: 'publishWayfindingMap',
     send: inOrder(async (screen) => {

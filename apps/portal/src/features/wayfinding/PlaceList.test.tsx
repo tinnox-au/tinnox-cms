@@ -4,7 +4,7 @@
  * and what a stranger's file cannot do.
  */
 import type { WayfindingMapV2, WayfindingVersionDto } from '@tinnox/contracts';
-import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { assertCheckedWayfindingMap, type CheckedWayfindingMap } from '@tinnox/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -249,7 +249,7 @@ describe('a list of places', () => {
     await expect
       .element(
         dialog.getByText(
-          'A list cannot add, remove, move or hide a place, or show a hidden one to visitors. The Audience column of a download says who sees each place, and is not read back.',
+          'A list cannot remove, move or hide a place, or show a hidden one to visitors. The Audience column of a download says who sees each place, and is not read back.',
         ),
       )
       .toBeVisible();
@@ -748,5 +748,205 @@ describe('the download', () => {
     await screen.getByTestId('wayfinding-place-list-download').click();
     await expect.element(screen.getByText('The map’s places could not be read')).toBeVisible();
     expect(saveCsv).not.toHaveBeenCalled();
+  });
+});
+
+describe('adding places from a CSV list', () => {
+  const header = 'Reference,Name,Use,Latitude,Longitude,Audience\n';
+  const studio = ',Studio,room,-30.00001,135.00010,public\n';
+  const counter = ',Counter,Café,-30.0000,135.00012,public\n';
+  const kiosk = 'kiosk,Welcome desk,shop,-30.00008,135.00017,hidden\n';
+  const save = (dialog: Locator) => dialog.getByTestId('wayfinding-place-list-submit');
+  const added = () => {
+    const value: unknown = api.importWayfindingVersion.mock.calls[0]?.[1];
+    assertCheckedWayfindingMap(value);
+    return value.map.places.features.slice(3);
+  };
+
+  it('explains both columns and separates ticked new places from changes and left-out rows', async () => {
+    const { dialog, choose } = await openList();
+    await expect
+      .element(dialog.getByText(/Latitude and Longitude.*New places start hidden/))
+      .toBeVisible();
+    await choose(header + studio + counter + kiosk + ',Library,room,-32.00001,135.00010,public\n');
+    const summary = dialog.getByTestId('wayfinding-place-list-summary');
+    await expect
+      .element(summary)
+      .toHaveTextContent(
+        '2 new places. 1 place changes. 1 row is refused. 1 row holds something a list does not change.',
+      );
+    await expect.element(dialog.getByRole('radio', { name: 'New places (2)' })).toBeChecked();
+    const row = dialog.getByTestId('wayfinding-place-list-row-2');
+    for (const text of [
+      'Studio',
+      'Ground',
+      'Room · Starts hidden',
+      'Latitude -30.00001, Longitude 135.00010.',
+    ]) {
+      await expect.element(row.getByText(text, { exact: true })).toBeVisible();
+    }
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-row-3').getByText(/10 m off or more/))
+      .toBeVisible();
+    const tick = dialog.getByRole('checkbox', { name: 'Select row 3, Counter' });
+    await expect.element(tick).toBeChecked();
+    await tick.click();
+    await expect
+      .element(summary)
+      .toHaveTextContent(
+        '1 of 2 new places chosen. 1 place changes. 1 row is refused. 1 row holds something a list does not change.',
+      );
+    await dialog.getByRole('radio', { name: 'Left out (1)' }).click();
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-row-5').getByText(/outside.*Ground/))
+      .toBeVisible();
+    await dialog.getByRole('radio', { name: 'Changes (1)' }).click();
+    await expect
+      .element(dialog.getByRole('checkbox', { name: 'Select row 4, Visitor kiosk' }))
+      .toBeChecked();
+    await expect
+      .element(
+        dialog.getByTestId('wayfinding-place-list-row-4').getByText(/A list does not move places/),
+      )
+      .toBeVisible();
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+    await save(dialog).click();
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+    expect(api.importWayfindingVersion).toHaveBeenCalledTimes(1);
+    expect(api.importWayfindingVersion.mock.calls[0]).toHaveLength(3);
+    expect(api.importWayfindingVersion.mock.calls[0]?.[2]).toBe(2);
+    expect(sentPlace('kiosk')).toMatchObject({
+      name: 'Welcome desk',
+      kind: 'shop',
+      audience: 'public',
+    });
+    expect(added()).toMatchObject([
+      {
+        geometry: { coordinates: [135.0001, -30.00001] },
+        properties: {
+          name: 'Studio',
+          level: 'ground',
+          kind: 'room',
+          audience: 'hidden',
+          code: null,
+        },
+      },
+    ]);
+    expect(added()[0]?.properties.ref).toMatch(/^place-/);
+  });
+
+  it('keeps a new place unticked through reordering, a broken paste and edits to a namesake', async () => {
+    const { dialog } = await openList();
+    const field = dialog.getByTestId('wayfinding-place-list-paste');
+    const other = ',Studio,room,-30.00001,135.00022,\n';
+    await field.fill(header + studio + other);
+    await dialog.getByRole('checkbox', { name: 'Select row 2, Studio' }).click();
+    await field.fill(header + other + studio);
+    await expect
+      .element(dialog.getByRole('checkbox', { name: 'Select row 2, Studio' }))
+      .toBeChecked();
+    await expect
+      .element(dialog.getByRole('checkbox', { name: 'Select row 3, Studio' }))
+      .not.toBeChecked();
+    await field.fill(header + '",');
+    await expect.element(dialog.getByTestId('wayfinding-place-list-refusal')).toBeVisible();
+    await field.fill(header + counter + other.replace('room', 'shop') + studio);
+    await expect
+      .element(dialog.getByRole('checkbox', { name: 'Select row 4, Studio' }))
+      .not.toBeChecked();
+    await expect
+      .element(dialog.getByRole('checkbox', { name: 'Select row 3, Studio' }))
+      .toBeChecked();
+    await save(dialog).click();
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+    expect(added().map(({ geometry }) => geometry.coordinates)).toEqual([
+      [135.00012, -30],
+      [135.00022, -30.00001],
+    ]);
+  });
+
+  it('checks the path at Save, names its row and sends nothing until that row is left out', async () => {
+    const { dialog, choose } = await openList();
+    await choose(header + kiosk + studio + ',Far room,room,-30.00049,135.00015,\n');
+    const faults = dialog.getByTestId('wayfinding-place-list-faults');
+    await expect.element(dialog.getByRole('radio', { name: 'New places (2)' })).toBeChecked();
+    await expect.element(faults).not.toBeInTheDocument();
+    await save(dialog).click();
+    await expect.element(faults.getByText('Row 4 Far room')).toBeVisible();
+    await expect.element(faults.getByText(/more than 50 m from every path/)).toBeVisible();
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+    await dialog.getByRole('checkbox', { name: 'Select row 4, Far room' }).click();
+    await expect.element(faults).not.toBeInTheDocument();
+    await save(dialog).click();
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+    expect(added().map(({ properties }) => properties.name)).toEqual(['Studio']);
+    expect(sentPlace('kiosk')?.name).toBe('Welcome desk');
+  });
+
+  it('shows the checker’s one overflow sentence for more than one hundred path faults', async () => {
+    const { dialog, choose } = await openList();
+    const rows = Array.from(
+      { length: 101 },
+      (_, i) => `,Far ${String(i)},room,-30.00049,135.00015,\n`,
+    );
+    await choose(header + rows.join(''));
+    await expect.element(dialog.getByRole('radio', { name: 'New places (101)' })).toBeChecked();
+    await save(dialog).click();
+    const faults = dialog.getByTestId('wayfinding-place-list-faults');
+    await expect.element(faults).toBeVisible();
+    expect(faults.getByRole('listitem').elements()).toHaveLength(101);
+    expect(
+      faults
+        .getByText('More places were refused for the same reasons than are listed here.')
+        .elements(),
+    ).toHaveLength(1);
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('maps a server fault back to its new row after taking out an earlier addition', async () => {
+    api.importWayfindingVersion.mockRejectedValue(
+      refusal(400, 'validation_failed', 'places.features.3'),
+    );
+    const { dialog, choose } = await openList();
+    await choose(header + studio + kiosk + counter);
+    await dialog.getByRole('checkbox', { name: 'Select row 2, Studio' }).click();
+    await save(dialog).click();
+    const faults = dialog.getByTestId('wayfinding-place-list-faults');
+    await expect.element(faults.getByText('Row 4 Counter')).toBeVisible();
+    await expect.element(faults.getByText('Not this one.', { exact: true })).toBeVisible();
+    await expect.element(save(dialog)).toHaveAttribute('aria-disabled', 'true');
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list and stores nothing when a colleague saved first', async () => {
+    api.importWayfindingVersion.mockRejectedValueOnce(refusal(409, 'stale'));
+    const { dialog, choose } = await openList();
+    await choose(header + studio + kiosk);
+    await expect
+      .element(dialog.getByRole('checkbox', { name: 'Select row 2, Studio' }))
+      .toBeChecked();
+    await save(dialog).click();
+    await expect.element(dialog.getByText('This map has a newer version')).toBeVisible();
+    await expect
+      .element(dialog.getByRole('checkbox', { name: 'Select row 2, Studio' }))
+      .toBeChecked();
+    expect(api.importWayfindingVersion).toHaveBeenCalledTimes(1);
+    expect(api.importWayfindingVersion.mock.calls[0]?.[2]).toBe(2);
+    expect(onReread).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('shows new names that look like markup and formulas only as plain text', async () => {
+    const { dialog, choose } = await openList();
+    const names = ['<b>Hall</b>', '=1+1'];
+    await choose(header + names.map((name) => `,${name},room,-30.00001,135.00016,\n`).join(''));
+    for (const name of names)
+      await expect.element(dialog.getByText(name, { exact: true })).toBeVisible();
+    expect(
+      dialog.getByTestId('wayfinding-place-list-row-2').element().querySelector('b'),
+    ).toBeNull();
+    await save(dialog).click();
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+    expect(added().map(({ properties }) => properties.name)).toEqual(names);
   });
 });

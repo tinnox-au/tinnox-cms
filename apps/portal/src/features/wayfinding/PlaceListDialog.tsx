@@ -1,8 +1,4 @@
-import {
-  wayfindingRefKey,
-  type WayfindingMapDto,
-  type WayfindingVersionDto,
-} from '@tinnox/contracts';
+import type { WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
 import {
   applyWayfindingPlaceEdits,
   type CheckedWayfindingMap,
@@ -19,6 +15,8 @@ import {
   editsOf,
   PLACE_LIST_ACCEPT,
   PLACE_LIST_SEVERAL,
+  PLACE_LIST_VIEWS,
+  placeListKey,
   placeListSummary,
   placeRowId,
   readPlaceFile,
@@ -77,10 +75,7 @@ interface ListDraft {
   readonly pasted: string;
   /** The rows to save, by `placeRowId`: every change, until the member takes one out. */
   readonly kept: ReadonlySet<string>;
-  /**
-   * The places, by reference key, whose rows the member took out of the pasted list before this
-   * one: remembered while this one cannot be read, so that they stay out of the next.
-   */
+  /** Unticked places in a paste, by reference or by the contents of a new row. */
   readonly out: ReadonlySet<string>;
   /** Why the map the rows make was refused, here or by the server. */
   readonly faults: readonly MapFinding[];
@@ -115,10 +110,14 @@ const SAVE_WORDS: WriteErrorWords = {
 };
 
 const NOTHING_HERE: { readonly [V in PlaceListView]: string } = {
+  add: 'No row adds a place.',
   change: 'No row changes a place.',
-  left: 'Every row fits one place of the map.',
-  same: 'Every row that fits a place changes it.',
+  left: 'No rows were left out.',
+  same: 'No rows are unchanged.',
 };
+
+const rowName = (match: WayfindingPlaceListMatch) =>
+  match.outcome === 'add' ? match.to.name : 'place' in match ? match.place.name : match.label;
 
 const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
   { id: 'row', header: 'Row', numeric: true, cell: (match) => String(match.row) },
@@ -126,7 +125,14 @@ const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
     id: 'place',
     header: 'Place',
     cell: (match) =>
-      'place' in match ? (
+      match.outcome === 'add' ? (
+        <span className="tx-wf-list__cell tx-wf-list__cell--place">
+          <span>{match.to.name}</span>
+          <span className="tx-muted">
+            {match.to.code === null ? match.level : `${match.to.code}, ${match.level}`}
+          </span>
+        </span>
+      ) : 'place' in match ? (
         <span className="tx-wf-list__cell tx-wf-list__cell--place">
           <span>{match.place.name}</span>
           <span className="tx-muted">Reference {match.place.ref}</span>
@@ -145,7 +151,12 @@ const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
     header: 'What happens',
     cell: (match) => (
       <span className="tx-wf-list__cell">
-        {'place' in match ? (
+        {match.outcome === 'add' ? (
+          <>
+            <span>{PLACE_KIND_LABELS[match.to.kind]} · Starts hidden</span>
+            <span className="tx-muted">{match.message}</span>
+          </>
+        ) : 'place' in match ? (
           <>
             {match.change.name !== undefined && <span>New name: {match.change.name}</span>}
             {match.change.kind !== undefined && (
@@ -173,7 +184,7 @@ const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
 ];
 
 /**
- * Changes the names and uses of a map's places from a spreadsheet saved as CSV (`map.write`; plan
+ * Adds hidden places and changes names and uses from a spreadsheet saved as CSV (`map.write`; plan
  * step 5.6). The file is read in the browser and never sent. Every row is shown with what it would
  * do before anything is saved, single rows can be taken out, and the rows that are kept make a new
  * draft, which the server checks as any import and an Admin or Owner publishes.
@@ -203,7 +214,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     onSaved: (version, { value }) => {
       onClose();
       onSaved(version, value.here);
-      toast.success('Draft saved with the new names and uses', {
+      toast.success('Places saved as a new draft', {
         detail: 'Visitors do not see it until it is published.',
       });
     },
@@ -234,10 +245,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
   );
   const ready = kept.size > 0 && faults.length === 0 && !reading;
 
-  /**
-   * `out`: the places, by reference key, whose rows the member took out of the list this one
-   * replaces. They stay out, whatever row each is on now.
-   */
+  /** A new file starts afresh. A paste remembers unticked rows even when they move. */
   const show = (
     name: string | null,
     text: string,
@@ -250,16 +258,15 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
       pasted: text,
       out,
       kept: new Set(
-        found.flatMap((match) =>
-          match.outcome === 'change' && !out.has(wayfindingRefKey(match.place.ref))
-            ? [placeRowId(match)]
-            : [],
-        ),
+        found.flatMap((match) => {
+          const key = placeListKey(match);
+          return key !== null && !out.has(key) ? [placeRowId(match)] : [];
+        }),
       ),
       faults: [],
     });
     const views = found.map(viewOf);
-    setView(views.includes('change') ? 'change' : views.includes('left') ? 'left' : 'same');
+    setView(PLACE_LIST_VIEWS.find((choice) => views.includes(choice)) ?? 'same');
     setPage(1);
   };
 
@@ -295,19 +302,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
       // The same list, a key later: a row taken out is not put back by typing in another, by a
       // line pasted above it, or by a moment in which the text could not be read (a quotation
       // mark not yet closed).
-      const before = picked?.name === null ? picked.read : null;
-      const out =
-        before === null
-          ? NO_PLACES
-          : before.ok
-            ? new Set(
-                before.matches.flatMap((match) =>
-                  match.outcome === 'change' && !kept.has(placeRowId(match))
-                    ? [wayfindingRefKey(match.place.ref)]
-                    : [],
-                ),
-              )
-            : form.draft.out;
+      const out = picked?.name === null ? form.draft.out : NO_PLACES;
       show(null, text, readPlaceText(text, base.checked), out);
     }
   };
@@ -340,6 +335,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
   const inView = matches.filter((match) => viewOf(match) === view);
   const info = pageInfo(inView.length, page, PAGE_SIZE);
   const total = (of: PlaceListView) => matches.filter((match) => viewOf(match) === of).length;
+  const additions = total('add');
   return (
     <>
       <Dialog
@@ -347,7 +343,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
         onClose={leaving.requestClose}
         size="lg"
         title={`Update the places of ${map.name} from a list`}
-        description="You see what every row changes before anything is saved. Visitors see nothing new until the draft is published."
+        description="Save keeps all ticked rows together in one draft. Visitors see nothing new until it is published."
         drafts={[form]}
         testId="wayfinding-place-list-dialog"
         footer={
@@ -388,12 +384,17 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
           <WriteErrorNotice failure={form.failure} {...SAVE_WORDS} />
           <div className="tx-wf-list__help">
             <p>
-              The first row names the columns. Reference finds a place, or Room code with its Level
-              and Building. Name and Use are what a list changes. A blank cell changes nothing, and
-              a place that is not in the list stays as it is.
+              The first row names the columns. Reference finds a place. If it is blank, Room code on
+              the given Level and Building finds it. Only Name and Use can change. A blank cell
+              keeps the old value.
             </p>
             <p>
-              A list cannot add, remove, move or hide a place, or show a hidden one to visitors. The
+              To add a place, leave Reference blank and give its Name, Use, Level, Latitude and
+              Longitude. Use decimal degrees with a dot. Leave Room code blank or give a new one.
+              New places start hidden.
+            </p>
+            <p>
+              A list cannot remove, move or hide a place, or show a hidden one to visitors. The
               Audience column of a download says who sees each place, and is not read back.
             </p>
             <p>
@@ -490,6 +491,7 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
             <>
               <Segmented
                 label="Rows to show"
+                className="tx-wf-list__views"
                 value={view}
                 disabled={form.locked}
                 onChange={(next) => {
@@ -497,6 +499,9 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
                   setPage(1);
                 }}
                 options={[
+                  ...(additions === 0
+                    ? []
+                    : [{ value: 'add' as const, label: `New places (${String(additions)})` }]),
                   { value: 'change', label: `Changes (${String(total('change'))})` },
                   { value: 'left', label: `Left out (${String(total('left'))})` },
                   { value: 'same', label: `Unchanged (${String(total('same'))})` },
@@ -513,15 +518,21 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
                   rowId={placeRowId}
                   rowTestId={(match) => `wayfinding-place-list-row-${placeRowId(match)}`}
                   selection={
-                    view === 'change'
+                    view === 'change' || view === 'add'
                       ? {
                           selected: kept,
                           disabled: form.locked,
                           onChange: (next) => {
-                            form.edit({ ...form.draft, kept: next, faults: [] });
+                            const out = new Set(form.draft.out);
+                            for (const match of inView) {
+                              const key = placeListKey(match);
+                              if (key === null) continue;
+                              if (next.has(placeRowId(match))) out.delete(key);
+                              else out.add(key);
+                            }
+                            form.edit({ ...form.draft, kept: next, out, faults: [] });
                           },
-                          rowLabel: (match) =>
-                            `row ${placeRowId(match)}, ${'place' in match ? match.place.name : ''}`,
+                          rowLabel: (match) => `row ${placeRowId(match)}, ${rowName(match)}`,
                         }
                       : undefined
                   }

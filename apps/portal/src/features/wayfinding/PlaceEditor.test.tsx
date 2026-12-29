@@ -4,7 +4,7 @@
  * every change and what it does to others, and save, also when somebody else saved first.
  */
 import { HEADERS, WayfindingMapV2Schema, type WayfindingVersionDto } from '@tinnox/contracts';
-import { wayfindingMapMetres } from '@tinnox/domain';
+import { applyWayfindingPlaceEdits, wayfindingMapMetres } from '@tinnox/domain';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page as browserPage, userEvent, type Locator } from 'vitest/browser';
@@ -17,6 +17,7 @@ import {
 import { ApiRequestError, createApiClient } from '../../api/client.ts';
 import { createEndpoints } from '../../api/endpoints.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
+import { editsOf, readPlaceText } from '../../lib/placeList.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ShellContext, type ShellContextValue } from '../../shell/ShellContext.ts';
@@ -1178,6 +1179,34 @@ describe('removing a place', () => {
         expect(api.importWayfindingVersion.mock.lastCall?.[1]).toMatchObject({
           map: { areas: { features: [{ properties: { audience: 'hidden' } }] } },
         });
+      } finally {
+        await emulateColorScheme(null);
+      }
+    });
+  }
+});
+
+describe('a place saved from a CSV list', () => {
+  usePortalDocument();
+  for (const scheme of ['light', 'dark'] as const) {
+    it(`opens as a hidden, editable place with its room code (${scheme})`, async () => {
+      const base = checkForEditing(inventedMap()).checked;
+      const list = readPlaceText(
+        'Name,Use,Code,Lat,Lng\nPottery studio,room,P-2,-30.00001,135.00010',
+        base,
+      );
+      if (!list.ok) throw new Error('expected a readable list');
+      const draft = applyWayfindingPlaceEdits(base, editsOf(list.matches, new Set(['2'])));
+      if (!draft.ok) throw new Error('expected a valid draft');
+      serve([[DRAFT, draft.checked.map]]);
+      await emulateColorScheme(scheme);
+      try {
+        const screen = await open();
+        await choose(screen, /Pottery studio/);
+        await expect.element(screen.getByTestId('place-code')).toHaveValue('P-2');
+        await expect.element(screen.getByRole('radio', { name: 'Hidden' })).toBeChecked();
+        await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+        await expectAccessible(`page wayfinding places, hidden place from list (${scheme})`);
       } finally {
         await emulateColorScheme(null);
       }

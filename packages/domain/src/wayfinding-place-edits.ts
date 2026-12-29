@@ -64,6 +64,9 @@ export type WayfindingPlaceEditRefusalCode = (typeof WAYFINDING_PLACE_EDIT_REFUS
 export const WAYFINDING_EMERGENCY_REMOVE_REFUSAL =
   'A defibrillator, a first aid room or an assembly point cannot be removed here. Hide it instead.';
 
+export const WAYFINDING_EMERGENCY_ADD_REFUSAL =
+  'A defibrillator, a first aid room or an assembly point cannot be added here: in the wrong spot, one could cost a life. They come with the map file.';
+
 export interface WayfindingPlaceEditRefusal {
   /** The edit at fault, by its position in the list given; null when no one edit is. */
   readonly index: number | null;
@@ -159,7 +162,8 @@ function valueMessage(given: unknown, issue: EditIssue | undefined): string {
   return `${issue.message.charAt(0).toUpperCase()}${issue.message.slice(1)}.`;
 }
 
-function newPlace({ ref, to }: WayfindingPlaceAdd): Place {
+/** The feature used both for a list's room preview and when saving the add. */
+export function newWayfindingPlace({ ref, to }: WayfindingPlaceAdd): Place {
   const { position, hours, category, ...properties } = to;
   const [lon, lat] = position;
   return {
@@ -252,7 +256,7 @@ export function applyWayfindingPlaceEdits(
     ) => {
       refusals.push({ index, ref, code, message, ...(thing === undefined ? {} : { thing }) });
     };
-    const place = newPlace(edit);
+    const place = newWayfindingPlace(edit);
     const level = levels.get(to.level)?.properties;
     if (indexOf.has(wayfindingRefKey(ref))) {
       const message = `${named(place)} is in this version already. Undo adding it, then change the place itself.`;

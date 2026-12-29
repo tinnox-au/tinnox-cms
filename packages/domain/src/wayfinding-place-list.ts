@@ -1,17 +1,30 @@
 import {
+  isWayfindingEmergencyKind,
   PLAYBACK_CSV_LINE_END,
   WAYFINDING_V2_LIMITS,
   WAYFINDING_V2_PLACE_KINDS,
+  WayfindingCoordinateSchema,
+  WayfindingPlaceCodeV2Schema,
   WayfindingPlaceNameSchema,
   wayfindingRefKey,
   type WayfindingMapV2,
+  type WayfindingPlaceAdd,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
 import { parseDelimitedText, type CellSeparator, type DelimitedText } from './delimited-text.ts';
-import type { DeepReadonly } from './wayfinding-checked.ts';
+import { wayfindingMapCentre, type DeepReadonly } from './wayfinding-checked.ts';
+import {
+  createMetreGrid,
+  distanceM,
+  item,
+  localFrame,
+  toMetres,
+  type MetreGrid,
+} from './wayfinding-metres.ts';
+import { WAYFINDING_EMERGENCY_ADD_REFUSAL, wayfindingOnLevel } from './wayfinding-place-edits.ts';
 
 // The places of a map as a spreadsheet (docs/wayfinding-plan.md step 5.6): a CSV file is read into
-// rows, each row is matched to one place of the map, and what it would change is said. Nothing here
+// rows, each row is matched to a place or proposes a new one, and what it would do is said. Nothing here
 // changes a map: a caller turns the changes a member kept into edits of the map.
 //
 // The file comes from outside, so everything in it is text and nothing more:
@@ -21,9 +34,8 @@ import type { DeepReadonly } from './wayfinding-checked.ts';
 // - text of the file that goes into a sentence is cut short and loses its invisible characters.
 //
 // A row finds its place by the reference, or else by the room code on the level it names. It is
-// never found by its name, and a row that fits no place, or more than one, is said and left out. A
-// list changes a place's name and its use. It adds, removes and moves nothing, a place it does not
-// mention stays as it is, and no column for the audience is read, so it never shows a hidden place.
+// never found by its name. Only a row without a reference or a matching code can add a place,
+// always hidden. A list changes only an existing place's name and use, never its position or audience.
 
 export const WAYFINDING_PLACE_LIST_LIMITS = Object.freeze({
   /** The file, in bytes. Held where the file is read, before it is text. */
@@ -35,7 +47,7 @@ export const WAYFINDING_PLACE_LIST_LIMITS = Object.freeze({
   maxCellLength: 500,
 });
 
-/** What a list can say of a place, in the order the writer puts the columns. */
+/** The download columns, in order. Coordinates are read only. */
 export const WAYFINDING_PLACE_LIST_COLUMNS = [
   'reference',
   'building',
@@ -44,7 +56,8 @@ export const WAYFINDING_PLACE_LIST_COLUMNS = [
   'name',
   'use',
 ] as const;
-export type WayfindingPlaceListColumn = (typeof WAYFINDING_PLACE_LIST_COLUMNS)[number];
+const READ_COLUMNS = [...WAYFINDING_PLACE_LIST_COLUMNS, 'latitude', 'longitude'] as const;
+export type WayfindingPlaceListColumn = (typeof READ_COLUMNS)[number];
 
 const HEADINGS: { readonly [C in WayfindingPlaceListColumn]: string } = {
   reference: 'Reference',
@@ -53,6 +66,8 @@ const HEADINGS: { readonly [C in WayfindingPlaceListColumn]: string } = {
   code: 'Room code',
   name: 'Name',
   use: 'Use',
+  latitude: 'Latitude',
+  longitude: 'Longitude',
 };
 
 /** The headings each column is known by, as `wordKey` writes them. */
@@ -63,11 +78,11 @@ const HEADING_WORDS: { readonly [C in WayfindingPlaceListColumn]: readonly strin
   code: ['room code', 'code', 'place code', 'room number', 'room no', 'room', 'number', 'door'],
   name: ['name', 'place name', 'room name', 'shop name', 'shop', 'tenant', 'tenant name'],
   use: ['use', 'room use', 'usage', 'type', 'room type', 'place type', 'kind', 'place kind'],
+  latitude: ['latitude', 'lat'],
+  longitude: ['longitude', 'lon', 'lng', 'long'],
 };
 const COLUMN_OF_HEADING: ReadonlyMap<string, WayfindingPlaceListColumn> = new Map(
-  WAYFINDING_PLACE_LIST_COLUMNS.flatMap((column) =>
-    HEADING_WORDS[column].map((word) => [word, column] as const),
-  ),
+  READ_COLUMNS.flatMap((column) => HEADING_WORDS[column].map((word) => [word, column] as const)),
 );
 
 /** Words for a use beside the kinds' own names. Only words that can mean one kind. */
@@ -142,8 +157,13 @@ const GUARDED = /^'(?='*[=+\-@＝＋－＠])/u;
 export interface WayfindingPlaceListRow {
   /** The row's number in the spreadsheet: the header is usually row 1. */
   readonly row: number;
-  /** What each column says; empty for a blank cell and for a column the list does not have. */
-  readonly cells: { readonly [C in WayfindingPlaceListColumn]: string };
+  /** Blank for an absent download column. Coordinates are present only when the heading is. */
+  readonly cells: Readonly<
+    Record<(typeof WAYFINDING_PLACE_LIST_COLUMNS)[number], string> & {
+      latitude?: string;
+      longitude?: string;
+    }
+  >;
   /** Why the row cannot be read, or null. */
   readonly refusal: string | null;
 }
@@ -216,13 +236,18 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
   const columns = columnsOf(header);
   const missing = (...wanted: WayfindingPlaceListColumn[]) =>
     wanted.every((column) => !columns.includes(column));
-  if (missing('reference', 'code') || missing('name', 'use')) {
+  if (
+    (missing('reference', 'code') && (missing('latitude') || missing('longitude'))) ||
+    missing('name', 'use')
+  ) {
     return refuse(
-      'The first row must name the columns: Reference or Room code to find each place, and Name or Use for what to change.',
+      missing('reference', 'code')
+        ? 'The first row must name the columns. Include Reference or Room code to find a place, or Latitude and Longitude to add one, and Name or Use.'
+        : 'The first row must name the columns: Reference or Room code to find each place, and Name or Use for what to change.',
       headerAt + 1,
     );
   }
-  for (const column of WAYFINDING_PLACE_LIST_COLUMNS) {
+  for (const column of READ_COLUMNS) {
     const [first, second] = header.filter((_, at) => columns[at] === column);
     if (first !== undefined && second !== undefined) {
       return refuse(
@@ -243,7 +268,16 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
     if (rows.length === maxRows) {
       return refuse(`The list has more than ${maxRows} rows. Split it into smaller lists.`);
     }
-    const cells = { reference: '', building: '', level: '', code: '', name: '', use: '' };
+    const cells = {
+      reference: '',
+      building: '',
+      level: '',
+      code: '',
+      name: '',
+      use: '',
+      ...(missing('latitude') ? {} : { latitude: '' }),
+      ...(missing('longitude') ? {} : { longitude: '' }),
+    };
     let refusal: string | null = null;
     values.forEach((value, place) => {
       const column = columns[place];
@@ -252,7 +286,10 @@ export function readWayfindingPlaceList(text: string): WayfindingPlaceListRead {
         if (value.length > maxCellLength) {
           refusal = `Its ${HEADINGS[column]} is over ${maxCellLength} characters long.`;
         } else if (twoLines.has(`${at} ${place}`)) {
-          refusal = TWO_LINES;
+          refusal =
+            column === 'latitude' || column === 'longitude'
+              ? `Its ${HEADINGS[column]} holds a line break. Check for a quotation mark that joined two rows.`
+              : TWO_LINES;
         }
       } else if (place < header.length) {
         // Not read, so it may hold two lines; with a separator in it, it may hold other rows.
@@ -283,7 +320,19 @@ export interface WayfindingPlaceListPlace {
   readonly level: string;
 }
 
+/** A proposed place. The editor gives it a random reference when making the edit. */
+interface Addition {
+  readonly outcome: 'add';
+  readonly row: number;
+  readonly to: WayfindingPlaceAdd['to'];
+  /** The level's name, beside the reference in `to`. */
+  readonly level: string;
+  /** The coordinates as written, including trailing zeroes, with a note when imprecise. */
+  readonly message: string;
+}
+
 export type WayfindingPlaceListMatch =
+  | Addition
   | {
       readonly outcome: 'change' | 'unchanged';
       readonly row: number;
@@ -409,8 +458,11 @@ function shortened(
     : known.join(' and ');
 }
 
-/** The one place a row names, or why there is no one place. */
-function placeOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Place | string {
+/** The one place a row names, the level it may add one to, or why neither is possible. */
+function placeOfRow(
+  index: ReturnType<typeof indexOf>,
+  cells: Cells,
+): Place | { newOn: Level } | string {
   if (cells.reference !== '') {
     const alike = shortened(cells.reference, index.refsOf);
     if (alike !== null) {
@@ -421,18 +473,23 @@ function placeOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Place | st
       `The map has no place with the reference ${quote(cells.reference)}.`
     );
   }
-  if (cells.code === '') {
+  const coordinates = cells.latitude !== undefined || cells.longitude !== undefined;
+  if (cells.code === '' && !coordinates) {
     return 'The row has no reference and no room code. A place is never found by its name alone.';
   }
   const level = levelOfRow(index, cells);
   if (typeof level === 'string') return level;
+  if (cells.code === '') return { newOn: level };
   const alike = shortened(cells.code, index.codesOf.get(level.ref));
   if (alike !== null) {
     return `A spreadsheet may have shortened the room code ${quote(cells.code)}: ${level.name} has ${alike}. Use the reference.`;
   }
   const [first, ...others] = index.byCode.get(level.ref)?.get(textKey(cells.code)) ?? [];
-  if (first === undefined)
-    return `No place on ${level.name} has the room code ${quote(cells.code)}.`;
+  if (first === undefined) {
+    return coordinates
+      ? { newOn: level }
+      : `No place on ${level.name} has the room code ${quote(cells.code)}.`;
+  }
   if (others.length === 0) return first;
   return `${others.length + 1} places on ${level.name} have the room code ${quote(cells.code)}. Use the reference.`;
 }
@@ -457,9 +514,127 @@ function rowsLine(rows: readonly number[]): string {
   return rows.length > 5 ? `${shown} and ${rows.length - 5} more` : shown;
 }
 
+/** Only a new place needs coordinates. No list moves a place found by reference or code. */
+function addition(
+  row: number,
+  cells: Cells,
+  level: Level,
+  onLevel: ReturnType<typeof wayfindingOnLevel>,
+): Addition | string {
+  const { latitude, longitude } = cells;
+  if (!latitude || !longitude) return 'To add a place, fill in both Latitude and Longitude.';
+  const degrees = /^[+-]?\d+\.\d+$/u;
+  if (!degrees.test(latitude) || !degrees.test(longitude)) {
+    return 'Write Latitude and Longitude in decimal degrees with a dot, for example -30.00001 and 135.00010.';
+  }
+  const position = WayfindingCoordinateSchema.safeParse([Number(longitude), Number(latitude)]);
+  if (!position.success) {
+    const limit = WAYFINDING_V2_LIMITS.maxLatitude;
+    return `Latitude must be between -${limit} and ${limit} and Longitude between -180 and 180. Check the order of the columns.`;
+  }
+  const name = nameOfCell(cells.name);
+  if (!name.ok) return name.message;
+  const kind = KIND_OF_USE.get(wordKey(cells.use));
+  if (kind === undefined) {
+    return cells.use === ''
+      ? 'To add a place, fill in its Use.'
+      : `${quote(cells.use)} is not a use the map knows. Choose a known use to add a place.`;
+  }
+  if (isWayfindingEmergencyKind(kind)) return WAYFINDING_EMERGENCY_ADD_REFUSAL;
+  const code = WayfindingPlaceCodeV2Schema.safeParse(cells.code);
+  if (!code.success) {
+    return cells.code.length > WAYFINDING_V2_LIMITS.maxCodeLength
+      ? `A room code can have at most ${WAYFINDING_V2_LIMITS.maxCodeLength} characters.`
+      : `The ${code.error.issues[0]?.message ?? 'room code cannot be used'}.`;
+  }
+  if (!onLevel(position.data))
+    return `The position is outside the outline of ${level.name}. Check the level and coordinates.`;
+  const coarse = [latitude, longitude].some((cell) => cell.length - cell.indexOf('.') - 1 < 5);
+  return {
+    outcome: 'add',
+    row,
+    level: level.name,
+    to: {
+      level: level.ref,
+      position: position.data,
+      name: name.name,
+      code: code.data,
+      kind,
+      audience: 'hidden',
+      hours: null,
+      category: null,
+    },
+    message: `Latitude ${said(latitude)}, Longitude ${said(longitude)}.${coarse ? ' The position may be 10 m off or more.' : ''}`,
+  };
+}
+
+/** Compare only namesakes on one level, in the same local metres as the editor. */
+function withoutDuplicates(
+  map: Map2,
+  matches: WayfindingPlaceListMatch[],
+): WayfindingPlaceListMatch[] {
+  const added = matches.filter((match) => match.outcome === 'add');
+  if (added.length === 0) return matches;
+  const frame = localFrame(wayfindingMapCentre(map));
+  const points = added.map(({ to }) => toMetres(frame, ...to.position));
+  const byName = new Map<string, MetreGrid>();
+  const byCode = new Map<string, number>();
+  const refused = new Map<number, string>();
+  // A level reference never contains a space.
+  const key = (level: string, text: string) => `${level} ${textKey(text)}`;
+  for (const [i, { row, to }] of added.entries()) {
+    if (to.code !== null) {
+      const code = key(to.level, to.code);
+      const other = byCode.get(code);
+      if (other === undefined) byCode.set(code, row);
+      else {
+        const message =
+          'More than one new place has this room code on this level. Keep one or correct the codes.';
+        refused.set(row, message);
+        refused.set(other, message);
+      }
+    }
+    const name = key(to.level, to.name);
+    const grid = byName.get(name) ?? createMetreGrid(1);
+    byName.set(name, grid);
+    const point = item(points, i);
+    grid.near(point, 1, (n) => {
+      // A paste can repeat the same place thousands of times. Once both are out, skip the distance.
+      const other = item(added, n).row;
+      if (refused.has(row) && refused.has(other)) return;
+      if (distanceM(point, item(points, n)) > 1) return;
+      const message =
+        'Two new places with this name are within 1 m of each other on this level. Check both rows.';
+      refused.set(row, message);
+      refused.set(other, message);
+    });
+    // Keep even refused rows in the comparison. A third row can match the second alone.
+    grid.addPoint(point, i);
+  }
+  for (const { geometry, properties } of map.places.features) {
+    const grid = byName.get(key(properties.level, properties.name));
+    if (grid === undefined) continue;
+    const point = toMetres(frame, ...geometry.coordinates);
+    grid.near(point, 1, (n) => {
+      if (distanceM(point, item(points, n)) <= 1) {
+        refused.set(
+          item(added, n).row,
+          'This place is already on the map. A place with this name is within 1 m on this level.',
+        );
+      }
+    });
+  }
+  return matches.map((match) => {
+    const message = refused.get(match.row);
+    return match.outcome === 'add' && message !== undefined
+      ? { outcome: 'refused', row: match.row, label: said(match.to.name), message }
+      : match;
+  });
+}
+
 /**
  * What each row of a list would do to `map`, in the rows' order: one answer for each row. A blank
- * name or use leaves the place's own. Rows that name one place more than once are all refused.
+ * name or use leaves an existing place's own. Rows that name one place more than once are all refused.
  */
 export function matchWayfindingPlaceList(
   map: Map2,
@@ -471,18 +646,26 @@ export function matchWayfindingPlaceList(
     place: row.refusal === null ? placeOfRow(index, row.cells) : null,
   }));
   const rowsOf = new Map<Place, number[]>();
+  const outlines = new Map<string, ReturnType<typeof wayfindingOnLevel>>();
   for (const { row, place } of found) {
-    if (place === null || typeof place === 'string') continue;
+    if (place === null || typeof place === 'string' || 'newOn' in place) continue;
     const same = rowsOf.get(place);
     if (same === undefined) rowsOf.set(place, [row.row]);
     else same.push(row.row);
   }
-  return found.map(({ row: { row, cells, refusal }, place }): WayfindingPlaceListMatch => {
+  const matches = found.map(({ row: { row, cells, refusal }, place }): WayfindingPlaceListMatch => {
     const none = (outcome: 'unmatched' | 'refused', message: string) => {
       return { outcome, row, label: said(cells.name || cells.code || cells.reference), message };
     };
     if (place === null) return none('refused', refusal ?? '');
     if (typeof place === 'string') return none('unmatched', place);
+    if ('newOn' in place) {
+      const { ref } = place.newOn;
+      const onLevel = outlines.get(ref) ?? wayfindingOnLevel(map, ref);
+      outlines.set(ref, onLevel);
+      const proposed = addition(row, cells, place.newOn, onLevel);
+      return typeof proposed === 'string' ? none('refused', proposed) : proposed;
+    }
     const same = rowsOf.get(place) ?? [];
     if (same.length > 1) {
       return none(
@@ -521,6 +704,8 @@ export function matchWayfindingPlaceList(
     const levelName = level?.name ?? place.level;
     if (level !== undefined && !index.fits(level, cells)) {
       notes.push(`A list does not move places: the map keeps this one on ${levelName}.`);
+    } else if (cells.latitude || cells.longitude) {
+      notes.push('A list does not move places. The coordinates are ignored.');
     }
     return {
       outcome: Object.keys(change).length === 0 ? 'unchanged' : 'change',
@@ -536,6 +721,7 @@ export function matchWayfindingPlaceList(
       notes,
     };
   });
+  return withoutDuplicates(map, matches);
 }
 
 // ------------------------------------------------------------------------------------ writing
