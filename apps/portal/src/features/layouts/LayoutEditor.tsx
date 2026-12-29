@@ -401,6 +401,7 @@ export function LayoutEditor({
                     sizeLine={sizeLineOf(index)}
                     overlap={zoneOverlapLine(draft, index)}
                     tooSmall={editor.tooSmall[index] === true}
+                    offer={editor.edgeOffer?.index === index ? editor.edgeOffer : null}
                     playlists={editor.playlistOptions}
                     knownNames={editor.knownNames}
                     unsaved={editor.contentOf(index) !== null}

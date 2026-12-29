@@ -35,7 +35,7 @@ Split the top part into two columns so a third playlist can play beside the pict
 Move the dividing line without leaving a gap or an overlap.
 
 1. Choose your screen in **Preview on**. Under **Zone edges in**, select **Pixels** for this example.
-2. Set the **Right (px)** edge of the left zone and the **Left (px)** edge of the right zone to the same number. On a screen 1920 pixels wide, use 1536 for both to put the line four-fifths of the way across.
+2. Set the **Right (px)** edge of the left zone and the **Left (px)** edge of the right zone to the same number. On a screen 1920 pixels wide, use 1536 for both to put the line four-fifths of the way across. Or type one edge only, then select the button that appears under the zone’s size, such as **Move zone 3 with it**. It moves every zone that touched that edge.
 3. Check **Preview**. If you see **Overlaps the main zone.**, check that the two edges match. Select **Save**.
 
 Select **Per cent** to see the same edges as percentages. The layout keeps these proportions on a different size screen.

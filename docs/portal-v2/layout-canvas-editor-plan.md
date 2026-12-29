@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4), and so were choosing media or apps for a zone (CMS-198; 4.19) and the arrow keys on the canvas (CMS-201; 4.20). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4), and so were choosing media or apps for a zone (CMS-198; 4.19), the arrow keys on the canvas (CMS-201; 4.20) and moving the zones that touched a typed edge (CMS-259; 4.6). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -189,9 +189,15 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - Values may have up to two decimals. One hundredth of a per cent is one basis point, so a typed value is saved exactly.
 - Arrow Up and Down step 1 %; Page Up and Page Down step 10 % (`Stepper.tsx:50-53`). A value between whole per cents steps to the next whole one (`apps/portal/src/lib/stepper.ts:39-64`).
 - The Steppers pass `inputMode="decimal"`, so a phone keyboard has a decimal point.
-- Under the four fields, **one size line** is always visible, for example: "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." Under it, each on a line of its own with a warning icon, come "Overlaps zone 2 · Opening hours." (on both zones, with the other zone's name) and "Too small on this shape.", when true. An editor's page keeps the room of both, so nothing below moves. "Too small" waits until typing has paused for 700 ms or the field is left, and goes at once. This is the text form of the canvas marks, and a screen reader reaches it in the fieldset.
+- Under the four fields, **one size line** is always visible, for example: "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." Under it, each on a line of its own with a warning icon, come "Overlaps zone 2 · Opening hours." (on both zones, with the other zone's name) and "Too small on this shape.", when true, and then the button of the offer below. An editor's page keeps the room of all three, so nothing below moves. "Too small" waits until typing has paused for 700 ms or the field is left, and goes at once. This is the text form of the canvas marks, and a screen reader reaches it in the fieldset.
 - The canvas follows each keystroke.
 - A field changes only its own zone. It does not move touching edges: typing passes through values such as "8" on the way to "80".
+- **The zones that touched a typed edge can then be moved with it** (CMS-259), by one button under the zone's size: "Move zones 2 and 3 with it".
+  - It does what a drag of that edge from its old value to the typed one would do: the same joined edges (4.5) and the same limits (5.4, 5.5). It never snaps (4.13).
+  - "Touched" means before the typing began, by the arrow keys' measure: on one line, or under half a pixel of the shape shown apart. Typing on in the same field, also in a later visit, goes on from there.
+  - It is offered only when every edge lands exactly on the typed value. When a zone would go under its least size, or grow into one that stays, there are only the overlap and gap messages. There is none for an edge that was on the border, which has no handle either.
+  - Like "Too small", it waits for a pause of 700 ms or for the field to be left, and goes at once.
+  - It goes when it is used, with any other change of the zones, with Undo and Redo, after a save, and when another version is loaded. Of two edges typed one after the other only the later has an offer. While a save is on its way it is disabled.
 - A field may hold text that does not read ("", "12.345"). The preview then leaves that zone out, and drags wait until every value reads; the hint under the frame says so.
 - A field may make an overlap, or put Right left of Left. The size line and the canvas say so, and Save refuses it (4.17).
 - The first keystroke in an edge field leaves the preset at once. The Band height field goes, and "Band" becomes "Zone 2". When focus leaves the field, the preset is worked out again (4.10).
@@ -236,7 +242,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 ### 4.10 The preset
 
 - The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shapes (`lib/startingShapes.ts`; CMS-173, CMS-202) are not presets, so the editor shows no Band height field for them. The one exception is two halves, one above the other: those zones are a band of 50 %, so the editor and the list call the bottom half "Band".
-- **The preset is worked out from the zones.** This happens after a drag, at the end of a run of arrow keys (4.20), after a menu action, after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
+- **The preset is worked out from the zones.** This happens after a drag, at the end of a run of arrow keys (4.20), after a menu action, after the zones that touched a typed edge are moved with it (4.6), after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
 - It is never worked out while someone types in an edge field. The first edge keystroke sets `bandPercent` to null at once. So the Band height field never jumps in above the field being typed in.
 - What follows:
   - A drag that snaps the band to a whole per cent keeps the Band height field.
@@ -270,7 +276,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
   - one drag, recorded on release, and only if the boxes changed;
   - one run of arrow keys on the canvas: a held key, or presses close together, whichever way they go (4.20);
   - one visit to one field: every change in it until focus leaves. A press of a Stepper button that takes no focus (Safari) is a step of its own;
-  - one action: Split, Remove, Make main zone, Fill, Swap (from the menu or by a drag), or a playlist choice.
+  - one action: Split, Remove, Make main zone, Fill, Swap (from the menu or by a drag), moving the zones that touched a typed edge (4.6; the typing before it is a step of its own), or a playlist choice.
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
 - **History belongs to the stored version.**
   - It is kept across the person's own save (`onSaved`, `LayoutEditor.tsx:130`).
@@ -340,7 +346,7 @@ Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors
   - `zones.N.x` goes to Left, `zones.N.y` to Top, `zones.N.width` to Right, and `zones.N.height` to Bottom;
   - `zones.N` (an overlap) goes to Left. The page's own check, which runs first, puts an overlap at the later zone's edge that has least to move, among the edges that can clear the earlier zone;
   - `zones.N.playlistId` goes to the Playlist select, as today.
-- **After a geometry edit** (a field, a drag, Fill or Swap), the geometry checks run again. Every geometry message that is no longer true is dropped. An overlap's message stays at the field where it was shown while the zones overlap, whichever edge is then nearest.
+- **After a geometry edit** (a field, the offer of 4.6, a drag, Fill or Swap), the geometry checks run again. Every geometry message that is no longer true is dropped. An overlap's message stays at the field where it was shown while the zones overlap, whichever edge is then nearest.
   - Example: Save says zone 3 overlaps zone 2. The editor moves zone 2's Right edge so the two zones only touch. Zone 3's message and its summary line go.
 - A save that fails scrolls its notice into view below the page header, and the focus stays on Save. When the session ends with unsaved work, the sign-in screen says that it is lost; keeping the draft across a sign-in is not built, because page data would then outlive the session.
 - Structural edits and Undo or Redo clear all zone messages (4.8). Playlist messages behave as today.
@@ -751,7 +757,7 @@ const editLayout = (next: LayoutDraft, label: string, group: string | null, reco
 | Drag to move | The Left and Right, or Top and Bottom, Steppers (arrows ±1 %, Page keys ±10 %, typing to 0.01 %), or the zone's sliders on the canvas |
 | Drag a zone with no room onto another (swap) | "Swap with {zone}" in either zone's actions menu |
 | Drag an edge | That edge's Stepper, or its slider on the canvas |
-| Drag a shared edge (two or more zones change) | Each zone's Stepper, or the line's one slider |
+| Drag a shared edge (two or more zones change) | One zone's Stepper and then "Move zone 2 with it" (4.6), each zone's Stepper, or the line's one slider |
 | Click an edge or a zone, then press an arrow key | That edge's Stepper, with the edges in pixels, or its slider |
 | Drag a corner | Two Steppers |
 | Snap to a neighbour | Type the neighbour's edge value, which its fieldset shows |
@@ -775,16 +781,18 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - after Remove: the actions button of the first zone that took its place, otherwise of the main zone;
   - after Make main zone: the moved zone's actions button;
   - after Swap from the menu: the same zone's actions button;
+  - after "Move zones 2 and 3 with it", which goes: the field of the edge typed, near where the button was, so the page does not scroll;
   - after Undo or Redo: it stays on the button ("Saved" may be spoken beside "Undone: …" when the step leads back to the saved version, since both are true); after a key it stays where it is, or goes to Undo when its control went with the zone;
   - a failed Save still focuses the summary (`LayoutEditor.tsx:179-190`).
 - **Announcements.** One polite live region. It speaks:
   - the new edges after a drag, a Fill or a Split, and of both zones after a swap;
+  - "Zones 2 and 3 moved with the right edge of the main zone." (4.6);
   - "The main zone is removed; zone 2 is now the main zone.";
   - "Zone 3 is now the main zone.";
   - "Undone: {label}." and "Redone: {label}.";
   - at the end of a run of arrow keys, what no slider said (4.20).
 
-  It does not speak on every pointer move, or when focus moves into a fieldset.
+  It does not speak on every pointer move, or when focus moves into a fieldset. The offer of 4.6 is in a polite status of its own, always there for an editor, so it is read when it comes.
 - **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge, or click or Tab to it and use the arrow keys. Drag a zone with no room to move onto another to swap them. Or use the Zones card." It fits the three lines the card keeps for it (`layouts.css`). While an edge does not read, `LAYOUT_CANVAS_PAUSED` takes its place. It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
 - **Nothing is shown by colour alone.** A selected zone has a solid outline (the others are dashed) and the word "Selected" in its fieldset.
 - **Motion.** No transitions are added.

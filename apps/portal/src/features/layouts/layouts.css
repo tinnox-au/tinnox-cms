@@ -325,9 +325,20 @@
   min-block-size: 36px;
 }
 
-/* Two lines, one per check, kept for a warning that comes and goes with the edges. */
+/* Two lines, one per check, and a button under them, kept for what comes and goes with the edges. */
 .tx-layout-zone__checks {
-  min-block-size: 36px;
+  min-block-size: 72px;
+}
+
+/* In a narrow zone the names wrap: two lines have room beside one check. */
+.tx-layout-zone__offer.tx-button {
+  block-size: auto;
+  min-block-size: var(--_h);
+  margin-block-start: 4px;
+  padding-block: 4px;
+  text-align: start;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 .tx-layout-zone__size {

@@ -35,7 +35,12 @@ import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx'
 import { usePush } from '../push/PushContext.tsx';
 import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import { useAfterTyping } from './useAfterTyping.ts';
-import { useLayoutEdits, type LayoutEdits, type ZoneActions } from './useLayoutEdits.ts';
+import {
+  useLayoutEdits,
+  type LayoutEdits,
+  type TypedEdgeOffer,
+  type ZoneActions,
+} from './useLayoutEdits.ts';
 import { useLayoutShape, type LayoutShape } from './useLayoutShape.ts';
 import { useUndoKeys } from './useUndoKeys.ts';
 import type { ZoneDrag } from './useZoneDrag.ts';
@@ -91,6 +96,8 @@ export interface LayoutEditorModel
   readonly screenWarnings: readonly ScreenZoneWarning[];
   /** A part of the screen is in no zone. */
   readonly gap: boolean;
+  /** To move the zones that touched the edge typed last to it: once typing stops, by the same rule. */
+  readonly edgeOffer: TypedEdgeOffer | null;
 
   /** What the edge fields count in: never saved, the layout keeps per cent. */
   readonly edgeUnit: EdgeUnit;
@@ -309,6 +316,12 @@ export function useLayoutEditor({
       edits.typing,
     ).length > 0;
 
+  const { offer } = edits;
+  const offersShown = useAfterTyping(
+    offer === null ? [] : [`${String(offer.index)}-${offer.side}`],
+    edits.typing,
+  );
+
   // The chosen screen is left out: the chosen shape's own warning names it.
   const onScreensNow = assignedScreenWarnings(
     displays.filter((display) => display.id !== option?.value),
@@ -361,6 +374,7 @@ export function useLayoutEditor({
     tooSmall: sizes.map((_size, index) => smallZones.includes(String(index))),
     screenWarnings: onScreensNow.filter((one) => onScreensShown.includes(keyOnScreen(one))),
     gap,
+    edgeOffer: offersShown.length > 0 ? offer : null,
     screens,
     shapes,
     option,

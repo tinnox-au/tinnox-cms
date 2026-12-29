@@ -4,7 +4,12 @@ import { page } from 'vitest/browser';
 import { emulateColorScheme, emulateForcedColors } from '../../a11y.test-support.ts';
 import { publishHeight } from '../../shell/publishHeight.ts';
 import { withTouch } from '../../touchScreen.test-support.ts';
-import { renderLayoutEditor, summary, type EditorScreen } from './layoutEditor.test-support.tsx';
+import {
+  LAYOUT,
+  renderLayoutEditor,
+  summary,
+  type EditorScreen,
+} from './layoutEditor.test-support.tsx';
 import '../../styles/index.css';
 
 const { listDisplays } = vi.hoisted(() => ({
@@ -165,6 +170,39 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
       .toBeVisible();
     expect(minus.getBoundingClientRect().top).toBe(at);
   });
+
+  it.each([320, 390, 1100])(
+    'moves nothing under a zone when the offer to move the zones beside an edge comes, at %i px',
+    async (width) => {
+      await page.viewport(width, 6000);
+      listDisplays.mockResolvedValue([]);
+      const [main, band] = LAYOUT.zones;
+      if (main === undefined || band === undefined) throw new Error('the fixture has two zones');
+      // Three zones above a fourth, whose offer has the longest words.
+      const column = { ...band, y: 0, width: 3000, height: 8000 };
+      const screen = await renderLayoutEditor({
+        initial: {
+          ...LAYOUT,
+          zones: [
+            { ...main, width: 3000, height: 8000 },
+            { ...column, x: 3000 },
+            { ...column, x: 6000, width: 4000 },
+            { ...band, y: 8000, height: 2000 },
+          ],
+        },
+      });
+      const under = screen.getByTestId('layout-main-fact').element();
+      const at = under.getBoundingClientRect().top;
+      await screen.getByTestId('layout-zone-3-top').fill('75');
+      const offer = screen.getByTestId('layout-zone-3-offer');
+      await expect
+        .element(offer)
+        .toHaveTextContent('Move the main zone, zone 2 and zone 3 with it');
+      await expect.element(screen.getByText('Overlaps the main zone.')).toBeVisible();
+      expect(under.getBoundingClientRect().top).toBe(at);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+    },
+  );
 
   it('focuses a field’s number on a press on its unit or the room around it, and keeps the visit', async () => {
     await page.viewport(1100, 900);
