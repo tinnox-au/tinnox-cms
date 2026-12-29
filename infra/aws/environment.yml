@@ -137,7 +137,7 @@ Parameters:
     ConstraintDescription: One e-mail address, or empty.
     Description: >-
       Who is told when the media worker refuses every upload, and when it takes them again;
-      with DataKeyArn, also when a nightly snapshot fails. AWS first sends a link to this
+      with DataKeyArn, also when a nightly snapshot fails or is missing. AWS first sends a link to this
       address, and nothing else until it is opened. Empty - the alarm shows in CloudWatch
       and tells nobody; not allowed together with DataKeyArn. It is stored in the stack,
       not in this repository.
@@ -801,10 +801,9 @@ Resources:
             RetainRule:
               Count: 7
 
-  # A night without a snapshot, for example because the role may no longer use the key.
-  # Data Lifecycle Manager counts the snapshots a policy could not create, retries within
+  # A snapshot that was tried and failed. Data Lifecycle Manager counts the snapshots a policy could not create, retries within
   # the hour included, under the policy's id. No number at all is the normal state, and
-  # also that of a policy that started nothing: this alarm does not tell of that. It mails
+  # also that of a policy that started nothing: SnapshotMissingAlarm tells of that. It mails
   # once, when the count appears, and nothing when the hour has passed: a later mail would
   # not mean that the night's snapshot exists. Made only with a data key, so the test
   # stacks stay as they are. What to do: README.md section 6, "Backups".
@@ -827,6 +826,31 @@ Resources:
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
       # The DataKey rule makes AlarmEmail, and so the topic, certain here.
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+
+  # A night without a finished snapshot, whatever the reason: a policy that is disabled, or
+  # that stopped with an error because its role may not use the key, may count no failure.
+  # So this one looks for the success, and no number at all is the alarm. 28 hours: one night
+  # to the next, the hour in which a snapshot may start, its hour of retries, and two to
+  # spare. A new stack is in alarm until its first night's snapshot is made.
+  SnapshotMissingAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasDataKey
+    Properties:
+      AlarmName: !Sub 'tinnox-cms-${EnvironmentName}-snapshot-missing'
+      AlarmDescription: !Sub >-
+        No nightly snapshot of the data disk of ${EnvironmentName} was completed in the last
+        28 hours. What to do - infra/aws/README.md section 6, "Backups".
+      Namespace: AWS/EBS
+      MetricName: SnapshotsCreateCompleted
+      Dimensions:
+        - { Name: DLMPolicyId, Value: !Ref DailySnapshots }
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 28
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
       AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
 
   # ------------------------------------------------------------------ DNS (optional)

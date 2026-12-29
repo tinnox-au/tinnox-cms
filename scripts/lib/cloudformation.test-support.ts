@@ -24,10 +24,13 @@ const functionName = (tag: string): string =>
   tag === '!Ref' || tag === '!Condition' ? tag.slice(1) : `Fn::${tag.slice(1)}`;
 
 function pairs(node: Node): [string, Yaml][] {
+  const seen = new Set<string>();
   return (node.children ?? []).map((item) => {
     const [key, value] = item?.children ?? [];
     const name = key ? convert(only(key)) : null;
     if (typeof name !== 'string') throw new Error('a mapping key that is not a plain string');
+    if (seen.has(name)) throw new Error(`the key ${name} twice in one mapping`);
+    seen.add(name);
     return [name, value ? convert(only(value)) : null];
   });
 }
@@ -114,6 +117,10 @@ function truth(value: Yaml, refs: YamlMap, conditions: YamlMap): boolean {
     }
     return refs[ref] ?? null;
   };
+  const takes = { 'Fn::Not': 1, 'Fn::Equals': 2, 'Fn::Contains': 2 }[name ?? ''];
+  if (takes !== undefined && parts.length !== takes) {
+    throw new Error(`${name ?? ''} with ${parts.length} arguments`);
+  }
   switch (name ?? '') {
     case 'Fn::Equals':
       return scalar(parts[0]) === scalar(parts[1]);
@@ -148,7 +155,9 @@ function settle(
   if (!isMap(value)) return value;
   const keys = Object.keys(value);
   if (keys.length === 1 && keys[0] === 'Fn::If') {
-    const [name, yes, no] = listOf(value['Fn::If']);
+    const parts = listOf(value['Fn::If']);
+    if (parts.length !== 3) throw new Error(`Fn::If with ${parts.length} arguments`);
+    const [name, yes, no] = parts;
     const holds = conditions[textOf(name)];
     if (holds === undefined) throw new Error(`Fn::If names no condition: ${textOf(name)}`);
     return settle((holds ? yes : no) ?? null, parameters, conditions);

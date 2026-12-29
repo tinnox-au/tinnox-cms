@@ -148,6 +148,18 @@ describe('the data key (infra/aws/data-key.yml)', () => {
     expect(key['DeletionPolicy']).toBe('RetainExceptOnCreate');
     expect(key['UpdateReplacePolicy']).toBe('Retain');
     const set = mapOf(key['Properties']);
+    // No other property: Origin, for one, could make a key without key material.
+    expect(Object.keys(set).sort()).toEqual([
+      'BypassPolicyLockoutSafetyCheck',
+      'Description',
+      'EnableKeyRotation',
+      'Enabled',
+      'KeyPolicy',
+      'KeySpec',
+      'KeyUsage',
+      'MultiRegion',
+      'PendingWindowInDays',
+    ]);
     expect(set['KeySpec']).toBe('SYMMETRIC_DEFAULT');
     expect(set['KeyUsage']).toBe('ENCRYPT_DECRYPT');
     expect(set['MultiRegion']).toBe('false');
@@ -169,6 +181,10 @@ describe('the data key (infra/aws/data-key.yml)', () => {
     expect(mapOf(mapOf(template['Outputs'])['DataKeyArn'])['Value']).toEqual({
       'Fn::GetAtt': 'DataKey.Arn',
     });
+  });
+
+  it('must be told its environment', () => {
+    expect(mapOf(mapOf(template['Parameters'])['EnvironmentName'])['Default']).toBeUndefined();
   });
 
   it('is made in Sydney or Melbourne only', () => {
@@ -248,6 +264,10 @@ describe('the data key (infra/aws/data-key.yml)', () => {
     });
 
     it('is enabled and mails a topic of its own, to an address that must be given', () => {
+      expect(mapOf(resources['AlertRule'])['Type']).toBe('AWS::Events::Rule');
+      expect(mapOf(resources['AlertTopicEmail'])['Type']).toBe('AWS::SNS::Subscription');
+      // No other property: EventBusName, for one, would take the rule off CloudTrail's events.
+      expect(Object.keys(rule).sort()).toEqual(['Description', 'EventPattern', 'State', 'Targets']);
       expect(rule['State']).toBe('ENABLED');
       expect(listOf(rule['Targets'])).toEqual([{ Id: 'alert-topic', Arn: { Ref: 'AlertTopic' } }]);
       expect(properties(resources, 'AlertTopicEmail')).toEqual({
@@ -266,6 +286,7 @@ describe('the data key (infra/aws/data-key.yml)', () => {
     });
 
     it('lets only the rule publish', () => {
+      expect(mapOf(resources['AlertTopicPolicy'])['Type']).toBe('AWS::SNS::TopicPolicy');
       const policy = properties(resources, 'AlertTopicPolicy');
       expect(policy['Topics']).toEqual([{ Ref: 'AlertTopic' }]);
       expect(listOf(mapOf(policy['PolicyDocument'])['Statement'])).toEqual([
@@ -314,6 +335,7 @@ describe('DataKeyArn in environment.yml and database.yml', () => {
     ['database.yml', database],
   ])('%s takes a full key ARN or nothing, and nothing by default', (_name, template) => {
     const parameter = mapOf(mapOf(template['Parameters'])['DataKeyArn']);
+    expect(parameter['Type']).toBe('String');
     expect(parameter['Default']).toBe('');
     const accepts = (value: string): boolean =>
       new RegExp(textOf(parameter['AllowedPattern'])).test(value);
@@ -325,8 +347,13 @@ describe('DataKeyArn in environment.yml and database.yml', () => {
     expect(
       accepts('arn:aws:kms:ap-southeast-2:111122223333:alias/tinnox-cms-production-data'),
     ).toBe(false);
-    // Not a key of another Region either.
+    // Not a key of another Region either, nor a multi-Region key, nor anything after the ARN.
     expect(accepts(KEY_ARN)).toBe(false);
+    expect(accepts(SYDNEY_KEY_ARN.replace('ap-southeast-2', 'ap-southeast-1'))).toBe(false);
+    expect(accepts(SYDNEY_KEY_ARN.replace(KEY_ID, `mrk-${KEY_ID.replaceAll('-', '')}`))).toBe(
+      false,
+    );
+    expect(accepts(`${SYDNEY_KEY_ARN}/x`)).toBe(false);
   });
 
   it('leaves the four places without a key when it is empty', () => {
@@ -339,8 +366,40 @@ describe('DataKeyArn in environment.yml and database.yml', () => {
     // Nothing of the stacks that exist names the parameter or what depends on it.
     for (const template of [environment, database]) {
       const resolved = resolveResources(template);
-      expect(JSON.stringify(resolved)).not.toMatch(/DataKey|KmsKeyId|SnapshotsCreateFailed/);
+      expect(JSON.stringify(resolved)).not.toMatch(/DataKey|KmsKeyId|SnapshotsCreate/);
     }
+  });
+
+  it('changes these places and no other', () => {
+    // So a new use of HasDataKey that would change or replace a part of the test stacks fails.
+    const differing = (before: Yaml | undefined, after: Yaml | undefined, at = ''): string[] => {
+      if (Array.isArray(before) && Array.isArray(after) && before.length === after.length) {
+        return before.flatMap((item, index) => differing(item, after[index], `${at}[${index}]`));
+      }
+      if (isMap(before) && isMap(after)) {
+        const names = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+        return names.flatMap((name) =>
+          differing(before[name], after[name], at === '' ? name : `${at}.${name}`),
+        );
+      }
+      return JSON.stringify(before) === JSON.stringify(after) ? [] : [at];
+    };
+    const changed = (template: YamlMap): string[] =>
+      differing(
+        resolveResources(template, { EnvironmentName: 'production' }),
+        resolveResources(template, withKey),
+      ).sort();
+    expect(changed(environment)).toEqual([
+      'DataVolume.Properties.KmsKeyId',
+      'Server.Properties.BlockDeviceMappings[0].Ebs.KmsKeyId',
+      'SnapshotFailedAlarm',
+      'SnapshotMissingAlarm',
+      'SnapshotRole.Properties.Policies',
+    ]);
+    expect(changed(database)).toEqual([
+      'Database.Properties.KmsKeyId',
+      'Database.Properties.MasterUserSecret',
+    ]);
   });
 
   it('uses it in all four places when it is set', () => {
@@ -430,32 +489,58 @@ describe('DataKeyArn in environment.yml and database.yml', () => {
     });
   });
 
-  describe('the alarm for a failed nightly snapshot', () => {
-    it('does not exist without a key', () => {
-      expect(resolveResources(environment)['SnapshotFailedAlarm']).toBeUndefined();
-      const onlyMailed = resolveResources(environment, { AlarmEmail: 'alarms@example.com' });
-      expect(onlyMailed['SnapshotFailedAlarm']).toBeUndefined();
+  describe('the alarms for the nightly snapshot', () => {
+    // The names are those of AWS's documentation, read on 29 December 2026:
+    // https://docs.aws.amazon.com/ebs/latest/userguide/monitor-dlm-cw-metrics.html
+    const common = {
+      Namespace: 'AWS/EBS',
+      Dimensions: [{ Name: 'DLMPolicyId', Value: { Ref: 'DailySnapshots' } }],
+      Statistic: 'Sum',
+      Period: '3600',
+      AlarmActions: [{ Ref: 'AlarmTopic' }],
+    };
+
+    it('do not exist without a key', () => {
+      for (const AlarmEmail of ['', 'alarms@example.com']) {
+        const resources = resolveResources(environment, { AlarmEmail });
+        expect(resources['SnapshotFailedAlarm']).toBeUndefined();
+        expect(resources['SnapshotMissingAlarm']).toBeUndefined();
+      }
     });
 
-    it('counts the failed snapshots of the DailySnapshots policy and mails the alarm topic', () => {
+    it.each([
+      [
+        'a failed snapshot',
+        'SnapshotFailedAlarm',
+        {
+          MetricName: 'SnapshotsCreateFailed',
+          EvaluationPeriods: '1',
+          Threshold: '0',
+          ComparisonOperator: 'GreaterThanThreshold',
+          TreatMissingData: 'notBreaching',
+        },
+      ],
+      [
+        'no finished snapshot in 28 hours, no number included',
+        'SnapshotMissingAlarm',
+        {
+          MetricName: 'SnapshotsCreateCompleted',
+          EvaluationPeriods: '28',
+          Threshold: '1',
+          ComparisonOperator: 'LessThanThreshold',
+          TreatMissingData: 'breaching',
+        },
+      ],
+    ])('mail the alarm topic for %s', (_case, name, expected) => {
       const resources = resolveResources(environment, mailed);
       expect(mapOf(resources['DailySnapshots'])['Type']).toBe('AWS::DLM::LifecyclePolicy');
       expect(mapOf(resources['AlarmTopic'])['Type']).toBe('AWS::SNS::Topic');
-      const alarm = properties(resources, 'SnapshotFailedAlarm');
-      expect(mapOf(resources['SnapshotFailedAlarm'])['Type']).toBe('AWS::CloudWatch::Alarm');
-      // The names are those of AWS's documentation, read on 29 December 2026:
-      // https://docs.aws.amazon.com/ebs/latest/userguide/monitor-dlm-cw-metrics.html
-      expect(alarm['Namespace']).toBe('AWS/EBS');
-      expect(alarm['MetricName']).toBe('SnapshotsCreateFailed');
-      expect(alarm['Dimensions']).toEqual([
-        { Name: 'DLMPolicyId', Value: { Ref: 'DailySnapshots' } },
-      ]);
-      expect(alarm['Statistic']).toBe('Sum');
-      expect(alarm['Threshold']).toBe('0');
-      expect(alarm['ComparisonOperator']).toBe('GreaterThanThreshold');
-      expect(alarm['EvaluationPeriods']).toBe('1');
-      expect(alarm['TreatMissingData']).toBe('notBreaching');
-      expect(alarm['AlarmActions']).toEqual([{ Ref: 'AlarmTopic' }]);
+      expect(mapOf(resources[name])['Type']).toBe('AWS::CloudWatch::Alarm');
+      const { AlarmName, AlarmDescription, ...rest } = properties(resources, name);
+      expect(AlarmName).toBeDefined();
+      expect(AlarmDescription).toBeDefined();
+      // Every property: ActionsEnabled, for one, could silence the alarm.
+      expect(rest).toEqual({ ...common, ...expected });
     });
   });
 });
