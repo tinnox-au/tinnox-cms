@@ -1480,3 +1480,8 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 
 **Notes**
 - 29 Dec: Seen: for a layout the preview shows the main zone's first picture over the whole frame, with a sentence saying so. The layout editor already draws all zones; use the same drawing.
+
+### CMS-258
+
+**Notes**
+- 29 Dec: Seen: the preview filled every zone, the screen showed black bars, because a new screen plays Contain. With the screen's Default fit on Cover, screen and preview were the same. The plan (4.14) knows that fit and crop differ, but no text says so.
