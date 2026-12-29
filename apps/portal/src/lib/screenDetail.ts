@@ -711,7 +711,7 @@ function layoutCaption(state: PreviewState, layout: string): string {
   if (state === 'unavailable') {
     return `${capitalise(layout)} could not be loaded, so there is no preview.`;
   }
-  return `The first picture of each zone of ${layout}; a zone without a picture shows only its name.`;
+  return `The first picture of each zone of ${layout}. A zone without a picture shows only its name; a zone too small for its name shows its number or only its outline.`;
 }
 
 function playlistCaption(

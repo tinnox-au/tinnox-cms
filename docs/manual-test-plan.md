@@ -660,7 +660,7 @@ Open **Screens → Reception TV**, **Change → Choose a layout…**, pick `Lobb
 Expected:
 
 - [ ] The picker's description says screens need player 0.5.0 or later to show a layout. Toast "Lobby with ticker assigned".
-- [ ] The Content card shows caption Layout, `Lobby with ticker`, "Main zone: Main loop" and an **Open layout** link. The **Assigned content preview** draws both zones: the first picture of `Main loop` above, and "Band: Ticker band" with no picture along the bottom (a ticker is an app). Its caption says "The first picture of each zone of the layout “Lobby with ticker”; a zone without a picture shows only its name."
+- [ ] The Content card shows caption Layout, `Lobby with ticker`, "Main zone: Main loop" and an **Open layout** link. The **Assigned content preview** draws both zones: the first picture of `Main loop` above, and "Band: Ticker band" with no picture along the bottom (a ticker is an app). Its caption says "The first picture of each zone of the layout “Lobby with ticker”. A zone without a picture shows only its name; a zone too small for its name shows its number or only its outline."
 - [ ] After the push the player shows **two zones**: `Main loop` playing in the top 70 % and the **ticker scrolling** in a band along the bottom 30 %. The ticker text is sized to the band. No blank moment at the switch.
 - [ ] Overview tab: *Active item* carries the note "With a layout, this is the item in the main zone; other zones are not reported."
 - [ ] The Screens list reads "Layout: Lobby with ticker"; the push dialog row says "Layout: Lobby with ticker".

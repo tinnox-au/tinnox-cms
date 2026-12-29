@@ -422,7 +422,7 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
     expect(zone(2).textContent).toContain('Zone 3: Clock');
 
     const caption =
-      'The first picture of each zone of the layout “Foyer”; a zone without a picture shows only its name.';
+      'The first picture of each zone of the layout “Foyer”. A zone without a picture shows only its name; a zone too small for its name shows its number or only its outline.';
     await expect.element(screen.getByText(caption, { exact: true })).toBeVisible();
     const frame = screen.getByTestId('screen-detail-preview').element();
     expect(frame.getAttribute('role')).toBe('img');

@@ -439,7 +439,7 @@ describe('assigned content', () => {
   it('says that the preview of a layout shows every zone, whatever its main zone holds', () => {
     for (const state of ['ready', 'empty_playlist', 'processing', 'failed'] as const) {
       expect(previewCaption(state, 'Loop', 'a.png', null, 'Foyer band')).toBe(
-        'The first picture of each zone of the layout “Foyer band”; a zone without a picture shows only its name.',
+        'The first picture of each zone of the layout “Foyer band”. A zone without a picture shows only its name; a zone too small for its name shows its number or only its outline.',
       );
     }
     expect(previewCaption('loading', 'Loop', null, null, 'Foyer band')).toBe(

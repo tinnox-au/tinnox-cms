@@ -48,6 +48,6 @@ Replace the screen’s current assignment with the whole layout.
 2. If something is assigned, select **Change**, then **Choose a layout…**. If you see **Nothing assigned**, select **Assign layout**.
 3. Choose the layout and select **Assign layout**. Check the name under **Content**.
 4. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
-5. Check **Assigned content preview** on the screen page. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. It’s a mock-up, so check all the zones on the screen itself too.
+5. Check **Assigned content preview** on the screen page. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. A zone too small for its name shows its number or only its outline. It’s a mock-up, so check all the zones on the screen itself too.
 
 [Contents](README.md) · [Next page — Schedules](schedules.md)
