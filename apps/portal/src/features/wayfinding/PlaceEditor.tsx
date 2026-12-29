@@ -134,6 +134,8 @@ export function PlaceEditor({
   const [anotherAdded, setAnotherAdded] = useState(false);
   /** The places of the version the edits were made on, once they were put on another. */
   const [madeOn, setMadeOn] = useState<readonly PlaceRow[] | null>(null);
+  /** The edits that were put on it: a place removed since was seen as it is now. */
+  const [carried, setCarried] = useState<ReadonlySet<WayfindingPlaceEdit>>(new Set());
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<unknown>(null);
   const [query, setQuery] = useState('');
@@ -160,6 +162,8 @@ export function PlaceEditor({
     ? chosenLevel
     : (rows[0]?.levelRef ?? levels[0]?.ref ?? '');
 
+  /** The draft as it is now: a read that takes a while must not judge an older one. */
+  const draftNow = useRef<Edits | null>(null);
   /** After a lost answer: when the newest version holds every change, the save went through. */
   const reread = useReread(
     useCallback(
@@ -173,7 +177,8 @@ export function PlaceEditor({
       [map.id, opened.versionsSeen],
     ),
     (answer) => {
-      if (answer === null || changesMap(form.draft, answer.fresh)) return;
+      if (answer === null || draftNow.current !== form.draft) return;
+      if (changesMap(form.draft, answer.fresh)) return;
       setVersions(answer.list);
       setOpened(answer.fresh);
     },
@@ -200,6 +205,9 @@ export function PlaceEditor({
     },
   });
   const { draft: edits, dirty } = form;
+  useEffect(() => {
+    draftNow.current = edits;
+  }, [edits]);
   // Another version is on its way: an edit made now would be judged on the one before it.
   const locked = form.locked || opening;
 
@@ -225,8 +233,15 @@ export function PlaceEditor({
   const check = pending.length > 0 && checked?.on === opened ? checked.check : null;
   const checkedNow = checked?.of === pending;
   const replaced = useMemo(
-    () => (madeOn === null ? null : replacedElsewhere(madeOn, rows, pending)),
-    [madeOn, rows, pending],
+    () =>
+      madeOn === null
+        ? null
+        : replacedElsewhere(
+            madeOn,
+            rows,
+            pending.filter((edit) => edit.edit !== 'remove' || carried.has(edit)),
+          ),
+    [madeOn, carried, rows, pending],
   );
   const changed = useMemo(
     () => new Set(pending.map((edit) => wayfindingRefKey(edit.ref))),
@@ -366,6 +381,7 @@ export function PlaceEditor({
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
       setMadeOn((held) => (pending.length === 0 ? null : (held ?? rows)));
+      setCarried(new Set(pending));
       setVersions(list);
       setUses({ apps, links });
       setOpened(fresh);

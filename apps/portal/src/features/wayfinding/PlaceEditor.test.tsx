@@ -1046,6 +1046,59 @@ describe('removing a place', () => {
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
   });
 
+  it('says nothing of another value for a place removed after the newest version was opened', async () => {
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await choose(screen, /Front gate/);
+    await screen.getByTestId('place-code').fill('G1');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, yard({ kiosk: { name: 'Help desk' } })],
+      [DRAFT, yard()],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await choose(screen, /Help desk/);
+    await remove(screen).click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Undo removing Help desk' }))
+      .toBeVisible();
+    expect(screen.getByTestId('places-replaces').query()).toBeNull();
+  });
+
+  it('keeps an Undo pressed while the page still reads whether a lost save went through', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    await remove(screen).click();
+    const theirs = yard();
+    theirs.places.features.splice(1, 1);
+    let answer = () => {};
+    api.importWayfindingVersion.mockImplementationOnce(() => {
+      serve([
+        [wayfindingVersion(3), theirs],
+        [DRAFT, yard()],
+      ]);
+      api.listWayfindingVersions.mockReturnValue(
+        new Promise((resolve) => {
+          answer = () => {
+            resolve([wayfindingVersion(3), DRAFT]);
+          };
+        }),
+      );
+      return Promise.reject(refused('network_error'));
+    });
+    await screen.getByTestId('places-save').click();
+    await screen.getByRole('button', { name: 'Undo removing Visitor kiosk' }).click();
+    const reads = api.getWayfindingVersionDocument.mock.calls.length;
+    answer();
+    await expect
+      .poll(() => api.getWayfindingVersionDocument.mock.calls.length)
+      .toBeGreaterThan(reads);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(textOf(screen.getByTestId('places-list'))()).toContain('Visitor kiosk');
+  });
+
   it('counts a colleague’s removal as done while keeping other changes', async () => {
     serve([[DRAFT, yard()]]);
     api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
@@ -1112,7 +1165,7 @@ describe('removing a place', () => {
         expect(warnings()).not.toContain('Old sign');
         expect(warnings()).toContain('“Food and drink”');
         expect(warnings()).toContain(
-          'Only a new map file or an earlier version can show this room again.',
+          'It comes back only with a new map file, an earlier version, or another place shown in it.',
         );
         expect(warnings()).toContain(
           'Shared addresses and printed codes to it will open the map with no place chosen.',

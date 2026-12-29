@@ -481,7 +481,7 @@ export function roomsFollowing(
       switch (one.does) {
         case 'hidden':
           if (removing) {
-            return `${here} is hidden${whenRemoved}.${byName} Only a new map file or an earlier version can show this room again.`;
+            return `${here} is hidden${whenRemoved}.${byName} It comes back only with a new map file, an earlier version, or another place shown in it.`;
           }
           // Shown again, a room comes back only where its place stands in it.
           return `${here} is hidden ${withIt}.${byName}${one.inside ? '' : ' Showing the place again will not bring this room back.'}`;
@@ -506,6 +506,9 @@ export function roomsFollowing(
               : `${String(one.places)} places on that level have or had this name`
           }${one.inside ? '' : `, and the place you ${removing ? 'remove' : 'changed'} does not stand in it`}.`;
         case 'names_hidden':
+          if (removed?.has(wayfindingRefKey(one.other.properties.ref))) {
+            return `${here} stays hidden: it has the name of “${one.other.properties.name}”, which you remove.`;
+          }
           return `${here} stays hidden: another place called “${one.other.properties.name}” is still hidden, and the room would show its name.`;
         case 'other_name':
           return leftPublic('renamed', name, level, its, 'stays');

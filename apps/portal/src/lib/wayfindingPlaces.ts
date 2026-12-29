@@ -753,10 +753,12 @@ export function checkDraft(
       refs !== undefined && (refs.size > 1 || !refs.has(here));
     for (const category of app.categories.length === 0 ? removedCategories : app.categories) {
       if (!hasEntry(had.get(category)) || hasEntry(left.get(category))) continue;
+      const gone = [...(had.get(category) ?? [])].filter((ref) => ref !== here);
+      const byRemoval = gone.every((ref) => removed.has(ref));
       effects.push({
         key: `category:${app.id}:${category}`,
         tone: 'warning',
-        message: `${removedCategories.has(category) ? 'You remove the last place' : 'No place is left'} under “${CATEGORY_LABELS[category]}” in the directory of the Wayfinding app “${app.name}”.`,
+        message: `${byRemoval ? 'You remove the last place' : 'No place is left'} under “${CATEGORY_LABELS[category]}” in the directory of the Wayfinding app “${app.name}”.`,
       });
     }
   }
@@ -805,6 +807,9 @@ export function checkDraft(
   };
 }
 
-/** A warning by what it says, not by its place in a list. */
+/**
+ * A warning by what it says, not by its place in a list: a removal moves the places after it up,
+ * and the checker's words number them.
+ */
 const warningKey = (finding: MapFinding): string =>
-  `${finding.code ?? ''}:${finding.where}:${finding.message}`;
+  `${finding.code ?? ''}:${finding.feature ?? finding.where}:${finding.message.replace(/\bplace \d+ "/giu, 'place "')}`;

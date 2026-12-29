@@ -309,7 +309,7 @@ describe('removing a place', () => {
         ).toBe(true);
         expect(lines.join(' ')).toContain(addresses);
         expect(room).toContain(
-          'Only a new map file or an earlier version can show this room again.',
+          'It comes back only with a new map file, an earlier version, or another place shown in it.',
         );
         expect(checked.map.areas.features[0]?.properties.audience).toBe('hidden');
       } else {
@@ -343,6 +343,33 @@ describe('removing a place', () => {
     ]);
   });
 
+  it('says that you remove the last place only when what the directory loses is removed', () => {
+    const document = WayfindingMapV2Schema.parse(inventedMap());
+    const [gate, kiosk] = document.places.features;
+    if (!gate || !kiosk) throw new Error('incomplete fixture');
+    kiosk.properties.category = 'food';
+    document.places.features.push({
+      ...kiosk,
+      properties: { ...kiosk.properties, ref: 'lost', name: 'Lost property' },
+    });
+    const said = (hereRef: string, edits: WayfindingPlaceEdit[]) =>
+      passed(
+        checkDraft(openVersion(wayfindingVersion(1), 1, document), edits, {
+          apps: [wayfindingApp(1, { mapId: WID(101), hereRef, categories: ['food'] })],
+          links: [],
+        }),
+      ).effects.find(({ key }) => key.startsWith('category:'))?.message;
+    const hide: WayfindingPlaceEdit = { edit: 'audience', ref: 'lost', to: 'hidden' };
+    expect(said('kiosk', [remove, hide])).toMatch(/^No place is left under/);
+    expect(said('front-gate', [remove, { edit: 'remove', ref: 'lost' }])).toMatch(
+      /^You remove the last place under/,
+    );
+    // An emergency place stands in a group of its own, whatever its category.
+    const lost = document.places.features.at(-1);
+    if (lost) lost.properties.kind = 'aed';
+    expect(said('front-gate', [remove])).toMatch(/^You remove the last place under/);
+  });
+
   it('says why a shared room stays public and never offers to show a removed place again', () => {
     const document = WayfindingMapV2Schema.parse(withRoom(inventedMap(), 'Visitor kiosk'));
     const said = () =>
@@ -356,10 +383,74 @@ describe('removing a place', () => {
     expect(said()).toMatch(/remove.*shared area/);
     room.properties.kind = 'room';
     kiosk.geometry.coordinates = [135.00012, -30.00001];
-    expect(said()).toMatch(/remove.*found by its name.*Only a new map file/);
+    expect(said()).toMatch(/remove.*found by its name.*only with a new map file/);
     expect(said()).not.toContain('Showing the place again');
     gate.geometry.coordinates = [135.00028, -30.00001];
     expect(said()).toMatch(/remove.*“Front gate” is in it/);
+    // It stands outside a room of its name, and another place has that name too.
+    gate.properties.name = 'Visitor kiosk';
+    gate.geometry.coordinates = [135.00005, -30.00001];
+    expect(said()).toMatch(/stays on the visitors’ map when you remove “Visitor kiosk”/);
+    expect(said()).toContain('the place you remove does not stand in it');
+  });
+
+  it('says that a hidden room comes back with another place shown in it', () => {
+    const document = WayfindingMapV2Schema.parse(withRoom(inventedMap(), 'Office'));
+    const [, kiosk] = document.places.features;
+    if (!kiosk) throw new Error('incomplete fixture');
+    document.places.features.push({
+      ...kiosk,
+      properties: { ...kiosk.properties, ref: 'lost', name: 'Lost property', audience: 'hidden' },
+    });
+    const removal = passed(
+      checkDraft(openVersion(wayfindingVersion(1), 1, document), [remove], NO_USES),
+    );
+    expect(removal.effects.find(({ key }) => key.startsWith('room:'))?.message).toContain(
+      'or another place shown in it',
+    );
+    const next = openVersion(wayfindingVersion(2), 2, removal.checked.map);
+    const shown = passed(
+      checkDraft(next, [{ edit: 'audience', ref: 'lost', to: 'public' }], NO_USES),
+    );
+    expect(shown.checked.map.areas.features[0]?.properties.audience).toBe('public');
+  });
+
+  it('calls a removed place removed when another place’s hidden room has its name', () => {
+    const document = WayfindingMapV2Schema.parse(withRoom(inventedMap(), 'Vault'));
+    const [room] = document.areas.features;
+    const [, kiosk, plant] = document.places.features;
+    if (!room || !kiosk || !plant) throw new Error('incomplete fixture');
+    room.properties.audience = 'hidden';
+    kiosk.properties.audience = 'hidden';
+    plant.properties.name = 'Vault';
+    const { effects } = passed(
+      checkDraft(
+        openVersion(wayfindingVersion(1), 1, document),
+        [
+          { edit: 'audience', ref: 'kiosk', to: 'public' },
+          { edit: 'remove', ref: 'plant' },
+        ],
+        NO_USES,
+      ),
+    );
+    const said = effects.find(({ key }) => key.startsWith('room:'))?.message;
+    expect(said).toContain('it has the name of “Vault”, which you remove');
+    expect(said).not.toContain('still hidden');
+  });
+
+  it('does not call a warning new because a removal moved its place up the list', () => {
+    const document = WayfindingMapV2Schema.parse(inventedMap());
+    const [gate, kiosk] = document.places.features;
+    if (!gate || !kiosk) throw new Error('incomplete fixture');
+    document.places.features.push(
+      { ...gate, properties: { ...gate.properties, ref: 'cash', name: 'Cash office' } },
+      { ...gate, properties: { ...gate.properties, ref: 'server', name: 'Server room' } },
+    );
+    const yard = openVersion(wayfindingVersion(1), 1, document);
+    expect(yard.check.warnings.filter(({ feature }) => feature === 'cash')).not.toEqual([]);
+    expect(passed(checkDraft(yard, [remove], NO_USES)).warnings).toEqual([]);
+    const another = passed(checkDraft(yard, [remove, rename('front-gate', 'Safe')], NO_USES));
+    expect(another.warnings.map(({ feature }) => feature)).toEqual(['front-gate']);
   });
 });
 
