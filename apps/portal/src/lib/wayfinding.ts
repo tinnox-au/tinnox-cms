@@ -452,13 +452,14 @@ const SHARED_AREA_WORDS: { readonly [kind: string]: string } = {
 };
 
 /**
- * What a save does to the rooms of the places it hides, shows again or renames, each in a
+ * What a save does to the rooms of the places it hides, removes, shows again or renames, each in a
  * sentence (docs/wayfinding-plan.md 14.53; threat T24): `rooms` is what
  * `applyWayfindingPlaceEdits` or `wayfindingRoomsFollowing` answered for the map.
  */
 export function roomsFollowing(
   map: CheckedWayfindingMap['map'],
   rooms: readonly WayfindingRoomFollows[],
+  removed?: ReadonlySet<string>,
 ): RoomLine[] {
   const levels = new Map(
     map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
@@ -472,11 +473,16 @@ export function roomsFollowing(
     const the =
       name === null ? `The ${word} with no name around “${its}”` : `The ${word} “${name}”`;
     const here = `${the} (${level})`;
+    const removing = removed?.has(wayfindingRefKey(place.properties.ref));
+    const whenRemoved = removing ? ` when you remove “${its}”` : '';
     const withIt = name === null ? 'with it' : `with its place “${its}”`;
     const byName = one.inside ? '' : ' It was found by its name: the place does not stand in it.';
     const message = ((): string => {
       switch (one.does) {
         case 'hidden':
+          if (removing) {
+            return `${here} is hidden${whenRemoved}.${byName} It comes back only with a new map file, an earlier version, or another place shown in it.`;
+          }
           // Shown again, a room comes back only where its place stands in it.
           return `${here} is hidden ${withIt}.${byName}${one.inside ? '' : ' Showing the place again will not bring this room back.'}`;
         case 'renamed':
@@ -490,22 +496,28 @@ export function roomsFollowing(
       }
       switch (one.why) {
         case 'holds':
-          return `${here} stays on the visitors’ map: “${one.other.properties.name}” is in it.`;
+          return `${here} stays on the visitors’ map${whenRemoved}: “${one.other.properties.name}” is in it.`;
         case 'shared':
-          return `${here} stays on the visitors’ map: it is a shared area.`;
+          return `${here} stays on the visitors’ map${whenRemoved}: it is a shared area.`;
         case 'name_shared':
-          return `${here} is not changed: ${
+          return `${here} ${removing ? `stays on the visitors’ map${whenRemoved}` : 'is not changed'}: ${
             one.places === 1
               ? `${String(one.rooms)} areas on that level have this name`
               : `${String(one.places)} places on that level have or had this name`
-          }${one.inside ? '' : ', and the place you changed does not stand in it'}.`;
+          }${one.inside ? '' : `, and the place you ${removing ? 'remove' : 'changed'} does not stand in it`}.`;
         case 'names_hidden':
+          if (removed?.has(wayfindingRefKey(one.other.properties.ref))) {
+            return `${here} stays hidden: it has the name of “${one.other.properties.name}”, which you remove.`;
+          }
           return `${here} stays hidden: another place called “${one.other.properties.name}” is still hidden, and the room would show its name.`;
         case 'other_name':
           return leftPublic('renamed', name, level, its, 'stays');
         case 'place_added':
           return `${here} stays hidden: adding “${its}” does not show the room it stands in.`;
         case 'hidden_before':
+          if (removing) {
+            return `${here} stays on the visitors’ map${whenRemoved}. Visitors could already see the room without the place.`;
+          }
           return `${leftPublic('hidden', name, level, its, 'stays')} The place was hidden before, so its room is not changed now.`;
       }
     })();

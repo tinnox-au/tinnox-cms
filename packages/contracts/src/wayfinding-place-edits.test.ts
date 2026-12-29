@@ -64,11 +64,19 @@ describe('an edit to a place', () => {
     expect(read({ ...add, to: { ...add.to, name: '' } }).success).toBe(false);
   });
 
+  it('removes by reference alone, with no value', () => {
+    const remove = { edit: 'remove', ref: 'a' };
+    expect(read(remove).data).toEqual(remove);
+    expect(read({ ...remove, to: undefined }).success).toBe(false);
+    expect(read({ ...remove, ref: 'a b' }).success).toBe(false);
+    expect(read({ edit: 'remove' }).success).toBe(false);
+  });
+
   it('is a closed list: no other edit, no other member, no value the format refuses', () => {
     for (const edit of [
       { edit: 'ref', ref: 'a', to: 'b' },
       { edit: 'level', ref: 'a', to: 'l1' },
-      { edit: 'remove', ref: 'a' },
+      { edit: 'remove', ref: 'a', to: 'hidden' },
       { edit: 'name', ref: 'a', to: '' },
       { edit: 'name', ref: 'a', to: null },
       { edit: 'name', ref: 'a', to: 'Koto\u202e' },

@@ -10,6 +10,7 @@ import type { CheckedWayfindingMap } from './wayfinding-checked.ts';
 import { applyWayfindingPlaceEdits, wayfindingMapMetres } from './wayfinding-place-edits.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 import {
+  areaV2,
   box,
   levelV2,
   mapV2,
@@ -336,6 +337,111 @@ describe('edits that cannot be done', () => {
   });
 });
 
+describe('removing a place', () => {
+  const remove: WayfindingPlaceEdit = { edit: 'remove', ref: 'RECEPTION' };
+
+  it('takes out just that reference, leaving the opened version intact', () => {
+    const { checked } = accepted([remove]);
+    const expected = wayfindingV2Fixture();
+    expected.places.features = expected.places.features.filter(
+      ({ properties }) => properties.ref !== PLACE_V2.reception,
+    );
+    expect(checked.map).toEqual(checkedMap(expected).map);
+    expect(place(base, PLACE_V2.reception)).toBeDefined();
+  });
+
+  it('refuses an unknown reference, two removals or a removal and another edit in either order', () => {
+    expect(refusals([{ edit: 'remove', ref: 'gone' }])).toMatchObject([
+      { index: 0, ref: 'gone', code: 'place_unknown' },
+    ]);
+    const name: WayfindingPlaceEdit = { edit: 'name', ref: PLACE_V2.reception, to: 'Desk' };
+    for (const edits of [
+      [remove, remove],
+      [remove, name],
+      [name, remove],
+    ]) {
+      expect(refusals(edits)).toMatchObject([
+        { index: 1, ref: PLACE_V2.reception, code: 'edited_twice' },
+      ]);
+    }
+  });
+
+  it('protects all three emergency kinds of the opened version, even when hidden', () => {
+    for (const kind of ['aed', 'first_aid', 'assembly_point'] as const) {
+      const from = accepted([
+        { edit: 'kind', ref: PLACE_V2.reception, to: kind },
+        { edit: 'audience', ref: PLACE_V2.reception, to: 'hidden' },
+      ]).checked;
+      expect(refusals([remove], from)).toMatchObject([
+        {
+          index: 0,
+          ref: PLACE_V2.reception,
+          message:
+            'A defibrillator, a first aid room or an assembly point cannot be removed here. Hide it instead.',
+        },
+      ]);
+    }
+  });
+
+  it.each([true, false])('refuses the last public place (hidden place left: %s)', (hidden) => {
+    const map = wayfindingV2Fixture();
+    map.places.features = map.places.features.filter(
+      ({ properties }) =>
+        properties.ref === PLACE_V2.reception || (hidden && properties.ref === PLACE_V2.plant),
+    );
+    expect(refusals([remove], checkedMap(map))).toEqual([
+      {
+        index: null,
+        ref: null,
+        code: 'nothing_public',
+        message: 'At least one place has to stay public.',
+      },
+    ]);
+  });
+
+  it('names the moved place after the earlier one drops out of the checker’s list', () => {
+    const faults = refusals([remove, position(PLACE_V2.groundToilets, [36, -20])]);
+    expect(faults).toMatchObject([
+      { index: 1, ref: PLACE_V2.groundToilets, code: 'far_from_path' },
+    ]);
+    expect(faults[0]?.message).toContain('“Toilets”');
+  });
+
+  it.each(['own room', 'holds', 'shared', 'hidden_before'] as const)(
+    'leaves the same areas as hiding and reports the room (%s)',
+    (reason) => {
+      const map = wayfindingV2Fixture();
+      map.areas.features.push(
+        areaV2('desk', 'g', reason === 'shared' ? 'corridor' : 'room', box(8, 1, 12, 5), {
+          name: 'Reception',
+        }),
+      );
+      if (reason === 'holds')
+        map.places.features.push(placeV2('cash', 'g', 'atm', 'Cash machine', [11, 4]));
+      if (reason === 'hidden_before') {
+        for (const { properties } of map.places.features) {
+          if (properties.ref === PLACE_V2.reception) properties.audience = 'hidden';
+        }
+      }
+      const from = checkedMap(map);
+      const hidden = accepted([{ edit: 'audience', ref: remove.ref, to: 'hidden' }], from);
+      const { rooms, checked } = accepted([remove], from);
+      expect(checked.map.areas).toEqual(hidden.checked.map.areas);
+      expect(checked.map.areas.features.at(-1)?.properties.audience).toBe(
+        reason === 'own room' ? 'hidden' : 'public',
+      );
+      expect(place(checked, PLACE_V2.reception)).toBeUndefined();
+      expect(rooms).toMatchObject([
+        {
+          room: { properties: { ref: 'desk' } },
+          place: { properties: { ref: PLACE_V2.reception } },
+          ...(reason === 'own room' ? { does: 'hidden' } : { does: 'left', why: reason }),
+        },
+      ]);
+    },
+  );
+});
+
 describe('a place that is added', () => {
   const add = (
     where: Metres,
@@ -383,6 +489,16 @@ describe('a place that is added', () => {
     expect(refusals([taken, add([12, 2]), add([13, 2], {}, 'NEW-1')])).toMatchObject([
       { index: 0, code: 'place_exists' },
       { index: 2, code: 'place_exists' },
+    ]);
+  });
+
+  it('cannot reuse a removed reference and still has its own position checked after a removal', () => {
+    const remove: WayfindingPlaceEdit = { edit: 'remove', ref: PLACE_V2.reception };
+    expect(refusals([remove, add([12, 2], {}, 'RECEPTION')])).toMatchObject([
+      { index: 1, code: 'place_exists' },
+    ]);
+    expect(refusals([remove, add([38, -20])])).toMatchObject([
+      { index: 1, ref: 'new-1', code: 'far_from_path', thing: 'position' },
     ]);
   });
 

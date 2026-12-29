@@ -3,7 +3,7 @@
  * member uses it: find a place, change it in the fields, by the keyboard or on the picture, see
  * every change and what it does to others, and save, also when somebody else saved first.
  */
-import { HEADERS, type WayfindingVersionDto } from '@tinnox/contracts';
+import { HEADERS, WayfindingMapV2Schema, type WayfindingVersionDto } from '@tinnox/contracts';
 import { wayfindingMapMetres } from '@tinnox/domain';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -102,9 +102,9 @@ async function open(on = true, licence = ACTIVE_LICENCE) {
     ],
     { initialEntries: [`/apps/wayfinding/${WID(101)}/places`] },
   );
-  const page = (wayfinding: boolean, held = licence) => (
+  const page = (wayfinding: boolean, held = licence, role: 'editor' | 'viewer' = 'editor') => (
     <AuthenticatedProvider
-      session={sessionFor('editor', {
+      session={sessionFor(role, {
         features: {
           webPages: false,
           wayfinding,
@@ -126,6 +126,7 @@ async function open(on = true, licence = ACTIVE_LICENCE) {
   return Object.assign(screen, {
     switched: (to: boolean) => screen.rerender(page(to)),
     renewed: () => screen.rerender(page(on, ACTIVE_LICENCE)),
+    asViewer: () => screen.rerender(page(on, ACTIVE_LICENCE, 'viewer')),
   });
 }
 type Screen = Awaited<ReturnType<typeof open>>;
@@ -845,6 +846,344 @@ describe('what a change does to others', () => {
 
 /** The version another member saves meanwhile. */
 const THEIRS = wayfindingVersion(4, { importedAt: '2026-12-20T03:00:00.000Z' });
+
+describe('removing a place', () => {
+  usePortalDocument();
+
+  const remove = (screen: Screen) => screen.getByRole('button', { name: 'Remove this place' });
+  const hint =
+    'To close it for a while, hide it instead: shared addresses and printed codes to it work again when you show it.';
+  const protectedPlace =
+    'A defibrillator, a first aid room or an assembly point cannot be removed here. Hide it instead.';
+  const tabTo = async (target: Locator) => {
+    await expect.element(target).toBeVisible();
+    for (let n = 0; n < 35 && document.activeElement !== target.element(); n++)
+      await userEvent.tab();
+    await expect.element(target).toHaveFocus();
+  };
+
+  it('by keyboard alone: choose, remove from list and picture, focus Changes, undo', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    const kiosk = screen.getByTestId('places-list').getByRole('button', { name: /Visitor kiosk/ });
+    const picture = screen.getByTestId('places-picture');
+    const mark = () => picture.element().querySelector('[data-ref="kiosk"]');
+    await tabTo(kiosk);
+    expect(mark()).not.toBeNull();
+    await userEvent.type(kiosk, '{Enter}', { skipClick: true });
+    await tabTo(remove(screen));
+    await expect.element(remove(screen)).toHaveAccessibleDescription(hint);
+    await userEvent.type(remove(screen), '{Enter}', { skipClick: true });
+    await expect.poll(focused).toBe('places-draft');
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+    expect(screen.getByRole('dialog').query()).toBeNull();
+    expect(kiosk.query()).toBeNull();
+    expect(mark()).toBeNull();
+    await expect.element(picture).toHaveAccessibleName(/2 places/);
+    const changes = screen.getByTestId('places-changes');
+    expect(changes.getByRole('listitem').elements()).toHaveLength(1);
+    expect(textOf(changes)()).toContain('Visitor kiosk (Ground). Remove');
+    await userEvent.tab();
+    const undo = screen.getByRole('button', { name: 'Undo removing Visitor kiosk' });
+    await expect.element(undo).toHaveFocus();
+    await userEvent.type(undo, '{Enter}', { skipClick: true });
+    await expect.poll(focused).toBe('places-draft');
+    await expect.element(kiosk).toHaveAttribute('aria-pressed', 'false');
+    expect(mark()).not.toBeNull();
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('keeps Changes clear of the sticky header when the place fields collapse on a phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    try {
+      await browserPage.viewport(375, 812);
+      serve([[DRAFT, withRoom(inventedMap(), 'Office')]]);
+      api.listWayfindingApps.mockResolvedValue(
+        [1, 2, 3].map((n) => wayfindingApp(n, { mapId: WID(101), hereRef: 'kiosk' })),
+      );
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await tabTo(remove(screen));
+      await userEvent.type(remove(screen), '{Enter}', { skipClick: true });
+      await expect.element(screen.getByTestId('places-warning')).toBeVisible();
+      const group = screen.getByTestId('places-draft');
+      await expect.element(group).toHaveFocus();
+      const header = screen.getByRole('banner').element().getBoundingClientRect();
+      const draft = group.element().getBoundingClientRect();
+      expect(draft.top).toBeGreaterThanOrEqual(header.bottom);
+      expect(draft.bottom).toBeLessThanOrEqual(window.innerHeight);
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
+
+  it('discards earlier changes to that place alone and undoes to the opened version', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await choose(screen, /Front gate/);
+    await screen.getByTestId('place-code').fill('G1');
+    await choose(screen, /Visitor kiosk/);
+    await screen.getByTestId('place-name').fill('East desk');
+    await screen.getByTestId('place-kind').selectOptions('Defibrillator');
+    await remove(screen).click();
+    const changes = screen.getByTestId('places-changes');
+    expect(changes.getByRole('listitem').elements()).toHaveLength(2);
+    await changes.getByRole('button', { name: 'Undo removing Visitor kiosk' }).click();
+    await choose(screen, /Visitor kiosk/);
+    await expect.element(screen.getByTestId('place-kind')).toHaveValue('information');
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Visitor kiosk');
+    expect(changes.getByRole('listitem').elements()).toHaveLength(1);
+    expect(textOf(changes)()).toContain('Front gate (Ground). Code: none → G1');
+  });
+
+  it('drops a place added but not yet saved, without leaving a removal to undo', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await screen.getByTestId('places-put').click();
+    await screen.getByTestId('place-name').fill('Studio');
+    await remove(screen).click();
+    await expect.poll(focused).toBe('places-draft');
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    expect(textOf(screen.getByTestId('places-list'))()).not.toContain('Studio');
+    await expect.element(screen.getByTestId('places-save-state')).toHaveTextContent('Saved');
+  });
+
+  it('treats an add whose answer was lost as saved, and settles a lost removal too', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await screen.getByTestId('places-put').click();
+    await screen.getByTestId('place-name').fill('Studio');
+    const versions: [WayfindingVersionDto, unknown][] = [[DRAFT, yard()]];
+    api.importWayfindingVersion.mockImplementation((_id: string, checked: { map: unknown }) => {
+      versions.unshift([wayfindingVersion(versions.length + 2), checked.map]);
+      serve(versions);
+      return Promise.reject(refused('network_error'));
+    });
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await remove(screen).click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Undo removing Studio' }))
+      .toBeVisible();
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect.element(screen.getByTestId('places-save-state')).toHaveTextContent('Saved');
+    expect(api.importWayfindingVersion).toHaveBeenCalledTimes(2);
+    expect(addedPlaces()).toEqual([]);
+    expect(sent('kiosk').versionsSeen).toBe(2);
+  });
+
+  it('offers no removal when the member cannot edit or the place was an emergency place', async () => {
+    serve([[DRAFT, yard()]]);
+    const locked = await open(true, LOCKED_LICENCE);
+    await choose(locked, /Visitor kiosk/);
+    expect(remove(locked).query()).toBeNull();
+    await locked.renewed();
+    await expect.element(remove(locked)).toBeVisible();
+    await locked.asViewer();
+    expect(remove(locked).query()).toBeNull();
+    await locked.unmount();
+    serve([
+      [
+        DRAFT,
+        yard({
+          kiosk: { kind: 'aed' },
+          plant: { kind: 'first_aid' },
+          'front-gate': { kind: 'assembly_point' },
+        }),
+      ],
+    ]);
+    const screen = await open();
+    for (const name of [/Visitor kiosk/, /Plant room/, /Front gate/]) {
+      await choose(screen, name);
+      await expect.element(screen.getByText(protectedPlace)).toBeVisible();
+      expect(remove(screen).query()).toBeNull();
+      await screen.getByTestId('place-kind').selectOptions('Room');
+      await expect.element(screen.getByText(protectedPlace)).toBeVisible();
+      expect(remove(screen).query()).toBeNull();
+    }
+  });
+
+  it('refuses the last public place before sending anything', async () => {
+    serve([[DRAFT, yard({ kiosk: { audience: 'hidden' } })]]);
+    const screen = await open();
+    await choose(screen, /Front gate/);
+    await remove(screen).click();
+    await expect.element(screen.getByText('At least one place has to stay public.')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('places-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('puts a removal on a changed place with a note and checks the new kind again', async () => {
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    await remove(screen).click();
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, yard({ kiosk: { kind: 'aed', name: 'First floor' } })],
+      [DRAFT, yard()],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect
+      .element(screen.getByTestId('places-replaces'))
+      .toHaveTextContent(
+        'This version has another value here than the one you made the change on. Saving replaces it: undo your change to keep it.',
+      );
+    await expect.element(screen.getByTestId('places-refusals')).toHaveTextContent(protectedPlace);
+    await expect
+      .element(screen.getByTestId('places-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByRole('button', { name: 'Undo removing First floor' }).click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+  });
+
+  it('says nothing of another value for a place removed after the newest version was opened', async () => {
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await choose(screen, /Front gate/);
+    await screen.getByTestId('place-code').fill('G1');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, yard({ kiosk: { name: 'Help desk' } })],
+      [DRAFT, yard()],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await choose(screen, /Help desk/);
+    await remove(screen).click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Undo removing Help desk' }))
+      .toBeVisible();
+    expect(screen.getByTestId('places-replaces').query()).toBeNull();
+  });
+
+  it('keeps an Undo pressed while the page still reads whether a lost save went through', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    await remove(screen).click();
+    const theirs = yard();
+    theirs.places.features.splice(1, 1);
+    let answer = () => {};
+    api.importWayfindingVersion.mockImplementationOnce(() => {
+      serve([
+        [wayfindingVersion(3), theirs],
+        [DRAFT, yard()],
+      ]);
+      api.listWayfindingVersions.mockReturnValue(
+        new Promise((resolve) => {
+          answer = () => {
+            resolve([wayfindingVersion(3), DRAFT]);
+          };
+        }),
+      );
+      return Promise.reject(refused('network_error'));
+    });
+    await screen.getByTestId('places-save').click();
+    await screen.getByRole('button', { name: 'Undo removing Visitor kiosk' }).click();
+    const reads = api.getWayfindingVersionDocument.mock.calls.length;
+    answer();
+    await expect
+      .poll(() => api.getWayfindingVersionDocument.mock.calls.length)
+      .toBeGreaterThan(reads);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(textOf(screen.getByTestId('places-list'))()).toContain('Visitor kiosk');
+  });
+
+  it('counts a colleague’s removal as done while keeping other changes', async () => {
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    await remove(screen).click();
+    await choose(screen, /Front gate/);
+    await screen.getByTestId('place-code').fill('G1');
+    await screen.getByTestId('places-save').click();
+    const theirs = yard();
+    theirs.places.features.splice(1, 1);
+    serve([
+      [THEIRS, theirs],
+      [DRAFT, yard()],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.element(screen.getByTestId('places-start-from')).toHaveValue(THEIRS.id);
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByTestId('places-changes').getByRole('listitem').elements()).toHaveLength(1);
+    expect(textOf(screen.getByTestId('places-changes'))()).toContain('Code: none → G1');
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    it(`shows the choices and consequences before saving the checked map (${scheme})`, async () => {
+      const document = WayfindingMapV2Schema.parse(withRoom(inventedMap(), 'Office'));
+      Object.assign(document.places.features[1]?.properties ?? {}, { category: 'food' });
+      Object.assign(document.places.features[2]?.properties ?? {}, { kind: 'first_aid' });
+      serve([[DRAFT, document]]);
+      api.listWayfindingApps.mockResolvedValue([
+        wayfindingApp(1, { name: 'Foyer map', mapId: WID(101), hereRef: 'kiosk' }),
+        wayfindingApp(2, {
+          name: 'Directory',
+          mapId: WID(101),
+          hereRef: 'front-gate',
+          categories: ['food'],
+        }),
+      ]);
+      api.listWayfindingLinks.mockResolvedValue([
+        wayfindingLink(1, { label: 'East sign', startRef: 'kiosk' }),
+        wayfindingLink(2, {
+          label: 'Old sign',
+          startRef: 'kiosk',
+          revokedAt: '2026-12-20T01:00:00.000Z',
+        }),
+      ]);
+      api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(3));
+      await emulateColorScheme(scheme);
+      try {
+        const screen = await open();
+        await choose(screen, /Plant room/);
+        await expect.element(screen.getByText(protectedPlace)).toBeVisible();
+        await expectAccessible(`page wayfinding places, removal protected (${scheme})`);
+        await choose(screen, /Visitor kiosk/);
+        await expect.element(screen.getByText(hint)).toBeVisible();
+        await expectAccessible(`page wayfinding places, removal offered (${scheme})`);
+        await remove(screen).click();
+        const warnings = textOf(screen.getByTestId('places-warning'));
+        await expect
+          .poll(warnings)
+          .toContain('“Foyer map” stands at “Visitor kiosk” (Ground), which you remove');
+        expect(warnings()).toContain(
+          '“East sign” starts at “Visitor kiosk” (Ground), which you remove',
+        );
+        expect(warnings()).not.toContain('Old sign');
+        expect(warnings()).toContain('“Food and drink”');
+        expect(warnings()).toContain(
+          'It comes back only with a new map file, an earlier version, or another place shown in it.',
+        );
+        expect(warnings()).toContain(
+          'Shared addresses and printed codes to it will open the map with no place chosen.',
+        );
+        await expectAccessible(`page wayfinding places, removal pending (${scheme})`);
+        await screen.getByTestId('places-save').click();
+        await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+        expect(sent('kiosk')).toEqual({ mapId: WID(101), versionsSeen: 1, place: undefined });
+        expect(sent('plant').place?.properties['audience']).toBe('hidden');
+        expect(api.importWayfindingVersion.mock.lastCall?.[1]).toMatchObject({
+          map: { areas: { features: [{ properties: { audience: 'hidden' } }] } },
+        });
+      } finally {
+        await emulateColorScheme(null);
+      }
+    });
+  }
+});
 
 describe('a place that becomes a defibrillator', () => {
   usePortalDocument();

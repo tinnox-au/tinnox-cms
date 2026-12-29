@@ -2,8 +2,8 @@
  * The place editor of a wayfinding map (docs/wayfinding-plan.md, step 5.1 and section 14.43): the
  * pure part. No DOM and no React.
  *
- * A draft is a list of edits (`WayfindingPlaceEdit`), each one thing of one place by reference, or
- * one place added whole (CMS-211: what is changed of it before it is saved goes into that edit),
+ * A draft is a list of edits (`WayfindingPlaceEdit`), each one thing of one place by reference,
+ * one place removed or one added whole (changes before it is saved go into that edit),
  * held by the page until it is saved as a new version. So a change is undone by leaving its edit
  * out, and the same edits can be put on a newer version of the map when somebody saved one
  * meanwhile. What a map may be is the checker's to say, through `applyWayfindingPlaceEdits`; this
@@ -90,6 +90,7 @@ const EDIT_LABELS: { readonly [K in WayfindingPlaceEditKind]: string } = {
   audience: 'Who sees it',
   position: 'Position',
   add: 'New place',
+  remove: 'Remove this place',
 };
 
 const NONE = 'none';
@@ -118,6 +119,8 @@ export interface PlaceRow {
   readonly code: string | null;
   readonly hours: string | null;
   readonly category: WayfindingCategoryV2 | null;
+  /** A removal also replaces a colleague's change to the logo. */
+  readonly logo?: string;
   readonly audience: WayfindingAudience;
   readonly position: WayfindingCoordinate;
   readonly levelRef: string;
@@ -204,6 +207,7 @@ function sortedRows(map: CheckedWayfindingMap['map']): PlaceRow[] {
         code: properties.code ?? null,
         hours: properties.hours ?? null,
         category: properties.category ?? null,
+        logo: properties.logo,
         audience: properties.audience,
         position: [lon, lat],
         levelRef: properties.level,
@@ -254,6 +258,7 @@ const rowValues = ({ level, ...values }: WayfindingPlaceAdd['to']) => ({
 
 /** Whether the map holds already what the edit sets. */
 function isHeld(row: PlaceRow | undefined, edit: WayfindingPlaceEdit): boolean {
+  if (edit.edit === 'remove') return row === undefined;
   if (row === undefined) return false;
   if (edit.edit !== 'add') return stored(row[edit.edit]) === stored(edit.to);
   const values = rowValues(edit.to);
@@ -337,6 +342,12 @@ export function withEdit(
   edit: WayfindingPlaceEdit,
 ): Edits {
   const add = addOf(edits, edit.ref);
+  if (edit.edit === 'remove') {
+    // Undo restores the opened version, never a name or move the removal superseded.
+    const key = wayfindingRefKey(edit.ref);
+    const rest = edits.filter((other) => wayfindingRefKey(other.ref) !== key);
+    return add !== null && rowOf(rows, edit.ref) === undefined ? rest : [...rest, edit];
+  }
   if (add !== null && isHeld(rowOf(rows, add.ref), add)) {
     return withEdit(
       rows,
@@ -374,7 +385,7 @@ export function editedRows(map: CheckedWayfindingMap['map'], edits: Edits): read
   const rows = placeRows(map);
   if (edits.length === 0) return rows;
   const added: PlaceRow[] = [];
-  const byRef = new Map<string, Partial<PlaceRow>>();
+  const byRef = new Map<string, Partial<PlaceRow> | null>();
   for (const edit of edits) {
     if (edit.edit === 'add') {
       if (rowOf(rows, edit.ref) !== undefined) continue;
@@ -387,9 +398,14 @@ export function editedRows(map: CheckedWayfindingMap['map'], edits: Edits): read
       continue;
     }
     const key = wayfindingRefKey(edit.ref);
-    byRef.set(key, { ...byRef.get(key), [edit.edit]: edit.to });
+    byRef.set(key, edit.edit === 'remove' ? null : { ...byRef.get(key), [edit.edit]: edit.to });
   }
-  return [...added, ...rows.map((row) => ({ ...row, ...byRef.get(wayfindingRefKey(row.ref)) }))];
+  const shown = [...added];
+  for (const row of rows) {
+    const changes = byRef.get(wayfindingRefKey(row.ref));
+    if (changes !== null) shown.push(changes === undefined ? row : { ...row, ...changes });
+  }
+  return shown;
 }
 
 const levelName = (map: CheckedWayfindingMap['map'], ref: string): string =>
@@ -429,10 +445,11 @@ export interface ChangeLine {
   /** What of it: "Name". */
   readonly what: string;
   readonly from: string | null;
-  readonly to: string;
+  readonly to: string | null;
 }
 
-const valueText = (edit: WayfindingPlaceEdit): string => {
+const valueText = (edit: WayfindingPlaceEdit): string | null => {
+  if (edit.edit === 'remove') return null;
   if (edit.edit === 'kind') return PLACE_KIND_LABELS[edit.to];
   if (edit.edit === 'audience') return AUDIENCE_LABELS[edit.to];
   if (edit.edit === 'position') return edit.to.join(', ');
@@ -473,7 +490,8 @@ export function changeLines(
       level: row?.level ?? null,
       what: EDIT_LABELS[edit.edit],
     };
-    if (row === undefined) return { ...line, from: null, to: valueText(edit) };
+    if (row === undefined || edit.edit === 'remove')
+      return { ...line, from: null, to: valueText(edit) };
     if (edit.edit === 'position') {
       return { ...line, from: null, to: movedBy(map, row.position, edit.to) };
     }
@@ -496,9 +514,21 @@ export function replacedElsewhere(
       .filter((edit) => {
         if (edit.edit === 'add') return false;
         const [was, is] = [rowOf(before, edit.ref), rowOf(now, edit.ref)];
-        return (
-          was !== undefined && is !== undefined && stored(was[edit.edit]) !== stored(is[edit.edit])
-        );
+        if (was === undefined || is === undefined) return false;
+        if (edit.edit === 'remove') {
+          return (
+            was.name !== is.name ||
+            was.code !== is.code ||
+            was.kind !== is.kind ||
+            was.hours !== is.hours ||
+            was.audience !== is.audience ||
+            was.category !== is.category ||
+            was.levelRef !== is.levelRef ||
+            was.logo !== is.logo ||
+            stored(was.position) !== stored(is.position)
+          );
+        }
+        return stored(was[edit.edit]) !== stored(is[edit.edit]);
       })
       .map(editKey),
   );
@@ -533,7 +563,8 @@ export type DraftCheck =
 export const refusedThing = (
   edit: WayfindingPlaceEdit,
   refusal: WayfindingPlaceEditRefusal,
-): WayfindingPlaceThing | null => (edit.edit === 'add' ? (refusal.thing ?? null) : edit.edit);
+): WayfindingPlaceThing | null =>
+  edit.edit === 'remove' ? null : edit.edit === 'add' ? (refusal.thing ?? null) : edit.edit;
 
 /** Why the place may not stand where `edits` put it, or null when it may. */
 export function positionRefusal(opened: OpenedVersion, edits: Edits, ref: string): string | null {
@@ -594,6 +625,20 @@ export function checkDraft(
   const now = new Map(after.map((row) => [wayfindingRefKey(row.ref), row]));
   const was = new Map(before.map((row) => [wayfindingRefKey(row.ref), row]));
   const edited = new Set(pending.map(({ ref }) => wayfindingRefKey(ref)));
+  const removed = new Set<string>();
+  const removedCategories = new Set<WayfindingCategoryV2>();
+
+  for (const [key, row] of was) {
+    if (now.has(key)) continue;
+    removed.add(key);
+    if (!shown(row)) continue;
+    if (row.category !== null) removedCategories.add(row.category);
+    effects.push({
+      key: `remove:${key}`,
+      tone: 'warning',
+      message: `You remove ${named(row)}. Shared addresses and printed codes to it will open the map with no place chosen.`,
+    });
+  }
 
   for (const [key, row] of now) {
     if (shown(row) && !shown(was.get(key))) {
@@ -618,7 +663,7 @@ export function checkDraft(
 
   // A room follows its place (T24): what the save does to each, and why not to the others, of
   // every place the draft changes, also one the version opened had hidden already.
-  for (const { key, message, does } of roomsFollowing(base.checked.map, result.rooms)) {
+  for (const { key, message, does } of roomsFollowing(base.checked.map, result.rooms, removed)) {
     effects.push({
       key: `room:${key}`,
       tone: does === 'shown' ? 'public' : 'warning',
@@ -629,19 +674,23 @@ export function checkDraft(
     });
   }
 
-  /** The place a reference names, when visitors saw it before the edits and no longer do. */
-  const hiddenNow = (ref: string): PlaceRow | null => {
+  /** A removal also affects apps and links that still name an already hidden place. */
+  const lostStart = (ref: string): string | null => {
     const key = wayfindingRefKey(ref);
-    return shown(was.get(key)) && !shown(now.get(key)) ? (now.get(key) ?? null) : null;
+    const old = was.get(key);
+    if (old === undefined) return null;
+    const row = now.get(key);
+    if (row === undefined) return `${named(old)}, which you remove`;
+    return shown(old) && !shown(row) ? `${named(row)}, which you hide` : null;
   };
   const apps = uses.apps.filter((app) => app.mapId === opened.version.mapId);
   for (const app of apps) {
-    const row = hiddenNow(app.hereRef);
-    if (row !== null) {
+    const start = lostStart(app.hereRef);
+    if (start !== null) {
       effects.push({
         key: `app:${app.id}`,
         tone: 'warning',
-        message: `The Wayfinding app “${app.name}” stands at ${named(row)}, which you hide. Once this version is published, no screen can be given the app until it stands at another place.`,
+        message: `The Wayfinding app “${app.name}” stands at ${start}. Once this version is published, no screen can be given the app until it stands at another place.`,
       });
     }
   }
@@ -656,12 +705,13 @@ export function checkDraft(
     });
   }
   for (const link of uses.links) {
-    const row = link.startRef === null || link.revokedAt !== null ? null : hiddenNow(link.startRef);
-    if (row !== null) {
+    const start =
+      link.startRef === null || link.revokedAt !== null ? null : lostStart(link.startRef);
+    if (start !== null) {
       effects.push({
         key: `link:${link.id}`,
         tone: 'warning',
-        message: `The link “${link.label}” starts at ${named(row)}, which you hide. This version cannot be published until the link is revoked.`,
+        message: `The link “${link.label}” starts at ${start}. This version cannot be published until the link is revoked.`,
       });
     }
   }
@@ -685,16 +735,30 @@ export function checkDraft(
       message: `${named(row)} is no longer listed in the directory of ${names.join(', ')}: a directory leaves out lifts, stairs and escalators.`,
     });
   }
-  const listed = (rows: readonly PlaceRow[]) =>
-    new Set(rows.filter(shown).map(({ category }) => category));
+  // A directory omits its own location and lists emergency places in their own group.
+  const listed = (rows: readonly PlaceRow[]) => {
+    const groups = new Map<WayfindingCategoryV2, Set<string>>();
+    for (const row of rows) {
+      if (!shown(row) || row.category === null || isWayfindingEmergencyKind(row.kind)) continue;
+      const refs = groups.get(row.category) ?? new Set<string>();
+      refs.add(wayfindingRefKey(row.ref));
+      groups.set(row.category, refs);
+    }
+    return groups;
+  };
   const [had, left] = [listed(before), listed(after)];
   for (const app of apps) {
-    for (const category of app.categories) {
-      if (!had.has(category) || left.has(category)) continue;
+    const here = wayfindingRefKey(app.hereRef);
+    const hasEntry = (refs: Set<string> | undefined) =>
+      refs !== undefined && (refs.size > 1 || !refs.has(here));
+    for (const category of app.categories.length === 0 ? removedCategories : app.categories) {
+      if (!hasEntry(had.get(category)) || hasEntry(left.get(category))) continue;
+      const gone = [...(had.get(category) ?? [])].filter((ref) => ref !== here);
+      const byRemoval = gone.every((ref) => removed.has(ref));
       effects.push({
         key: `category:${app.id}:${category}`,
         tone: 'warning',
-        message: `No place is left under “${CATEGORY_LABELS[category]}” in the directory of the Wayfinding app “${app.name}”.`,
+        message: `${byRemoval ? 'You remove the last place' : 'No place is left'} under “${CATEGORY_LABELS[category]}” in the directory of the Wayfinding app “${app.name}”.`,
       });
     }
   }
@@ -743,6 +807,9 @@ export function checkDraft(
   };
 }
 
-/** A warning by what it says, not by its place in a list. */
+/**
+ * A warning by what it says, not by its place in a list: a removal moves the places after it up,
+ * and the checker's words number them.
+ */
 const warningKey = (finding: MapFinding): string =>
-  `${finding.code ?? ''}:${finding.where}:${finding.message}`;
+  `${finding.code ?? ''}:${finding.feature ?? finding.where}:${finding.message.replace(/\bplace \d+ "/giu, 'place "')}`;

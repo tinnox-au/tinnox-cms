@@ -153,11 +153,11 @@ export function wayfindingRoomsLeftPublic(
 }
 
 /**
- * What a save does to a room whose place it hides, shows again or renames: the room follows its
+ * What a save does to a room whose place it hides, removes, shows again or renames: the room follows its
  * place, or it is `left` as it is, with the reason.
  */
 export type WayfindingRoomFollows = {
-  /** The place, as it is after the save. */
+  /** The place after the edits, still present and hidden for a removal. */
   readonly place: Place;
   /** The room, as it was before the save. */
   readonly room: Area;
@@ -218,11 +218,13 @@ const unchanged = (a: Place, b: Place): boolean =>
  *   one public area has it.
  *
  * Only what this save does is followed: the room of a place hidden by an earlier version is left,
- * and said, when the save changes that place in another way.
+ * and said, when the save changes that place in another way. A place being removed is still in
+ * `after`, hidden; its reference key in `removed` counts as a change even if it was hidden before.
  */
 export function wayfindingRoomsFollowing(
   before: DeepReadonly<WayfindingMapV2>,
   after: DeepReadonly<WayfindingMapV2>,
+  removed?: ReadonlySet<string>,
 ): { readonly rooms: WayfindingRoomFollows[]; readonly map: DeepReadonly<WayfindingMapV2> } {
   const onLevel = (level: string, name: string | null) => `${level} ${name ?? ''}`;
   const count = (counts: Map<string, number>, key: string) =>
@@ -267,7 +269,7 @@ export function wayfindingRoomsFollowing(
     if (oldName !== name) count(placesNamed, onLevel(level, oldName));
     if (audience === 'hidden') {
       if (old.properties.audience === 'public') acting.add(key);
-      else if (!unchanged(old, place)) hiddenBefore.add(key);
+      else if (removed?.has(key) || !unchanged(old, place)) hiddenBefore.add(key);
       continue;
     }
     if (oldName !== name) acting.add(key);

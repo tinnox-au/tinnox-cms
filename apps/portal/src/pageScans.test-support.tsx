@@ -1117,6 +1117,10 @@ export const DIRECTORY_PAGE_SCANS: readonly DirectoryPageScan[] = [
  * MID_WIDTH: what the allow-list check of shellScreens.a11y.test.tsx reads.
  */
 export const PAGE_SCAN_NAMES: readonly string[] = [
+  // The place editor before and after Remove (PlaceEditor.test.tsx).
+  ...['protected', 'offered', 'pending'].flatMap((state) =>
+    SCHEMES.map((scheme) => `page wayfinding places, removal ${state} (${scheme})`),
+  ),
   ...LINK_OPENS_SCANS.flatMap((scan) => SCHEMES.map((scheme) => pageScanName(scan, scheme))),
   ...Object.values<PageScan>(PAGE_SCANS).flatMap((scan) =>
     SCHEMES.map((scheme) => pageScanName(scan, scheme)),

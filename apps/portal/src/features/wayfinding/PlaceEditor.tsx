@@ -39,7 +39,7 @@ import {
   type PlaceRow,
 } from '../../lib/wayfindingPlaces.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
-import { useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { Plus, RefreshCw } from '../../ui/icons.ts';
 import {
@@ -101,7 +101,7 @@ interface Save {
 
 /**
  * The place editor of a map (docs/wayfinding-plan.md, step 5.1 and section 14.43). A member finds
- * a place or adds one, changes it in the fields or moves it on the picture, sees every change with its undo
+ * a place or adds one, changes, moves or removes it, sees every change with its undo
  * and what the checker says, and saves. The save is an import: the whole edited map becomes a new
  * draft, judged by the API like any document, and nothing is public until an Admin or Owner
  * publishes it. Until then the edits are held here alone.
@@ -123,6 +123,7 @@ export function PlaceEditor({
   const baseId = useId();
   const mapPage = `/apps/wayfinding/${encodeURIComponent(map.id)}`;
   const readOnly = !useCanOnceGiven('map.write');
+  const canRemove = useCan('map.write');
 
   const [opened, setOpened] = useState(initial);
   /** The map's versions, newest first: as many as `opened.versionsSeen`, always. */
@@ -133,6 +134,8 @@ export function PlaceEditor({
   const [anotherAdded, setAnotherAdded] = useState(false);
   /** The places of the version the edits were made on, once they were put on another. */
   const [madeOn, setMadeOn] = useState<readonly PlaceRow[] | null>(null);
+  /** The edits that were put on it: a place removed since was seen as it is now. */
+  const [carried, setCarried] = useState<ReadonlySet<WayfindingPlaceEdit>>(new Set());
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<unknown>(null);
   const [query, setQuery] = useState('');
@@ -159,6 +162,8 @@ export function PlaceEditor({
     ? chosenLevel
     : (rows[0]?.levelRef ?? levels[0]?.ref ?? '');
 
+  /** The draft as it is now: a read that takes a while must not judge an older one. */
+  const draftNow = useRef<Edits | null>(null);
   /** After a lost answer: when the newest version holds every change, the save went through. */
   const reread = useReread(
     useCallback(
@@ -172,7 +177,8 @@ export function PlaceEditor({
       [map.id, opened.versionsSeen],
     ),
     (answer) => {
-      if (answer === null || changesMap(form.draft, answer.fresh)) return;
+      if (answer === null || draftNow.current !== form.draft) return;
+      if (changesMap(form.draft, answer.fresh)) return;
       setVersions(answer.list);
       setOpened(answer.fresh);
     },
@@ -199,6 +205,9 @@ export function PlaceEditor({
     },
   });
   const { draft: edits, dirty } = form;
+  useEffect(() => {
+    draftNow.current = edits;
+  }, [edits]);
   // Another version is on its way: an edit made now would be judged on the one before it.
   const locked = form.locked || opening;
 
@@ -224,8 +233,15 @@ export function PlaceEditor({
   const check = pending.length > 0 && checked?.on === opened ? checked.check : null;
   const checkedNow = checked?.of === pending;
   const replaced = useMemo(
-    () => (madeOn === null ? null : replacedElsewhere(madeOn, rows, pending)),
-    [madeOn, rows, pending],
+    () =>
+      madeOn === null
+        ? null
+        : replacedElsewhere(
+            madeOn,
+            rows,
+            pending.filter((edit) => edit.edit !== 'remove' || carried.has(edit)),
+          ),
+    [madeOn, carried, rows, pending],
   );
   const changed = useMemo(
     () => new Set(pending.map((edit) => wayfindingRefKey(edit.ref))),
@@ -265,7 +281,11 @@ export function PlaceEditor({
 
   const edit = (next: WayfindingPlaceEdit) => {
     setMoveRefused(null);
-    if (!locked) form.edit(withEdit(rows, edits, next));
+    if (locked || !form.edit(withEdit(rows, edits, next))) return;
+    if (next.edit === 'remove') {
+      focusNext.current = 'changes';
+      setSelectedRef(null);
+    }
   };
   const undo = (keys: ReadonlySet<string>) => {
     setMoveRefused(null);
@@ -305,7 +325,7 @@ export function PlaceEditor({
     // A search for another place would leave the new one out of the list.
     setQuery('');
     setPlacing(false);
-    nameNext.current = true;
+    focusNext.current = 'name';
   };
   const start = useMemo(
     () => (placing ? newPlaceStart(document, levelRef, selected) : null),
@@ -315,16 +335,18 @@ export function PlaceEditor({
   const addRef = useRef<HTMLButtonElement>(null);
   const addingRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  /** The place just put down has no name yet: its field takes the focus once it is there. */
-  const nameNext = useRef(false);
+  const draftRef = useRef<HTMLDivElement>(null);
+  // Wait for the name field to appear or the removed place's fields to collapse. Focusing
+  // Changes before they collapse can leave it behind the sticky header on a phone.
+  const focusNext = useRef<'name' | 'changes' | null>(null);
   useEffect(() => {
     if (placing) addingRef.current?.focus();
   }, [placing]);
   useEffect(() => {
-    if (nameNext.current) nameRef.current?.focus();
-    nameNext.current = false;
+    if (focusNext.current === 'name') nameRef.current?.focus();
+    if (focusNext.current === 'changes') draftRef.current?.focus();
+    focusNext.current = null;
   }, [selectedRef]);
-  const draftRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLSelectElement>(null);
   const focusAfter = useRef<HTMLElement | null>(null);
   // Opening a version takes away or disables what was pressed, and the focus with it.
@@ -359,6 +381,7 @@ export function PlaceEditor({
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
       setMadeOn((held) => (pending.length === 0 ? null : (held ?? rows)));
+      setCarried(new Set(pending));
       setVersions(list);
       setUses({ apps, links });
       setOpened(fresh);
@@ -575,6 +598,7 @@ export function PlaceEditor({
                   map={document}
                   saved={savedRow}
                   row={selected}
+                  canEdit={canRemove}
                   locked={locked}
                   errors={errors}
                   add={add}

@@ -270,6 +270,17 @@
   gap: var(--s-4);
 }
 
+.tx-places__remove {
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+  column-gap: var(--s-4);
+}
+
+.tx-places__remove p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
 .tx-places-changes {
   display: grid;
   gap: var(--s-2);
