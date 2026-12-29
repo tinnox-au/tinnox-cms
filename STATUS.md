@@ -1485,6 +1485,7 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 
 **Notes**
 - 29 Dec: 1 Create layout keeps the hint about the band for shapes without a band. 2 Create layout says Top right zone, the editor says Zone 2. 3 The Layouts list has a Band column that says Custom for every layout without a band.
+- 29 Dec: 4 The Playlists list says Screens 0 for a playlist that plays through a layout or a schedule. 5 The preview is about 360 px wide in a 1512 px window, and names of small zones are cut.
 
 ### CMS-258
 
