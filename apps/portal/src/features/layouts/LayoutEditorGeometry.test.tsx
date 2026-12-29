@@ -11,6 +11,7 @@ import {
   summary,
   type EditorScreen as Screen,
 } from './layoutEditor.test-support.tsx';
+import '../../styles/base.css';
 
 const { getLayout, listDisplays, replaceLayout } = vi.hoisted(() => ({
   getLayout: vi.fn<() => Promise<LayoutDto>>(),
@@ -550,8 +551,8 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
     const actions = screen.getByTestId('layout-zone-0-actions');
     await actions.click();
     for (const name of [
-      'Fill width, No gap on either side',
-      'Fill height, No gap above or below',
+      'Fill width , No gap on either side',
+      'Fill height , No gap above or below',
     ]) {
       await expect
         .element(screen.getByRole('menuitem', { name }))
@@ -561,7 +562,7 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
 
     await screen.getByTestId('layout-zone-1-left').clear();
     await actions.click();
-    for (const name of ['Fill width, Edges do not read', 'Fill height, Edges do not read']) {
+    for (const name of ['Fill width , Edges do not read', 'Fill height , Edges do not read']) {
       await expect
         .element(screen.getByRole('menuitem', { name }))
         .toHaveAttribute('aria-disabled', 'true');
@@ -642,7 +643,7 @@ describe('LayoutEditor: Swap from the actions menu (CMS-184)', () => {
     await screen.getByTestId('layout-zone-1-left').clear();
     await screen.getByTestId('layout-zone-0-actions').click();
     await expect
-      .element(screen.getByRole('menuitem', { name: 'Swap with zone 2, Edges do not read' }))
+      .element(screen.getByRole('menuitem', { name: 'Swap with zone 2 , Edges do not read' }))
       .toHaveAttribute('aria-disabled', 'true');
   });
 });

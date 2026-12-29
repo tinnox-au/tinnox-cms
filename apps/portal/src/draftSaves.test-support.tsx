@@ -1171,11 +1171,13 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       field: (screen) => screen.getByTestId('layout-name'),
       formRoot: (screen) => screen.getByTestId('layout-editor'),
-      // "Preview on" chooses the screen shape the zones are drawn on: nothing that is saved.
+      // "Preview on" chooses the screen shape the zones are drawn on, and "Assign to screens" and
+      // "Push now" act on what is stored: none of them changes the draft.
       freeWhilePending: [
         '[data-testid="layout-cancel"]',
         '[data-testid="layout-menu"]',
         '[data-testid="layout-preview-shape"]',
+        '.tx-shared-assign__actions',
       ],
       change: (screen) => screen.getByTestId('layout-name').fill('Foyer strip'),
       changeAgain: (screen) => userEvent.type(screen.getByTestId('layout-name'), ' 2'),
@@ -1214,6 +1216,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         '[data-testid="layout-cancel"]',
         '[data-testid="layout-menu"]',
         '[data-testid="layout-preview-shape"]',
+        '.tx-shared-assign__actions',
       ],
       // The band's top edge moves down, leaving a gap: still a layout the server takes.
       change: (screen) => screen.getByTestId('layout-zone-1-top').fill('90'),
@@ -2212,6 +2215,21 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         },
       },
     },
+    {
+      kind: 'layout' as const,
+      testId: 'layout',
+      page: {
+        path: '/layouts/:id',
+        at: `/layouts/${LAYOUT.id}`,
+        element: () => (
+          <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} onPlaylistsReread={hostReread} />
+        ),
+        serve: (held: HeldReads<unknown>) => {
+          vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
+          serveScreenPicker(held);
+        },
+      },
+    },
   ].map(({ kind, testId, page }): DraftSaveCase => ({
     form: 'assign',
     name: `the ${kind} editor: assigning to screens`,
@@ -2223,7 +2241,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         screen.getByTestId(`${testId}-assign`),
       ),
     formRoot: (screen) => screen.getByTestId(`${testId}-assign-picker`),
-    freeWhilePending: ['.tx-shared-picker-search'],
+    // Cancel and the menu of the layout's page are not part of this form.
+    freeWhilePending: [
+      '.tx-shared-picker-search',
+      '[data-testid="layout-cancel"]',
+      '[data-testid="layout-menu"]',
+    ],
     change: async (screen) => {
       await screen.getByTestId(`${testId}-assign`).click();
       await screen.getByTestId(`${testId}-assign-picker-option`).first().click();

@@ -118,6 +118,7 @@ export async function renderLayoutEditor({
   playlists = [summary(1), summary(2), summary(3)],
   role = 'editor',
   pushRows,
+  push = {},
   onPlaylistsReread = () => undefined,
   element,
   wrap = (page) => page,
@@ -127,6 +128,7 @@ export async function renderLayoutEditor({
   readonly role?: Role;
   /** The push plan's rows; no plan has been read when left out. */
   readonly pushRows?: PushPlanRow[];
+  readonly push?: Pick<Partial<PushContextValue>, 'refresh' | 'openDialog'>;
   readonly onPlaylistsReread?: () => void;
   /** In place of the editor on its own: the page that reads what it shows. */
   readonly element?: ReactNode;
@@ -151,9 +153,11 @@ export async function renderLayoutEditor({
     <WithSession role={role}>
       <ToastProvider>
         <PushContext
-          value={
-            pushRows === undefined ? PUSH : { ...PUSH, plan: { items: pushRows, pendingCount: 0 } }
-          }
+          value={{
+            ...PUSH,
+            ...push,
+            plan: pushRows === undefined ? null : { items: pushRows, pendingCount: 0 },
+          }}
         >
           {wrap(<RouterProvider router={router} />)}
         </PushContext>

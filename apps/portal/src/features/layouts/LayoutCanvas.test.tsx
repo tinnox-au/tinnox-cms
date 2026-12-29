@@ -10,6 +10,7 @@ import {
   renderLayoutEditor,
   type EditorScreen as Screen,
 } from './layoutEditor.test-support.tsx';
+import '../../styles/base.css';
 
 const { getLayout, listDisplays, replaceLayout } = vi.hoisted(() => ({
   getLayout: vi.fn<() => Promise<LayoutDto>>(),

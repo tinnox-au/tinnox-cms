@@ -131,6 +131,8 @@ export interface LayoutEditorModel
   readonly reloadCurrent: () => void;
   readonly dismissFailure: () => void;
   readonly reread: () => void;
+  /** Once a screen may have been given the layout: reads the layout and the screens again. */
+  readonly rereadScreens: () => void;
   /** To the list of layouts; asks first while there are unsaved changes. */
   readonly leave: () => void;
   /** The layout was deleted: to the list, without asking. */
@@ -195,9 +197,10 @@ export function useLayoutEditor({
     shapes,
     option,
     choose,
+    rereadDisplays,
     least,
   } = useLayoutShape(saved.id);
-  // Read once: a save that counts fewer screens says that the ones read are out of date.
+  // A save that counts fewer screens says that the ones read before it are out of date.
   const screens =
     screensRead !== null && screensRead.length <= saved.assignedDisplayCount ? screensRead : null;
   // Never saved, as the shape is not: the layout keeps per cent.
@@ -417,6 +420,10 @@ export function useLayoutEditor({
       elementByTestId('layout-save')()?.focus();
     },
     reread,
+    rereadScreens: () => {
+      reread();
+      rereadDisplays();
+    },
     leave,
     leaveDeleted: () => {
       form.release();
