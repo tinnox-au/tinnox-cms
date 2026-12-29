@@ -312,12 +312,12 @@ from: CMS-23
 from: CMS-27
 
 **Notes**
-- 24 Nov: The list is REVIEWED_SMTP_HOSTS in apps/api/src/config.ts, empty today. Until a host is added, production refuses any SMTP_HOST and the alert job exits 1 there. Related question for TINNOX: CMS-27.
-- 29 Dec: 29 Dec: Michael chose Amazon SES in Sydney, if AWS answers three questions on data location in writing. The host is not listed on main before that.
-- 29 Dec: Michael chose the sender address: support@ on the product domain. The domain is registered with SES in Sydney and waits for its DNS records. Mail stays off.
-- 29 Dec: The sending domain is verified in SES, Sydney. Still open: the mailbox behind the sender address, the written answers from AWS, and leaving the starting mode. Mail stays off.
+- 24 Nov: Production refuses any mail host that is not in REVIEWED_SMTP_HOSTS (apps/api/src/config.ts). Related question for TINNOX: CMS-27.
+- 29 Dec: Michael chose Amazon SES in Sydney, and support@ on the product domain as the sender. The domain is verified in SES.
 - 29 Dec: Michael: "we just keep going forward, for the data rule, we figure out later". The setup no longer waits for written answers from AWS; the data-location questions stay open.
-- 29 Dec: The test mail user may send only as the chosen sender address. Notices of undeliverable mail and complaints go for now to Michael's own mailbox (waits for the confirmation click); a reply address setting is built, not pushed. Later: a mailbox for the sender address.
+- 29 Dec: The test mail user may send only as the sender address. Notices of undeliverable mail and complaints go to Michael's own mailbox for now. Later: a mailbox for the sender address.
+- 29 Dec: Draft pull request 432: SES Sydney listed, port 587, a reply address, documents. No merge before the test server's second release is done. Mail stays off.
+- 29 Dec: Michael approved RES-114's new text: the data-location review is finished before the first e-mail to a customer or a held customer screen; until then only the test site sends, to TINNOX's own addresses.
 
 ### CMS-37
 
