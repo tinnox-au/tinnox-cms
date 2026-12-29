@@ -312,6 +312,7 @@ from: CMS-27
 
 **Notes**
 - 24 Nov: The list is REVIEWED_SMTP_HOSTS in apps/api/src/config.ts, empty today. Until a host is added, production refuses any SMTP_HOST and the alert job exits 1 there. Related question for TINNOX: CMS-27.
+- 29 Dec: 29 Dec: Michael chose Amazon SES in Sydney, if AWS answers three questions on data location in writing. The host is not listed on main before that.
 
 ### CMS-37
 
