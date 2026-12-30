@@ -792,7 +792,7 @@ export const closureScreensNote = (held: boolean): Guided =>
     : CLOSURE_SCREENS_NOTE;
 
 const noOtherContent = (screens: string): string =>
-  `${READ_ONLY_SO} ${screens} cannot be given other content until the licence is renewed.`;
+  `${READ_ONLY_SO} ${screens} cannot be given other content now.`;
 
 /** Of screens that keep a map which is deleted, for a member who deletes it (`map.write`). */
 export const giveOtherContent = (screens: string): GuidedByLicence => ({

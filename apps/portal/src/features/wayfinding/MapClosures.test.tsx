@@ -225,7 +225,9 @@ describe('the list', () => {
     expect(bare.getByTestId('wayfinding-close-something').query()).toBeNull();
     await expect
       .element(bare.getByTestId('wayfinding-closures-why-not'))
-      .toMatchTextContent('Nothing can be closed until a version is published');
+      .toHaveTextContent(
+        'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed and give the screen other content.',
+      );
   });
 
   it('tells a member who may close why they cannot, and not that an editor does it', async () => {

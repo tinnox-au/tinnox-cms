@@ -104,7 +104,7 @@ describe('deleting a map while something on it is closed', () => {
     await expect
       .element(warning(screen))
       .toMatchTextContent(
-        'This organisation is read-only, so these screens cannot be given other content until the licence is renewed.',
+        'This organisation is read-only, so these screens cannot be given other content now.',
       );
     await expect.element(warning(screen)).not.toMatchTextContent('Give these screens');
     await expect.element(confirm(screen)).toBeEnabled();

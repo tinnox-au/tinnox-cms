@@ -87,10 +87,10 @@ describe('why nothing can be closed', () => {
     );
     // Nobody can give a screen anything while the organisation is read-only.
     expect(closingNotPossible(true, false, true)).toBe(
-      'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot be given other content until the licence is renewed.',
+      'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot be given other content now.',
     );
     expect(closingNotPossible(true, true, true)).toBe(
-      'Nothing can be closed until a version is published. Your screens are on hold now. What follows is about what they show when the hold ends. If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot be given other content until the licence is renewed.',
+      'Nothing can be closed until a version is published. Your screens are on hold now. What follows is about what they show when the hold ends. If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot be given other content now.',
     );
   });
 });
@@ -449,10 +449,10 @@ describe('what is said before a map with closures is deleted', () => {
     const lastWords = (screens: readonly string[], coming: number) =>
       closuresAtDelete({ current: 1 - coming, coming, screens }, true)[0]?.split('deletion. ')[1];
     expect(lastWords(['Foyer', 'Hall'], 0)).toBe(
-      'This organisation is read-only, so these screens cannot be given other content until the licence is renewed.',
+      'This organisation is read-only, so these screens cannot be given other content now.',
     );
     expect(lastWords(['Foyer'], 1)).toBe(
-      'This organisation is read-only, so this screen cannot be given other content until the licence is renewed.',
+      'This organisation is read-only, so this screen cannot be given other content now.',
     );
   });
 
