@@ -2012,27 +2012,31 @@ describe('a hidden room that would come back with its place', () => {
     expect(said({ opened, edits: [named, show] }, { opened, edits: [unnamed, show] })).toEqual([]);
   });
 
+  /** A second hidden place, “Returns”, at this longitude. */
+  const twinAt =
+    (lon: number) =>
+    ({ places }: Loose) => {
+      const kiosk = places.features.find(({ properties }) => properties['ref'] === 'kiosk')!;
+      const other = structuredClone(kiosk);
+      Object.assign(other.properties, { ref: 'twin', name: 'Returns' });
+      other.geometry.coordinates = [lon, -30.00001];
+      places.features.push(other);
+    };
+  const showTwin: WayfindingPlaceEdit = { edit: 'audience', ref: 'twin', to: 'public' };
+
   it('keeps what was accepted while the place itself is refused, and forgets it once hidden', () => {
-    const opened = yard('Key cupboard');
+    const opened = yard('Key cupboard', twinAt(135.0001));
     const accepted = roomsShown({ opened, edits: [show] }, new Map());
     expect(accepted.size).toBe(1);
     const blank = rename('kiosk', '');
     expect(roomsShown({ opened, edits: [show, blank] }, accepted)).toEqual(accepted);
     expect(roomsShown({ opened, edits: [show, blank] }, new Map()).size).toBe(0);
-    expect(roomsShown({ opened, edits: [blank] }, accepted).size).toBe(0);
+    expect(roomsShown({ opened, edits: [blank, showTwin] }, accepted).size).toBe(0);
   });
 
   it('asks once for a room with two places, in either order, and not when one of them goes', () => {
-    const twins = (lon: number) =>
-      yard('Key cupboard', ({ places }) => {
-        const other = structuredClone(
-          places.features.find(({ properties }) => properties['ref'] === 'kiosk')!,
-        );
-        Object.assign(other.properties, { ref: 'twin', name: 'Returns' });
-        other.geometry.coordinates = [lon, -30.00001];
-        places.features.push(other);
-      });
-    const other: WayfindingPlaceEdit = { edit: 'audience', ref: 'twin', to: 'public' };
+    const twins = (lon: number) => yard('Key cupboard', twinAt(lon));
+    const other = showTwin;
     for (const opened of [twins(135.000245), twins(135.000299)]) {
       for (const one of [show, other]) {
         expect(said({ opened, edits: [one] }, { opened, edits: [] })).toHaveLength(1);
@@ -2044,17 +2048,30 @@ describe('a hidden room that would come back with its place', () => {
 
   it('takes out every show edit that brings an unaccepted room back, and no other edit', () => {
     // Two places in one room: with the first one left out the second would still show it.
-    const twin = 'twin';
-    const opened = yard('Key cupboard', ({ places }) => {
-      const kiosk = places.features.find(({ properties }) => properties['ref'] === 'kiosk')!;
-      const other = structuredClone(kiosk);
-      Object.assign(other.properties, { ref: twin, name: 'Returns' });
-      places.features.push(other);
-    });
-    const other: WayfindingPlaceEdit = { edit: 'audience', ref: twin, to: 'public' };
-    const draft = { opened, edits: [show, rename('kiosk', 'Pick up'), other] };
+    const opened = yard('Key cupboard', twinAt(135.000245));
+    const draft = { opened, edits: [show, rename('kiosk', 'Pick up'), showTwin] };
     expect(roomsShown(draft, new Map()).size).toBe(1);
     expect(withoutRooms(draft, new Map())).toEqual([rename('kiosk', 'Pick up')]);
     expect(withoutRooms(draft, roomsShown(draft, new Map()))).toEqual(draft.edits);
+  });
+
+  it('looks again once a place is left out: a room round two of them may then have its old name', () => {
+    // “Collection” is shown as “Pick up” with its place. Without that place, “Returns” shows it as
+    // “Collection”, which nobody accepted.
+    const edits = [show, rename('kiosk', 'Pick up'), showTwin];
+    const accepted = roomsShown(
+      { opened: yard('Collection', twinAt(135.000245)), edits },
+      new Map(),
+    );
+    expect([...accepted.values()].map(({ name }) => name)).toEqual(['Pick up']);
+    const opened = yard('Collection', (map) => {
+      twinAt(135.000245)(map);
+      const safe = structuredClone(map.areas.features[0]!);
+      Object.assign(safe.properties, { ref: 'safe', name: 'Safe' });
+      const [ring] = safe.geometry.coordinates as number[][][];
+      for (const at of ring!) at[0] = at[0]! > 135.0003 ? 135.000295 : 135.000285;
+      map.areas.features.push(safe);
+    });
+    expect(withoutRooms({ opened, edits }, accepted)).toEqual([rename('kiosk', 'Pick up')]);
   });
 });
