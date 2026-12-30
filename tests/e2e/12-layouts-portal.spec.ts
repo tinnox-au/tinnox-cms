@@ -412,7 +412,7 @@ test('the layout is assigned and pushed from its own page', async () => {
   await expect(screens).toContainText('Changes waiting');
 
   // Held while the draft is unsaved: only the saved layout can be pushed.
-  const push = page.getByTestId('layout-push-now');
+  const push = page.getByTestId('layout-assign');
   await page.getByTestId('layout-name').fill(`${layoutName} draft`);
   await expect(push).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('layout-push-hold')).toHaveText(
@@ -421,12 +421,18 @@ test('the layout is assigned and pushed from its own page', async () => {
   await page.getByTestId('layout-name').fill(layoutName);
   await expect(page.getByTestId('layout-push-hold')).toHaveCount(0);
 
-  // The dialog opens on the screens with this layout: here the one screen.
+  // The screen that waits for the layout starts ticked, and one press sends it: the push dialog
+  // opens on the screens that were chosen and says the result.
   await push.click();
+  const picker = page.getByTestId('layout-assign-picker');
+  await expect(picker.getByRole('checkbox', { name: screenName })).toBeChecked();
+  await expect(picker.getByTestId('layout-assign-picker-alternative')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await picker.getByRole('button', { name: 'Push to 1 screen' }).click();
   const body = page.getByTestId('push-dialog-body');
   await expect(body.getByTestId(`push-row-${displayId}`)).toContainText(`Layout: ${layoutName}`);
-  await expect(body.locator('[data-testid^="push-row-check-"]')).toHaveCount(1);
-  await page.getByTestId('push-submit').click();
   await expect(body.getByTestId('push-summary')).toContainText('Pushed to 1 screen', {
     timeout: 90_000,
   });

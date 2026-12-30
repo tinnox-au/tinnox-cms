@@ -1,4 +1,4 @@
-import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
+import type { DisplayDto, LayoutDto, PushPlanResponse, Role } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +21,7 @@ const {
   listDisplayStatuses,
   listTags,
   patchDisplay,
+  getPushPlan,
 } = vi.hoisted(() => ({
   listLayouts: vi.fn<() => Promise<LayoutDto[]>>(),
   getLayout: vi.fn<(id: string) => Promise<LayoutDto>>(),
@@ -30,6 +31,9 @@ const {
   listDisplayStatuses: vi.fn<() => Promise<[]>>(),
   listTags: vi.fn<() => Promise<[]>>(() => Promise.resolve([])),
   patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
+  getPushPlan: vi.fn<() => Promise<PushPlanResponse>>(() =>
+    Promise.resolve({ items: [], pendingCount: 0 }),
+  ),
 }));
 vi.mock('../../api/index.ts', () => ({
   api: {
@@ -41,6 +45,7 @@ vi.mock('../../api/index.ts', () => ({
     listDisplayStatuses,
     listTags,
     patchDisplay,
+    getPushPlan,
   },
 }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
@@ -327,7 +332,7 @@ describe('LayoutsPage: duplicating a layout (CMS-188)', () => {
           .elements()
           .map((item) => item.textContent),
       )
-      .toEqual(['Edit', 'Assign to screens', 'Duplicate', 'Delete']);
+      .toEqual(['Edit', 'Push this layout', 'Duplicate', 'Delete']);
     await editor.unmount();
 
     const viewer = await renderPage([ONE], 'viewer');
@@ -336,8 +341,8 @@ describe('LayoutsPage: duplicating a layout (CMS-188)', () => {
   });
 });
 
-describe('LayoutsPage: "Assign to screens"', () => {
-  it('assigns the chosen screens one by one, says which was refused and why, and offers the push', async () => {
+describe('LayoutsPage: "Push this layout"', () => {
+  it('assigns the chosen screens one by one, says which was refused and why, and pushes to none by itself', async () => {
     const screen = await renderPage([ONE]);
     const playing = {
       ...display(11, 1920, 1080, null),
@@ -358,9 +363,9 @@ describe('LayoutsPage: "Assign to screens"', () => {
       }),
     );
     await screen.getByTestId('layouts-row-menu').click();
-    await screen.getByRole('menuitem', { name: 'Assign to screens' }).click();
+    await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
     const picker = screen.getByTestId('layouts-assign-picker');
-    await expect.element(picker.getByText('Already has this layout')).toBeVisible();
+    await expect.element(picker.getByText('Has this layout')).toBeVisible();
     await picker.getByRole('checkbox', { name: /^Screen 11/ }).click();
     await expect
       .element(
@@ -369,7 +374,8 @@ describe('LayoutsPage: "Assign to screens"', () => {
       .toMatchTextContent(/Screens need player 0\.5\.0 or later to show a layout\./);
     await picker.getByRole('checkbox', { name: /^Screen 12/ }).click();
     listLayouts.mockResolvedValue([{ ...ONE, assignedDisplayCount: 1 }]);
-    await picker.getByRole('button', { name: 'Assign to 2 screens' }).click();
+    await picker.getByRole('checkbox', { name: /^Screen 13/ }).click();
+    await picker.getByRole('button', { name: 'Push to 3 screens' }).click();
 
     const result = screen.getByRole('dialog', { name: 'Assigned to 1 of 2 screens' });
     await expect.element(result).toBeVisible();
@@ -385,9 +391,92 @@ describe('LayoutsPage: "Assign to screens"', () => {
       .element(screen.getByTestId(`layouts-row-${ONE.id}`))
       .toMatchTextContent(/1 screen/);
 
+    expect(openDialog).not.toHaveBeenCalled();
+    // "Push now" is for those that have it: the one assigned now and the one that had it.
     await screen.getByTestId('layouts-assign-push').click();
-    expect(openDialog).toHaveBeenCalledOnce();
+    const have = [ID(11), ID(13)];
+    expect(openDialog).toHaveBeenCalledExactlyOnceWith({ only: have, preselect: have });
     await expect.element(result).not.toBeInTheDocument();
+  });
+
+  it('assigns and pushes in one press, and leaves the result to the push dialog', async () => {
+    const screen = await renderPage([ONE]);
+    listDisplays.mockResolvedValue([display(11, 1920, 1080, null), display(12, 1920, 1080, null)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValue(display(11, 1920, 1080, ONE.id));
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await picker.getByRole('checkbox', { name: 'All screens' }).click();
+    await picker.getByRole('button', { name: 'Push to 2 screens' }).click();
+    await expect.poll(() => openDialog.mock.calls).toHaveLength(1);
+    const both = [ID(11), ID(12)];
+    expect(openDialog).toHaveBeenCalledWith({
+      only: both,
+      preselect: both,
+      send: { kind: 'layout', id: ONE.id },
+    });
+    expect(patchDisplay).toHaveBeenCalledTimes(2);
+    await expect.element(picker).not.toBeVisible();
+    expect(screen.getByTestId('layouts-assign-result').query()).toBeNull();
+  });
+
+  it('after a failure still offers the push for the screens that have it, and "Try again" pushes nothing by itself', async () => {
+    const screen = await renderPage([ONE]);
+    listDisplays.mockResolvedValue([
+      display(12, 1920, 1080, null),
+      display(13, 1920, 1080, ONE.id),
+    ]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay
+      .mockRejectedValueOnce(
+        new ApiRequestError({
+          status: 503,
+          fromApi: true,
+          code: 'service_unavailable',
+          message: 'Try again in a moment.',
+        }),
+      )
+      .mockResolvedValueOnce(display(12, 1920, 1080, ONE.id));
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await picker.getByRole('checkbox', { name: /^Screen 12/ }).click();
+    await picker.getByRole('checkbox', { name: /^Screen 13/ }).click();
+    await picker.getByRole('button', { name: 'Push to 2 screens' }).click();
+    await expect
+      .element(screen.getByTestId('layouts-assign-result').getByRole('alert'))
+      .toMatchTextContent(/Nothing was pushed\./);
+    // Screen 13 had the layout already and still waits for the push.
+    await expect.element(screen.getByTestId('layouts-assign-push')).toHaveTextContent('Push now');
+
+    await screen.getByTestId('layouts-assign-retry').click();
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(12)}`))
+      .toHaveAttribute('data-outcome', 'assigned');
+    expect(openDialog).not.toHaveBeenCalled();
+    await screen.getByTestId('layouts-assign-push').click();
+    const both = [ID(12), ID(13)];
+    expect(openDialog).toHaveBeenCalledExactlyOnceWith({ only: both, preselect: both });
+  });
+
+  it('after "Assign only" offers the push for every screen that was ticked', async () => {
+    const screen = await renderPage([ONE]);
+    listDisplays.mockResolvedValue([
+      display(12, 1920, 1080, null),
+      display(13, 1920, 1080, ONE.id),
+    ]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValue(display(12, 1920, 1080, ONE.id));
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await picker.getByRole('checkbox', { name: 'All screens' }).click();
+    await picker.getByRole('button', { name: 'Assign only' }).click();
+    await screen.getByTestId('layouts-assign-push').click();
+    expect(patchDisplay).toHaveBeenCalledOnce();
+    const both = [ID(12), ID(13)];
+    expect(openDialog).toHaveBeenCalledExactlyOnceWith({ only: both, preselect: both });
   });
 
   it('reads the push state of the layout that was assigned, and offers no push where it is blocked', async () => {
@@ -409,10 +498,10 @@ describe('LayoutsPage: "Assign to screens"', () => {
     listDisplayStatuses.mockResolvedValue([]);
     patchDisplay.mockResolvedValue(display(11, 1920, 1080, ONE.id));
     await screen.getByTestId('layouts-row-menu').click();
-    await screen.getByRole('menuitem', { name: 'Assign to screens' }).click();
+    await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
     const picker = screen.getByTestId('layouts-assign-picker');
     await picker.getByRole('checkbox', { name: /^Screen 11/ }).click();
-    await picker.getByRole('button', { name: 'Assign to 1 screen' }).click();
+    await picker.getByRole('button', { name: 'Assign only' }).click();
     await expect
       .element(screen.getByTestId(`layouts-assign-row-${ID(11)}`))
       .toMatchTextContent(/Blocked/);

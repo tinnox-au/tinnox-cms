@@ -5,8 +5,8 @@
  * the full-list replacement body) and adds what the new editor needs: the description, adding
  * from the library with the media's own default duration, moving an item to a drop position,
  * the geometry of a drag over the filmstrip, the library filters, the error summary, and the
- * words of the push card. Those of its "Assign to screens" and "Push now" take the kind: the
- * layout editor has the same two (features/shared/AssignAndPush.tsx).
+ * words of the push card. Those of its "Push this playlist" take the kind: the layout editor has
+ * the same button (features/shared/AssignAndPush.tsx).
  *
  * In code the object is a `display`, as in the API and the contracts; every string an
  * operator sees says "screen" (P2-03).
@@ -815,7 +815,7 @@ export function pushSummary(rows: readonly PushPlanRow[]): string {
   return parts.join(' ');
 }
 
-/** How the screens that "Push now" leaves out get the content, and how they are pushed. */
+/** How the screens that "Push this playlist" leaves out get the content, and how they are pushed. */
 const PUSHED_ELSEWHERE: Record<AssignableKind, string> = {
   playlist: 'Screens that play it through a schedule or a layout are pushed with Push to screens.',
   layout: 'Screens that show it through a schedule are pushed with Push to screens.',
@@ -825,25 +825,25 @@ const PUSHED_ELSEWHERE: Record<AssignableKind, string> = {
 export const PUSH_STATE_NOT_READ =
   'The push state of its screens could not be read. This page tries again by itself.';
 
+/** Why "Push this playlist" is held while the draft has unsaved changes. */
+export function pushHoldReason(kind: AssignableKind): string {
+  return `Save the draft first. Only the saved ${kind} can be pushed.`;
+}
+
 /**
- * Why "Push now" does nothing at the moment, or null when it can be pressed. Unsaved
- * changes come first: only the saved playlist or layout can be pushed. `rows` is null while the
- * push plan is not known; `failed` says that the last read of it failed, and without rows it may
- * then be older than an assignment.
+ * What is said under "Push this playlist" while it can be pressed, or null for nothing: that the
+ * push plan could not be read, or where a screen is pushed that shows the content through
+ * something else. `rows` is null while the plan is not known; `failed` says that the last read of
+ * it failed, and without rows it may then be older than an assignment.
  */
-export function pushHoldReason(
+export function pushNote(
   kind: AssignableKind,
-  dirty: boolean,
   rows: readonly PushPlanRow[] | null,
   failed = false,
 ): string | null {
-  if (dirty) return `Save the draft first. Only the saved ${kind} can be pushed.`;
-  if (failed && (rows === null || rows.length === 0)) return PUSH_STATE_NOT_READ;
-  if (rows === null) return 'The push state of its screens is not known yet.';
-  if (rows.length === 0) {
-    return `No screen has this ${kind} assigned directly. ${PUSHED_ELSEWHERE[kind]}`;
-  }
-  return null;
+  if (failed) return PUSH_STATE_NOT_READ;
+  if (rows === null || rows.length > 0) return null;
+  return `No screen has this ${kind} assigned directly. ${PUSHED_ELSEWHERE[kind]}`;
 }
 
 /** The toast after assigning: "Playlist assigned to Foyer wall", "Layout assigned to 3 screens". */

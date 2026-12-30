@@ -3,6 +3,7 @@ import {
   type ApiErrorDetail,
   type DisplayDto,
   type PushPlanResponse,
+  type PushPlanRow,
   type PushState,
 } from '@tinnox/contracts';
 import { isApiRequestError } from '../api/client.ts';
@@ -16,13 +17,14 @@ import {
   type AssignableKind,
   type ContentRef,
 } from './assignedContent.ts';
-import { isParkedPlanRow } from './screenStatusPush.ts';
+import { rowsWithContent } from './playlistEditor.ts';
+import { isParkedPlanRow, pushIssueText } from './screenStatusPush.ts';
 import { bulkFailureTitle, countOf, type BulkFailure, type BulkOutcome } from './bulkOutcome.ts';
 
 /**
- * Wording for what the actions of the playlists list did: delete (one or many), assign to
- * screens, duplicate. Pure functions, no DOM. Every result is reported per item, with the
- * server's message and its error code as text. "Assign to screens" is the layouts' too: its
+ * Wording for what the actions of the playlists list did: delete (one or many), "Push this
+ * playlist", duplicate. Pure functions, no DOM. Every result is reported per item, with the
+ * server's message and its error code as text. "Push this playlist" is the layouts' too: its
  * words take the kind.
  *
  * In code the object is a `display`, as in the API and the contracts; every string an
@@ -206,21 +208,101 @@ export function assignConfirmLabel(chosenCount: number): string {
   return chosenCount <= 0 ? 'Assign to screens' : `Assign to ${countOf(chosenCount, 'screen')}`;
 }
 
-/** After the name in the screen picker: what assigning it does to the screens chosen now. */
-export function assignNote(
-  kind: AssignableKind,
-  chosen: readonly Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>[],
-): string {
+type Assigned = Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>;
+
+/** What every such picker adds: the content of another kind it replaces, and a layout's players. */
+function withReplaced(first: string, kind: AssignableKind, chosen: readonly Assigned[]): string {
   return [
-    `replaces the ${kind} that each chosen screen has now. Nothing changes on a screen until you push.`,
+    first,
     ...(anyHasOtherContent(chosen, kind) ? [CONTENT_REPLACED_NOTE[kind]] : []),
     ...(kind === 'layout' ? [LAYOUT_PLAYER_NOTE] : []),
   ].join(' ');
 }
 
+/** After the name in the screen picker: what assigning it does to the screens chosen now. */
+export function assignNote(kind: AssignableKind, chosen: readonly Assigned[]): string {
+  return withReplaced(
+    `replaces the ${kind} that each chosen screen has now. Nothing changes on a screen until you push.`,
+    kind,
+    chosen,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// "Push this playlist" (CMS-268): choosing the screens assigns and pushes in one press
+
+/** The one button, and the row menu's item, that put a playlist or a layout on screens. */
+export function pushThisLabel(kind: AssignableKind, pushes: boolean): string {
+  return pushes ? `Push this ${kind}` : 'Assign to screens';
+}
+
+/** Under that picker's title: what the press does to the screens ticked now. */
+export function pushThisNote(kind: AssignableKind, chosen: readonly Assigned[]): string {
+  return withReplaced(
+    `Each screen you tick gets this ${kind} in place of what it has now. A screen changes when its player has downloaded and verified it.`,
+    kind,
+    chosen,
+  );
+}
+
+/**
+ * What that picker says of a screen that has the content already, from its row of the push plan:
+ * undefined when the plan could not be read, or does not name the content yet. `held` when a push
+ * would do nothing, so the screen cannot be ticked.
+ */
+export function alreadyHasNote(
+  kind: AssignableKind,
+  row: PushPlanRow | undefined,
+): { readonly note: string; readonly held: boolean } {
+  const has = `Has this ${kind}`;
+  if (row === undefined) return { note: has, held: false };
+  if (isParkedPlanRow(row)) {
+    return { note: `${has}. Parked: nothing new can be pushed to it`, held: true };
+  }
+  switch (row.state) {
+    case 'changes':
+      return { note: `${has}, changes waiting`, held: false };
+    case 'never_pushed':
+      return { note: `${has}, not pushed yet`, held: false };
+    case 'up_to_date':
+      return { note: 'Already up to date', held: true };
+    case 'blocked': {
+      const [issue] = row.issues;
+      return {
+        note: `${has}. Blocked${issue === undefined ? '' : `: ${pushIssueText(issue)}`}`,
+        held: true,
+      };
+    }
+    case 'nothing_assigned':
+      return { note: has, held: false };
+  }
+}
+
+/**
+ * The screens that start ticked there: those that have the content and wait for its latest
+ * changes, and the only screen of an organisation that has one, unless it has content of another
+ * kind: replacing a schedule, say, takes a tick of the person's own. None while the plan is not
+ * known.
+ */
+export function startTicked(
+  plan: PushPlanResponse | null,
+  content: Pick<ContentRef, 'kind' | 'id'>,
+): readonly string[] {
+  if (plan === null) return [];
+  const [only] = plan.items;
+  if (only !== undefined && plan.items.length === 1) {
+    const now = planRowContent(only);
+    const replaces = now !== null && now.kind !== content.kind;
+    return replaces || isParkedPlanRow(only) ? [] : [only.display.id];
+  }
+  return rowsWithContent(plan, content)
+    .filter((row) => isPushPending(row.state))
+    .map((row) => row.display.id);
+}
+
 /** Why a screen cannot be chosen in that picker: it has the content already. Else null. */
 export function alreadyAssigned(
-  display: Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>,
+  display: Assigned,
   content: { readonly kind: AssignableKind; readonly id: string },
 ): string | null {
   const now = assignedContent(display);

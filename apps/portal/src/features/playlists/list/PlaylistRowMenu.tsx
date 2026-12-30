@@ -1,6 +1,8 @@
 import type { PlaylistSummaryDto } from '@tinnox/contracts';
-import { Copy, Ellipsis, Monitor, SquarePen, Trash } from '../../../ui/icons.ts';
+import { pushThisLabel } from '../../../lib/playlistsListActions.ts';
+import { Copy, Ellipsis, Monitor, Send, SquarePen, Trash } from '../../../ui/icons.ts';
 import { IconButton, Menu, MenuItem, MenuSeparator } from '../../../ui/index.ts';
+import { usePushesItem } from '../../shared/AssignPicker.tsx';
 
 /** Each action left out is hidden: the member's role does not allow it. */
 export interface PlaylistRowMenuProps {
@@ -23,6 +25,7 @@ export function PlaylistRowMenu({
   onDelete,
   duplicating,
 }: PlaylistRowMenuProps) {
+  const pushes = usePushesItem(playlist);
   return (
     <Menu
       placement="bottom-end"
@@ -40,12 +43,12 @@ export function PlaylistRowMenu({
       </MenuItem>
       {onAssign !== undefined && (
         <MenuItem
-          icon={Monitor}
+          icon={pushes ? Send : Monitor}
           onSelect={() => {
             onAssign(playlist);
           }}
         >
-          Assign to screens
+          {pushThisLabel('playlist', pushes)}
         </MenuItem>
       )}
       {onDuplicate !== undefined && (

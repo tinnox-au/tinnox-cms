@@ -267,14 +267,14 @@ test('[B16] a Viewer sees no control that changes anything, and the API refuses 
   await expect(page.getByRole('menuitem', { name: 'Delete screen' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  // A playlist opens read-only: the note, no save bar, no library, no "Push now".
+  // A playlist opens read-only: the note, no save bar, no library, no "Push this playlist".
   await page.goto(`${PORTAL_URL}/playlists/${viewPlaylistId}`);
   await expect(page.getByTestId('playlist-editor')).toBeVisible();
   await expect(page.getByText('You can view this playlist. Editors make changes.')).toBeVisible();
   await expect(page.getByTestId('playlist-editor-name')).not.toBeEditable();
   await expect(page.getByTestId('playlist-editor-save')).toHaveCount(0);
   await expect(page.getByTestId('playlist-editor-library')).toHaveCount(0);
-  await expect(page.getByTestId('playlist-editor-push-now')).toHaveCount(0);
+  await expect(page.getByTestId('playlist-editor-assign')).toHaveCount(0);
 
   // Canvas tab: locked, and neither Enter in Width nor a direct submit sends a PATCH. (The
   // playlist editor has no form, so this is where a submission could have sent a request.)
@@ -580,7 +580,7 @@ test('[B16] the Owner demotes the Editor while their playlist is open: the next 
     editorPage.getByText('You can view this playlist. Editors make changes.'),
   ).toBeVisible();
   await expect(editorPage.getByTestId('playlist-editor-save')).toHaveCount(0);
-  await expect(editorPage.getByTestId('playlist-editor-push-now')).toHaveCount(0);
+  await expect(editorPage.getByTestId('playlist-editor-assign')).toHaveCount(0);
 
   // A list page's header shows the waiting screens instead of the push button (the editor
   // pages' header has none either way).

@@ -482,7 +482,8 @@ Expected:
 Open **Playlists → Main loop**.
 
 - [ ] The **Push** card lists `Reception TV` with "Last pushed …" and says 1 screen has this playlist assigned and all are up to date.
-- [ ] Change a duration and do **not** save: **Push now** is held, with the tooltip that the draft must be saved first. Discard the change.
+- [ ] Change a duration and do **not** save: **Push this playlist** is held, with the tooltip that the draft must be saved first. Discard the change.
+- [ ] Press **Push this playlist**: the picker asks "Which screens should show “Main loop”?" and `Reception TV` reads "Already up to date" and cannot be ticked. Close it, change a duration, save, and open it again: `Reception TV` is first, ticked, and reads "Has this playlist, changes waiting". Press **Push to 1 screen**: the push window opens, sends without a second press and says "Pushed to 1 screen". Put the duration back, save and push again.
 
 ---
 
@@ -664,8 +665,8 @@ Expected:
 - [ ] After the push the player shows **two zones**: `Main loop` playing in the top 70 % and the **ticker scrolling** in a band along the bottom 30 %. The ticker text is sized to the band. No blank moment at the switch.
 - [ ] Overview tab: *Active item* carries the note "With a layout, this is the item in the main zone; other zones are not reported."
 - [ ] The Screens list reads "Layout: Lobby with ticker"; the push dialog row says "Layout: Lobby with ticker".
-- [ ] In **Layouts**, the row menu of `Lobby with ticker` has **Assign to screens**, and so has the layout's page under **Details**. In its picker `Reception TV` reads "Already has this layout" and cannot be ticked. Tick another screen and press **Assign to 1 screen**: the toast reads "Layout assigned to …" and **Details** names the screen with **Changes waiting**.
-- [ ] Change the layout's name and do not save: **Push now** turns grey and the note says "Save the draft first. Only the saved layout can be pushed." Put the name back and press **Push now**: the push dialog lists only the screens with this layout. Then give the other screen its former content back.
+- [ ] In **Layouts**, the row menu of `Lobby with ticker` has **Push this layout**, and so has the layout's page under **Details**. In its picker `Reception TV` reads "Already up to date" and cannot be ticked. Tick another screen and press **Assign only**: the toast reads "Layout assigned to …" and **Details** names the screen with **Changes waiting**.
+- [ ] Change the layout's name and do not save: **Push this layout** turns grey and the note says "Save the draft first. Only the saved layout can be pushed." Put the name back and press **Push this layout**: the other screen starts ticked. Press **Push to 1 screen**: the push dialog lists only that screen, sends by itself and says "Pushed to 1 screen". Then give the other screen its former content back and push it.
 
 ### T12.4 Change the layout, push again
 

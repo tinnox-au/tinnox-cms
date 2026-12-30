@@ -393,7 +393,7 @@ const VIEWER_WORDING_ALLOWED: readonly AllowedWording<WalkStep>[] = [
     at: '/playlists/:id',
     text: 'Push',
     reason:
-      'The heading of the card that states where the playlist is assigned; for a Viewer the card has no push control (14-roles.spec.ts checks playlist-editor-push-now is absent).',
+      'The heading of the card that states where the playlist is assigned; for a Viewer the card has no push control (14-roles.spec.ts checks playlist-editor-assign is absent).',
   },
 ];
 

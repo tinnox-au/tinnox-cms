@@ -754,7 +754,7 @@ function serveMoveDialog(held: HeldReads<unknown>) {
   );
 }
 
-/** "Assign to screens" of the playlists list or the layouts list, opened on the first row. */
+/** "Push this playlist" of the playlists list or the layouts list, opened on the first row. */
 function AssignHost({ kind }: { readonly kind: keyof typeof ASSIGNED_ID }) {
   const [item, setItem] = useState(kind === 'playlist' ? (PLAYLISTS[0] ?? null) : LAYOUT);
   return (
@@ -801,14 +801,15 @@ function serveMediaPage(held: HeldReads<unknown>) {
   );
 }
 
-/** The one key a PATCH of "Assign to screens" sends. */
+/** The one key a PATCH of "Push this playlist" sends. */
 const ASSIGNED_ID = { playlist: 'assignedPlaylistId', layout: 'assignedLayoutId' } as const;
 
-/** A screen picker of "Assign to screens": the screens and their statuses. */
+/** The screen picker of "Push this playlist": the screens, and a push plan without them. */
 function serveScreenPicker(held: HeldReads<unknown>) {
   vi.mocked(api.listDisplays).mockResolvedValue([DISPLAY]);
   vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
   vi.mocked(api.listTags).mockResolvedValue([]);
+  vi.mocked(api.getPushPlan).mockResolvedValue({ items: [], pendingCount: 0 });
   vi.mocked(api.patchDisplay).mockImplementation(
     (...args) => held.read(...args) as Promise<DisplayDto>,
   );
@@ -1172,8 +1173,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       field: (screen) => screen.getByTestId('layout-name'),
       formRoot: (screen) => screen.getByTestId('layout-editor'),
-      // "Preview on" chooses the screen shape the zones are drawn on, and "Assign to screens" and
-      // "Push now" act on what is stored: none of them changes the draft.
+      // "Preview on" chooses the screen shape the zones are drawn on, and "Push this layout" acts
+      // on what is stored: neither changes the draft.
       freeWhilePending: [
         '[data-testid="layout-cancel"]',
         '[data-testid="layout-menu"]',
@@ -2170,10 +2171,10 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         if (failed.length > 0) return [...failed].map((name) => name.textContent).join(', ');
         return chosenRows(screen.getByTestId(`${kind}s-assign-picker-option`));
       },
-      // The picker's button, until the result replaces the picker with its "Try again".
+      // "Assign only", until the result replaces the picker with its "Try again".
       saveButton: (screen) =>
         either(
-          screen.getByTestId(`${kind}s-assign-picker-confirm`),
+          screen.getByTestId(`${kind}s-assign-picker-alternative`),
           screen.getByTestId(`${kind}s-assign-retry`),
         ),
       answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
@@ -2256,7 +2257,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     // The ticks while the picker is open; the screens that failed once the card lists them.
     read: (screen) =>
       failedNames(screen) ?? chosenRows(screen.getByTestId(`${testId}-assign-picker-option`)),
-    // The picker's button, and "Assign to screens" once the picker has closed.
+    // The picker's button, and "Push this playlist" once the picker has closed.
     saveButton: (screen) =>
       either(
         screen.getByTestId(`${testId}-assign-picker-confirm`),

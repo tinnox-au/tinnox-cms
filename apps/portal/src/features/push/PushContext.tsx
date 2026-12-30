@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { api } from '../../api/index.ts';
 import { usePoll } from '../../hooks/usePoll.ts';
+import type { AskedContent } from '../../lib/pushDialog.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { PushDialog } from './PushDialog.tsx';
 
@@ -26,6 +27,13 @@ export interface PushRequest {
    * Left out, every listed screen with changes waiting is ticked.
    */
   readonly preselect?: readonly string[];
+  /**
+   * Push `preselect` at once: the person has already chosen the screens for this playlist or
+   * layout and pressed "Push to N screens". It is sent when the plan this opening reads arrives,
+   * to those that still have it, and reported here as every push is. Not after that read failed:
+   * the button is then pressed here.
+   */
+  readonly send?: AskedContent;
   /** The earlier name of `preselect`; used when `preselect` is left out. */
   readonly displayIds?: readonly string[];
 }
@@ -176,6 +184,7 @@ export function PushProvider({ children }: { readonly children: ReactNode }) {
         onClose={close}
         only={opening.request.only}
         preselect={opening.request.preselect ?? opening.request.displayIds}
+        send={opening.request.send}
         plan={fresh ? planState.data : null}
         planLoadedAt={planState.loadedAt}
         planError={failed ? planState.error : null}

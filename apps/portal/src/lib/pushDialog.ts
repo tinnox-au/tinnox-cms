@@ -22,6 +22,7 @@ import {
   presentPushState as presentSharedPushState,
 } from './screenStatusPush.ts';
 import { isApiRequestError, isOutcomeUnknown, isRoleRefusal } from '../api/client.ts';
+import { planRowContent, type ContentRef } from './assignedContent.ts';
 import { formatAge } from './format.ts';
 import { matchesSearch } from './listView.ts';
 
@@ -186,6 +187,105 @@ export function defaultSelection(
   return new Set(ids.filter((id) => wanted.has(idKey(id))));
 }
 
+/** What the screens of a push that was asked for outside the dialog were chosen for. */
+export type AskedContent = Pick<ContentRef, 'kind' | 'id'>;
+
+/** Such a push: the playlist or layout, and the screens chosen for it. */
+export interface AskedPush extends AskedContent {
+  readonly chosen: readonly string[];
+}
+
+function hasContent(row: PushPlanRow, asked: AskedContent): boolean {
+  const now = planRowContent(row);
+  return now?.kind === asked.kind && idKey(now.id) === idKey(asked.id);
+}
+
+/**
+ * The chosen screens the push may go to by itself: those that still have what they were chosen
+ * for. One that someone else gave other content meanwhile would publish that.
+ */
+export function askedIds(rows: readonly PushPlanRow[], asked: AskedPush): readonly string[] {
+  const wanted = idSet(asked.chosen);
+  return selectableIds(rows.filter((row) => hasContent(row, asked))).filter((id) =>
+    wanted.has(idKey(id)),
+  );
+}
+
+/**
+ * How many of the chosen screens a push of `sent` does not reach: blocked or parked, given
+ * something else meanwhile, or gone from the plan. One that is up to date needed none, and one
+ * that the person unticked was left out by them.
+ */
+function leftOutCount(
+  rows: readonly PushPlanRow[],
+  asked: AskedPush,
+  sent: readonly string[],
+): number {
+  const reached = idSet([
+    ...sent,
+    ...rows
+      .filter((row) => hasContent(row, asked) && row.state !== 'blocked')
+      .map((row) => row.display.id),
+  ]);
+  return asked.chosen.filter((id) => !reached.has(idKey(id))).length;
+}
+
+function leftOutLine(count: number): string {
+  return `${was(count)} left out: ${count === 1 ? 'it is' : 'they are'} blocked, parked or no longer ${count === 1 ? 'has' : 'have'} what you pushed.`;
+}
+
+/**
+ * What a push of `ids` now reports as left out (`PushAttempt.held`): the count above for the push
+ * that was asked for, until its result was shown, and for its retry. A push of other screens after
+ * it, or instead of it, owes them no word.
+ */
+export function heldBy(
+  state: PushDialogState,
+  rows: readonly PushPlanRow[],
+  asked: AskedPush,
+  ids: readonly string[],
+): number {
+  const wanted = idSet(asked.chosen);
+  const open = state.results.size === 0 || isRetryOf(state, ids);
+  return open && ids.some((id) => wanted.has(idKey(id))) ? leftOutCount(rows, asked, ids) : 0;
+}
+
+/** What the dialog says when the push that was asked for has no screen to go to, else null. */
+export function nothingSentNotice(
+  rows: readonly PushPlanRow[],
+  asked: AskedPush,
+): PushIdleNotice | null {
+  if (askedIds(rows, asked).length > 0) return null;
+  const left = leftOutCount(rows, asked, []);
+  return left === 0
+    ? {
+        tone: 'ok',
+        title: 'Already up to date',
+        text: 'The screens you chose were already given the latest version.',
+      }
+    : { tone: 'warn', title: 'Nothing was pushed', text: leftOutLine(left) };
+}
+
+/**
+ * Drops the tick of a screen that had what was asked for in the plan before and was given
+ * something else since. A tick on a screen that showed its other content already is the person's.
+ */
+export function withoutMoved(
+  state: PushDialogState,
+  before: readonly PushPlanRow[],
+  now: readonly PushPlanRow[],
+  asked: AskedContent,
+): PushDialogState {
+  const had = idSet(before.filter((row) => hasContent(row, asked)).map((row) => row.display.id));
+  const moved = idSet(
+    now
+      .filter((row) => !hasContent(row, asked) && had.has(idKey(row.display.id)))
+      .map((row) => row.display.id),
+  );
+  if (moved.size === 0) return state;
+  return withSelection(state, new Set([...state.selected].filter((id) => !moved.has(idKey(id)))));
+}
+
 /**
  * Drops ticks from screens that can no longer be pushed to (pushed meanwhile, blocked,
  * unassigned or deleted). Returns the same set when nothing had to go.
@@ -296,6 +396,8 @@ export interface PushAttempt {
   readonly failure: unknown;
   /** The Idempotency-Key the attempt sent (`keyForPush`). Left out, the state's key. */
   readonly key?: string;
+  /** How many screens were asked for and not sent (`heldBy`). */
+  readonly held?: number;
 }
 
 export interface PushDialogState {
@@ -505,9 +607,10 @@ function was(count: number): string {
 
 /**
  * The summary shown above the rows after an attempt, or null when no screen was answered
- * for (the request error is then the whole story). It states only what the API answered.
+ * for (the request error is then the whole story). It states what the API answered, and how many
+ * screens were asked for but not sent (`PushAttempt.held`).
  */
-export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | null {
+export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemptReport | null {
   const answered = summary.published + summary.unchanged + summary.rejected + summary.skipped;
   if (answered === 0) return null;
 
@@ -552,21 +655,26 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
   if (summary.skipped > 0) {
     lines.push(`${was(summary.skipped)} skipped: nothing is assigned.`);
   }
+  if (held > 0) {
+    lines.push(leftOutLine(held));
+  }
 
-  const complete = summary.published === summary.requested;
+  const asked = summary.requested + held;
+  const complete = summary.published === asked;
   if (complete) {
     return { tone: 'ok', title: `Pushed to ${screenCount(summary.published)}`, lines };
   }
   if (summary.published > 0) {
     return {
       tone: 'warn',
-      title: `Pushed to ${summary.published} of ${screenCount(summary.requested)}`,
+      title: `Pushed to ${summary.published} of ${screenCount(asked)}`,
       lines,
     };
   }
   if (summary.rejected > 0 || summary.unanswered > 0) {
     return { tone: 'danger', title: 'No screen was given a new version', lines };
   }
+  if (held > 0) return { tone: 'warn', title: 'Nothing was pushed', lines };
   return { tone: 'info', title: 'Nothing needed pushing', lines };
 }
 

@@ -1,6 +1,12 @@
 // First, as in main.tsx: the stylesheets of the features come after it.
 import '../../styles/index.css';
-import type { DisplayDto, LayoutDto, LayoutInput, PushPlanRow } from '@tinnox/contracts';
+import type {
+  DisplayDto,
+  LayoutDto,
+  LayoutInput,
+  PushPlanResponse,
+  PushPlanRow,
+} from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
@@ -14,19 +20,37 @@ import {
   type EditorScreen,
 } from './layoutEditor.test-support.tsx';
 
-/** "Assign to screens" and "Push now" on the layout's page. */
+/** "Push this layout" on the layout's page. */
 
-const { getLayout, replaceLayout, listDisplays, listDisplayStatuses, listTags, patchDisplay } =
-  vi.hoisted(() => ({
-    getLayout: vi.fn<() => Promise<LayoutDto>>(),
-    replaceLayout: vi.fn<(base: LayoutDto, input: LayoutInput) => Promise<LayoutDto>>(),
-    listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
-    listDisplayStatuses: vi.fn<() => Promise<[]>>(),
-    listTags: vi.fn<() => Promise<[]>>(() => Promise.resolve([])),
-    patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
-  }));
+const {
+  getLayout,
+  replaceLayout,
+  listDisplays,
+  listDisplayStatuses,
+  listTags,
+  patchDisplay,
+  getPushPlan,
+} = vi.hoisted(() => ({
+  getLayout: vi.fn<() => Promise<LayoutDto>>(),
+  replaceLayout: vi.fn<(base: LayoutDto, input: LayoutInput) => Promise<LayoutDto>>(),
+  listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
+  listDisplayStatuses: vi.fn<() => Promise<[]>>(),
+  listTags: vi.fn<() => Promise<[]>>(() => Promise.resolve([])),
+  patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
+  getPushPlan: vi.fn<() => Promise<PushPlanResponse>>(() =>
+    Promise.resolve({ items: [], pendingCount: 0 }),
+  ),
+}));
 vi.mock('../../api/index.ts', () => ({
-  api: { getLayout, replaceLayout, listDisplays, listDisplayStatuses, listTags, patchDisplay },
+  api: {
+    getLayout,
+    replaceLayout,
+    listDisplays,
+    listDisplayStatuses,
+    listTags,
+    patchDisplay,
+    getPushPlan,
+  },
 }));
 vi.mock('../../shell/EditorPage.tsx', async () => {
   const { EditorPageFrame } = await import('../../shell/EditorPage.test-support.tsx');
@@ -67,7 +91,7 @@ afterEach(async () => {
 });
 
 describe('LayoutEditor: assigning the layout to screens', () => {
-  it('assigns several screens at once, and the page then names them', async () => {
+  it('assigns several screens at once without a push, and the page then names them', async () => {
     const playing = { ...bare(3), assignedPlaylist: { id: ID(2), name: 'Playlist 2' } };
     listDisplays.mockResolvedValue([bare(1), bare(2), playing]);
     listDisplayStatuses.mockResolvedValue([]);
@@ -75,13 +99,14 @@ describe('LayoutEditor: assigning the layout to screens', () => {
       Promise.resolve({ ...using(1), id, name: id === ID(1) ? 'Screen 1' : 'Screen 3' }),
     );
     const refresh = vi.fn();
-    const screen = await renderLayoutEditor({ pushRows: [], push: { refresh } });
+    const openDialog = vi.fn();
+    const screen = await renderLayoutEditor({ pushRows: [], push: { refresh, openDialog } });
 
     const picker = await choose(screen, ['Screen 1']);
     await expect
-      .element(picker.getByText(/^Foyer band, as last saved, replaces the layout that/))
+      .element(picker.getByText(/^Each screen you tick gets this layout/))
       .toHaveTextContent(
-        'Foyer band, as last saved, replaces the layout that each chosen screen has now. Nothing changes on a screen until you push. Screens need player 0.5.0 or later to show a layout.',
+        'Each screen you tick gets this layout in place of what it has now. A screen changes when its player has downloaded and verified it. Screens need player 0.5.0 or later to show a layout.',
       );
     await picker.getByRole('checkbox', { name: /^Screen 3/ }).click();
     await expect
@@ -92,7 +117,7 @@ describe('LayoutEditor: assigning the layout to screens', () => {
 
     getLayout.mockResolvedValue(on(2));
     listDisplays.mockResolvedValue([using(1), bare(2), using(3)]);
-    await picker.getByRole('button', { name: 'Assign to 2 screens' }).click();
+    await picker.getByRole('button', { name: 'Assign only' }).click();
 
     await expect
       .element(screen.getByRole('region', { name: 'Notifications' }))
@@ -108,9 +133,10 @@ describe('LayoutEditor: assigning the layout to screens', () => {
     expect(fact.getByRole('link').elements()).toHaveLength(2);
     // What is waiting to be pushed has changed; pushing is the next, separate step.
     expect(refresh).toHaveBeenCalled();
+    expect(openDialog).not.toHaveBeenCalled();
   });
 
-  it('lists the screens that were not assigned, with the reason', async () => {
+  it('lists the screens that were not assigned, with the reason, and pushes to none', async () => {
     listDisplays.mockResolvedValue([bare(1), bare(2)]);
     listDisplayStatuses.mockResolvedValue([]);
     getLayout.mockResolvedValue(on(1));
@@ -122,28 +148,32 @@ describe('LayoutEditor: assigning the layout to screens', () => {
         message: 'This screen does not exist or was deleted.',
       }),
     );
-    const screen = await renderLayoutEditor({ pushRows: [] });
+    const openDialog = vi.fn();
+    const screen = await renderLayoutEditor({ pushRows: [], push: { openDialog } });
     const picker = await choose(screen, ['Screen 1', 'Screen 2']);
-    await picker.getByRole('button', { name: 'Assign to 2 screens' }).click();
+    await picker.getByRole('button', { name: 'Push to 2 screens' }).click();
     const alert = screen.getByRole('alert').filter({ hasText: 'not assigned' });
     await expect.element(alert).toMatchTextContent(/1 of 2 screens (was|were) not assigned/);
-    await expect.element(alert).toMatchTextContent(/Layout assigned to Screen 1\./);
+    await expect
+      .element(alert)
+      .toMatchTextContent(/Layout assigned to Screen 1\. Nothing was pushed\./);
     await expect.element(alert).toMatchTextContent(/Screen 2/);
     await expect
       .element(alert)
       .toMatchTextContent(/This screen does not exist or was deleted\..*not_found/);
+    expect(openDialog).not.toHaveBeenCalled();
   });
 
   /** Assigns Screen 1, which had nothing, whatever the reads after it answer. */
   async function assignOne(screen: EditorScreen) {
     const picker = await choose(screen, ['Screen 1']);
     listDisplays.mockResolvedValue([using(1)]);
-    await picker.getByRole('button', { name: 'Assign to 1 screen' }).click();
+    await picker.getByRole('button', { name: 'Assign only' }).click();
   }
   const namedScreen = (screen: EditorScreen) =>
     screen.getByTestId('layout-fact-screens').getByRole('link', { name: 'Screen 1' });
 
-  it('keeps Undo, a typed edge’s offer and the version edited from, though someone saved the layout meanwhile', async () => {
+  it('keeps what was undone and the version edited from, though someone saved the layout meanwhile', async () => {
     listDisplays.mockResolvedValue([bare(1)]);
     listDisplayStatuses.mockResolvedValue([]);
     patchDisplay.mockResolvedValue(using(1));
@@ -152,15 +182,14 @@ describe('LayoutEditor: assigning the layout to screens', () => {
     const screen = await renderLayoutEditor();
     const bottom = screen.getByTestId('layout-zone-0-bottom');
     await bottom.fill('80');
-    await expect.element(screen.getByTestId('layout-zone-0-offer')).toBeVisible();
-    await assignOne(screen);
-    await expect.element(namedScreen(screen)).toBeVisible();
-    await expect.element(screen.getByTestId('layout-zone-0-offer')).toBeVisible();
-    await expect.element(bottom).toHaveValue('80');
-    // Save names the version the draft was edited from, so that the server refuses it as stale.
+    // The draft is as saved again: with unsaved changes the button is held.
     await screen.getByTestId('layout-undo').click();
     await expect.element(bottom).toHaveValue('85');
+    await assignOne(screen);
+    await expect.element(namedScreen(screen)).toBeVisible();
+    // Save names the version the draft was edited from, so that the server refuses it as stale.
     await screen.getByTestId('layout-redo').click();
+    await expect.element(bottom).toHaveValue('80');
     await screen.getByTestId('layout-save').click();
     expect(replaceLayout.mock.calls.map(([base]) => base.updatedAt)).toEqual([T]);
   });
@@ -196,28 +225,61 @@ describe('LayoutEditor: assigning the layout to screens', () => {
     await expect.element(namedScreen(screen)).toBeVisible();
     expect(refresh).toHaveBeenCalled();
   });
-
-  it('does not offer a screen that has the layout already', async () => {
-    listDisplays.mockResolvedValue([using(1), bare(2)]);
-    listDisplayStatuses.mockResolvedValue([]);
-    const screen = await renderLayoutEditor({ initial: on(1) });
-    const picker = await choose(screen, []);
-    await expect.element(picker.getByText('Already has this layout')).toBeVisible();
-    await expect.element(picker.getByRole('checkbox', { name: /^Screen 1/ })).toBeDisabled();
-  });
 });
 
 describe('LayoutEditor: pushing the layout', () => {
-  it('opens the push dialog on the screens that have this layout, and no others', async () => {
-    listDisplays.mockResolvedValue([using(1), using(2), bare(3)]);
-    const openDialog = vi.fn();
-    const screen = await renderLayoutEditor({
-      initial: on(2),
-      pushRows: [row(1), row(2), row(3, ID(7))],
-      push: { openDialog },
+  it('assigns and pushes in one press: the screens with changes waiting start ticked, and come first', async () => {
+    listDisplays.mockResolvedValue([bare(1), using(2), using(3)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    getLayout.mockResolvedValue(on(3));
+    getPushPlan.mockResolvedValue({
+      items: [row(2), { ...row(3), state: 'up_to_date' }],
+      pendingCount: 1,
     });
-    await screen.getByTestId('layout-push-now').click();
-    expect(openDialog).toHaveBeenCalledExactlyOnceWith({ only: [ID(1), ID(2)] });
+    patchDisplay.mockResolvedValue(using(1));
+    const openDialog = vi.fn();
+    const screen = await renderLayoutEditor({ initial: on(2), push: { openDialog } });
+    const picker = await choose(screen, ['Screen 1']);
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Which screens should show “Foyer band”?' }))
+      .toBeVisible();
+    const waiting = picker.getByRole('checkbox', { name: /^Screen 2/ });
+    await expect.element(waiting).toBeChecked();
+    await expect.element(picker.getByText('Has this layout, changes waiting')).toBeVisible();
+    expect(picker.getByTestId('layout-assign-picker-option').first().element()).toBe(
+      waiting.element(),
+    );
+    await expect.element(picker.getByText('Already up to date')).toBeVisible();
+    await expect.element(picker.getByRole('checkbox', { name: /^Screen 3/ })).toBeDisabled();
+
+    await picker.getByRole('button', { name: 'Push to 2 screens' }).click();
+    await expect.poll(() => openDialog.mock.calls).toHaveLength(1);
+    const chosen = [ID(2), ID(1)];
+    expect(openDialog).toHaveBeenCalledWith({
+      only: chosen,
+      preselect: chosen,
+      send: { kind: 'layout', id: LAYOUT.id },
+    });
+    // Only the screen that did not have it is assigned.
+    expect(patchDisplay.mock.calls).toEqual([[ID(1), { assignedLayoutId: LAYOUT.id }]]);
+    await expect.element(picker).not.toBeVisible();
+  });
+
+  it('has nothing to assign for a screen that has it, and pushes to it all the same', async () => {
+    listDisplays.mockResolvedValue([using(1), bare(2)]);
+    listDisplayStatuses.mockResolvedValue([]);
+    getPushPlan.mockRejectedValue(new Error('offline'));
+    const openDialog = vi.fn();
+    const screen = await renderLayoutEditor({ initial: on(1), push: { openDialog } });
+    // The plan could not be read: nothing starts ticked, and the screen can be ticked.
+    const picker = await choose(screen, ['Screen 1']);
+    await expect.element(picker.getByText('Has this layout')).toBeVisible();
+    await expect
+      .element(picker.getByRole('button', { name: 'Assign only' }))
+      .toHaveAttribute('aria-disabled', 'true');
+    await picker.getByRole('button', { name: 'Push to 1 screen' }).click();
+    await expect.poll(() => openDialog.mock.calls).toHaveLength(1);
+    expect(patchDisplay).not.toHaveBeenCalled();
   });
 
   it.each([390, 1100])(
@@ -225,13 +287,8 @@ describe('LayoutEditor: pushing the layout', () => {
     async (width) => {
       await page.viewport(width, 900);
       listDisplays.mockResolvedValue([using(1)]);
-      const openDialog = vi.fn();
-      const screen = await renderLayoutEditor({
-        initial: on(1),
-        pushRows: [row(1)],
-        push: { openDialog },
-      });
-      const push = screen.getByTestId('layout-push-now');
+      const screen = await renderLayoutEditor({ initial: on(1), pushRows: [row(1)] });
+      const push = screen.getByTestId('layout-assign');
       const preview = screen.getByTestId('layout-preview');
       await expect.element(push).not.toHaveAttribute('aria-disabled');
       expect(screen.getByTestId('layout-push-hold').query()).toBeNull();
@@ -244,13 +301,13 @@ describe('LayoutEditor: pushing the layout', () => {
         .toHaveTextContent('Save the draft first. Only the saved layout can be pushed.');
       await expect.element(push).toHaveAttribute('aria-disabled', 'true');
       await push.click({ force: true });
-      expect(openDialog).not.toHaveBeenCalled();
+      await expect.element(screen.getByTestId('layout-assign-picker')).not.toBeVisible();
       expect(preview.element().getBoundingClientRect().top).toBe(before);
       expect(push.element().getBoundingClientRect().width).toBe(pushWidth);
     },
   );
 
-  it('says why there is nothing to push while no screen has it', async () => {
+  it('says where a screen that shows it through a schedule is pushed, while none has it', async () => {
     listDisplays.mockResolvedValue([bare(1)]);
     const screen = await renderLayoutEditor({ pushRows: [] });
     await expect
@@ -261,13 +318,13 @@ describe('LayoutEditor: pushing the layout', () => {
   });
 
   it.each([
-    { read: 'never', pushRows: undefined, held: true },
+    { read: 'never', pushRows: undefined },
     // It may be older than the assignment, so "No screen has this layout" may be untrue.
-    { read: 'with none of its screens', pushRows: [], held: true },
-    { read: 'with its screen', pushRows: [row(1)], held: false },
+    { read: 'with none of its screens', pushRows: [] },
+    { read: 'with its screen', pushRows: [row(1)] },
   ])(
     'says so when the push plan cannot be read, and it was read $read before',
-    async ({ pushRows, held }) => {
+    async ({ pushRows }) => {
       listDisplays.mockResolvedValue([using(1)]);
       const screen = await renderLayoutEditor({
         initial: on(1),
@@ -281,8 +338,10 @@ describe('LayoutEditor: pushing the layout', () => {
         .toHaveTextContent(
           'The push state of its screens could not be read. This page tries again by itself.',
         );
-      const push = screen.getByTestId('layout-push-now').element();
-      expect(push.getAttribute('aria-disabled')).toBe(held ? 'true' : null);
+      // The picker reads the plan itself.
+      await expect
+        .element(screen.getByTestId('layout-assign'))
+        .not.toHaveAttribute('aria-disabled');
     },
   );
 
@@ -294,7 +353,7 @@ describe('LayoutEditor: pushing the layout', () => {
       const heights: number[] = [];
       for (const plan of [{}, { pushRows: [] }, { initial: on(1), pushRows: [row(1)] }]) {
         const screen = await renderLayoutEditor(plan);
-        const push = screen.getByTestId('layout-push-now').element();
+        const push = screen.getByTestId('layout-assign').element();
         const card = screen.getByRole('region', { name: 'Details' }).element();
         heights.push(card.getBoundingClientRect().bottom - push.getBoundingClientRect().bottom);
         await screen.unmount();
@@ -303,7 +362,7 @@ describe('LayoutEditor: pushing the layout', () => {
     },
   );
 
-  it('shows a Viewer neither action', async () => {
+  it('shows a Viewer no button', async () => {
     listDisplays.mockResolvedValue([using(1)]);
     const screen = await renderLayoutEditor({
       initial: on(1),
@@ -312,7 +371,6 @@ describe('LayoutEditor: pushing the layout', () => {
     });
     await expect.element(screen.getByRole('link', { name: 'Screen 1' })).toBeVisible();
     expect(screen.getByTestId('layout-assign').query()).toBeNull();
-    expect(screen.getByTestId('layout-push-now').query()).toBeNull();
     expect(screen.getByTestId('layout-push-hold').query()).toBeNull();
   });
 });

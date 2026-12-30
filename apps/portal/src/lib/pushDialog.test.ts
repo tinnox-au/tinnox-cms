@@ -16,16 +16,19 @@ import {
   PUSH_BATCH_SIZE,
   PUSH_GROUP_IDS,
   afterAttempt,
+  askedIds,
   batchIds,
   classifyPushFailure,
   defaultSelection,
   groupRows,
+  heldBy,
   isRetryOf,
   isSelectable,
   keyForPush,
   lastPushedLabel,
   mergeResults,
   newPushKey,
+  nothingSentNotice,
   nothingWaitingNotice,
   openDialogState,
   presentPushOutcome,
@@ -44,6 +47,7 @@ import {
   selectableIds,
   selectedInOrder,
   summariseAttempt,
+  withoutMoved,
   withPlan,
   withSelection,
   withTimeout,
@@ -627,6 +631,25 @@ describe('summary of an attempt', () => {
     });
   });
 
+  it('counts the screens that were asked for but not sent, and says why', () => {
+    const summary = summariseAttempt(
+      attempt([1, 2], [result(1, 'published'), result(2, 'published')]),
+    );
+    expect(reportAttempt(summary, 0)).toMatchObject({ tone: 'ok', title: 'Pushed to 2 screens' });
+    const report = reportAttempt(summary, 1);
+    expect(report).toMatchObject({ tone: 'warn', title: 'Pushed to 2 of 3 screens' });
+    expect(report?.lines.at(-1)).toBe(
+      '1 screen was left out: it is blocked, parked or no longer has what you pushed.',
+    );
+    expect(reportAttempt(summary, 2)?.lines.at(-1)).toContain('2 screens were left out');
+    // One was up to date meanwhile, and the other did not get what it needed.
+    const unchanged = summariseAttempt(attempt([1], [result(1, 'unchanged')]));
+    expect(reportAttempt(unchanged, 1)).toMatchObject({
+      tone: 'warn',
+      title: 'Nothing was pushed',
+    });
+  });
+
   /** A screen the API rejected because the organisation is in try-out or locked (spec 6.3). */
   const forLicence = (n: number): PushResult => ({
     ...result(n, 'rejected'),
@@ -914,5 +937,74 @@ describe('words', () => {
     expect(pushBlockedReason(2, 1)).toBeNull();
     expect(pushBlockedReason(2, 0)).toBe('Tick at least one screen to push to.');
     expect(pushBlockedReason(0, 0)).toBe('No screen has changes waiting.');
+  });
+});
+
+describe('a push asked for outside the dialog ("Push this playlist")', () => {
+  const FOYER = { kind: 'playlist', id: PLAYLIST } as const;
+  const chosen = (...screens: readonly number[]) => ({ ...FOYER, chosen: screens.map(id) });
+  /** The screen as it is once someone else gave it another playlist. */
+  const moved = (n: number, state: PushState): PushPlanRow => ({
+    ...row(n, state),
+    playlist: { id: id(500), name: 'Not ready' },
+  });
+
+  it('goes only to the chosen screens that still have the content and wait for it', () => {
+    const rows = [...PLAN, moved(6, 'changes'), row(7, 'changes')];
+    expect(askedIds(rows, chosen(1, 2, 3, 4, 5, 6))).toEqual([id(1), id(2)]);
+    // A screen with a schedule plays the playlist, and its push would send the schedule.
+    const scheduled = { ...row(1, 'changes'), schedule: { id: id(501), name: 'Weekdays' } };
+    expect(askedIds([scheduled], chosen(1))).toEqual([]);
+  });
+
+  it.each([
+    ['is blocked', [row(1, 'blocked')], 'warn'],
+    ['has something else that waits', [moved(1, 'changes')], 'warn'],
+    ['has something else that was pushed', [moved(1, 'up_to_date')], 'warn'],
+    ['has nothing now', [row(1, 'nothing_assigned')], 'warn'],
+    ['was deleted', [row(7, 'changes')], 'warn'],
+    ['is up to date, beside another that waits', [row(1, 'up_to_date'), row(7, 'changes')], 'ok'],
+  ] as const)('says what became of it when the chosen screen %s', (_why, rows, tone) => {
+    expect(nothingSentNotice(rows, chosen(1))).toMatchObject({
+      tone,
+      title: tone === 'ok' ? 'Already up to date' : 'Nothing was pushed',
+    });
+  });
+
+  it('says nothing of that kind while a chosen screen can be pushed to', () => {
+    expect(nothingSentNotice(PLAN, chosen(1, 4))).toBeNull();
+  });
+
+  it('counts what it left out until a result was shown, and never for other screens', () => {
+    const rows = [...PLAN, moved(6, 'changes')];
+    const asked = chosen(1, 2, 3, 4, 6, 77);
+    const opened = openDialogState('key-a');
+    // Blocked, reassigned and deleted; not the one that is up to date.
+    expect(heldBy(opened, rows, asked, [id(1), id(2)])).toBe(3);
+    // Unticked by the person: their choice, not left out.
+    expect(heldBy(opened, rows, asked, [id(1)])).toBe(3);
+    expect(heldBy(opened, rows, asked, [id(9)])).toBe(0);
+
+    // Refused as a whole: no result was shown, so the next push still says it.
+    const refused = afterAttempt(
+      opened,
+      { requestedIds: [id(1)], results: [], failure: apiError(404, 'not_found', true) },
+      () => 'key-b',
+    );
+    expect(heldBy(refused, rows, asked, [id(1)])).toBe(3);
+    const answered = afterAttempt(
+      opened,
+      { requestedIds: [id(1)], results: [result(1, 'published')], failure: null },
+      () => 'key-b',
+    );
+    expect(heldBy(answered, rows, asked, [id(2)])).toBe(0);
+  });
+
+  it('drops the tick of a screen that was given something else since, and keeps one set on it later', () => {
+    const before = [row(1, 'changes'), row(2, 'changes'), moved(3, 'changes')];
+    const now = [row(1, 'changes'), moved(2, 'changes'), moved(3, 'changes')];
+    const state = withSelection(openDialogState('key-a'), new Set([id(1), id(2), id(3)]));
+    expect(sorted(withoutMoved(state, before, now, FOYER).selected)).toEqual([id(1), id(3)]);
+    expect(withoutMoved(state, now, now, FOYER)).toBe(state);
   });
 });

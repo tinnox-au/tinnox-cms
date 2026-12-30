@@ -629,6 +629,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'pages of a document item':
     "It changes the editor's draft only; the playlist is saved, in its states, by the editor.",
   'screen picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'screen picker dialog, to push a playlist':
+    'A picker: it reads, and the page sends what is chosen.',
   'screen picker dialog, ticked screens outside the search':
     'A picker: it reads, and the page sends what is chosen.',
   'playlist picker dialog': 'A picker: it reads, and the page sends what is chosen.',

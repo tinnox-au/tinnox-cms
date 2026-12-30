@@ -12,13 +12,16 @@ import {
 } from '../../lib/assignedContent.ts';
 import {
   afterAttempt,
+  askedIds,
   isRetryOf,
   keyForPush,
   batchIds,
   classifyPushFailure,
   groupRows,
+  heldBy,
   lastPushedLabel,
   newPushKey,
+  nothingSentNotice,
   nothingWaitingNotice,
   openDialogState,
   presentRow,
@@ -33,9 +36,11 @@ import {
   selectableIds,
   selectedInOrder,
   summariseAttempt,
+  withoutMoved,
   withPlan,
   withSelection,
   withTimeout,
+  type AskedContent,
   type PushAttempt,
   type PushDialogState,
   type PushGroup,
@@ -93,6 +98,8 @@ export interface PushDialogProps {
   readonly only?: readonly string[] | undefined;
   /** Tick exactly these screens, where they have changes waiting. */
   readonly preselect?: readonly string[] | undefined;
+  /** Push to them as soon as the plan arrives, where they still have this (`PushRequest.send`). */
+  readonly send?: AskedContent | undefined;
   /** The push plan, read at or after the moment the dialog opened; null until it arrives. */
   readonly plan: PushPlanResponse | null;
   /** `Date.now()` when `plan` arrived. */
@@ -164,6 +171,7 @@ export function PushDialog({
   onClose,
   only,
   preselect,
+  send,
   plan,
   planLoadedAt,
   planError,
@@ -182,16 +190,20 @@ export function PushDialog({
   // report, but no longer offers a push (a control the role lacks is hidden).
   const canPush = useCan('push.publish');
 
+  const asked = send && { ...send, chosen: preselect ?? [] };
   // Each plan that arrives is applied once: the first seeds the default selection for the
   // screens the caller asked for, a later one only drops ticks that can no longer be pushed.
   const [appliedPlan, setAppliedPlan] = useState<PushPlanResponse | null>(null);
   if (plan !== null && plan !== appliedPlan) {
     setAppliedPlan(plan);
-    setState((current) =>
-      current.seeded
-        ? withPlan(current, plan.items)
-        : withPlan(current, scopeRows(plan.items, only), preselect),
-    );
+    setState((current) => {
+      if (!current.seeded) {
+        const ticked = asked ? askedIds(plan.items, asked) : preselect;
+        return withPlan(current, scopeRows(plan.items, only), ticked);
+      }
+      const next = withPlan(current, plan.items);
+      return asked ? withoutMoved(next, appliedPlan?.items ?? NO_ROWS, plan.items, asked) : next;
+    });
   }
 
   const items = plan?.items ?? NO_ROWS;
@@ -206,13 +218,15 @@ export function PushDialog({
   const sendIds = selectedInOrder(rows, state.selected);
   const outside = selectedInOrder(hidden, state.selected).length;
   const attempt = state.lastAttempt;
-  const report = attempt === null ? null : reportAttempt(summariseAttempt(attempt));
-  const idle = attempt === null ? nothingWaitingNotice(rows) : null;
+  const report = attempt === null ? null : reportAttempt(summariseAttempt(attempt), attempt.held);
   const loading = plan === null && planError === null;
+  const nothing = () => (asked ? nothingSentNotice(items, asked) : nothingWaitingNotice(rows));
+  const idle = attempt === null && plan !== null ? nothing() : null;
 
   const push = () => {
     if (busy || !canPush || sendIds.length === 0) return;
     const requestedIds = sendIds;
+    const held = asked ? heldBy(state, items, asked, requestedIds) : 0;
     const key = keyForPush(state, requestedIds, freshKey);
     setBusy(true);
     void (async () => {
@@ -229,7 +243,7 @@ export function PushDialog({
           break;
         }
       }
-      const finished: PushAttempt = { requestedIds, results, failure, key };
+      const finished: PushAttempt = { requestedIds, results, failure, key, held };
       const nextKey = freshKey();
       setState((current) => afterAttempt(current, finished, () => nextKey));
       // What is waiting has changed, or may have: the rows and the header count follow the API.
@@ -240,6 +254,15 @@ export function PushDialog({
       setBusy(false);
     })();
   };
+
+  // Asked for already (`PushRequest.send`): sent once, when the plan of this opening arrives.
+  // Closed before that, or the plan could not be read: not sent.
+  const toSend = useRef(send !== undefined);
+  useEffect(() => {
+    if (!toSend.current || loading) return;
+    toSend.current = false;
+    if (open && plan !== null) push();
+  });
 
   const refresh = () => {
     if (busy || refreshing) return;
@@ -320,7 +343,7 @@ export function PushDialog({
               <Button
                 variant="primary"
                 icon={Send}
-                busy={busy}
+                busy={busy || (send !== undefined && loading)}
                 aria-disabled={sendIds.length === 0 || undefined}
                 onClick={push}
                 data-testid="push-submit"
@@ -367,7 +390,9 @@ export function PushDialog({
             error={planError}
             title="The list of screens could not be loaded"
             onRetry={refresh}
-          />
+          >
+            {send !== undefined && <p>Nothing was pushed.</p>}
+          </ErrorNotice>
         )}
 
         {plan !== null && (
@@ -442,7 +467,11 @@ export function PushDialog({
 
                 {idle !== null && (
                   <div data-testid="push-idle">
-                    <Banner tone={idle.tone} title={idle.title}>
+                    <Banner
+                      tone={idle.tone}
+                      title={idle.title}
+                      live={send === undefined ? 'off' : 'polite'}
+                    >
                       <p>{idle.text}</p>
                     </Banner>
                   </div>

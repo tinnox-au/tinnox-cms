@@ -42,14 +42,15 @@ Select **Per cent** to see the same edges as percentages. The layout keeps these
 
 ## Put the layout on screens
 
-Choose which screens will use this layout. It replaces any playlist, layout or schedule assigned to those screens. Nothing changes on a screen until you push.
+Choose one screen or several, and send the layout to them in one go. It replaces any playlist, layout or schedule assigned to those screens.
 
-1. In the saved layout, find **Details** and select **Assign to screens**. You can also open the three-dot menu beside the layout in **Layouts** and choose **Assign to screens** there.
-2. Read each screen’s name and current assignment. Tick only the screens you want to change.
-3. Check the number on the button. Select **Assign to 1 screen** for one screen or **Assign to 2 screens** for two. If a screen could not be assigned, its name appears with the reason.
-4. Check the names beside **Screens** under **Details**. Select **Push now**. If the button is grey, read the note under it. You may need to select **Save** first.
-5. Check the ticked names. Select **Push to 1 screen** or the button with your number of screens, then **Done**.
-6. Check all the zones on the screens themselves.
+1. In the saved layout, find **Details** and select **Push this layout**. If the button is grey, read the note under it. You may need to select **Save** first. You can also open the three-dot menu beside the layout in **Layouts** and choose **Push this layout** there.
+2. Read each screen’s name and current assignment. Tick the screens you want. Screens that already have this layout and are waiting for its latest changes are ticked for you.
+3. Check the number on the button. Select **Push to 1 screen** for one screen or **Push to 2 screens** for two. The layout is sent straight away. If a screen could not be assigned, nothing is sent and its name appears with the reason.
+4. Read the result and select **Done**.
+5. Check all the zones on the screens themselves.
+
+Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push.
 
 ## Choose a layout on a screen’s page
 
