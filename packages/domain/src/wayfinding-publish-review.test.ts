@@ -1,0 +1,674 @@
+import type { WayfindingMapV2, WayfindingPlaceV2 } from '@tinnox/contracts';
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
+import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
+import {
+  wayfindingPublishReview,
+  type WayfindingReviewClosure,
+} from './wayfinding-publish-review.ts';
+import {
+  box,
+  checkedForTest,
+  connectorV2,
+  levelV2,
+  mapV2,
+  pathV2,
+  placeV2,
+  type Metres,
+} from './wayfinding-v2.test-support.ts';
+
+// An invented hall. From the front door a hall runs east to a fork; two ways go on from there to
+// the pool, 'direct' and 'round', and a lift and stairs at the fork go up to the library.
+//
+//                      ┌──── round ────┐ (y 20)
+//   front ──hall── shop ── fork ─direct─ (80) ─end─ Pool (90)
+//    (0)           (20)    (40)
+//   Level 1:                (40) ──upper── Library (60)
+type Paths = WayfindingMapV2['paths']['features'];
+const LINES = {
+  hall: [
+    [0, 0],
+    [40, 0],
+  ],
+  direct: [
+    [40, 0],
+    [80, 0],
+  ],
+  round: [
+    [40, 0],
+    [40, 20],
+    [80, 20],
+    [80, 0],
+  ],
+  end: [
+    [80, 0],
+    [90, 0],
+  ],
+} as const satisfies Record<string, readonly Metres[]>;
+type Line = keyof typeof LINES;
+
+const POOL = placeV2('pool', 'g', 'aed', 'Pool', [90, 1]);
+const FRONT = placeV2('front', 'g', 'entrance', 'Front', [0, 1]);
+const SHOP = placeV2('shop', 'g', 'shop', 'Shop', [20, 1]);
+const LIBRARY = placeV2('library', 'l1', 'library', 'Library', [60, 1]);
+
+interface Hall {
+  readonly without?: readonly Line[];
+  readonly steps?: readonly Line[];
+  readonly places?: readonly WayfindingPlaceV2[];
+  readonly also?: Paths;
+}
+const hall = ({ without = [], steps = [], places, also = [] }: Hall = {}): WayfindingMapV2 =>
+  mapV2({
+    levels: [levelV2('g', 0, box(-50, -50, 200, 200)), levelV2('l1', 1, box(-50, -50, 200, 200))],
+    places: [...(places ?? [FRONT, SHOP, LIBRARY, POOL])],
+    paths: [
+      ...(Object.keys(LINES) as Line[])
+        .filter((ref) => !without.includes(ref))
+        .map((ref) => pathV2('g', LINES[ref], { ref, step_free: !steps.includes(ref) })),
+      pathV2(
+        'l1',
+        [
+          [40, 0],
+          [60, 0],
+        ],
+        { ref: 'upper' },
+      ),
+      ...also,
+    ],
+    connectors: [
+      connectorV2('lift', 'lift', [
+        ['g', [40, 0]],
+        ['l1', [40, 0]],
+      ]),
+      connectorV2('stairs', 'stairs', [
+        ['g', [40, 0]],
+        ['l1', [40, 0]],
+      ]),
+    ],
+  });
+
+const NOW = Date.parse('2027-01-01T00:00:00Z');
+const day = (n: number) => NOW + n * 86_400_000;
+const closing = (from: number, until: number, ...pathRefs: Line[]): WayfindingReviewClosure => ({
+  startsAt: day(from),
+  endsAt: day(until),
+  pathRefs,
+  connectorRefs: [],
+});
+const review = (
+  next: WayfindingMapV2,
+  before: WayfindingMapV2 | null,
+  closures: readonly WayfindingReviewClosure[] = [],
+) => {
+  const nextMap = checkedForTest(next);
+  const found = wayfindingPublishReview(
+    nextMap,
+    before === null ? null : checkedForTest(before),
+    closures,
+    NOW,
+  );
+  return {
+    ...found,
+    walks: found.walks.map((n) => nextMap.map.paths.features[n]?.properties.ref),
+    connectors: found.connectors.map((n) => nextMap.map.connectors.features[n]?.properties.ref),
+    pool: found.emergency.find(({ ref }) => ref === 'pool'),
+  };
+};
+const path = (map: WayfindingMapV2, ref: string) => {
+  const found = map.paths.features.find(({ properties }) => properties.ref === ref);
+  if (found === undefined) throw new Error(`no path ${ref}`);
+  return found;
+};
+const connector = (map: WayfindingMapV2, ref: string) => {
+  const found = map.connectors.features.find(({ properties }) => properties.ref === ref);
+  if (found === undefined) throw new Error(`no connector ${ref}`);
+  return found;
+};
+
+describe('what a publish makes newly free of steps', () => {
+  it('asks nothing of the same map again, however its features are listed or named', () => {
+    const next = hall();
+    next.paths.features.reverse();
+    path(next, 'direct').geometry.coordinates.reverse();
+    path(next, 'end').properties.ref = 'other';
+    path(next, 'hall').properties.name = 'Main hall';
+    expect(review(next, hall())).toMatchObject({ walks: [], connectors: [], emergency: [] });
+  });
+
+  it('asks nothing of a split walk, and asks of one that leaves the line it had', () => {
+    const split = hall({
+      without: ['direct'],
+      also: [
+        pathV2(
+          'g',
+          [
+            [40, 0],
+            [55, 0],
+          ],
+          { ref: 'direct' },
+        ),
+        pathV2(
+          'g',
+          [
+            [55, 0],
+            [80, 0],
+          ],
+          { ref: null },
+        ),
+      ],
+    });
+    expect(review(split, hall()).walks).toEqual([]);
+    const bent = hall({
+      without: ['direct'],
+      also: [
+        pathV2(
+          'g',
+          [
+            [40, 0],
+            [60, 1],
+            [80, 0],
+          ],
+          { ref: 'direct' },
+        ),
+      ],
+    });
+    expect(review(bent, hall()).walks).toEqual(['direct']);
+  });
+
+  it('takes 2 cm for the rounding of a stored position, and 3 cm for a move', () => {
+    const bent = (north: number) =>
+      hall({
+        without: ['direct'],
+        also: [
+          pathV2(
+            'g',
+            [
+              [40, 0],
+              [60, north],
+              [80, 0],
+            ],
+            { ref: 'direct' },
+          ),
+        ],
+      });
+    expect(review(bent(0.01), hall()).walks).toEqual([]);
+    expect(review(bent(0.04), hall()).walks).toEqual(['direct']);
+  });
+
+  it('asks of a mark just set, of a walk newly shown and of one without a reference', () => {
+    expect(review(hall(), hall({ steps: ['direct'] })).walks).toEqual(['direct']);
+    expect(review(hall(), hall({ without: ['round'] })).walks).toEqual(['round']);
+    const also = pathV2('g', [
+      [0, 0],
+      [0, -20],
+    ]);
+    expect(review(hall({ also: [also] }), hall()).walks).toEqual([null]);
+  });
+
+  it('asks of a walk opened to people that only vehicles had, and never of one not step-free', () => {
+    const before = hall();
+    path(before, 'round').properties.modes = 'vehicle';
+    expect(review(hall(), before).walks).toEqual(['round']);
+    expect(review(hall({ steps: ['round'] }), hall({ without: ['round'] })).walks).toEqual([]);
+  });
+
+  it('does not take a walk on another level for the same one', () => {
+    const next = hall({ also: [pathV2('l1', LINES.direct, { ref: 'above' })] });
+    expect(review(next, hall()).walks).toEqual(['above']);
+  });
+
+  it('asks of all that is step-free on a first publish', () => {
+    expect(review(hall(), null)).toMatchObject({
+      walks: ['hall', 'direct', 'round', 'end', 'upper'],
+      connectors: ['lift'],
+    });
+  });
+
+  it.each([
+    ['its mark', (map: WayfindingMapV2) => (connector(map, 'lift').properties.step_free = false)],
+    ['its kind', (map: WayfindingMapV2) => (connector(map, 'lift').properties.kind = 'ramp')],
+    [
+      'its direction',
+      (map: WayfindingMapV2) => (connector(map, 'lift').properties.direction = 'forward'),
+    ],
+    [
+      'a point',
+      (map: WayfindingMapV2) => {
+        connector(map, 'lift').geometry.coordinates = path(map, 'end').geometry.coordinates;
+      },
+    ],
+  ])('asks of a lift that visitors had with another value of %s', (_what, change) => {
+    const before = hall();
+    change(before);
+    expect(review(hall(), before).connectors).toEqual(['lift']);
+  });
+
+  it('asks of a ramp opened to people that only vehicles had', () => {
+    const ramp = (modes: 'both' | 'vehicle') => {
+      const map = hall();
+      map.connectors.features.push(
+        connectorV2(
+          'side',
+          'ramp',
+          [
+            ['g', [80, 0]],
+            ['l1', [80, 0]],
+          ],
+          { modes },
+        ),
+      );
+      return map;
+    };
+    expect(review(ramp('both'), ramp('vehicle')).connectors).toEqual(['side']);
+    expect(review(ramp('vehicle'), hall()).connectors).toEqual([]);
+  });
+
+  it('never asks of stairs or an escalator, which no step-free route takes, whatever the mark', () => {
+    const next = hall();
+    connector(next, 'stairs').properties.step_free = true;
+    expect(review(next, hall()).connectors).toEqual([]);
+  });
+
+  it('asks nothing of a lift that only has another reference', () => {
+    const next = hall();
+    connector(next, 'lift').properties.ref = 'lift-2';
+    expect(review(next, hall()).connectors).toEqual([]);
+  });
+});
+
+describe('the emergency places a publish names', () => {
+  it('names one that is new, goes, gets another use, moves or changes its floor', () => {
+    const at = (place: WayfindingPlaceV2) => hall({ places: [FRONT, SHOP, LIBRARY, place] });
+    const none = hall({ places: [FRONT, SHOP, LIBRARY] });
+    const changes = (next: WayfindingMapV2, before: WayfindingMapV2 | null) =>
+      review(next, before).pool?.changes;
+    expect(changes(hall(), none)).toEqual(['new']);
+    expect(changes(hall(), null)).toEqual(['new']);
+    expect(changes(none, hall())).toEqual(['gone']);
+    expect(changes(at(placeV2('pool', 'g', 'first_aid', 'Pool', [90, 1])), hall())).toEqual([
+      'use',
+    ]);
+    expect(changes(at(placeV2('pool', 'g', 'shop', 'Pool', [90, 1])), hall())).toEqual(['use']);
+    expect(changes(hall(), at(placeV2('pool', 'g', 'shop', 'Pool', [90, 1])))).toEqual(['use']);
+    // Across its corridor: the way still ends at the same point.
+    expect(changes(at(placeV2('pool', 'g', 'aed', 'Pool', [90, -1])), hall())).toEqual(['moved']);
+    expect(changes(at(placeV2('pool', 'l1', 'aed', 'Pool', [60, 1])), hall())).toContain('level');
+  });
+
+  it('names one when a way to it comes, goes or moves, and not when it only is cut in two', () => {
+    expect(review(hall({ without: ['direct'] }), hall()).pool?.changes).toEqual(['way']);
+    expect(review(hall(), hall({ without: ['direct'] })).pool?.changes).toEqual(['way']);
+    // Nobody's quickest way goes round.
+    expect(review(hall({ without: ['round'] }), hall()).emergency).toEqual([]);
+    const split = hall({
+      without: ['hall'],
+      also: [
+        pathV2(
+          'g',
+          [
+            [0, 0],
+            [30, 0],
+          ],
+          { ref: 'hall' },
+        ),
+        pathV2('g', [
+          [30, 0],
+          [40, 0],
+        ]),
+      ],
+    });
+    expect(review(split, hall()).emergency).toEqual([]);
+  });
+
+  it('names one when only the way without steps changes, or it takes another kind of lift', () => {
+    expect(review(hall({ steps: ['direct'] }), hall()).pool?.changes).toEqual(['way']);
+    const ramp = hall();
+    connector(ramp, 'lift').properties.kind = 'ramp';
+    expect(review(ramp, hall()).pool?.changes).toEqual(['way']);
+  });
+
+  it('names every one when the entrances differ, or no place is on both maps', () => {
+    const side = placeV2('side', 'g', 'gate', 'Side', [40, 1]);
+    const more = hall({ places: [FRONT, SHOP, LIBRARY, POOL, side] });
+    expect(review(more, hall()).pool?.unsure).toBe('entrances');
+    expect(review(hall(), more).pool?.unsure).toBe('entrances');
+    const others = hall({
+      places: [
+        placeV2('shop2', 'g', 'shop', 'Shop', [20, 1]),
+        placeV2('pool', 'g', 'aed', 'Pool', [90, 1]),
+      ],
+    });
+    const shops = hall({ places: [SHOP, POOL] });
+    expect(review(others, shops).pool?.unsure).toBe('entrances');
+  });
+
+  it('counts the places without a way to it, on foot and without steps', () => {
+    const next = hall({ steps: ['end'] });
+    path(next, 'hall').properties.oneway = 'all';
+    path(next, 'end').properties.oneway = 'all';
+    path(next, 'end').geometry.coordinates.reverse();
+    next.places.features.push(placeV2('desk', 'g', 'information', 'Desk', [89.9, 1]));
+    expect(review(next, hall()).pool?.without).toEqual({ walk: 4, stepFree: 4, of: 4 });
+    expect(review(hall({ steps: ['end'] }), hall()).pool?.without).toEqual({
+      walk: 0,
+      stepFree: 3,
+      of: 3,
+    });
+  });
+});
+
+describe('an emergency place without a way', () => {
+  const cut = hall({
+    without: ['end'],
+    also: [
+      pathV2(
+        'g',
+        [
+          [85, 0],
+          [90, 0],
+        ],
+        { ref: 'stub' },
+      ),
+    ],
+  });
+
+  it('says whether the way is lost, never was, or was missing before', () => {
+    expect(review(cut, hall()).pool?.noWay).toBe('lost');
+    expect(review(cut, null).pool?.noWay).toBe('never');
+    expect(review(cut, cut).pool).toMatchObject({ noWay: 'before', changes: [] });
+    expect(review(hall(), cut).pool?.noWay).toBeNull();
+  });
+
+  it('is not stuck when its use is corrected, and is when another use takes its way along', () => {
+    const as = (kind: 'first_aid' | 'shop', map: WayfindingMapV2) => {
+      const next = structuredClone(map);
+      const pool = next.places.features.find(({ properties }) => properties.ref === 'pool');
+      if (pool !== undefined) pool.properties.kind = kind;
+      return next;
+    };
+    expect(review(as('first_aid', cut), cut).pool?.noWay).toBe('before');
+    expect(review(as('shop', cut), cut).pool?.noWay).toBe('before');
+    expect(review(as('shop', cut), hall()).pool?.noWay).toBe('lost');
+    // A shop that becomes a defibrillator counts as new.
+    expect(review(cut, as('shop', cut)).pool?.noWay).toBe('never');
+    expect(review(cut, as('shop', hall())).pool?.noWay).toBe('lost');
+  });
+
+  it('is judged from the entrances, and never from another emergency place', () => {
+    const beside = hall({
+      without: ['end'],
+      also: [
+        pathV2(
+          'g',
+          [
+            [85, 0],
+            [90, 0],
+          ],
+          { ref: 'stub' },
+        ),
+      ],
+      places: [
+        FRONT,
+        SHOP,
+        POOL,
+        placeV2('kit', 'g', 'first_aid', 'Kit', [86, 1]),
+        placeV2('cafe', 'g', 'cafe', 'Cafe', [87, 1]),
+      ],
+    });
+    expect(review(beside, hall()).pool?.noWay).toBe('lost');
+  });
+
+  it('without any entrance is judged from the largest group of other places', () => {
+    const shops = [SHOP, placeV2('shop2', 'g', 'shop', 'Shop 2', [10, 1]), POOL];
+    const kits = [86, 87, 88].map((x, n) =>
+      placeV2(`kit${String(n)}`, 'g', 'first_aid', `Kit ${String(n)}`, [x, 1]),
+    );
+    const next = hall({
+      without: ['end'],
+      also: [
+        pathV2(
+          'g',
+          [
+            [85, 0],
+            [90, 0],
+          ],
+          { ref: 'stub' },
+        ),
+      ],
+      places: [...shops, ...kits],
+    });
+    expect(review(next, hall({ places: shops })).pool?.noWay).toBe('lost');
+    expect(review(hall({ places: shops }), hall({ places: shops })).emergency).toEqual([]);
+  });
+});
+
+describe('an emergency place without a way free of steps', () => {
+  it('says it is lost, or was never there for one that is new, and whether it is the last', () => {
+    const steps = hall({ steps: ['end'] });
+    expect(review(steps, hall()).pool).toMatchObject({ noSteps: 'lost', lastOfKind: true });
+    expect(review(steps, null).pool).toMatchObject({ noSteps: 'never', lastOfKind: true });
+    // Visitors know it so: nothing to name.
+    expect(review(steps, steps).emergency).toEqual([]);
+    const other = placeV2('gym', 'g', 'aed', 'Gym', [30, 1]);
+    const two = (map: WayfindingMapV2) => {
+      map.places.features.push(other);
+      return map;
+    };
+    expect(review(two(hall({ steps: ['end'] })), two(hall())).pool).toMatchObject({
+      noSteps: 'lost',
+      lastOfKind: false,
+    });
+  });
+
+  it('is judged from the entrance: a shop that still has one does not count', () => {
+    expect(review(hall({ steps: ['hall'] }), hall()).pool).toMatchObject({
+      noWay: null,
+      noSteps: 'lost',
+    });
+  });
+});
+
+describe('an emergency place whose every way is closed', () => {
+  const oneWay = hall({ without: ['direct'] });
+  const closed = (
+    next: WayfindingMapV2,
+    before: WayfindingMapV2 | null,
+    ...closures: WayfindingReviewClosure[]
+  ) => {
+    const found = review(next, before, closures).pool?.closed ?? [];
+    if (found === 'unsure') return found;
+    return found.map(({ profile, from, until }) => [
+      profile,
+      from === null ? null : (from - NOW) / 86_400_000,
+      (until - NOW) / 86_400_000,
+    ]);
+  };
+
+  it('names it from the publish to the end of the closure, or for the time planned', () => {
+    expect(closed(oneWay, hall(), closing(-1, 8, 'round'))).toEqual([['walk', null, 8]]);
+    expect(closed(oneWay, hall(), closing(4, 8, 'round'))).toEqual([['walk', 4, 8]]);
+    // The other way is still open.
+    expect(closed(hall(), hall(), closing(-1, 8, 'round'))).toEqual([]);
+    expect(closed(oneWay, hall(), closing(-3, -1, 'round'))).toEqual([]);
+  });
+
+  it('counts two closures together only while both are in force', () => {
+    const [a, b] = [closing(1, 5, 'direct'), closing(3, 8, 'round')];
+    // Today's map is cut off by the same two: nothing new.
+    expect(closed(hall(), hall(), a, b)).toEqual([]);
+    expect(closed(hall(), null, a, b)).toEqual([['walk', 3, 5]]);
+    expect(closed(hall(), null, closing(1, 3, 'direct'), closing(3, 8, 'round'))).toEqual([]);
+  });
+
+  it('gives one line for periods that follow each other, and two for a gap', () => {
+    const [first, second] = [closing(-1, 3, 'round'), closing(2, 6, 'round')];
+    expect(closed(oneWay, hall(), first, second)).toEqual([['walk', null, 6]]);
+    expect(closed(oneWay, hall(), closing(-1, 3, 'round'), closing(5, 6, 'round'))).toEqual([
+      ['walk', null, 3],
+      ['walk', 5, 6],
+    ]);
+  });
+
+  it('leaves out what the closures cut off already, and a way that is gone for good', () => {
+    expect(closed(oneWay, hall(), closing(-1, 8, 'end'))).toEqual([]);
+    const gone = hall({
+      without: ['end'],
+      also: [
+        pathV2(
+          'g',
+          [
+            [85, 0],
+            [90, 0],
+          ],
+          { ref: 'stub' },
+        ),
+      ],
+    });
+    expect(closed(gone, hall(), closing(-1, 8, 'round'))).toEqual([]);
+  });
+
+  it('is asked without steps as well, and once where nobody can walk there', () => {
+    const steps = hall({ steps: ['direct'] });
+    expect(closed(steps, hall(), closing(-1, 8, 'round'))).toEqual([['step_free', null, 8]]);
+    expect(closed(oneWay, null, closing(-1, 8, 'round'))).toEqual([['walk', null, 8]]);
+  });
+});
+
+describe('a review that would take too long', () => {
+  it('names every emergency place, with what it could not tell, and still finds one without a way', () => {
+    const before = checkedForTest(hall());
+    const next = checkedForTest(hall({ without: ['round'] }));
+    const asked = (work: { ways: number; closures: number }) =>
+      wayfindingPublishReview(next, before, [closing(-1, 8, 'round')], NOW, work).emergency;
+    expect(asked({ ways: 0, closures: 0 })).toEqual([
+      expect.objectContaining({
+        ref: 'pool',
+        unsure: 'too_large',
+        without: null,
+        closed: 'unsure',
+      }),
+    ]);
+    const cut = checkedForTest(
+      hall({
+        without: ['end'],
+        also: [
+          pathV2('g', [
+            [85, 0],
+            [90, 0],
+          ]),
+        ],
+      }),
+    );
+    expect(
+      wayfindingPublishReview(cut, before, [], NOW, { ways: 0, closures: 0 }).emergency[0]?.noWay,
+    ).toBe('lost');
+  });
+
+  it('compares nothing where the ways of both maps are the same, on a map of any size', () => {
+    const [next, before] = [hall(), checkedForTest(hall())];
+    path(next, 'hall').properties.name = 'Main hall';
+    expect(
+      wayfindingPublishReview(checkedForTest(next), before, [], NOW, { ways: 0, closures: 0 })
+        .emergency,
+    ).toEqual([]);
+  });
+});
+
+// Held to the route finder, one question at a time, on halls with any of the walks missing, with
+// steps, one way or closed, with and without an entrance.
+describe('the review, held to the route finder', () => {
+  const lines = Object.keys(LINES) as Line[];
+  const drawn = fc.record({
+    without: fc.subarray(lines, { maxLength: 2 }),
+    steps: fc.subarray(lines),
+    oneway: fc.subarray(lines, { maxLength: 1 }),
+    entrance: fc.boolean(),
+    pool: fc.constantFrom('aed' as const, 'shop' as const, null),
+  });
+  const mapOf = (one: typeof drawn extends fc.Arbitrary<infer T> ? T : never) => {
+    const map = hall({
+      without: one.without,
+      steps: one.steps,
+      places: [
+        ...(one.entrance ? [FRONT] : []),
+        SHOP,
+        LIBRARY,
+        ...(one.pool === null ? [] : [placeV2('pool', 'g', one.pool, 'Pool', [90, 1])]),
+      ],
+      // The pool stands beside a path of its own when 'end' is not there.
+      also: one.without.includes('end')
+        ? [
+            pathV2(
+              'g',
+              [
+                [85, 0],
+                [90, 0],
+              ],
+              { ref: 'stub' },
+            ),
+          ]
+        : [],
+    });
+    for (const ref of one.oneway) {
+      const found = map.paths.features.find(({ properties }) => properties.ref === ref);
+      if (found !== undefined) found.properties.oneway = 'all';
+    }
+    return map;
+  };
+  const closure = fc
+    .tuple(fc.integer({ min: -2, max: 4 }), fc.integer({ min: 1, max: 4 }), fc.subarray(lines))
+    .map(([from, length, refs]) => closing(from, from + length, ...refs));
+
+  it('says there is no way, no way without steps and a time without a way where it finds none', () => {
+    fc.assert(
+      fc.property(drawn, drawn, fc.array(closure, { maxLength: 3 }), (one, two, closures) => {
+        fc.pre(one.entrance && two.entrance);
+        const [next, before] = [mapOf(one), mapOf(two)];
+        const [graph, old] = [next, before].map((map) =>
+          buildWayfindingGraphV2(checkedForTest(map)),
+        ) as [ReturnType<typeof buildWayfindingGraphV2>, ReturnType<typeof buildWayfindingGraphV2>];
+        const goes = (on: typeof graph, kind: 'walk' | 'step_free', at?: number) => {
+          const refs = closures
+            .filter(({ startsAt, endsAt }) => at !== undefined && startsAt <= at && endsAt > at)
+            .flatMap(({ pathRefs }) => pathRefs);
+          return (
+            findWayfindingRouteV2(on, {
+              from: { kind: 'place', ref: 'front' },
+              to: { kind: 'place', ref: 'pool' },
+              profile: { kind },
+              closed: { paths: refs },
+            }).kind === 'route'
+          );
+        };
+        const { pool } = review(next, before, closures);
+        const known = two.pool === 'aed';
+        if (one.pool === null || (one.pool === 'shop' && !known)) {
+          expect(pool?.changes ?? ['gone']).toEqual(['gone']);
+          return;
+        }
+        const wayNow = goes(old, 'walk');
+        const expected = goes(graph, 'walk') ? null : wayNow ? 'lost' : known ? 'before' : 'never';
+        expect(pool?.noWay ?? null).toBe(expected);
+        const stepped = goes(graph, 'walk') && !goes(graph, 'step_free');
+        expect(pool?.noSteps ?? null).toBe(
+          !stepped || (known && !goes(old, 'step_free')) ? null : known ? 'lost' : 'never',
+        );
+        // Day by day, in the middle of each.
+        const cut = pool?.closed ?? [];
+        for (let n = 0; n < 9; n += 1) {
+          const at = day(n) + 1;
+          const said = (kind: 'walk' | 'step_free') =>
+            cut !== 'unsure' &&
+            cut.some((run) => run.profile === kind && (run.from ?? NOW) <= at && run.until > at);
+          const lost = (kind: 'walk' | 'step_free') =>
+            goes(graph, kind) && !goes(graph, kind, at) && (!known || goes(old, kind, at));
+          expect(said('walk')).toBe(lost('walk'));
+          expect(said('step_free')).toBe(lost('step_free') && !lost('walk'));
+        }
+      }),
+      { numRuns: 500 },
+    );
+  });
+});

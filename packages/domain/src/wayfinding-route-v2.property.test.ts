@@ -15,6 +15,7 @@ import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   findWayfindingRouteV2,
   wayfindingDoorsV2,
+  wayfindingLargestGroupV2,
   wayfindingReachV2,
   wayfindingWaysFromV2,
   WAYFINDING_V2_COSTS,
@@ -965,6 +966,41 @@ describe('findWayfindingRouteV2: properties', () => {
         );
       }),
       { numRuns: 1000 },
+    );
+  });
+
+  it('takes several starts for one, and finds the largest group of places that reach each other', () => {
+    fc.assert(
+      fc.property(caseArb, (c) => {
+        const graph = buildWayfindingGraphV2(checkedForTest(mapFor(c)));
+        const closed = {
+          paths: c.closedPaths.map((n) => `p${n}`),
+          connectors: c.closedConnectors.map((n) => `c${n}`),
+        };
+        const asked = { profile: c.profile, closed };
+        const refs = graph.places.map(({ ref }) => ref);
+        for (const towards of [false, true]) {
+          const each = wayfindingReachV2(graph, { ...asked, from: refs, towards });
+          const all = wayfindingReachV2(graph, { ...asked, from: [refs], towards });
+          expect(all).toEqual([new Set(each.flatMap((places) => [...places]))]);
+        }
+        const reach = wayfindingReachV2(graph, { ...asked, from: refs });
+        const groups = refs.map((_, one) =>
+          refs.filter((_ref, other) => reach[one]?.has(other) && reach[other]?.has(one)),
+        );
+        const most = Math.max(...groups.map((group) => group.length));
+        const largest = new Set(groups.flatMap((group) => (group.length === most ? group : [])));
+        const found = wayfindingLargestGroupV2(graph, { ...asked, counts: () => true });
+        expect(new Set(found)).toEqual(largest);
+        expect(found).toHaveLength(largest.size);
+        const none = { ...asked, counts: () => false };
+        expect(wayfindingLargestGroupV2(graph, none)).toEqual([]);
+        const walks = { left: 1 };
+        expect(wayfindingLargestGroupV2(graph, { ...asked, counts: () => true, walks })).toEqual(
+          graph.places.some(({ audience }) => audience === 'public') ? null : [],
+        );
+      }),
+      { numRuns: 500 },
     );
   });
 
