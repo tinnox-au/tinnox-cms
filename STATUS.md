@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 266
+next_id: 268
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,8 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
 | CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | proposed | - | 30 Dec |
 | CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | proposed | - | 30 Dec |
+| CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | proposed | - | 30 Dec |
+| CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | proposed | - | 30 Dec |
 
 ## To do
 
@@ -925,9 +927,12 @@ from: CMS-156
 from: CMS-155
 
 **Notes**
-- 30 Dec: The design is in pull request 446, checked by three independent agents and corrected. It waits for Michael's answers to its questions; nothing is built before that.
-- 30 Dec: 30 Dec: Michael accepted all eight recommendations ('Accept all'): Q1 to Q4 and Q7 to Q9 of the design in 446, and measuring on the bench Pi. The build starts: steps 0 to 8, one pull request each.
-- 30 Dec: 30 Dec: step 1 (the server's answer) is in review as pull request 450; the route search of step 2 is being corrected after its review.
+- 30 Dec: Michael accepted all eight recommendations of the design (pull request 446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
+- 30 Dec: Step 0, the speed test on the bench Pi, is done: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
+- 30 Dec: Step 1, the server's answer (450), is merged. Michael accepted its limit ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
+- 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
+- 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
+- 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
 
 ### CMS-169
 

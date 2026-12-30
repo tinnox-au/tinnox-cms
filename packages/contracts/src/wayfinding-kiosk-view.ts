@@ -141,6 +141,8 @@ const listSchema = z.discriminatedUnion('of', [
       /**
        * The way to the nearest place of a kind, one touch each, before the groups; an action of
        * null when none can be reached, or, when `unsure`, none was found and not all were tried.
+       * Both are judged with nothing closed, whatever is closed: a place that only a way without
+       * steps reaches then has null, though it is given that way once something is closed.
        * Absent on a map with none, and under "No place matches".
        */
       nearest: z
@@ -195,8 +197,10 @@ const restViewSchema = z
   .object({
     screen: z.literal('rest'),
     /**
-     * The resting view of phase 3: the map, its directory and the link's code. The same object in
-     * every view of one kiosk, so the drawing may tell by identity that the map has not changed.
+     * The resting view of phase 3: the map, its directory and the link's code. A session's `map` is
+     * the same object in every view, so the drawing may tell by identity that the map has not
+     * changed. This one is that object too until closures change the directory, and then another
+     * only when they change it again.
      */
     map: screenMapSchema,
     /** What a touch anywhere in the map item's box sends. */
@@ -276,20 +280,68 @@ const routeViewSchema = z
         levelRef: WayfindingRefSchema,
       })
       .strict(),
-    /** Null when no route reaches it: "There is no route to this place from here." */
+    /**
+     * Null when no route reaches it: "There is no route to this place from here." With
+     * `avoidSteps.on`, only no step-free route: the visitor may switch that off.
+     */
     route: routeSchema.nullable(),
+    /**
+     * Something on the way that was shown has been closed, and `route` is another: "This route has
+     * changed. A path on it was closed." It goes at the next touch of a control that changes the
+     * visit, when nothing on the map is closed any more, when no route is left, and when another
+     * is shown though nothing on this one was closed: its place cannot be reached any more.
+     */
+    changed: z.literal(true).optional(),
+    /**
+     * The nearest of a kind was asked for, and the way to it is closed. With `closed`, the route
+     * leads to another, and `closed` is the nearest with nothing closed. With `stepFree` it is
+     * only the nearest without steps: another may be nearer by steps, and `to` may even be that
+     * one. And `to` stays while its way is open, though a nearer one has opened since. So words
+     * for it must call neither `closed` the nearest of all nor `to` the next one.
+     * Without `closed`, `route` is null: none of the kind can be reached, not even by steps, or
+     * with `unsure`, none was found among the many that were asked for.
+     * Never there for a place chosen by its name, nor when a new choice would lead to the nearest
+     * again and `to` still leads to another, until that choice.
+     */
+    nearest: z
+      .object({
+        kind: z.enum(WAYFINDING_NEAREST_KINDS),
+        closed: z
+          .object({ name: mapTextSchema, level: mapTextSchema, stepFree: z.boolean() })
+          .strict()
+          .optional(),
+        unsure: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
     /** Null with no route at all: the control is then left out. */
     avoidSteps: z
       .object({
         on: z.boolean(),
-        /** Null when there is no step-free route, which the screen then says; `on` is false. */
+        /**
+         * Null when `on` is false and there is no step-free route, which the screen then says, but
+         * for `unsure`.
+         */
         action: avoidStepsSchema.nullable(),
         /**
-         * The nearest of a kind was asked for, and the nearest without steps is another place:
-         * the control goes to it, or, when `on`, `to` is it.
+         * The nearest of a kind was asked for, and no step-free route was found among the many
+         * places tried: there may be one, so the screen does not say that there is none.
+         */
+        unsure: z.literal(true).optional(),
+        /**
+         * The nearest of a kind was asked for. When `on`, `to` is not the nearest there is with
+         * nothing closed; else the control goes to another place than `to`. Beside
+         * `nearest.closed` when `on`, `to` need not be the nearest without steps either: only the
+         * words of `nearest` are then said. Not there when `on`, without `nearest.closed`, and a new
+         * choice would lead to another place than `to`: this one is not the nearest without steps.
          */
         other: z.literal(true).optional(),
-        /** Both times, when avoiding steps takes at least two minutes longer; else null. */
+        /**
+         * Both times, when avoiding steps takes at least two minutes longer and both are true of
+         * what the view says: the way on foot leads to the same place as the one without steps, or
+         * `other` says that it does not; and no quicker way without steps to `to` has opened while
+         * the longer one stays. Else null.
+         */
         times: z
           .object({
             walkMinutes: z.number().int().positive(),

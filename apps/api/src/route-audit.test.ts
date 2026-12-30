@@ -138,7 +138,7 @@ describe('the audit statements of the application', { timeout: 30_000 }, () => {
     const app = await builtApp();
     try {
       const stated = [...Object.keys(ROUTE_PERMISSIONS), ...Object.keys(OTHER_ROUTE_AUDIT)];
-      expect(stated).toHaveLength(102 + 19);
+      expect(stated).toHaveLength(102 + 20);
       for (const route of stated) {
         const [method = '', url = ''] = route.split(' ');
         expect(app.hasRoute({ method, url }), route).toBe(true);
@@ -173,6 +173,7 @@ describe('the audit statements of the application', { timeout: 30_000 }, () => {
       'POST /player/heartbeat': 'telemetry',
       'GET /player/update': 'read_only',
       'POST /player/plays': 'telemetry',
+      'GET /player/closures': 'read_only',
       'POST /map/v1/open': 'read_only',
     });
     expect(Object.keys(NO_AUDIT_REASONS).sort()).toEqual(['login_state', 'read_only', 'telemetry']);

@@ -12,7 +12,9 @@ import {
   WAYFINDING_V2_COSTS,
   type WayfindingClosuresV2,
   type WayfindingEndV2,
+  type WayfindingNoRouteV2,
   type WayfindingProfileV2,
+  type WayfindingWayV2,
 } from './wayfinding-route-v2.ts';
 
 // The one rule for the places a person looks for in an emergency (docs/wayfinding-plan.md step
@@ -132,6 +134,11 @@ export interface WayfindingNearestRequest {
   readonly from: WayfindingEndV2;
   readonly profile: WayfindingProfileV2;
   readonly closed?: WayfindingClosuresV2 | undefined;
+  /**
+   * Gives the way to a place from `from`, as `wayfindingWaysFromV2` does: none is then searched
+   * for by `profile` and `closed`.
+   */
+  readonly wayTo?: ((to: WayfindingEndV2) => WayfindingWayV2 | WayfindingNoRouteV2) | undefined;
 }
 
 export interface WayfindingNearest {
@@ -158,7 +165,7 @@ export function nearestWayfindingEmergency(
 /** The `count` nearest of a kind that can be reached, nearest first; as `nearestWayfindingEmergency`. */
 export function nearestWayfindingEmergencies(
   graph: WayfindingGraphV2,
-  { kind, from, profile, closed }: WayfindingNearestRequest,
+  { kind, from, profile, closed, wayTo }: WayfindingNearestRequest,
   count: number,
 ): { readonly refs: readonly string[]; readonly offMap: boolean; readonly cut: boolean } {
   const start =
@@ -173,21 +180,22 @@ export function nearestWayfindingEmergencies(
     .sort((a, b) => a.straightM - b.straightM);
   const pace =
     profile.kind === 'vehicle' ? WAYFINDING_V2_COSTS.vehicleMps : WAYFINDING_V2_COSTS.walkMps;
+  const asked = all.slice(0, WAYFINDING_NEAREST_MAX_ROUTES);
+  // Of the ways given, one without steps may set off from a path that stands in for the start's.
+  const aside = wayTo === undefined ? 0 : WAYFINDING_PLACE_STAND_IN_M;
   const best: { ref: string; timeS: number; offPathM: number }[] = [];
-  for (const { ref, straightM } of all.slice(0, WAYFINDING_NEAREST_MAX_ROUTES)) {
+  for (const { ref, straightM } of asked) {
     const last = best[count - 1];
     if (last !== undefined) {
       // No way is quicker than the straight line at this pace, less what the two ends are off it.
-      const ends = last.offPathM + WAYFINDING_PLACE_SNAP_M + WAYFINDING_PLACE_STAND_IN_M;
+      const ends = last.offPathM + aside + WAYFINDING_PLACE_SNAP_M + WAYFINDING_PLACE_STAND_IN_M;
       if ((straightM - ends) / pace > last.timeS) break;
     }
-    const route = findWayfindingRouteV2(graph, {
-      from,
-      to: { kind: 'place', ref },
-      profile,
-      audience: 'public',
-      closed,
-    });
+    const to = { kind: 'place', ref } as const;
+    const route =
+      wayTo === undefined
+        ? findWayfindingRouteV2(graph, { from, to, profile, audience: 'public', closed })
+        : wayTo(to);
     if (route.kind === 'route') {
       best.push({ ref, timeS: route.timeS, offPathM: route.start.offPathM });
       // Stable: of two as near, the one asked first stays first.
@@ -200,6 +208,6 @@ export function nearestWayfindingEmergencies(
   return {
     refs: best.map(({ ref }) => ref),
     offMap: false,
-    cut: all.length > WAYFINDING_NEAREST_MAX_ROUTES,
+    cut: all.length > asked.length,
   };
 }

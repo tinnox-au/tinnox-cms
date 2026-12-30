@@ -71,6 +71,7 @@ import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './st
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
 import { WayfindingOpenResponseSchema } from './wayfinding-map.ts';
 import {
+  PlayerClosuresResponseSchema,
   WayfindingClosureDtoSchema,
   WayfindingClosureListResponseSchema,
 } from './wayfinding-closure.ts';
@@ -308,6 +309,7 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   // 404 (the error envelope) when no update is offered to the display.
   [`GET ${ROUTES.playerUpdate}`]: json(PlayerUpdatePointerSchema),
   [`POST ${ROUTES.playerPlays}`]: json(PlayBatchResponseSchema),
+  [`GET ${ROUTES.playerClosures}`]: json(PlayerClosuresResponseSchema),
 
   // 404 (the error envelope) for every address that does not answer.
   [`POST ${ROUTES.mapOpen}`]: json(WayfindingOpenResponseSchema),
