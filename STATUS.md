@@ -1592,3 +1592,8 @@ from: CMS-168
 
 ### CMS-265
 from: CMS-259
+
+### CMS-268
+
+**Notes**
+- 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
