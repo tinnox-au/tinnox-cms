@@ -929,6 +929,7 @@ from: CMS-155
 - 30 Dec: 30 Dec: Michael accepted all eight recommendations ('Accept all'): Q1 to Q4 and Q7 to Q9 of the design in 446, and measuring on the bench Pi. The build starts: steps 0 to 8, one pull request each.
 - 30 Dec: 30 Dec: step 1 (the server's answer) is in review as pull request 450; the route search of step 2 is being corrected after its review.
 - 30 Dec: Michael accepted the limit of step 1 ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. Review by 30 March 2027. Step 1 (pull request 450) is merged.
+- 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.', because the first words can be untrue once a path has opened again.
 
 ### CMS-169
 
