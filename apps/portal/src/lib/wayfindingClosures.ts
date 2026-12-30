@@ -9,7 +9,6 @@ import {
   wayfindingRefKey,
   type WayfindingClosureDto,
   type WayfindingClosureReason,
-  type WayfindingConnectorKind,
   type WayfindingCoordinate,
 } from '@tinnox/contracts';
 import {
@@ -30,6 +29,7 @@ import {
   PROFILE_LABELS,
   publicPlaces,
 } from './wayfinding.ts';
+import { listed, wayNames } from './wayfindingWays.ts';
 
 // ------------------------------------------------------------------------------------ words
 
@@ -72,22 +72,13 @@ export const CLOSURES_WHILE_READ_ONLY =
 export const pathsNotOffered = (count: number): string =>
   `${countLabel(count, 'path')} of this map ${count === 1 ? 'has' : 'have'} no reference in the map file, so ${count === 1 ? 'it' : 'they'} cannot be closed here. Give the paths a “ref” in the file and import it again.`;
 
+/** At an import, for paths the file gives no reference: what that costs later. */
+export const pathsWithoutReference = (count: number): string =>
+  `${countLabel(count, 'path')} in this file ${count === 1 ? 'has' : 'have'} no reference (“ref”). After the import ${count === 1 ? 'it' : 'they'} cannot be closed, and a later version cannot say that ${count === 1 ? 'it is the same path. Give it' : 'they are the same paths. Give each'} a “ref” in the file and choose it again, or import it as it is.`;
+
 /** "A; B; C and 2 more": the first `named` of what a closure closes, and how many more. */
 export const closureLinesNamed = (lines: readonly string[], named: number): string =>
   `${lines.slice(0, named).join('; ')}${lines.length > named ? ` and ${String(lines.length - named)} more` : ''}`;
-
-/** "Ground, Level 1 and Level 2" */
-const listed = (words: readonly string[]): string =>
-  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`;
-
-const CONNECTOR_WORDS: { readonly [K in WayfindingConnectorKind]: string } = {
-  lift: 'Lift',
-  stairs: 'Stairs',
-  escalator: 'Escalator',
-  ramp: 'Ramp',
-  travelator: 'Travelator',
-  entrance: 'Door',
-};
 
 // ------------------------------------------------------------------------- what can be closed
 
@@ -137,69 +128,19 @@ function apart(items: readonly ClosureItem[]): ClosureItem[] {
 export function closureMapOf(value: unknown): ClosureMap {
   const shown = passedCheck(deriveWayfindingPublicMap(passedCheck(value).checked));
   const { map } = shown.checked;
-  const levels = map.levels.features
-    .map(({ properties }) => properties)
-    .sort((a, b) => a.ordinal - b.ordinal);
-  const levelName = new Map(levels.map((level) => [level.ref, level.name]));
-  const levelOrder = new Map(levels.map((level, index) => [level.ref, index]));
-  const byLevel = (a: string, b: string) => (levelOrder.get(a) ?? 0) - (levelOrder.get(b) ?? 0);
-
-  const placesOn = new Map<string, { name: string; at: Point }[]>();
-  for (const { geometry, properties } of map.places.features) {
-    const list = placesOn.get(properties.level) ?? [];
-    list.push({ name: properties.name, at: geometry.coordinates });
-    placesOn.set(properties.level, list);
-  }
-  const nearest = (level: string, at: Point): string | null => {
-    const east = Math.cos((at[1] * Math.PI) / 180);
-    let best: string | null = null;
-    let least = Infinity;
-    for (const place of placesOn.get(level) ?? []) {
-      const away = ((place.at[0] - at[0]) * east) ** 2 + (place.at[1] - at[1]) ** 2;
-      if (away < least) [best, least] = [place.name, away];
-    }
-    return best;
-  };
-
-  const connectors = map.connectors.features.map(({ geometry, properties }): ClosureItem => {
-    const word = CONNECTOR_WORDS[properties.kind];
-    const on = [...properties.levels].sort(byLevel);
-    const where = listed(on.map((level) => levelName.get(level) ?? level));
-    const [level] = properties.levels;
-    const [at] = geometry.coordinates;
-    const near = level === undefined || at === undefined ? null : nearest(level, at);
-    return {
-      key: itemKey('connector', properties.ref),
-      layer: 'connector',
-      ref: properties.ref,
-      name:
-        properties.name !== null
-          ? `${properties.name} (${word.toLowerCase()}, ${where})`
-          : `${word}${near === null ? '' : ` near ${near}`} (${where})`,
-      levels: on,
-    };
-  });
-  const paths = map.paths.features.flatMap(({ geometry, properties }): ClosureItem[] => {
-    const { ref, level, name } = properties;
-    if (ref === null) return [];
-    const end = (at: Point | undefined) => (at === undefined ? null : nearest(level, at));
-    const from = end(geometry.coordinates[0]);
-    const to = end(geometry.coordinates.at(-1));
-    const between =
-      from === null || to === null
-        ? ''
-        : from === to
-          ? `near ${from}`
-          : `between ${from} and ${to}`;
-    return [
-      {
-        key: itemKey('path', ref),
-        layer: 'path',
-        ref,
-        name: `${name ?? 'Path'}${between === '' ? '' : `${name === null ? '' : ','} ${between}`} (${levelName.get(level) ?? level})`,
-        levels: [level],
-      },
-    ];
+  const { levels, byLevel, connector, path } = wayNames(map);
+  const connectors = map.connectors.features.map((one): ClosureItem => ({
+    key: itemKey('connector', one.properties.ref),
+    layer: 'connector',
+    ref: one.properties.ref,
+    name: connector(one),
+    levels: [...one.properties.levels].sort(byLevel),
+  }));
+  const paths = map.paths.features.flatMap((one): ClosureItem[] => {
+    const { ref, level } = one.properties;
+    return ref === null
+      ? []
+      : [{ key: itemKey('path', ref), layer: 'path', ref, name: path(one), levels: [level] }];
   });
   const inOrder = (a: ClosureItem, b: ClosureItem) =>
     byLevel(a.levels[0] ?? '', b.levels[0] ?? '') || a.name.localeCompare(b.name, 'en-AU');
