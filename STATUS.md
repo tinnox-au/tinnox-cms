@@ -115,18 +115,18 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-258 | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | Michael 29 Dec | #437 | 29 Dec |
-| CMS-259 | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | Michael 29 Dec | #438 | 29 Dec |
-| CMS-257 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | Michael 29 Dec | #439 | 29 Dec |
-| CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | Michael 29 Dec | #440 | 29 Dec |
-| CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | Michael 29 Dec | #441 | 29 Dec |
-| CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #443 | 30 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
+| CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
+| CMS-258 | 30 Dec | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | #437 |
+| CMS-257 | 30 Dec | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
+| CMS-256 | 30 Dec | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | #440 |
+| CMS-255 | 30 Dec | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | #441 |
+| CMS-217 | 30 Dec | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | #443 |
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
@@ -1313,6 +1313,9 @@ from: CMS-206
 - 29 Dec: Pull request 435 is part 1 only, removing a place. Part 2, adding places from a list, has not started: the card stays open after the merge.
 - 29 Dec: Part 1 (remove a place) is merged, Pull request 435. Part 2 (add places from a list) is next; the card stays open until it is merged.
 
+**Evidence**
+Pull requests 435 (remove a place) and 443 (add hidden places from a CSV list) are merged; all checks passed on 443. Rules in the wayfinding plan, sections 14.74 and 14.76.
+
 ### CMS-218
 from: CMS-206
 
@@ -1494,10 +1497,16 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 **Notes**
 - 29 Dec: Seen: the layout's page only has a link: Open a screen in Screens, then choose Assign layout. A playlist already has Assign to screens in its row menu and on its page.
 
+**Evidence**
+Merged to main on 30 Dec; not yet on the test server
+
 ### CMS-256
 
 **Notes**
 - 29 Dec: Seen: for a layout the preview shows the main zone's first picture over the whole frame, with a sentence saying so. The layout editor already draws all zones; use the same drawing.
+
+**Evidence**
+Merged to main on 30 Dec; not yet on the test server
 
 ### CMS-257
 
@@ -1505,17 +1514,26 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 - 29 Dec: 1 Create layout keeps the hint about the band for shapes without a band. 2 Create layout says Top right zone, the editor says Zone 2. 3 The Layouts list has a Band column that says Custom for every layout without a band.
 - 29 Dec: 4 The Playlists list says Screens 0 for a playlist that plays through a layout or a schedule. 5 The preview is about 360 px wide in a 1512 px window, and names of small zones are cut.
 
+**Evidence**
+Merged to main on 30 Dec; not yet on the test server
+
 ### CMS-258
 
 **Notes**
 - 29 Dec: Seen: the preview filled every zone, the screen showed black bars, because a new screen plays Contain. With the screen's Default fit on Cover, screen and preview were the same. The plan (4.14) knows that fit and crop differ, but no text says so.
 - 29 Dec: Also worth having: the fit choice inside a zone's Choose media or apps. Today it is only on the playlist's page.
 
+**Evidence**
+Merged to main on 30 Dec; not yet on the test server
+
 ### CMS-259
 
 **Notes**
 - 29 Dec: Seen: main zone's right edge typed as 1400 px. Zones 2 and 3 then overlapped it, and Save was refused until 1400 was typed in both as well.
 - 29 Dec: Typing must not move neighbours by itself: it passes through 8 on the way to 80 (plan, section 4). So for example a button beside the overlap message: Move the zones that touch it.
+
+**Evidence**
+Merged to main on 30 Dec; not yet on the test server
 
 ### CMS-260
 from: CMS-195

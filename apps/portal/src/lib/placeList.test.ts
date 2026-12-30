@@ -1,12 +1,20 @@
+import { WayfindingMapV2Schema } from '@tinnox/contracts';
+import * as domain from '@tinnox/domain';
 import type { WayfindingPlaceListMatch } from '@tinnox/domain';
-import { WAYFINDING_PLACE_LIST_LIMITS } from '@tinnox/domain';
-import { describe, expect, it } from 'vitest';
+import {
+  applyWayfindingPlaceEdits,
+  WAYFINDING_PLACE_LIST_LIMITS,
+  writeWayfindingPlaceList,
+} from '@tinnox/domain';
+import { describe, expect, it, vi } from 'vitest';
 import { inventedMap, withRoom } from '../features/wayfinding/wayfinding.test-support.ts';
 import {
+  changesEmergency,
   editsOf,
   PLACE_LIST_NOT_UTF8,
   PLACE_LIST_TOO_LARGE,
   PLACE_LIST_UNREADABLE,
+  placeListKey,
   placeListSummary,
   readPlaceFile,
   readPlaceText,
@@ -186,5 +194,174 @@ describe('what is saved and said', () => {
     expect(placeListSummary(MATCHES, new Set(['2', '3']))).toEqual(['2 places change.', ...rest]);
     expect(placeListSummary(MATCHES, new Set(['2']))).toEqual(['1 of 2 changes chosen.', ...rest]);
     expect(placeListSummary([], new Set())).toEqual(['No row changes a place.']);
+  });
+});
+
+describe('new places in a list', () => {
+  const text = [
+    'Reference,Code,Name,Use,Latitude,Longitude,Audience,Category,Hours',
+    ',Q-5,Studio,room,-30.00001,135.00020,public,food,9 am',
+    ',,Counter,reception,-30.00001,135.00005,public,food,9 am',
+    'kiosk,,Desk,shop,-30.00002,135.00002,hidden,food,9 am',
+  ].join('\n');
+  const read = (input = text, base = BASE) => {
+    const list = readPlaceText(input, base);
+    if (!list.ok) throw new Error('the list must read');
+    return list.matches;
+  };
+  const all = new Set(['2', '3', '4', '5']);
+
+  it('adds only kept rows, with fresh random references and no extra columns', () => {
+    const matches = read();
+    const edits = editsOf(matches, new Set(['2', '4']));
+    expect(edits).toMatchObject([
+      {
+        edit: 'add',
+        to: {
+          name: 'Studio',
+          code: 'Q-5',
+          audience: 'hidden',
+          kind: 'room',
+          level: 'ground',
+          position: [135.0002, -30.00001],
+          category: null,
+          hours: null,
+        },
+      },
+      { edit: 'name', ref: 'kiosk', to: 'Desk' },
+      { edit: 'kind', ref: 'kiosk', to: 'shop' },
+    ]);
+    const refs = [edits[0], ...editsOf(read(), all).slice(0, 2)].map((edit) => edit?.ref);
+    for (const ref of refs)
+      expect(ref).toMatch(
+        /^place-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
+      );
+    expect(new Set(refs).size).toBe(3);
+  });
+
+  it('adds nothing twice, by code or by position, and a download then upload changes nothing', () => {
+    const result = applyWayfindingPlaceEdits(BASE, editsOf(read(), all));
+    if (!result.ok) throw new Error('a valid list should save');
+    expect(result.checked.map.places.features).toHaveLength(5);
+    const again = read(text, result.checked);
+    expect(again.map(({ outcome }) => outcome)).toEqual(['unchanged', 'refused', 'unchanged']);
+    expect(editsOf(again, all)).toEqual([]);
+    const downloaded = writeWayfindingPlaceList(result.checked.map);
+    expect(downloaded.split('\r\n')[0]).toBe(
+      '"Reference","Building","Level","Room code","Name","Use","Audience"',
+    );
+    const uploaded = read(downloaded, result.checked);
+    expect(uploaded.map(({ outcome }) => outcome)).toEqual(Array(5).fill('unchanged'));
+    expect(editsOf(uploaded, new Set(['2', '3', '4', '5', '6']))).toEqual([]);
+  });
+
+  it('keeps the row’s reference from preview to Save, even when an earlier row is unticked', () => {
+    const matches = read();
+    const preview = editsOf(matches, all);
+    const kept = editsOf(matches, new Set(['3', '4']));
+    expect(kept[0]?.ref).toBe(preview[1]?.ref);
+    const result = applyWayfindingPlaceEdits(BASE, kept);
+    if (!result.ok) throw new Error('a valid list should save');
+    const faults = refusedPlaces(
+      ['places.features.3', 'places.features.3.geometry.coordinates'].map((path) => ({
+        path,
+        message: 'No. (some_code)',
+      })),
+      result.checked.map,
+      matches,
+    );
+    expect(faults).toMatchObject([
+      { where: 'Row 3', feature: 'Counter' },
+      { where: 'Row 3', feature: 'Counter' },
+    ]);
+  });
+
+  it('counts additions and changes independently when taking out rows', () => {
+    const matches = read();
+    expect(placeListSummary(matches, all).join(' ')).toContain('2 new places. 1 place changes.');
+    expect(placeListSummary(matches, new Set(['3'])).join(' ')).toContain(
+      '1 of 2 new places chosen. 0 of 1 change chosen.',
+    );
+    expect(
+      placeListSummary(read('Name,Use,Lat,Lon\nRoom,office,-30.00001,135.00001'), all),
+    ).toEqual(['1 new place.']);
+  });
+
+  it('says when a kept row makes a place an emergency place, or stops it being one', () => {
+    const map = WayfindingMapV2Schema.parse(inventedMap());
+    const gate = map.places.features.find(({ properties }) => properties.ref === 'front-gate');
+    if (gate === undefined) throw new Error('the invented map has a front gate');
+    gate.properties.kind = 'aed';
+    const list = read(
+      'Ref,Name,Use\nkiosk,Desk,first aid\nfront-gate,Gate,gate',
+      checkForEditing(map).checked,
+    );
+    expect(list.map(changesEmergency)).toEqual([true, true]);
+    expect(placeListSummary(list, all).join(' ')).toContain(
+      'Rows 2, 3 make places a defibrillator',
+    );
+    expect(placeListSummary(list, new Set(['3'])).join(' ')).toContain(
+      'Row 3 makes a place a defibrillator',
+    );
+    expect(placeListSummary(list, new Set()).join(' ')).not.toContain('defibrillator');
+    expect(read().some(changesEmergency)).toBe(false);
+  });
+
+  it('gives a new row a key of its own values, not of its row or message', () => {
+    type Add = Extract<WayfindingPlaceListMatch, { outcome: 'add' }>;
+    const toilet: Add = {
+      outcome: 'add',
+      row: 2,
+      level: 'Ground',
+      message: 'a',
+      to: {
+        level: 'ground',
+        position: [135, -30],
+        name: 'Toilet',
+        code: null,
+        kind: 'room',
+        audience: 'hidden',
+        hours: null,
+        category: null,
+      },
+    };
+    const others: Partial<Add['to']>[] = [{ level: 'l1' }, { kind: 'office' }, { code: 'Q-7' }];
+    for (const other of others) {
+      expect(placeListKey({ ...toilet, to: { ...toilet.to, ...other } })).not.toBe(
+        placeListKey(toilet),
+      );
+    }
+    expect(placeListKey({ ...toilet, row: 9, message: 'b' })).toBe(placeListKey(toilet));
+  });
+
+  it('reads a list without checking the whole map or logging anything', () => {
+    const check = vi.spyOn(domain, 'applyWayfindingPlaceEdits');
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    try {
+      expect(editsOf(read(), all)).toHaveLength(4);
+      expect(check).not.toHaveBeenCalled();
+      for (const log of logs) expect(log).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of [check, ...logs]) spy.mockRestore();
+    }
+  });
+
+  it('previews a name shared with a hidden addition exactly as at Save', () => {
+    // The room is found only by its name, away from the kiosk.
+    const base = checkForEditing(withRoom(inventedMap(), 'Front gate')).checked;
+    const list = read(
+      'Ref,Name,Use,Lat,Lon\nfront-gate,West,gate,,\n,Front gate,room,-30.00001,135.00016',
+      base,
+    );
+    const kept = new Set(['2', '3']);
+    const result = applyWayfindingPlaceEdits(base, editsOf(list, kept));
+    expect(result.ok && result.rooms.map(({ does }) => does)).toEqual(['left']);
+    expect(roomsOfList(base.map, list, kept).map(({ does }) => does)).toEqual(['left']);
+    expect(roomsOfList(base.map, list, new Set(['2'])).map(({ does }) => does)).toEqual([
+      'renamed',
+    ]);
+    expect(roomsOfList(base.map, list, new Set(['3']))).toEqual([]);
   });
 });

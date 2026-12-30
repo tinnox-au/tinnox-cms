@@ -25,7 +25,7 @@ export interface PlaceListCardProps {
 
 /**
  * A map's places as a spreadsheet (`map.write`; plan step 5.6): download them, change names and
- * uses there, and take the list in again. A read-only or switched-off organisation gets the
+ * uses or add places, and take the list in again. A read-only or switched-off organisation gets the
  * download alone, and a list that was open when that came stays until the member closes it: the
  * API refuses its save and says why. The version's document is read only when a button is
  * pressed: it can be large, and it holds hidden places, which is why only `map.write` reads it.
@@ -76,7 +76,7 @@ export function PlaceListCard({ map, versions, canWrite, onSaved, onReread }: Pl
         title="Places as a spreadsheet"
         description={`${
           canWrite
-            ? 'Download the places, change their names and uses in a spreadsheet, then update the map from it.'
+            ? 'Download the places, change names and uses or add places with coordinates, then update the map from the spreadsheet.'
             : 'Download the places with their names and uses.'
         } The file also holds the places hidden from visitors, so share it with care.`}
       />

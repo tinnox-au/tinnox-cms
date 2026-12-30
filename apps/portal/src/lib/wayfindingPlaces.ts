@@ -267,17 +267,16 @@ function isHeld(row: PlaceRow | undefined, edit: WayfindingPlaceEdit): boolean {
   );
 }
 
-/**
- * The edit that adds a place there: hidden and with no name until the member says otherwise. Its
- * reference is random, not counted up from the ones in this version: a version before may have had
- * a place that a file import dropped, and a link, a screen or a closure may still name it.
- */
+/** A file import may have dropped a place that a link, screen or closure still names. */
+export const newPlaceRef = (): string => `place-${crypto.randomUUID()}`;
+
+/** The edit that adds a place there: hidden and with no name until the member says otherwise. */
 export const newPlaceEdit = (
   level: string,
   position: WayfindingCoordinate,
 ): WayfindingPlaceAdd => ({
   edit: 'add',
-  ref: `place-${crypto.randomUUID()}`,
+  ref: newPlaceRef(),
   to: {
     level,
     position,
