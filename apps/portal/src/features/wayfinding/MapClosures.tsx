@@ -6,7 +6,7 @@ import { closureScreensNote, guidanceText, MAP_NO_CLOSURES } from '../../lib/gui
 import {
   CLOSURE_PHONES_NOTE,
   CLOSURES_WHILE_READ_ONLY,
-  CLOSURES_WHILE_UNPUBLISHED,
+  closuresWhileUnpublished,
   closesNothing,
   closingNotPossible,
   CLOSURE_REASON_LABELS,
@@ -66,7 +66,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
   const readOnly = canEnd && !licensed;
   const canClose = canEnd && on && map.publishedVersionId !== null;
   // A member who holds the key and cannot close now is told why, not that an editor does it.
-  const whyNot = !canEnd || canClose ? null : closingNotPossible(on);
+  const whyNot = !canEnd || canClose ? null : closingNotPossible(on, licence.held, readOnly);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<WayfindingClosureDto | null>(null);
   const [endingAll, setEndingAll] = useState<readonly WayfindingClosureDto[] | null>(null);
@@ -233,7 +233,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       )}
       {map.publishedVersionId === null && standing.length > 0 && (
         <p className="tx-wf-card-note" data-testid="wayfinding-closures-unpublished">
-          {CLOSURES_WHILE_UNPUBLISHED}
+          {closuresWhileUnpublished(licence.held)}
         </p>
       )}
       {readOnly && canClose && (
@@ -328,6 +328,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       <EndAllClosuresDialog
         closures={endingAll}
         map={named}
+        published={map.publishedVersionId !== null}
         onClose={() => {
           setEndingAll(null);
         }}

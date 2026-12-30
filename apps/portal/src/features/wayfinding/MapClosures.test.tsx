@@ -4,7 +4,13 @@
  * times in the site's zone, and "End now". The words and the times themselves are tested in
  * lib/wayfindingClosures.test.ts.
  */
-import type { LicenceSummary, Role, SiteDto, WayfindingMapDto } from '@tinnox/contracts';
+import type {
+  LicenceSummary,
+  Role,
+  SiteDto,
+  WayfindingClosureDto,
+  WayfindingMapDto,
+} from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { userEvent, type Locator } from 'vitest/browser';
@@ -135,7 +141,7 @@ describe('the list', () => {
       .toMatchTextContent('Closed now');
   });
 
-  it('says to every member that nothing is closed for visitors while no version is published', async () => {
+  it('says to every member that nothing is closed on phones while no version is published, and that a screen may still go round it', async () => {
     api.listWayfindingClosures.mockResolvedValue({
       items: [wayfindingClosure(1), wayfindingClosure(2, { state: 'coming' })],
       startRefs: [],
@@ -149,7 +155,7 @@ describe('the list', () => {
       await expect
         .element(screen.getByTestId('wayfinding-closures-unpublished'))
         .toHaveTextContent(
-          'No version of this map is published, so nothing is closed for visitors now. A closure applies again once a version with the ways it names is published.',
+          'No version of this map is published, so nothing is closed on phones now. A screen that still shows this map may go on leading people round what is closed. A closure applies again once a version with the ways it names is published.',
         );
       await screen.unmount();
     }
@@ -219,7 +225,9 @@ describe('the list', () => {
     expect(bare.getByTestId('wayfinding-close-something').query()).toBeNull();
     await expect
       .element(bare.getByTestId('wayfinding-closures-why-not'))
-      .toMatchTextContent('Nothing can be closed until a version is published');
+      .toHaveTextContent(
+        'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed and give the screen other content.',
+      );
   });
 
   it('tells a member who may close why they cannot, and not that an editor does it', async () => {
@@ -260,7 +268,7 @@ describe('the list', () => {
     expect(screen.getByText('What is closed could not be named').query()).toBeNull();
   });
 
-  const underLicence = (role: Role, licence: LicenceSummary) =>
+  const underLicence = (role: Role, licence: LicenceSummary, map: WayfindingMapDto = MAP) =>
     render(
       <AuthenticatedProvider
         session={sessionFor(role, {
@@ -276,7 +284,7 @@ describe('the list', () => {
       >
         <ToastProvider>
           <main>
-            <MapClosures map={MAP} sites={SITES} onReread={onReread} />
+            <MapClosures map={map} sites={SITES} onReread={onReread} />
           </main>
         </ToastProvider>
       </AuthenticatedProvider>,
@@ -302,6 +310,108 @@ describe('the list', () => {
     await expect
       .element(editor.getByTestId('wayfinding-closure-effect'))
       .toMatchTextContent(`${PHONES} ${ON_HOLD} ${SCREENS}`);
+  });
+
+  it('says so too before what a screen shows of a map with no published version', async () => {
+    const GONE = 'No version of this map is published, so';
+    const SHOWS = 'A screen that still shows this map may';
+    const planned = { state: 'coming', startsAt: `${YEAR}-02-05T00:00:00.000Z` } as const;
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(1),
+        wayfindingClosure(2, { ...planned, connectorRefs: ['stairs'] }),
+      ],
+      startRefs: [],
+    });
+    for (const [licence, hold] of [
+      [HELD_LICENCE, `${ON_HOLD} `],
+      [LOCKED_LICENCE, ''],
+    ] as const) {
+      const screen = await underLicence('editor', licence, { ...MAP, publishedVersionId: null });
+      await expect
+        .element(screen.getByTestId('wayfinding-closures-unpublished'))
+        .toMatchTextContent(
+          `${GONE} nothing is closed on phones now. ${hold}${SHOWS} go on leading people round`,
+        );
+      await expect
+        .element(screen.getByTestId('wayfinding-closures-why-not'))
+        .toMatchTextContent(
+          `Nothing can be closed until a version is published. ${hold}If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot`,
+        );
+      const end = screen.getByTestId('wayfinding-end-closure-dialog');
+      const ends = screen.getByTestId('wayfinding-closure-end');
+      await ends.first().click();
+      await expect
+        .element(end)
+        .toMatchTextContent(
+          `${GONE} phones are not affected. ${hold}${SHOWS} send people this way`,
+        );
+      await end.getByRole('button', { name: 'Keep it' }).click();
+      await ends.last().click();
+      await expect
+        .element(end)
+        .toMatchTextContent(
+          `${GONE} phones are not affected. ${hold}It will not be closed: a screen`,
+        );
+      await end.getByRole('button', { name: 'Keep it' }).click();
+      await screen.getByTestId('wayfinding-closures-end-all').click();
+      await expect
+        .element(screen.getByTestId('wayfinding-end-all-closures-dialog'))
+        .toMatchTextContent(
+          `${GONE} phones are not affected. ${hold}${SHOWS} send people all of these ways again`,
+        );
+      await screen.unmount();
+    }
+    // With nothing closed yet, too.
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1, planned), wayfindingClosure(2, planned)],
+      startRefs: [],
+    });
+    const screen = await underLicence('editor', HELD_LICENCE, { ...MAP, publishedVersionId: null });
+    await screen.getByTestId('wayfinding-closures-end-all').click();
+    await expect
+      .element(screen.getByTestId('wayfinding-end-all-closures-dialog'))
+      .toMatchTextContent(
+        `${GONE} phones are not affected. ${ON_HOLD} None of these will be closed: a screen`,
+      );
+  });
+
+  it('says nothing of the hold where nothing is said of a screen', async () => {
+    const PHONES_NOT = 'No version of this map is published, so phones are not affected.';
+    const later = { startsAt: `${YEAR}-02-05T00:00:00.000Z`, state: 'coming' } as const;
+    const said = async (map: WayfindingMapDto, button: string, dialog: string) => {
+      const screen = await underLicence('editor', HELD_LICENCE, map);
+      await screen.getByTestId(button).first().click();
+      const shown = screen.getByTestId(dialog);
+      await expect.element(shown).toBeVisible();
+      const text = shown.query()?.textContent ?? '';
+      await screen.unmount();
+      return text;
+    };
+    const both = (first: WayfindingClosureDto) => {
+      api.listWayfindingClosures.mockResolvedValue({
+        items: [first, wayfindingClosure(2)],
+        startRefs: [],
+      });
+    };
+    const END = ['wayfinding-closure-end', 'wayfinding-end-closure-dialog'] as const;
+    both(wayfindingClosure(1));
+    expect(
+      await said(MAP, 'wayfinding-closures-end-all', 'wayfinding-end-all-closures-dialog'),
+    ).not.toContain('on hold');
+    const bare = { ...MAP, publishedVersionId: null };
+    expect(await said(bare, ...END)).toContain(`${PHONES_NOT} Nothing opens yet`);
+    both(wayfindingClosure(1, later));
+    expect(await said(bare, ...END)).toContain(`${PHONES_NOT} This one will not start.`);
+  });
+
+  it('says nothing of the hold where ending one is about phones, on a published map', async () => {
+    api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
+    const screen = await underLicence('editor', HELD_LICENCE);
+    await screen.getByTestId('wayfinding-closure-end').click();
+    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+    await expect.element(dialog).toMatchTextContent('Visitors who open the map are sent this way');
+    await expect.element(dialog).not.toMatchTextContent('on hold');
   });
 
   it('says nothing of a hold while the organisation is locked and not held yet', async () => {
@@ -809,12 +919,40 @@ describe('ending one', () => {
       .element(dialog)
       .toMatchTextContent(/Another closure still closes North lift .* until 10 Jan 2099/);
     // All of it stays closed: nothing opens at this press.
-    await expect.element(dialog).toMatchTextContent('Nothing opens yet');
+    await expect
+      .element(dialog)
+      .toMatchTextContent('Nothing opens yet: to open it, end the other closure too.');
     await expect.element(dialog).not.toMatchTextContent('sent this way again at once');
     await dialog.getByRole('button', { name: 'Keep it' }).click();
     await end(2).click();
     await expect.element(dialog).toMatchTextContent('Another closure still closes North lift');
     await expect.element(dialog).toMatchTextContent('the rest of this way again at once');
+    await screen.unmount();
+    // Two others: both must end.
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [1, 2, 3].map((n) => wayfindingClosure(n)),
+      startRefs: [],
+    });
+    const three = await show();
+    await three.getByTestId('wayfinding-closure-end').first().click();
+    await expect
+      .element(three.getByTestId('wayfinding-end-closure-dialog'))
+      .toMatchTextContent('Nothing opens yet: to open it, end the other closures too.');
+    await three.unmount();
+    // One more that has not started keeps nothing closed now.
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(1),
+        wayfindingClosure(2),
+        wayfindingClosure(3, { state: 'coming', startsAt: `${YEAR}-02-05T00:00:00.000Z` }),
+      ],
+      startRefs: [],
+    });
+    const planned = await show();
+    await planned.getByTestId('wayfinding-closure-end').first().click();
+    await expect
+      .element(planned.getByTestId('wayfinding-end-closure-dialog'))
+      .toMatchTextContent('Nothing opens yet: to open it, end the other closure too.');
   });
 
   it('does not say that visitors go on that way when a planned one is called off under another closure', async () => {
@@ -896,17 +1034,38 @@ describe('ending one', () => {
     await expect.element(calledOff).not.toMatchTextContent('It will not be closed');
   });
 
-  it('says that the end changes nothing for visitors while no version is published', async () => {
-    api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
-    const screen = await show('editor', true, { ...MAP, publishedVersionId: null });
-    await screen.getByTestId('wayfinding-closure-end').click();
-    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
-    await expect
-      .element(dialog)
-      .toMatchTextContent(
-        'No version of this map is published, so this changes nothing for visitors now.',
-      );
-    await expect.element(dialog).not.toMatchTextContent('sent this way again');
+  it('says while no version is published that phones are not affected, and that a screen may send people this way again', async () => {
+    const PHONES = 'No version of this map is published, so phones are not affected.';
+    const planned = { state: 'coming', startsAt: `${YEAR}-02-05T00:00:00.000Z` } as const;
+    const said = async (first: WayfindingClosureDto, ...others: WayfindingClosureDto[]) => {
+      api.listWayfindingClosures.mockResolvedValue({ items: [first, ...others], startRefs: [] });
+      const screen = await show('editor', true, { ...MAP, publishedVersionId: null });
+      await screen.getByTestId('wayfinding-closure-end').first().click();
+      const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+      await expect.element(dialog).toMatchTextContent(PHONES);
+      const text = dialog.query()?.textContent ?? '';
+      await screen.unmount();
+      return text;
+    };
+    expect(await said(wayfindingClosure(1))).toContain(
+      `${PHONES} A screen that still shows this map may send people this way again. End it only when the way can be used.`,
+    );
+    // Another closure keeps all of it closed, or a part of it.
+    expect(await said(wayfindingClosure(1), wayfindingClosure(2))).toContain(
+      `${PHONES} Nothing opens yet: to open it, end the other closure too.`,
+    );
+    expect(
+      await said(
+        wayfindingClosure(1, { connectorRefs: ['lift', 'stairs'] }),
+        wayfindingClosure(2, { connectorRefs: ['lift'] }),
+      ),
+    ).toContain(
+      `${PHONES} A screen that still shows this map may send people the rest of this way again. End it only when the way can be used.`,
+    );
+    // One that has not started closes nothing yet: nothing of it opens "again".
+    expect(await said(wayfindingClosure(1, planned))).toContain(
+      `${PHONES} It will not be closed: a screen that still shows this map goes on sending people this way.`,
+    );
   });
 
   it('keeps the dialog and says what went wrong when the server fails', async () => {
@@ -953,7 +1112,9 @@ describe('ending one', () => {
     await expect.element(dialog).not.toMatchTextContent('It will not be closed');
     await dialog.getByRole('button', { name: 'Keep it' }).click();
     await end(2).click();
-    await expect.element(dialog).toMatchTextContent('It will not be closed');
+    await expect
+      .element(dialog)
+      .toMatchTextContent('It will not be closed: visitors go on being sent this way.');
   });
 
   it('goes by the wall clock: a start that passed while the computer slept is in force', async () => {
@@ -1048,6 +1209,102 @@ describe('ending all of them', () => {
     await expect
       .element(screen.getByTestId('wayfinding-end-all-closures-confirm'))
       .not.toBeInTheDocument();
+  });
+
+  it('says who is sent that way again: visitors, or people at a screen while no version is published', async () => {
+    const PLANNED =
+      'and what was to be closed later is not. End them only when every way can be used.';
+    several();
+    for (const [publishedVersionId, words] of [
+      [
+        MAP.publishedVersionId,
+        'Visitors who open the map are sent all of these ways again at once,',
+      ],
+      [
+        null,
+        'No version of this map is published, so phones are not affected. A screen that still shows this map may send people all of these ways again,',
+      ],
+    ] as const) {
+      const screen = await show('editor', true, { ...MAP, publishedVersionId });
+      await screen.getByTestId('wayfinding-closures-end-all').click();
+      const dialog = screen.getByTestId('wayfinding-end-all-closures-dialog');
+      await expect.element(dialog.getByText(`${words} ${PLANNED}`, { exact: true })).toBeVisible();
+      await screen.unmount();
+    }
+  });
+
+  it('does not say that ways open again when nothing is closed yet', async () => {
+    const planned = { state: 'coming', startsAt: `${YEAR}-02-05T00:00:00.000Z` } as const;
+    const started = { state: 'coming', startsAt: '2026-01-05T00:00:00.000Z' } as const;
+    const show2 = async (
+      first: Partial<WayfindingClosureDto>,
+      publishedVersionId: string | null,
+    ) => {
+      api.listWayfindingClosures.mockResolvedValue({
+        items: [
+          wayfindingClosure(1, first),
+          wayfindingClosure(2, { ...planned, connectorRefs: ['stairs'] }),
+        ],
+        startRefs: [],
+      });
+      const screen = await show('editor', true, { ...MAP, publishedVersionId });
+      await screen.getByTestId('wayfinding-closures-end-all').click();
+      return screen;
+    };
+    for (const [version, words] of [
+      [
+        MAP.publishedVersionId,
+        'None of these will be closed: visitors go on being sent all of these ways.',
+      ],
+      [
+        null,
+        'No version of this map is published, so phones are not affected. None of these will be closed: a screen that still shows this map goes on sending people all of these ways.',
+      ],
+    ] as const) {
+      const screen = await show2(planned, version);
+      await expect.element(screen.getByText(words, { exact: true })).toBeVisible();
+      await screen.unmount();
+    }
+    // One whose start has passed since the list was read is closed, whatever the list says.
+    const AGAIN = 'are sent all of these ways again at once';
+    const screen = await show2(started, MAP.publishedVersionId);
+    const dialog = screen.getByTestId('wayfinding-end-all-closures-dialog');
+    await expect.element(dialog).toMatchTextContent(AGAIN);
+    await screen.unmount();
+    // Also one that starts while the window is open.
+    const soon = new Date(Date.now() + 3_600_000).toISOString();
+    await show2({ ...planned, startsAt: soon }, MAP.publishedVersionId);
+    await expect.element(dialog).toMatchTextContent('None of these will be closed');
+    const lines = dialog.getByRole('listitem');
+    await expect.element(lines.first()).toMatchTextContent('(to come)');
+    const wall = Date.now.bind(Date);
+    const later = vi.spyOn(Date, 'now').mockImplementation(() => wall() + 7_200_000);
+    try {
+      await expect.element(dialog).toMatchTextContent(AGAIN);
+      await expect.element(lines.first()).not.toMatchTextContent('(to come)');
+      await expect.element(lines.last()).toMatchTextContent('(to come)');
+    } finally {
+      later.mockRestore();
+    }
+  });
+
+  it('says that ways in force open again on a computer whose clock is slow too', async () => {
+    const startsAt = new Date(Date.now() - 60_000).toISOString();
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1, { startsAt }), wayfindingClosure(2, { startsAt })],
+      startRefs: [],
+    });
+    const wall = Date.now.bind(Date);
+    const slow = vi.spyOn(Date, 'now').mockImplementation(() => wall() - 120_000);
+    try {
+      const screen = await show();
+      await screen.getByTestId('wayfinding-closures-end-all').click();
+      const dialog = screen.getByTestId('wayfinding-end-all-closures-dialog');
+      await expect.element(dialog).toMatchTextContent('End them only when every way can be used.');
+      await expect.element(dialog).not.toMatchTextContent('None of these will be closed');
+    } finally {
+      slow.mockRestore();
+    }
   });
 
   it('names those that did not end, and tries only them again', async () => {

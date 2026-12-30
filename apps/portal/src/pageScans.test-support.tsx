@@ -363,6 +363,7 @@ export function serveOrganisation(): void {
     current: 1,
     older: 1,
     olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
+    screens: ['Hall screen', 'Lobby screen'],
   });
   vi.mocked(api.listWayfindingClosures).mockResolvedValue({
     items: [

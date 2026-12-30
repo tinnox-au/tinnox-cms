@@ -791,6 +791,25 @@ export const closureScreensNote = (held: boolean): Guided =>
     ? { ...CLOSURE_SCREENS_NOTE, fact: `${SCREENS_ON_HOLD} ${CLOSURE_SCREENS_NOTE.fact}` }
     : CLOSURE_SCREENS_NOTE;
 
+const noOtherContent = (screens: string): string =>
+  `${READ_ONLY_SO} ${screens} cannot be given other content now.`;
+
+/** Of screens that keep a map which is deleted, for a member who deletes it (`map.write`). */
+export const giveOtherContent = (screens: string): GuidedByLicence => ({
+  fact: '',
+  action: `Give ${screens} other content.`,
+  whileReadOnly: noOtherContent(screens),
+});
+
+const SIGN_THERE = 'If a screen still shows this map, put a sign where the way is closed';
+
+/** Why nothing can be closed on a map with no published version, for `map.write` too. */
+export const closingUnpublished = (held: boolean): GuidedByLicence => ({
+  fact: `Nothing can be closed until a version is published.${held ? ` ${SCREENS_ON_HOLD}` : ''}`,
+  action: `${SIGN_THERE} and give the screen other content.`,
+  whileReadOnly: `${SIGN_THERE}. ${noOtherContent('the screen')}`,
+});
+
 /** Under a link's address, in the code dialog: who may stop the link (`map.link`, remove). */
 export const LINK_ADDRESS_KEY: Guided = {
   fact: 'Share the address only where the code may be seen.',

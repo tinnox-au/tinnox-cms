@@ -571,6 +571,28 @@ function countsOf(map: {
   };
 }
 
+/** The places of a public part, level by level and then by name. */
+export function publicPlaces({
+  levels,
+  places,
+}: Pick<CheckedWayfindingMap['map'], 'levels' | 'places'>): PublicPlace[] {
+  const levelName = new Map(
+    levels.features.map((level) => [level.properties.ref, level.properties.name]),
+  );
+  return places.features
+    .map((place) => ({
+      ref: place.properties.ref,
+      name: place.properties.name,
+      level: levelName.get(place.properties.level) ?? place.properties.level,
+      levelRef: place.properties.level,
+      code: place.properties.code ?? null,
+      kind: place.properties.kind,
+    }))
+    .sort(
+      (a, b) => a.level.localeCompare(b.level, 'en-AU') || a.name.localeCompare(b.name, 'en-AU'),
+    );
+}
+
 /** The public part of a checked map, as the publish derives it, with what is left out. */
 export function publicPreview(
   checked: CheckedWayfindingMap,
@@ -586,21 +608,7 @@ export function publicPreview(
   const shown = countsOf(part);
   const hidden = { ...all };
   for (const layer of WAYFINDING_V2_LAYERS) hidden[layer] = all[layer] - shown[layer];
-  const levelName = new Map(
-    part.levels.features.map((level) => [level.properties.ref, level.properties.name]),
-  );
-  const places = part.places.features
-    .map((place) => ({
-      ref: place.properties.ref,
-      name: place.properties.name,
-      level: levelName.get(place.properties.level) ?? place.properties.level,
-      levelRef: place.properties.level,
-      code: place.properties.code ?? null,
-      kind: place.properties.kind,
-    }))
-    .sort(
-      (a, b) => a.level.localeCompare(b.level, 'en-AU') || a.name.localeCompare(b.name, 'en-AU'),
-    );
+  const places = publicPlaces(part);
   const reach = reachability
     .filter((report) => report.scope === 'public' && report.places > 0)
     .map(({ profile, places: served, connected }) => ({ profile, places: served, connected }));
