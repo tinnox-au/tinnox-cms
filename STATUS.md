@@ -1362,6 +1362,7 @@ from: CMS-206
 - 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; staff may mark a walk step-free and an Admin or Owner confirms each; the 'someone walked it' answer is asked, not stored.
 - 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or that place is hidden on purpose.
 - 30 Dec: Michael accepted ('Accept all four'): up to ten walks newly marked step-free on a floor are confirmed one by one; with more than ten, one tick covers that floor, with those walks listed and highlighted on the drawing.
+- 30 Dec: Also accepted: a publish that takes the last way not closed now to a defibrillator, first aid point or assembly point is allowed after a warning of its own with a separate confirmation, which the server checks too.
 
 ### CMS-225
 from: CMS-206
