@@ -443,7 +443,10 @@ describe('what is closed (CMS-168)', () => {
     at.glass.finger = true;
     at.driver.hear(SHORT, 'some_closed');
     at.glass.finger = false;
+    const { length } = at.drawn;
     at.act(action);
+    // Once: a second drawing would be a change, after which the next press does nothing.
+    expect(at.drawn).toHaveLength(length + 1);
     expect(metres(at)).toBeGreaterThan(Number(short));
     // This way is the first the visitor sees of that choice: nothing on it has changed.
     expect(at.drawn.at(-1)).not.toHaveProperty('changed');

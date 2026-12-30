@@ -184,31 +184,93 @@ describe('the line about closed paths, in a box about as wide as it is high', ()
       code: 'x',
       directoryNotListed: 30,
     }),
+    'more of both': viewOf([AED_BY_STEPS, ...SHOPS], {
+      code: 'x',
+      emergencyNotListed: 4,
+      directoryNotListed: 30,
+    }),
   };
-  it.each([600, 1080, 2160])(
-    'cuts nothing that is whole without it, %i px high',
-    async (height) => {
-      let whole = 0;
-      for (const font of ['Arial', 'Verdana']) {
-        for (const part of [0.9, 0.97, 1, 1.03, 1.06, 1.1, 1.14]) {
-          for (const [name, view] of Object.entries(views)) {
-            const { drawn, host, all } = await mount(view, Math.round(part * height), height, font);
-            if (cutOff(all) === '') {
-              whole += 1;
-              for (const notice of NOTICES) {
-                drawn.update(view, notice);
-                expect(cutOff(all), `${font}, ${String(part)}, ${name}, ${notice}`).toBe('');
-              }
+  const near = (height: number) =>
+    [0.9, 0.97, 1, 1.03, 1.06, 1.1, 1.14].map((part) => [Math.round(part * height), height]);
+  it.each([
+    ['600 px high', near(600)],
+    ['1080 px high', near(1080)],
+    ['2160 px high', near(2160)],
+    // Here the map can give just what is short, but for the rounding of what is measured.
+    [
+      'at the limit',
+      [360, 396, 538, 576, 1128, 1168, 1172, 1220].flatMap((width) => [
+        [width, width],
+        [width, width + 24],
+        [width, width + 25],
+        [width, width + 31],
+      ]),
+    ],
+  ])('cuts nothing that is whole without it, %s', async (_where, boxes) => {
+    let whole = 0;
+    for (const font of ['Arial', 'Verdana']) {
+      for (const [width = 0, height = 0] of boxes) {
+        for (const [name, view] of Object.entries(views)) {
+          const { drawn, host, all } = await mount(view, width, height, font);
+          if (cutOff(all) === '') {
+            whole += 1;
+            for (const notice of NOTICES) {
+              drawn.update(view, notice);
+              expect(cutOff(all), `${font}, ${String([width, height])}, ${name}, ${notice}`).toBe(
+                '',
+              );
             }
-            drawn.dispose();
-            host.remove();
           }
+          drawn.dispose();
+          host.remove();
         }
       }
-      // Most are whole without it, or this would hold nothing.
-      expect(whole).toBeGreaterThan(30);
-    },
-  );
+    }
+    // Most are whole without it, or this would hold nothing.
+    expect(whole).toBeGreaterThan(30);
+  });
+});
+
+describe('what the map gives for the line', () => {
+  it('is what the list is short and no more, and without the line what it is today', async () => {
+    const view = viewOf([AED_BY_STEPS, ...SHOPS], {
+      code: 'x',
+      emergencyNotListed: 4,
+      directoryNotListed: 30,
+    });
+    for (let side = 1000; side <= 1400; side += 4) {
+      const { drawn, host, all } = await mount(view, side, side, 'Arial');
+      const own = Math.round(side * 0.58);
+      const gives = () => own - box(all('map')[0]).height;
+      const name = `${String(side)} px`;
+      // 15% of its height at most, as section 6.5 of the plan says of a square screen.
+      const today = gives();
+      expect(today, name).toBeLessThanOrEqual(0.15 * own);
+      for (const notice of NOTICES) {
+        drawn.update(view, notice);
+        const line = box(all('paths')[0]).height + side / 100 + 2;
+        expect(gives(), `${name}, ${notice}`).toBeLessThanOrEqual(0.15 * own + line + 1);
+      }
+      drawn.update(view, null);
+      expect(gives(), name).toBe(today);
+      drawn.dispose();
+      host.remove();
+    }
+  });
+
+  it('is drawn again for each size of the box, also for one it had before', async () => {
+    const { host, written } = await mount(viewOf(SHOPS), 1000, 1000);
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const before = written();
+    for (const [width, isSame] of [
+      [700, false],
+      [1000, true],
+    ] as const) {
+      host.style.setProperty('width', `${String(width)}px`);
+      await settled();
+      expect(written() === before, String(width)).toBe(isSame);
+    }
+  });
 });
 
 describe('a directory that changes on the glass', () => {

@@ -225,7 +225,8 @@ function drawScreen(
     directory.stop();
     let layout = screenLayout(width, height);
     place(layout);
-    const line = said === null ? 0 : paths.offsetHeight + layout.u;
+    // Two pixels over: what is short and the line are measured in whole ones.
+    const line = said === null ? 0 : paths.offsetHeight + layout.u + 2;
     const giving = givingLayout(width, height, directory.measure(layout.u), line);
     if (giving !== null) {
       layout = giving;
