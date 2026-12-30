@@ -8456,8 +8456,8 @@
         },
         {
           "file": "packages/domain/src/wayfinding-route-v2.ts",
-          "find": "    const anchor = placeAnchor(rules, index);\n",
-          "replace": "    const anchor = placeAnchor(rules, index);\n    asked.set(index, anchor);\n"
+          "find": "    const anchor = placeAnchor(rules, index, doors?.paths[index]);\n",
+          "replace": "    const anchor = placeAnchor(rules, index, doors?.paths[index]);\n    asked.set(index, anchor);\n"
         }
       ],
       "tests": [
@@ -8466,8 +8466,8 @@
           "title": "[B29.2] what a map keeps from one visit to the next"
         }
       ],
-      "failedOn": "2026-12-26",
-      "digest": "7544c86f7bb09f8c84bc873c98e76d81be8d3bbe7cff5dbe9c0be097de0a0823"
+      "failedOn": "2026-12-31",
+      "digest": "515a829108017cd3315edb58d19b8285771326999ba09e15e313da0f1bad2a39"
     },
     {
       "id": "kiosk-idle-never-ends",
@@ -9658,7 +9658,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] refuses a count of walks without a reference that is short of them all"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "c992a779a59b40ba979d9f947fe1c162af4a53dae54cd6c33b471fe38a0cac8e"
     },
     {
       "id": "publish-connectors-not-asked",
@@ -9713,7 +9715,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] refuses one nobody can walk to whatever was confirmed: its way lost, or never drawn"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "29e764c673ba0f01786183ac11c137f8d32667a97a8510a5a27607dab429f7fd"
     },
     {
       "id": "publish-no-way-unknown-let-through",
@@ -9730,7 +9734,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] refuses at once one whose ways nobody can work out, on a map as crowded as the checker lets through"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "72ee06df60e456caf5c3c6e7984b07e53bc93ccee5601d6ba62d9a69e5fdc917"
     },
     {
       "id": "publish-closed-off-not-asked",
@@ -9749,7 +9755,7 @@
         }
       ],
       "failedOn": "2026-12-31",
-      "digest": "429845cebb7d245428b2c3ba0389a9a2cc3642fcbf42f0fe01102f82fc22838a"
+      "digest": "ee8aa92f7870b1844c2536af74d026f8e252112a22951d67147665e3b0857eaa"
     },
     {
       "id": "publish-withdrawn-compares-with-nothing",
