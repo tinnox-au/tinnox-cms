@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  hiddenTicked,
   pruneSelection,
   selectedRows,
   selectRange,
@@ -70,5 +71,12 @@ describe('selection', () => {
       { id: 'a' },
       { id: 'c' },
     ]);
+  });
+
+  it('lists the ticked rows a search hides, and one unticked since the search changed', () => {
+    const id = (row: string) => row;
+    expect(hiddenTicked(PAGE, ['b'], new Set(['a', 'b', 'd']), new Set(), id)).toEqual(['a', 'd']);
+    expect(hiddenTicked(PAGE, ['b'], new Set(['d']), new Set(['a', 'd']), id)).toEqual(['a', 'd']);
+    expect(hiddenTicked(PAGE, PAGE, new Set(PAGE), new Set(PAGE), id)).toEqual([]);
   });
 });

@@ -19,6 +19,7 @@ const {
   deleteLayout,
   listDisplays,
   listDisplayStatuses,
+  listTags,
   patchDisplay,
 } = vi.hoisted(() => ({
   listLayouts: vi.fn<() => Promise<LayoutDto[]>>(),
@@ -27,6 +28,7 @@ const {
   deleteLayout: vi.fn<(id: string) => Promise<void>>(),
   listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
   listDisplayStatuses: vi.fn<() => Promise<[]>>(),
+  listTags: vi.fn<() => Promise<[]>>(() => Promise.resolve([])),
   patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
 }));
 vi.mock('../../api/index.ts', () => ({
@@ -37,6 +39,7 @@ vi.mock('../../api/index.ts', () => ({
     deleteLayout,
     listDisplays,
     listDisplayStatuses,
+    listTags,
     patchDisplay,
   },
 }));

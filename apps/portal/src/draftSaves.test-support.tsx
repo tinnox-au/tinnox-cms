@@ -808,6 +808,7 @@ const ASSIGNED_ID = { playlist: 'assignedPlaylistId', layout: 'assignedLayoutId'
 function serveScreenPicker(held: HeldReads<unknown>) {
   vi.mocked(api.listDisplays).mockResolvedValue([DISPLAY]);
   vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+  vi.mocked(api.listTags).mockResolvedValue([]);
   vi.mocked(api.patchDisplay).mockImplementation(
     (...args) => held.read(...args) as Promise<DisplayDto>,
   );

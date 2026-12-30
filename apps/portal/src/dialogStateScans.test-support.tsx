@@ -629,6 +629,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'pages of a document item':
     "It changes the editor's draft only; the playlist is saved, in its states, by the editor.",
   'screen picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'screen picker dialog, ticked screens outside the search':
+    'A picker: it reads, and the page sends what is chosen.',
   'playlist picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'schedule picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'layout picker dialog': 'A picker: it reads, and the page sends what is chosen.',
@@ -651,6 +653,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'Not scanned: the failure of the move (patchMedia) and of its new folder.',
   'push dialog (plan)': 'Not scanned: the push dialog after a refused or lost push.',
   'push dialog (a parked screen)':
+    'Not scanned: the push dialog after a refused or lost push, as for its plan scan.',
+  'push dialog, ticked screens outside the search':
     'Not scanned: the push dialog after a refused or lost push, as for its plan scan.',
   'revoke player dialog':
     'Not scanned: held (its `busy` prop); the page owns the write and its notice.',

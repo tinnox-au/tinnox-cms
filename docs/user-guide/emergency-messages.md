@@ -11,7 +11,7 @@ Choose what people will see, where it will appear and when it will end.
 1. On **Dashboard**, select **Send emergency message**. Check the starting choices carefully. **Emergency** and **All screens** are selected when the form opens.
 2. Under **Severity**, choose **Emergency** for danger to people, **Warning** for a hazard or disruption, or **Notice** for information people need now.
 3. Enter a **Heading** on one line, up to 60 characters. Add a **Message** if needed. You can use up to 280 characters and two line breaks. Read the **Preview**.
-4. Under **Screens**, select **Choose screens** to limit the message. Use **Search screens** and tick the intended names. Leave **All screens** selected only if you mean every screen in the organisation, including any added while the message is active.
+4. Under **Screens**, select **Choose screens** to limit the message. Use **Search screens** and tick the intended names. Check **Outside this search** too: ticked screens listed there get the message as well. Leave **All screens** selected only if you mean every screen in the organisation, including any added while the message is active.
 5. Set **Ends after**. The form starts at **1 hour**. Select **Review**.
 
 ## Check and send
