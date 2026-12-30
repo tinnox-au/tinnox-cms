@@ -136,6 +136,7 @@ export function startApp(deps: AppDependencies): void {
   const destinationDetail = requireElement('destination-detail', HTMLSpanElement);
   const swap = requireElement('swap', HTMLButtonElement);
   const swapIcon = requireElement('swap-icon', HTMLSpanElement);
+  const statusPanel = requireElement('status-panel', HTMLElement);
   const status = requireElement('status', HTMLParagraphElement);
   const statusDetail = requireElement('status-detail', HTMLParagraphElement);
   const emergencyCall = requireElement('emergency-call', HTMLParagraphElement);
@@ -644,7 +645,7 @@ export function startApp(deps: AppDependencies): void {
     tryAgain.hidden = key !== 'try_again';
     tryAgain.addEventListener('click', deps.restart);
     // The sentence is the whole page: no status line that points at a list, and no position buttons.
-    requireElement('status-panel', HTMLElement).hidden = true;
+    statusPanel.hidden = true;
     requireElement('actions', HTMLElement).hidden = true;
   };
 
@@ -653,6 +654,24 @@ export function startApp(deps: AppDependencies): void {
     warningSummary.textContent = `${lines.length} warning${lines.length === 1 ? '' : 's'} about the map`;
     warningList.replaceChildren(findingList(lines));
     warnings.hidden = false;
+  };
+
+  /**
+   * After the stop's picker: the focus on `field`, or on "Where are you?" when that is open again,
+   * with what was said and the map above it in sight. Its heading opens no keyboard.
+   */
+  const focusAfterStop = (field: HTMLButtonElement) => {
+    if (opened !== 'start') {
+      field.focus();
+      return;
+    }
+    const heading = requireElement('start-heading', HTMLHeadingElement);
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    // The page on a phone, the sheet beside the map on a wide screen; the heading at the least.
+    statusPanel.scrollIntoView({ block: 'start' });
+    mapPanel.scrollIntoView({ block: 'start' });
+    heading.scrollIntoView({ block: 'nearest' });
   };
 
   /** Opens a picker (or closes it, when it is the one open) and moves the focus into it. */
@@ -665,7 +684,7 @@ export function startApp(deps: AppDependencies): void {
     const picker =
       which === 'start' ? startPicker : which === 'stop' ? stopPicker : destinationPicker;
     if (pickerShown(opened, state) === which) picker?.focus(which === 'stop');
-    else if (which === 'stop') addStop.focus();
+    else if (which === 'stop') focusAfterStop(addStop);
   };
 
   /**
@@ -684,10 +703,16 @@ export function startApp(deps: AppDependencies): void {
     trip.scrollIntoView({ block: 'start' });
   };
 
-  const closePicker = (field: HTMLButtonElement, next: Picking | null = null) => {
-    opened = next;
+  const closePicker = (field: HTMLButtonElement) => {
+    opened = null;
     render();
     field.focus();
+  };
+
+  const closeStopPicker = (field: HTMLButtonElement) => {
+    opened = stillAsked();
+    render();
+    focusAfterStop(field);
   };
 
   /**
@@ -706,9 +731,9 @@ export function startApp(deps: AppDependencies): void {
       if (state.stopEdit === null) afterChoice(destinationField);
       else {
         const field = afterEditButton();
-        closePicker(field, stillAsked());
+        closeStopPicker(field);
         // Keep the other stops and Next stop in sight above the last Remove button.
-        if (field !== addStop) field.scrollIntoView({ block: 'end' });
+        if (field !== addStop && opened === null) field.scrollIntoView({ block: 'end' });
       }
     } else {
       dispatch({ type: 'destination_chosen', ref });
@@ -716,33 +741,50 @@ export function startApp(deps: AppDependencies): void {
     }
   };
 
+  interface Tap {
+    readonly event: MouseEvent;
+    readonly onStops: boolean;
+  }
+  let click: Tap | null = null;
+  /** The last click that did something: the first tap of a double tap, if one follows. */
+  let tapped: Tap | null = null;
+  /** A click on the map does something when it chooses a place. */
+  const chooseOnMap = (ref: string) => {
+    const before = state;
+    choosePlace(ref);
+    if (state !== before) tapped = click;
+  };
+
   startField.addEventListener('click', () => openPicker('start'));
   destinationField.addEventListener('click', () => openPicker('destination'));
   addStop.addEventListener('click', () => openPicker('stop'));
-  // A press on Next stop or Remove moves other buttons under the finger and the focus, so what is
-  // left of a double tap or of a held key would press one of those too. An iPhone counts each tap
-  // as a first one: the time and the place tell. A click that a key or a script made has no place.
-  let tapped: { readonly event: MouseEvent; readonly onStops: boolean } | null = null;
+  // A press on Next stop or Remove moves other buttons under the finger and the focus, and one
+  // elsewhere can bring these two there, so what is left of a double tap or of a held key would
+  // press again. An iPhone counts each tap as a first one: the time and the place tell. A click
+  // that a key or a script made has no place.
   document.addEventListener(
     'click',
     (event) => {
       if (event.detail === 0) return;
-      const last = tapped;
+      const control =
+        event.target instanceof Element
+          ? event.target.closest('button, a, summary, label, input')
+          : null;
       // Read now: the press takes a Remove button off the page.
-      const onStops =
-        event.target instanceof Element &&
-        event.target.closest('#next-stop, #stops button') !== null;
-      tapped = { event, onStops };
+      const onStops = control?.matches('#next-stop, #stops button') ?? false;
       if (
-        last !== null &&
-        (last.onStops || onStops) &&
-        event.timeStamp - last.event.timeStamp < DOUBLE_TAP_MS &&
-        Math.hypot(event.clientX - last.event.clientX, event.clientY - last.event.clientY) <
+        tapped !== null &&
+        (tapped.onStops || onStops) &&
+        event.timeStamp - tapped.event.timeStamp < DOUBLE_TAP_MS &&
+        Math.hypot(event.clientX - tapped.event.clientX, event.clientY - tapped.event.clientY) <
           DOUBLE_TAP_PX
       ) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        return;
       }
+      click = { event, onStops };
+      if (control !== null) tapped = click;
     },
     true,
   );
@@ -815,7 +857,7 @@ export function startApp(deps: AppDependencies): void {
       listed: site.stopChoices,
       onChoose: choosePlace,
       onNearest,
-      onClose: () => closePicker(addStop, stillAsked()),
+      onClose: () => closeStopPicker(addStop),
     });
     stopPicker.setClosable(true);
     stopHost.replaceChildren(stopPicker.element);
@@ -900,7 +942,7 @@ export function startApp(deps: AppDependencies): void {
       recentre.disabled = true;
     };
     try {
-      mapView = deps.createMapView(mapContainer, checked, choosePlace, {
+      mapView = deps.createMapView(mapContainer, checked, chooseOnMap, {
         logos: link === null,
         onFailed: withoutMap,
       });

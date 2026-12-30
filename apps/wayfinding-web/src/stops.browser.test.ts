@@ -96,6 +96,12 @@ async function byGps(values: string, overrides: Partial<AppDependencies> = {}) {
 }
 /** Until the next press is no part of a double tap. */
 const aMoment = () => new Promise((resolve) => setTimeout(resolve, 600));
+/** "Where are you?" is open again and in sight, its heading has the focus, and no keyboard opens. */
+const asked = () => {
+  expect(shown('stop-picker')).toBe(false);
+  expect(shown('start-picker')).toBe(true);
+  focused(byId('start-heading'));
+};
 const OFF_PATHS = [135.02, -30.02] as const;
 
 stopPagesAfterEach();
@@ -327,19 +333,6 @@ describe('the list under the route status', () => {
         .click();
     }
     for (const name of later) addStop(name);
-    // The first tap was on something else, such as a place in the picker that then closed.
-    const tapAt = { bubbles: true, cancelable: true, detail: 1, clientX: 100, clientY: 100 };
-    await aMoment();
-    byId('status').dispatchEvent(new MouseEvent('click', tapAt));
-    byId('remove-stop-1').dispatchEvent(new MouseEvent('click', tapAt));
-    expect(list()).toEqual([first, ...later]);
-    // Elsewhere on the screen it is a press of its own, however soon.
-    byId('remove-stop-4').dispatchEvent(new MouseEvent('click', { ...tapAt, clientY: 200 }));
-    expect(list()).toEqual([first, ...later.slice(0, 3)]);
-    // The page moved another button under the finger: the second tap is not a press of that.
-    byId('add-stop').dispatchEvent(new MouseEvent('click', { ...tapAt, clientY: 200 }));
-    expect(shown('stop-picker')).toBe(false);
-    addStop('Food Court');
     byId('remove-stop-1').focus();
     await userEvent.keyboard('{Enter>4/}');
     expect(list()).toEqual([first, ...later.slice(1)]);
@@ -352,6 +345,48 @@ describe('the list under the route status', () => {
     expect(list()).toEqual(['Food Court', 'Bean Theory']);
     focused(byId('destination-field'));
     expect(shown('destination-picker')).toBe(false);
+  });
+
+  it('starts a double tap only with a press that did something', async () => {
+    await withoutMap();
+    for (const name of later) addStop(name);
+    /** A tap on an element, at this time and height of the screen. */
+    const tapOn = (id: string, at: number, clientY = 100) => {
+      const click = { bubbles: true, cancelable: true, detail: 1, clientX: 100, clientY };
+      const event = new MouseEvent('click', click);
+      Object.defineProperty(event, 'timeStamp', { value: at });
+      byId(id).dispatchEvent(event);
+    };
+    // Beside the button, on the row and on empty space: nothing happened, so the next one counts.
+    tapOn('stop-name-4', 1000);
+    tapOn('stops', 1100);
+    tapOn('status', 1200);
+    tapOn('remove-stop-4', 1300);
+    expect(names()).toEqual([first, ...later.slice(0, 3)]);
+    // The second and third tap are not a press of what comes under the finger, whatever it is.
+    tapOn('remove-stop-3', 1450);
+    tapOn('add-stop', 1600);
+    expect(names()).toEqual([first, ...later.slice(0, 3)]);
+    expect(shown('stop-picker')).toBe(false);
+    // One that did not count does not start the time again.
+    tapOn('remove-stop-3', 1850);
+    expect(names()).toEqual([first, 'Orbit Toys', 'Bean Theory']);
+    // Elsewhere on the screen it is a press of its own, however soon.
+    tapOn('remove-stop-2', 1900, 200);
+    expect(names()).toEqual([first, 'Orbit Toys']);
+    // A press on another control can bring one of the two buttons under the finger.
+    for (const [button, at] of [
+      ['next-stop', 3000],
+      ['remove-stop-1', 4000],
+    ] as const) {
+      tapOn('add-stop', at);
+      expect(shown('stop-picker')).toBe(true);
+      tapOn(button, at + 100);
+      expect(names()).toEqual([first, 'Orbit Toys']);
+      byId('add-stop').click();
+    }
+    tapOn('next-stop', 5000);
+    expect(byId('destination-name').textContent).toBe('Orbit Toys');
   });
 
   it('announces each removal even when two different places have the same name', async () => {
@@ -469,13 +504,12 @@ describe('on the way to a stop', () => {
     byId('add-stop').click();
     expect(shown('start-picker')).toBe(false);
     await button('Close').click();
-    expect(shown('start-picker')).toBe(true);
-    focused(byId('add-stop'));
+    asked();
     byId('add-stop').click();
     byId('add-stop').click();
-    expect(shown('start-picker')).toBe(true);
+    asked();
     addStop('Orbit Toys');
-    focused(byId('add-stop'));
+    asked();
     expect(message()).toBe('Added Orbit Toys.');
     expect(shown('stop-picker')).toBe(false);
     expect(shown('start-picker')).toBe(true);
@@ -483,12 +517,16 @@ describe('on the way to a stop', () => {
     // The fifth stop, after which no more can be added, brings it back as well.
     for (const name of ['Gwindle Gifts', 'Food Court', 'Bright Pharmacy']) addStop(name);
     expect(shown('add-stop')).toBe(false);
-    expect(shown('start-picker')).toBe(true);
+    asked();
     for (const name of ['Gwindle Gifts', 'Food Court', 'Bright Pharmacy']) {
       const row = names().indexOf(name);
       byId(`remove-stop-${row}`).click();
     }
     expect(shown('start-picker')).toBe(true);
+    byId('add-stop').click();
+    await tap(map, 'Bright Pharmacy');
+    asked();
+    byId('remove-stop-2').click();
     await tap(map, 'Bean Theory');
     expect(byId('start-name').textContent).toBe('Bean Theory');
     expect(names()).toEqual([first, 'Orbit Toys']);
@@ -498,7 +536,45 @@ describe('on the way to a stop', () => {
     byId('add-stop').click();
     await button('Close').click();
     expect(shown('start-picker')).toBe(false);
+    focused(byId('add-stop'));
   }, 30_000);
+
+  it.each([
+    [375, 667, 100, true],
+    [390, 844, 100, true],
+    [320, 568, 100, true],
+    [320, 480, 150, true],
+    [375, 667, 100, false],
+    [320, 640, 150, false],
+    [1280, 800, 100, true],
+  ])(
+    'brings the question into sight at %i by %i, text at %i per cent, with a map: %s',
+    async (width, height, size, withMap) => {
+      await page.viewport(width, height);
+      document.documentElement.style.fontSize = `${size}%`;
+      document.body.style.fontFamily = "Verdana, 'DejaVu Sans', sans-serif";
+      const values = `&to=${refOf(first)}`;
+      if (withMap) await openCentre(values);
+      else await withoutMap({}, LINK, values);
+      const said = new MutationObserver(() => undefined);
+      said.observe(byId('stop-message'), { childList: true });
+      for (const name of later) {
+        addStop(name);
+        asked();
+        expect(inSight(byId('stop-message'))).toBe(true);
+        const lines = said.takeRecords().filter(({ addedNodes }) => addedNodes.length > 0);
+        expect(lines).toHaveLength(1);
+        // At 480 high with large letters the question and what was said leave no room for the map.
+        if (withMap && height > 480) {
+          const map = byId('map').getBoundingClientRect();
+          const [top, bottom] = [Math.max(0, map.top), Math.min(innerHeight, map.bottom)];
+          expect(bottom - top).toBeGreaterThan(map.height * 0.6);
+        }
+      }
+      said.disconnect();
+    },
+    30_000,
+  );
 
   it('offers removal instead of Next stop when all lifts are closed on a step-free route', async () => {
     const connectorRefs = LINK.checked.map.connectors.features
@@ -643,7 +719,15 @@ describe('on the way to a stop', () => {
   it('adds with a map tap, keeps the map still on removal, replaces from the map and gives an emergency priority', async () => {
     const map = await openCentre(route);
     byId('add-stop').click();
+    let pressed: MouseEvent | null = null;
+    document.addEventListener('click', (event) => (pressed = event), { capture: true, once: true });
     await tap(map, 'Orbit Toys');
+    expect(names()).toEqual([first, 'Orbit Toys']);
+    // The second tap of a double tap on the map, with a Remove button now under the finger.
+    const { clientX, clientY, timeStamp } = pressed as unknown as MouseEvent;
+    const again = new MouseEvent('click', { bubbles: true, detail: 1, clientX, clientY });
+    Object.defineProperty(again, 'timeStamp', { value: timeStamp + 100 });
+    byId('remove-stop-1').dispatchEvent(again);
     expect(names()).toEqual([first, 'Orbit Toys']);
     focused(byId('add-stop'));
     addStop('Bean Theory');
