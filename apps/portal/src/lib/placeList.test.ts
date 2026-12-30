@@ -1,16 +1,20 @@
+import { WayfindingMapV2Schema } from '@tinnox/contracts';
+import * as domain from '@tinnox/domain';
 import type { WayfindingPlaceListMatch } from '@tinnox/domain';
 import {
   applyWayfindingPlaceEdits,
   WAYFINDING_PLACE_LIST_LIMITS,
   writeWayfindingPlaceList,
 } from '@tinnox/domain';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { inventedMap, withRoom } from '../features/wayfinding/wayfinding.test-support.ts';
 import {
+  changesEmergency,
   editsOf,
   PLACE_LIST_NOT_UTF8,
   PLACE_LIST_TOO_LARGE,
   PLACE_LIST_UNREADABLE,
+  placeListKey,
   placeListSummary,
   readPlaceFile,
   readPlaceText,
@@ -281,6 +285,67 @@ describe('new places in a list', () => {
     expect(
       placeListSummary(read('Name,Use,Lat,Lon\nRoom,office,-30.00001,135.00001'), all),
     ).toEqual(['1 new place.']);
+  });
+
+  it('says when a kept row makes a place an emergency place, or stops it being one', () => {
+    const map = WayfindingMapV2Schema.parse(inventedMap());
+    const gate = map.places.features.find(({ properties }) => properties.ref === 'front-gate');
+    if (gate === undefined) throw new Error('the invented map has a front gate');
+    gate.properties.kind = 'aed';
+    const list = read(
+      'Ref,Name,Use\nkiosk,Desk,first aid\nfront-gate,Gate,gate',
+      checkForEditing(map).checked,
+    );
+    expect(list.map(changesEmergency)).toEqual([true, true]);
+    expect(placeListSummary(list, all).join(' ')).toContain(
+      '2 changes make places a defibrillator',
+    );
+    expect(placeListSummary(list, new Set(['3'])).join(' ')).toContain(
+      '1 change makes a place a defibrillator',
+    );
+    expect(placeListSummary(list, new Set()).join(' ')).not.toContain('defibrillator');
+    expect(read().some(changesEmergency)).toBe(false);
+  });
+
+  it('gives a new row a key of its own values, not of its row or message', () => {
+    type Add = Extract<WayfindingPlaceListMatch, { outcome: 'add' }>;
+    const toilet: Add = {
+      outcome: 'add',
+      row: 2,
+      level: 'Ground',
+      message: 'a',
+      to: {
+        level: 'ground',
+        position: [135, -30],
+        name: 'Toilet',
+        code: null,
+        kind: 'room',
+        audience: 'hidden',
+        hours: null,
+        category: null,
+      },
+    };
+    const others: Partial<Add['to']>[] = [{ level: 'l1' }, { kind: 'office' }, { code: 'Q-7' }];
+    for (const other of others) {
+      expect(placeListKey({ ...toilet, to: { ...toilet.to, ...other } })).not.toBe(
+        placeListKey(toilet),
+      );
+    }
+    expect(placeListKey({ ...toilet, row: 9, message: 'b' })).toBe(placeListKey(toilet));
+  });
+
+  it('reads a list without checking the whole map or logging anything', () => {
+    const check = vi.spyOn(domain, 'applyWayfindingPlaceEdits');
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined),
+    );
+    try {
+      expect(editsOf(read(), all)).toHaveLength(4);
+      expect(check).not.toHaveBeenCalled();
+      for (const log of logs) expect(log).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of [check, ...logs]) spy.mockRestore();
+    }
   });
 
   it('previews a name shared with a hidden addition exactly as at Save', () => {

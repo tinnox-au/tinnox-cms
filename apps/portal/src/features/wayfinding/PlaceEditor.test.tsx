@@ -35,6 +35,7 @@ import {
   wayfindingVersion,
   WID,
 } from './wayfinding.test-support.ts';
+import { MapFindings } from './MapFindings.tsx';
 import { WayfindingPlacesPage } from './WayfindingPlacesPage.tsx';
 
 const api = vi.hoisted(() => ({
@@ -1184,6 +1185,27 @@ describe('removing a place', () => {
       }
     });
   }
+});
+
+describe('a refused row on a phone', () => {
+  it('wraps a long place name, so that no sentence runs off the window', async () => {
+    const name = 'Centre for Innovation and Learning Meeting Room 3.02 North Wing';
+    const screen = await render(
+      <div style={{ inlineSize: '280px' }}>
+        <MapFindings
+          findings={[
+            { key: 'a', where: 'Row 2', feature: name, message: 'Too far.', code: null },
+            { key: 'b', where: 'Row 3', feature: 'Hall', message: 'Too far.', code: null },
+          ]}
+          label="What was refused"
+          tone="fault"
+          testId="refused"
+        />
+      </div>,
+    );
+    const list = screen.getByTestId('refused').element();
+    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
+  });
 });
 
 describe('a place saved from a CSV list', () => {

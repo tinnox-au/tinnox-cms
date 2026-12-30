@@ -12,6 +12,7 @@ import { useFileDrop } from '../../hooks/useFileDrop.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { pageInfo } from '../../lib/listView.ts';
 import {
+  changesEmergency,
   editsOf,
   PLACE_LIST_ACCEPT,
   PLACE_LIST_SEVERAL,
@@ -266,7 +267,11 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
       faults: [],
     });
     const views = found.map(viewOf);
-    setView(PLACE_LIST_VIEWS.find((choice) => views.includes(choice)) ?? 'same');
+    setView(
+      found.some(changesEmergency)
+        ? 'change'
+        : (PLACE_LIST_VIEWS.find((choice) => views.includes(choice)) ?? 'same'),
+    );
     setPage(1);
   };
 
@@ -530,7 +535,14 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
                               if (next.has(placeRowId(match))) out.delete(key);
                               else out.add(key);
                             }
-                            form.edit({ ...form.draft, kept: next, out, faults: [] });
+                            // A refused row that is still ticked is still refused, and stays named.
+                            const rows = new Set([...next].map((row) => `Row ${row}`));
+                            form.edit({
+                              ...form.draft,
+                              kept: next,
+                              out,
+                              faults: faults.filter(({ where }) => rows.has(where)),
+                            });
                           },
                           rowLabel: (match) => `row ${placeRowId(match)}, ${rowName(match)}`,
                         }

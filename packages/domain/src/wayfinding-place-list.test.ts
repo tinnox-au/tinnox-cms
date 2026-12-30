@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WAYFINDING_V2_PLACE_KINDS } from '@tinnox/contracts';
 import { at } from './wayfinding.test-support.ts';
 import * as checker from './wayfinding-check-v2.ts';
+import * as metres from './wayfinding-metres.ts';
 import * as editor from './wayfinding-place-edits.ts';
 import {
   matchWayfindingPlaceList,
@@ -538,6 +539,12 @@ describe('reading coordinates for new places', () => {
     });
   });
 
+  it('takes the guard mark off a western longitude too', () => {
+    expect(read("Name,Lat,Long\nA,'-30.00001,'-135.00010")).toEqual([
+      [2, { name: 'A', latitude: '-30.00001', longitude: '-135.00010' }],
+    ]);
+  });
+
   it('holds the coordinate cells to the same length and line limits', () => {
     const list = readWayfindingPlaceList(
       `Name,Lat,Long\nOne,${'1'.repeat(501)},1\nTwo,1,${'2'.repeat(501)}\nThree,"-30.\n0",135.0\nFour,1,${'3'.repeat(500)}`,
@@ -670,6 +677,7 @@ describe('adding places from a list', () => {
 
   it.each([
     ['no name', ',,L1,,,room', /name/i],
+    ['no name but a room code', ',,L1,Q-7,,room', /name/i],
     ['an invisible name', ',,L1,,\u200B,room', /visible/],
     ['a long name', `,,L1,,${'a'.repeat(121)},room`, /121 characters/],
     ['a long code', `,,L1,${'b'.repeat(33)},Studio,room`, /code.*32/i],
@@ -722,6 +730,10 @@ describe('adding places from a list', () => {
       map,
     );
     expect(rows[0]?.outcome === 'unmatched' && rows[0].message).toMatch(/more than one level/);
+    for (const row of [rows[0], rows[2]]) {
+      expect(row).toHaveProperty('message', expect.stringMatching(/level’s own reference/));
+      expect(row).not.toHaveProperty('message', expect.stringMatching(/[Uu]se the reference/));
+    }
     expect(rows[1]).toMatchObject({ outcome: 'add', to: { level: 'l1' } });
     expect(rows[2]?.outcome === 'unmatched' && rows[2].message).toMatch(/shortened the level/);
   });
@@ -786,6 +798,8 @@ describe('adding places from a list', () => {
     for (const row of rows.slice(0, 2))
       expect(row.outcome === 'refused' && row.message).toMatch(/already on the map/);
     expect(rows.slice(2).map(({ outcome }) => outcome)).toEqual(['add', 'add', 'add']);
+    const [coded] = additions(`,,GF,Z-9,Reception,room,${location(10.6, 3.6)}`);
+    expect(coded?.outcome === 'refused' && coded.message).toMatch(/already on the map/);
   });
 
   it('leaves out all sides of name or code collisions, independent of order and level', () => {
@@ -813,6 +827,76 @@ describe('adding places from a list', () => {
         expect(row.outcome === 'refused' && row.message).toMatch(/1 m/);
       for (const row of result.slice(3, 5))
         expect(row.outcome === 'refused' && row.message).toMatch(/room code/i);
+    }
+  });
+
+  it('holds two new namesakes to 1 m exactly', () => {
+    const pair = (apart: number) =>
+      additions(
+        `,,GF,,Desk,room,${location(5, 4)}`,
+        `,,GF,,Desk,room,${location(5 + apart, 4)}`,
+      ).map(({ outcome }) => outcome);
+    expect(pair(0.99)).toEqual(['refused', 'refused']);
+    expect(pair(1.01)).toEqual(['add', 'add']);
+  });
+
+  it('counts a room code of a row that is refused for another reason', () => {
+    const west = ',,L1,A7,West,room,-30.00001,135.00010';
+    for (const other of [
+      ',,L1,a7,East,aed,-30.00001,135.00012',
+      ',,L1,A7,East,room,-30.00001,135.00090',
+    ]) {
+      for (const rows of [additions(other, west), additions(west, other).toReversed()]) {
+        expect(rows.map(({ outcome }) => outcome)).toEqual(['refused', 'refused']);
+        expect('message' in (rows[0] ?? {}) && rows[0]).not.toHaveProperty(
+          'message',
+          expect.stringMatching(/room code/),
+        );
+        expect(rows[1]).toHaveProperty('message', expect.stringMatching(/room code/));
+      }
+    }
+  });
+
+  it('compares a new place with the name the same list gives a place that is there', () => {
+    const here = location(10, 3);
+    expect(
+      additions('reception,,,,Lobby,,,', `,,GF,,Lobby,room,${here}`).map(({ outcome }) => outcome),
+    ).toEqual(['change', 'refused']);
+    // The old name is free: the next upload finds the new place there.
+    expect(
+      additions('reception,,,,Lobby,,,', `,,GF,,Reception,room,${here}`).map(
+        ({ outcome }) => outcome,
+      ),
+    ).toEqual(['change', 'add']);
+  });
+
+  it('names an unknown room code when a row has no coordinates, whatever the columns', () => {
+    const [row] = additions(',,L1,1.0l,Hall,,,');
+    expect(row).toMatchObject({
+      outcome: 'unmatched',
+      message: 'No place on Level 1 has the room code “1.0l”.',
+    });
+  });
+
+  it('refuses thousands of rows outside a detailed outline without measuring it each time', () => {
+    const map = wayfindingV2Fixture();
+    const floor = map.levels.features.find(({ properties }) => properties.ref === 'l1');
+    const corners = 2_000;
+    const ring = Array.from({ length: corners }, (_, n) => {
+      const turn = (2 * Math.PI * n) / corners;
+      return at(20 + 20 * Math.cos(turn), 10 + 20 * Math.sin(turn));
+    });
+    if (floor !== undefined) floor.geometry.coordinates = [[...ring, metres.item(ring, 0)]];
+    const measured = vi.spyOn(metres, 'toMetres');
+    try {
+      const rows = match(
+        [COLUMNS, ...Array<string>(500).fill(`,,L1,,Far,room,${location(300, 300)}`)].join('\n'),
+        map,
+      );
+      expect(rows.every(({ outcome }) => outcome === 'refused')).toBe(true);
+      expect(measured.mock.calls.length).toBeLessThan(10_000);
+    } finally {
+      measured.mockRestore();
     }
   });
 

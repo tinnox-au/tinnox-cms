@@ -421,9 +421,12 @@ function indexOf(map: Map2) {
 
 /** The one level the row's building and level name, or why there is no one level. */
 function levelOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Level | string {
+  // A new place has no reference to use.
+  const isNew = Boolean(cells.latitude && cells.longitude);
+  const instead = 'Write the level’s own reference under Level, or add the place with Edit places.';
   const alike = shortened(cells.level, index.levelsOf);
   if (alike !== null) {
-    return `A spreadsheet may have shortened the level ${quote(cells.level)}: the map has ${alike}. Use the reference.`;
+    return `A spreadsheet may have shortened the level ${quote(cells.level)}: the map has ${alike}. ${isNew ? instead : 'Use the reference.'}`;
   }
   const [first, ...others] = index.levels.filter((level) => index.fits(level, cells));
   const [level, building] = [quote(cells.level), quote(cells.building)];
@@ -436,8 +439,8 @@ function levelOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Level | st
   if (others.length === 0) return first;
   if (cells.level === '') return 'The row does not say which level the place is on.';
   return cells.building === ''
-    ? `The map has more than one level ${level}. Fill in the building, or use the reference.`
-    : `${building} has more than one level ${level}. Use the reference.`;
+    ? `The map has more than one level ${level}. ${isNew ? `Fill in the building. ${instead}` : 'Fill in the building, or use the reference.'}`
+    : `${building} has more than one level ${level}. ${isNew ? instead : 'Use the reference.'}`;
 }
 
 /**
@@ -486,7 +489,7 @@ function placeOfRow(
   }
   const [first, ...others] = index.byCode.get(level.ref)?.get(textKey(cells.code)) ?? [];
   if (first === undefined) {
-    return coordinates
+    return cells.latitude || cells.longitude
       ? { newOn: level }
       : `No place on ${level.name} has the room code ${quote(cells.code)}.`;
   }
@@ -568,33 +571,32 @@ function addition(
   };
 }
 
-/** Compare only namesakes on one level, in the same local metres as the editor. */
+/** A name or a code on one level. A level reference never contains a space. */
+const levelKey = (level: string, text: string) => `${level} ${textKey(text)}`;
+
+/**
+ * Compare only namesakes on one level, in the same local metres as the editor. `codes`: how many
+ * rows would add a place with each code, also the rows that are refused for another reason.
+ */
 function withoutDuplicates(
   map: Map2,
   matches: WayfindingPlaceListMatch[],
+  codes: ReadonlyMap<string, number>,
 ): WayfindingPlaceListMatch[] {
   const added = matches.filter((match) => match.outcome === 'add');
   if (added.length === 0) return matches;
   const frame = localFrame(wayfindingMapCentre(map));
   const points = added.map(({ to }) => toMetres(frame, ...to.position));
   const byName = new Map<string, MetreGrid>();
-  const byCode = new Map<string, number>();
   const refused = new Map<number, string>();
-  // A level reference never contains a space.
-  const key = (level: string, text: string) => `${level} ${textKey(text)}`;
   for (const [i, { row, to }] of added.entries()) {
-    if (to.code !== null) {
-      const code = key(to.level, to.code);
-      const other = byCode.get(code);
-      if (other === undefined) byCode.set(code, row);
-      else {
-        const message =
-          'More than one new place has this room code on this level. Keep one or correct the codes.';
-        refused.set(row, message);
-        refused.set(other, message);
-      }
+    if (to.code !== null && (codes.get(levelKey(to.level, to.code)) ?? 0) > 1) {
+      refused.set(
+        row,
+        'More than one new place has this room code on this level. Keep one or correct the codes.',
+      );
     }
-    const name = key(to.level, to.name);
+    const name = levelKey(to.level, to.name);
     const grid = byName.get(name) ?? createMetreGrid(1);
     byName.set(name, grid);
     const point = item(points, i);
@@ -611,8 +613,16 @@ function withoutDuplicates(
     // Keep even refused rows in the comparison. A third row can match the second alone.
     grid.addPoint(point, i);
   }
+  // The name the list leaves the place with, or the same list adds one more the next time.
+  const renamed = new Map<string, string>();
+  for (const match of matches) {
+    if (match.outcome === 'change' && match.change.name !== undefined) {
+      renamed.set(match.place.ref, match.change.name);
+    }
+  }
   for (const { geometry, properties } of map.places.features) {
-    const grid = byName.get(key(properties.level, properties.name));
+    const name = renamed.get(properties.ref) ?? properties.name;
+    const grid = byName.get(levelKey(properties.level, name));
     if (grid === undefined) continue;
     const point = toMetres(frame, ...geometry.coordinates);
     grid.near(point, 1, (n) => {
@@ -647,8 +657,15 @@ export function matchWayfindingPlaceList(
   }));
   const rowsOf = new Map<Place, number[]>();
   const outlines = new Map<string, ReturnType<typeof wayfindingOnLevel>>();
+  const codes = new Map<string, number>();
   for (const { row, place } of found) {
-    if (place === null || typeof place === 'string' || 'newOn' in place) continue;
+    if (place === null || typeof place === 'string') continue;
+    if ('newOn' in place) {
+      if (row.cells.code === '') continue;
+      const code = levelKey(place.newOn.ref, row.cells.code);
+      codes.set(code, (codes.get(code) ?? 0) + 1);
+      continue;
+    }
     const same = rowsOf.get(place);
     if (same === undefined) rowsOf.set(place, [row.row]);
     else same.push(row.row);
@@ -721,7 +738,7 @@ export function matchWayfindingPlaceList(
       notes,
     };
   });
-  return withoutDuplicates(map, matches);
+  return withoutDuplicates(map, matches, codes);
 }
 
 // ------------------------------------------------------------------------------------ writing

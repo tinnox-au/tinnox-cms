@@ -883,6 +883,67 @@ describe('adding places from a CSV list', () => {
     expect(sentPlace('kiosk')?.name).toBe('Welcome desk');
   });
 
+  it('keeps the other refused rows named when one of them is taken out', async () => {
+    const { dialog, choose } = await openList();
+    const far = (name: string) => `,${name},room,-30.00049,135.00015,\n`;
+    await choose(header + far('Far A') + far('Far B') + studio);
+    await save(dialog).click();
+    const faults = dialog.getByTestId('wayfinding-place-list-faults');
+    await expect.element(faults.getByText('Row 2 Far A')).toBeVisible();
+    await dialog.getByRole('checkbox', { name: 'Select row 2, Far A' }).click();
+    await expect.element(faults.getByText('Row 2 Far A')).not.toBeInTheDocument();
+    await expect.element(faults.getByText('Row 3 Far B')).toBeVisible();
+    await expect.element(save(dialog)).toHaveAttribute('aria-disabled', 'true');
+    await dialog.getByRole('checkbox', { name: 'Select row 3, Far B' }).click();
+    await expect.element(faults).not.toBeInTheDocument();
+    await save(dialog).click();
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+    expect(added().map(({ properties }) => properties.name)).toEqual(['Studio']);
+  });
+
+  it('opens on Changes and says so when a row makes a place an emergency place', async () => {
+    const { dialog, choose } = await openList();
+    await choose(`${header}${studio}kiosk,,AED,-30.00008,135.00017,\n`);
+    await expect.element(dialog.getByRole('radio', { name: 'Changes (1)' })).toBeChecked();
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-summary'))
+      .toHaveTextContent(
+        '1 new place. 1 place changes. 1 change makes a place a defibrillator, a first aid room or an assembly point, or stops it being one. Check it under Changes. 1 row holds something a list does not change.',
+      );
+  });
+
+  it('shows the code of a new place, and names the rows left out as duplicates', async () => {
+    const { dialog, choose } = await openList();
+    const twin = ',,Twin,room,-30.00001,135.00022\n';
+    await choose(
+      `Reference,Code,Name,Use,Latitude,Longitude\n,Z-9,Studio,room,-30.00001,135.00010\n${twin}${twin}`,
+    );
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-row-2').getByText(/Z-9/))
+      .toBeVisible();
+    await dialog.getByRole('radio', { name: 'Left out (2)' }).click();
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-row-3').getByText('Twin', { exact: true }))
+      .toBeVisible();
+  });
+
+  it('keeps a row of the second page unticked while the text changes', async () => {
+    const { dialog } = await openList();
+    const field = dialog.getByTestId('wayfinding-place-list-paste');
+    const rows = Array.from(
+      { length: 51 },
+      (_, n) => `,New ${String(n)},room,-30.00001,135.00016,\n`,
+    );
+    const next = dialog.getByRole('button', { name: 'Next page' });
+    const last = dialog.getByRole('checkbox', { name: 'Select row 52, New 50' });
+    await field.fill(header + rows.join(''));
+    await next.click();
+    await last.click();
+    await field.fill(`${header}${rows.join('')} `);
+    await next.click();
+    await expect.element(last).not.toBeChecked();
+  });
+
   it('shows the checker’s one overflow sentence for more than one hundred path faults', async () => {
     const { dialog, choose } = await openList();
     const rows = Array.from(

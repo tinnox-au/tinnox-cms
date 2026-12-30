@@ -126,6 +126,11 @@
   font-weight: 600;
 }
 
+/* A long name wraps, or the sentences beside it run off a phone. */
+.tx-wf-finding__where .tx-code {
+  white-space: normal;
+}
+
 .tx-wf-finding__code {
   color: var(--ink-2);
   font-family: var(--font-mono);

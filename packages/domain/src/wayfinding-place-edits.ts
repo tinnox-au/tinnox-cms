@@ -106,22 +106,38 @@ const VALUE_NAMES: Record<WayfindingPlaceThing, string> = {
 
 type Level = CheckedWayfindingMap['map']['levels']['features'][number];
 
-/** Inside the level's outline, or on it: a door stands in the wall. */
+/**
+ * Whether a place stands inside the level's outline, or on it: a door stands in the wall. The
+ * outline is measured once, because a list asks for thousands of places at each key.
+ */
 function insideLevel(
   frame: LocalFrame,
   { geometry, properties }: Level,
-  to: DeepReadonly<WayfindingCoordinate>,
-): boolean {
-  if (inPolygon(to, geometry.coordinates)) return true;
-  const p = toMetres(frame, to[0], to[1]);
+): (to: DeepReadonly<WayfindingCoordinate>) => boolean {
   const { snapM } = WAYFINDING_V2_CHECKS[properties.outdoor ? 'outdoor' : 'indoor'];
-  return geometry.coordinates.some((ring) =>
-    ring.some((corner, n) => {
-      const [a, b] = [corner, item(ring, n === 0 ? ring.length - 1 : n - 1)];
-      const [from, until] = [toMetres(frame, a[0], a[1]), toMetres(frame, b[0], b[1])];
-      return nearestOnSegment(p, from, until).distance <= snapM;
-    }),
+  const rings = geometry.coordinates.map((ring) =>
+    ring.map(([lon, lat]) => toMetres(frame, lon, lat)),
   );
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { x, y } of rings.flat()) {
+    west = Math.min(west, x);
+    south = Math.min(south, y);
+    east = Math.max(east, x);
+    north = Math.max(north, y);
+  }
+  return (to) => {
+    const p = toMetres(frame, to[0], to[1]);
+    if (p.x < west - snapM || p.x > east + snapM || p.y < south - snapM || p.y > north + snapM) {
+      return false;
+    }
+    if (inPolygon(to, geometry.coordinates)) return true;
+    return rings.some((ring) =>
+      ring.some((corner, n) => {
+        const before = item(ring, n === 0 ? ring.length - 1 : n - 1);
+        return nearestOnSegment(p, corner, before).distance <= snapM;
+      }),
+    );
+  };
 }
 
 /** What a place with no name yet is called in a refusal. */
@@ -234,8 +250,13 @@ export function applyWayfindingPlaceEdits(
   const setBy = new Map<number, Map<WayfindingPlaceEditKind, number>>();
   const removed = new Set<string>();
 
-  const onLevel = (place: Place, to: WayfindingCoordinate): boolean =>
-    insideLevel(frame, levelOf(place), to);
+  const outlines = new Map<string, ReturnType<typeof insideLevel>>();
+  const onLevel = (place: Place, to: WayfindingCoordinate): boolean => {
+    const { level } = place.properties;
+    const inside = outlines.get(level) ?? insideLevel(frame, levelOf(place));
+    outlines.set(level, inside);
+    return inside(to);
+  };
 
   /** What is wrong with a value of a place that is added: a blank name, by where the place is. */
   const addMessage = (given: unknown, issue: EditIssue | undefined): string => {
@@ -451,7 +472,7 @@ export function wayfindingOnLevel(
 ): (to: DeepReadonly<WayfindingCoordinate>) => boolean {
   const frame = localFrame(wayfindingMapCentre(map));
   const level = map.levels.features.find(({ properties }) => properties.ref === levelRef);
-  return (to) => level !== undefined && insideLevel(frame, level, to);
+  return level === undefined ? () => false : insideLevel(frame, level);
 }
 
 /** Metres east and north of a map's centre: what a picture of the map draws in. */

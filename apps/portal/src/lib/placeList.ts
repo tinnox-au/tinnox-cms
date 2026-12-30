@@ -6,7 +6,12 @@
  *
  * Nothing here logs: a list may hold the names of hidden places.
  */
-import { wayfindingRefKey, type ApiErrorDetail, type WayfindingPlaceEdit } from '@tinnox/contracts';
+import {
+  isWayfindingEmergencyKind,
+  wayfindingRefKey,
+  type ApiErrorDetail,
+  type WayfindingPlaceEdit,
+} from '@tinnox/contracts';
 import {
   matchWayfindingPlaceList,
   newWayfindingPlace,
@@ -206,6 +211,12 @@ export function refusedPlaces(
 const count = (n: number, one: string, many: string): string =>
   `${n.toLocaleString('en-AU')} ${n === 1 ? one : many}`;
 
+/** A row that makes a place a defibrillator, first aid or an assembly point, or stops it being one. */
+export const changesEmergency = (match: WayfindingPlaceListMatch): boolean =>
+  match.outcome === 'change' &&
+  match.change.kind !== undefined &&
+  (isWayfindingEmergencyKind(match.place.kind) || isWayfindingEmergencyKind(match.change.kind));
+
 /** What a list does, counted: one sentence for each thing that is so. */
 export function placeListSummary(
   matches: readonly WayfindingPlaceListMatch[],
@@ -237,6 +248,16 @@ export function placeListSummary(
         : `${n.toLocaleString('en-AU')} of ${count(changes, 'change', 'changes')} chosen.`,
     );
   } else if (adds === 0) summary.push('No row changes a place.');
+  const emergency = matches.filter(
+    (match) => changesEmergency(match) && kept.has(placeRowId(match)),
+  ).length;
+  if (emergency > 0) {
+    summary.push(
+      emergency === 1
+        ? '1 change makes a place a defibrillator, a first aid room or an assembly point, or stops it being one. Check it under Changes.'
+        : `${emergency.toLocaleString('en-AU')} changes make places a defibrillator, a first aid room or an assembly point, or stop them being one. Check them under Changes.`,
+    );
+  }
   return [
     ...summary,
     ...(unmatched === 0 ? [] : [`${count(unmatched, 'row fits', 'rows fit')} no one place.`]),
