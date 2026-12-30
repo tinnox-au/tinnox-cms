@@ -1605,6 +1605,7 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 
 **Notes**
 - 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
+- 31 Dec: Step 1 (459) is merged. Step 2, Push this playlist and Push this layout (464), is open for review. Step 3, the same press from a screen's page and the Screens list, begins.
 
 ### CMS-269
 
