@@ -684,8 +684,8 @@
           "title": "[S16] requires a well-formed device credential on every credentialed route"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "c3a2eef123e9dfcefc0614ec6155ca2590d249bde0dea2440ee20107e0af676e"
+      "failedOn": "2026-12-30",
+      "digest": "52869fc9a1b668719ef189fceaf1ed48dff55633c370d531d88bdd3e0f97b058"
     },
     {
       "id": "claim-rate-limit-raised",
@@ -730,8 +730,8 @@
           "title": "[B6][S16] throttles random bearer tokens per client address and audits per client, not per token"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "c4c9131bcea4e60e23a69a2093520c8e4c8e68fe00d6b42985b1db291a3ae567"
+      "failedOn": "2026-12-30",
+      "digest": "e8d83001027065053618d2c4dea55a25252411d0324aae185002cf85434b332e"
     },
     {
       "id": "heartbeat-log-unsampled",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-28",
-      "digest": "d2c3afe5c86f56c688ad07251e4a9cf9f8b3167cf04cacf374e99a2289b18ec1"
+      "failedOn": "2026-12-30",
+      "digest": "1a7851593ec1b88070c548c57dc61cdd1296d7e0072857505fb81eb5b2faaeca"
     },
     {
       "id": "member-isolation-off",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-28",
-      "digest": "60eb43faad1c3a9e973bd146fb96e527df910a7e9e7090422e8fa32d54f6259d"
+      "failedOn": "2026-12-30",
+      "digest": "207c22daa99c1ccf9c8fbc9c6b39bd6c543f7da9c4113728178cd0a255bcd473"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -9235,6 +9235,394 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "ec07a75b25fa2d48427bacb6af0479ce1e5245bc381685c178e85c5e076c7338"
+    },
+    {
+      "id": "screen-closures-with-the-map-id",
+      "change": "What a screen is told of a map carries the map's own id too, which the manifest never gives it",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "      assetId,\n      kept,\n      paths: refs",
+          "replace": "      assetId,\n      mapId,\n      kept,\n      paths: refs"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] tells a screen what is closed on the map it was given, and nothing else of the closure"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "c4f193803936abdf2c983e381f0e510c01503dce81dc87ec246ebc4cbdf04ba3"
+    },
+    {
+      "id": "screen-closures-before-their-start",
+      "change": "A closure still to come is told to a screen as one in force: staff's plans leave the server, and a way is closed that is open",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "c.starts_at <= now() AND now() < c.ends_at",
+          "replace": "now() < c.ends_at"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] names a closure from its start to its end by the database’s clock, and not after it was ended"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "de17d6516a1e4e252971566660af882ff53389d41fa7fce1d6a16b73ef545210"
+    },
+    {
+      "id": "screen-closures-after-their-end",
+      "change": "A closure whose end has passed is told to a screen as one in force",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "c.starts_at <= now() AND now() < c.ends_at",
+          "replace": "c.starts_at <= now()"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] names a closure from its start to its end by the database’s clock, and not after it was ended"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "a3a031759f6e72043825f1d823394679b4cef4d6dabb6c96f967e323a6a48493"
+    },
+    {
+      "id": "screen-closures-after-end-now",
+      "change": "A closure a member ended is told to a screen until its planned end",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "c.cleared_at IS NULL AND c.starts_at",
+          "replace": "c.starts_at"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] names a closure from its start to its end by the database’s clock, and not after it was ended"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "78c14515f52be5ff5958db10e56dc0f5a2ed66ee09c8eb1a809933d316bca230"
+    },
+    {
+      "id": "screen-closures-one-list-for-each",
+      "change": "A path that two closures name is sent twice, so a screen learns that there are two",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "    GROUP BY c.map_id, r.layer, lower(r.ref)\n",
+          "replace": "    GROUP BY c.id, c.map_id, r.layer, lower(r.ref)\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] names each reference of all closures of a map once, the same bytes for the same state"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "1c72a1d71c77a525e120471f4ed25abccb14c0e3d19ff0e81bae2d338c8d4177"
+    },
+    {
+      "id": "screen-closures-any-screen",
+      "change": "The read of a screen's closures starts at every screen of the organisation, not at the credential's own, so a screen is told what is closed on the maps of the others. The tenant policy and the statement's own org_id still keep the organisations apart",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "WHERE dd.display_id = $1 AND dd.org_id",
+          "replace": "WHERE $1::uuid IS NOT NULL AND dd.org_id"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] tells each screen of its own maps only, in one organisation and in two"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "70083f24afc8f0a68bcdcbe2f95b4794b1ca1df97dc6413c47d492e143312f36"
+    },
+    {
+      "id": "screen-closures-for-a-revoked-credential",
+      "change": "Revoking a player answers as before and leaves its registration active, so a copied credential goes on being told what is closed",
+      "edits": [
+        {
+          "file": "packages/db/src/display-player.ts",
+          "find": "     SET revoked_at = now(), revoked_reason = 'operator'\n     WHERE display_id = $1",
+          "replace": "     SET revoked_at = now(), revoked_reason = 'operator'\n     WHERE false AND display_id = $1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] refuses a credential that was revoked"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "8027fc9c822a1638977d542d3d84fe77b0ca05f83fca0987671c5ca4de14db49"
+    },
+    {
+      "id": "screen-closures-rate-limit-off",
+      "change": "GET /player/closures is limited to 20 000 questions a minute per credential instead of 20, so the twenty-first of a minute is answered 200 instead of 429",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "credentialLimit(PLAYER_CLOSURES_PER_MINUTE)",
+          "replace": "credentialLimit(PLAYER_CLOSURES_PER_MINUTE * 1000)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] answers a credential 20 times a minute, and another screen of the organisation still"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "a6d09e717ab4f82515b49e5827520ce8cce28d33e5e3e4b48cad30fc94eeafa2"
+    },
+    {
+      "id": "screen-closures-one-organisation-takes-every-place",
+      "change": "One organisation may have four questions worked at once, which are all there are, so its screens keep every other organisation's from an answer",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "const CLOSURES_AT_ONCE_PER_ORG = 2;",
+          "replace": "const CLOSURES_AT_ONCE_PER_ORG = 4;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] works at two questions of one organisation at once and at four in all, and says when to ask again"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "c2fba165554949dc66d5863bb78fa34438ecf258411e43c7495a0e574db8ab92"
+    },
+    {
+      "id": "screen-closures-any-number-at-once",
+      "change": "The questions of several organisations are worked without a limit in all, each on one of the 15 connections every organisation shares, so a burst of large ones holds up everybody's manifests",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "const CLOSURES_AT_ONCE = 4;",
+          "replace": "const CLOSURES_AT_ONCE = 1000;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] works at two questions of one organisation at once and at four in all, and says when to ask again"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "97a708152817cad32f1f7a4f40dcaafc8b62b81ced7a3725cc093318cbfb8ac2"
+    },
+    {
+      "id": "screen-closures-place-never-given-back",
+      "change": "A question whose read fails keeps its place, so after a few failures the organisation's screens get no answer until the API restarts",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "      release();\n      releaseOrg();\n",
+          "replace": "      release();\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] works at two questions of one organisation at once and at four in all, and says when to ask again"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "2c3ff1e774fc81a2c3770cfe2b12c6f067fe4690fe4f64c8299c280b80e376be"
+    },
+    {
+      "id": "screen-closures-answer-a-head",
+      "change": "GET /player/closures answers HEAD too, as Fastify does by itself, with a rate limit counted apart, so one credential has the whole read done 40 times a minute",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "{ exposeHeadRoute: false, config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) }",
+          "replace": "{ config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] answers no HEAD, which would be counted apart from the questions"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "ad14a58c2b683cc19b8dbdb50a693e8491a7f52a6b9bba92201a619ce413deeb"
+    },
+    {
+      "id": "screen-closures-of-the-last-push-only",
+      "change": "A screen is told only of the maps it was last pushed, not of those it still plays or has downloaded, so the map on the glass has no answer after a push that did not install",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "      dd.active_publication_id, dd.downloaded_publication_id, dd.desired_publication_id\n",
+          "replace": "      dd.desired_publication_id\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] sends the maps of the one playing, the one downloaded and the one last pushed, each version once"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "669daedc086ffed7ab5eb8acb00d2f9d697aafc44ea100ca5e870136ee81dec5"
+    },
+    {
+      "id": "screen-closures-kept-for-any-version",
+      "change": "Every version of a map is called kept, also one no member can close anything on: an older one, or one of a withdrawn map",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "COALESCE(map.published_version_id = version.id, false)\n           AND map.deleted_at",
+          "replace": "map.deleted_at"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] sends both versions of one map, with the same closures, and says which is the published one"
+        },
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] not while the map is withdrawn or wayfinding is off, and still names what is closed"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "0125895ec987ac13ccbdcee21ec6bb9256da7503c58f426948cc59e69d19f293"
+    },
+    {
+      "id": "screen-closures-kept-while-switched-off",
+      "change": "A map is called kept while the organisation's wayfinding is switched off and no member can add a closure",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": " AND o.wayfinding_enabled AS kept",
+          "replace": " AS kept"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] not while the map is withdrawn or wayfinding is off, and still names what is closed"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "d1fd4c0b4e48e90005e0d72633772136b6204d6035b44fa639ba9d39bda24011"
+    },
+    {
+      "id": "screen-closures-start-after-the-deletion",
+      "change": "A closure that was still to come when its map was deleted starts on the screens that hold the map, where nobody can end it",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "\n  AND (m.deleted_at IS NULL OR c.starts_at <= greatest(m.deleted_at, c.created_at))",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] not once the map is deleted: what was closed then stays closed to its end, and a planned closure never starts"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "f1cd77c84ca85dafb043da3679aff4ec5754297783e8e5a17442c3a442394075"
+    },
+    {
+      "id": "screen-closures-lost-at-a-slow-deletion",
+      "change": "A closure that a member made from now, while the deletion of the map waited for the map, is not told to a screen: a way that was confirmed closed is open there until the closure's end",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "greatest(m.deleted_at, c.created_at)",
+          "replace": "m.deleted_at"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] not once the map is deleted: what was closed while the deletion waited for the map stays closed too"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "328fecc4dcd4ee68a7b6684848ecf52bbbe2b1b46a75e718989e53cc252b4de7"
+    },
+    {
+      "id": "screen-closures-with-no-ceiling",
+      "change": "A map goes into the answer whether it fits or not, so the body passes 1.5 MB",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "    if (bytes > left) continue;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] leaves out a map that does not fit and only that one, and starts with what plays"
+        },
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] fills it to the last reference that fits"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "3fbf5345571c541dcf4b6a95075ae9362f7eb2e1b14b8bfaec72c99b679e4e5f"
+    },
+    {
+      "id": "screen-closures-room-for-capitals",
+      "change": "A reference two closures name in other capitals takes its room twice, though it is sent once, so a map that fits is left out and its closed ways are not told",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "SELECT DISTINCT r.layer, lower(r.ref) AS key FROM ${CLOSURE_REFS} WHERE ${IN_FORCE}",
+          "replace": "SELECT DISTINCT r.layer, r.ref AS key FROM ${CLOSURE_REFS} WHERE ${IN_FORCE}"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] fills it to the last reference that fits"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "002a92afd783080d331a71521a1fe5b8b7c5039ff5e6f95ec22926a169bf77af"
+    },
+    {
+      "id": "screen-closures-stop-at-the-first-too-big",
+      "change": "The answer ends at the first map that does not fit, so a smaller one after it has no answer either",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "    if (bytes > left) continue;\n",
+          "replace": "    if (bytes > left) break;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] leaves out a map that does not fit and only that one, and starts with what plays"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "ae97d7346a869e0efb129baecfea5e55eb15158b419f2884454c97f2f2a9eac0"
     }
   ]
 }
