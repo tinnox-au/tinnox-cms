@@ -167,9 +167,11 @@ write_api_settings() {
       fail "parameter $name: the last part must be a setting name in capitals"
     fi
     # The volumes, the edge and the readiness check expect the image's own values, and the check of
-    # the settings opens no port and no folder, so it would not see a wrong one.
+    # the settings opens no port and no folder, so it would not see a wrong one. Nor would it see a
+    # wrong NODE_ENV: with "development" or "test" the API drops its production-only rules, in that
+    # check too.
     case "$key" in
-      API_HOST | API_PORT | MEDIA_ROOT | MEDIA_JOBS_DIR)
+      API_HOST | API_PORT | MEDIA_ROOT | MEDIA_JOBS_DIR | NODE_ENV)
         rm -f "$tmp"
         fail "parameter $name: the image sets it, so remove the parameter"
         ;;
