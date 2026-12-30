@@ -69,6 +69,8 @@ const dialogOf = (map: WayfindingMapDto = MAP) => (
 const show = (map?: WayfindingMapDto) => render(dialogOf(map));
 type Screen = Awaited<ReturnType<typeof show>>;
 const submit = (screen: Screen) => screen.getByTestId('wayfinding-publish-submit');
+/** The paths of the version differ, so the window asks whether somebody walked them. */
+const walked = (screen: Screen) => screen.getByTestId('wayfinding-publish-walked');
 /** The title of a refusal for closures: true whether they were shown before or not. */
 const LOOK_AGAIN = 'The closures of this map have to be looked at again';
 const accept = (screen: Screen, n: number) =>
@@ -147,6 +149,7 @@ describe('closures a publish would open again', () => {
     });
     const screen = await show();
     await screen.getByTestId('wayfinding-publish-confirm').click();
+    await walked(screen).click();
     await expect
       .element(screen.getByTestId('wayfinding-publish-kept'))
       .toMatchTextContent('North lift (lift, Ground and Level 1). Closed now, until 20 Dec 2099');
@@ -180,6 +183,7 @@ describe('closures a publish would open again', () => {
     expect(api.publishWayfindingMap).not.toHaveBeenCalled();
     answer({ items: [], startRefs: [] });
     await confirm.click();
+    await walked(screen).click();
     await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
   });
 
@@ -198,6 +202,7 @@ describe('closures a publish would open again', () => {
     await expect.element(section).toMatchTextContent('To be closed from 9 Jan 2099');
     await expect.element(section).toMatchTextContent('A hazard');
     await screen.getByTestId('wayfinding-publish-confirm').click();
+    await walked(screen).click();
     await accept(screen, 1).click();
     await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
     await submit(screen).click({ force: true });
@@ -225,6 +230,7 @@ describe('closures a publish would open again', () => {
     );
     const screen = await show();
     await screen.getByTestId('wayfinding-publish-confirm').click();
+    await walked(screen).click();
     await accept(screen, 1).click();
     api.listWayfindingClosures.mockResolvedValue({ items: [west(1), west(2)], startRefs: [] });
     await submit(screen).click();
@@ -256,6 +262,7 @@ describe('closures a publish would open again', () => {
       .toBeVisible();
     const confirm = screen.getByTestId('wayfinding-publish-confirm');
     await confirm.click();
+    await walked(screen).click();
     await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
     api.listWayfindingClosures.mockResolvedValue({
       items: [wayfindingClosure(1, { connectorRefs: ['stairs'] })],
@@ -284,6 +291,7 @@ describe('closures a publish would open again', () => {
     const screen = await show();
     const confirm = screen.getByTestId('wayfinding-publish-confirm');
     await confirm.click();
+    await walked(screen).click();
     api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
     await submit(screen).click();
     await expect.element(screen.getByText(LOOK_AGAIN)).toBeInViewport();
@@ -312,6 +320,7 @@ describe('closures a publish would open again', () => {
       .element(screen.getByTestId('wayfinding-publish-closures'))
       .toMatchTextContent('Part of this may open: Path near Main entrance (Ground).');
     await screen.getByTestId('wayfinding-publish-confirm').click();
+    await walked(screen).click();
     await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
     await accept(screen, 1).click();
     await submit(screen).click();
@@ -380,6 +389,7 @@ describe('closures a publish would open again', () => {
       .element(screen.getByTestId('wayfinding-publish-closures'))
       .toMatchTextContent('Close this again: Path near Main entrance (Ground).');
     await screen.getByTestId('wayfinding-publish-confirm').click();
+    await walked(screen).click();
     await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
   });
 
@@ -451,6 +461,7 @@ describe('closures a publish would open again', () => {
     // The closure itself stays as it is: nothing to tick, and the publish is the member's call.
     await expect.element(screen.getByTestId('wayfinding-publish-kept')).toBeVisible();
     await screen.getByTestId('wayfinding-publish-confirm').click();
+    await walked(screen).click();
     await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
   });
 
@@ -475,6 +486,7 @@ describe('closures a publish would open again', () => {
       .element(screen.getByText('The closures of this map could not be read'))
       .toBeVisible();
     await screen.getByTestId('wayfinding-publish-confirm').click();
+    await walked(screen).click();
     await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
   });
 });

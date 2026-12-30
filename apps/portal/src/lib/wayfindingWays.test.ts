@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { inventedHall } from '../features/wayfinding/wayfinding.test-support.ts';
+import { checkStoredDocument } from './wayfinding.ts';
+import { waysChange } from './wayfindingWays.ts';
+
+type Loose = Record<
+  'levels' | 'places' | 'paths' | 'connectors',
+  { features: { geometry: { coordinates: number[][] }; properties: Record<string, unknown> }[] }
+>;
+
+/** The public part of the invented hall, changed by `change`, as a publish compares it. */
+const hall = (change: (map: Loose) => void = () => undefined) => {
+  const map = inventedHall() as unknown as Loose;
+  change(map);
+  return checkStoredDocument(map).preview.part;
+};
+const [WEST, EAST, NO_REF, UPPER] = [0, 1, 2, 3];
+const [LIFT, STAIRS] = [0, 1];
+const set =
+  (layer: keyof Loose, index: number, properties: Record<string, unknown>) => (map: Loose) => {
+    Object.assign(map[layer].features[index]!.properties, properties);
+  };
+const labels = (next: ReturnType<typeof hall>, now = hall()) => {
+  const { added, gone, changed } = waysChange(next, now);
+  return [added, gone, changed].map((list) => list.map(({ label }) => label));
+};
+const LONG_HALL = 'Long hall, between Main entrance and Cafe (Ground)';
+
+describe('the walks, lifts and stairs a publish changes, by name', () => {
+  it('says nothing when nothing changes, nor when only the drawing order of a two-way walk does', () => {
+    expect(labels(hall())).toEqual([[], [], []]);
+    expect(
+      labels(hall((map) => void map.paths.features[EAST]!.geometry.coordinates.reverse())),
+    ).toEqual([[], [], []]);
+  });
+
+  it('names a walk that comes and one that goes, also one with no reference', () => {
+    const without = hall((map) => void map.paths.features.splice(NO_REF, 1));
+    const path = 'Path near Cafe (Ground)';
+    expect(labels(without)).toEqual([[], [path], []]);
+    expect(labels(hall(), without)).toEqual([[path], [], []]);
+  });
+
+  it('names a lift that goes with its floors', () => {
+    expect(labels(hall((map) => void map.connectors.features.splice(LIFT, 1)))).toEqual([
+      [],
+      ['North lift (lift, Ground and Level 1)'],
+      [],
+    ]);
+  });
+
+  it('names a walk whose line moves under the same reference', () => {
+    const bent = hall(
+      (map) =>
+        void map.paths.features[EAST]!.geometry.coordinates.splice(1, 0, [135.0003, -30.00002]),
+    );
+    expect(labels(bent)[2]).toEqual([`${LONG_HALL}: drawn differently`]);
+  });
+
+  it('says which way a one-way walk leads, and when it is turned round', () => {
+    const oneWay = set('paths', WEST, { oneway: 'all' });
+    // The place nearest to its far end is the one it leaves: "towards" would send people back.
+    const walk = 'Path near Main entrance (Ground)';
+    expect(labels(hall(oneWay))[2]).toEqual([`${walk}: now one way, away from Main entrance`]);
+    expect(labels(hall(set('paths', EAST, { oneway: 'vehicles', modes: 'both' })))[2]).toEqual([
+      `${LONG_HALL}: now one way for vehicles, towards Cafe, now for people and vehicles`,
+    ]);
+    const turned = hall((map) => {
+      oneWay(map);
+      map.paths.features[WEST]!.geometry.coordinates.reverse();
+    });
+    expect(labels(turned, hall(oneWay))[2]).toEqual([
+      `${walk}: now one way, towards Main entrance`,
+    ]);
+    expect(labels(hall(), hall(oneWay))[2]).toEqual([`${walk}: now both ways`]);
+  });
+
+  it('says a lift that no longer reaches a floor, and a walk that is on another one', () => {
+    const next = hall((map) => {
+      const top = structuredClone(map.levels.features[1]!);
+      map.levels.features.push(top);
+      Object.assign(top.properties, { ref: '2', ordinal: 2, name: 'Level 2', short_name: '2' });
+      set('connectors', LIFT, { levels: ['G', '2'] })(map);
+      set('connectors', STAIRS, { levels: ['G', '2'] })(map);
+      set('paths', UPPER, { level: '2' })(map);
+      set('places', 2, { level: '2' })(map);
+    });
+    expect(labels(next)[2]).toEqual([
+      'North lift (lift, Ground and Level 1): drawn differently, now between Ground and Level 2',
+      'Stairs near Main entrance (Ground and Level 1): drawn differently, now between Ground and Level 2',
+      'Path near Library (Level 1): drawn differently, now on Level 2',
+    ]);
+  });
+
+  it('says a walk and a lift that become step-free, and that stop being so', () => {
+    const steps = hall((map) => {
+      set('paths', EAST, { step_free: false })(map);
+      set('connectors', LIFT, { step_free: false })(map);
+    });
+    const lift = 'North lift (lift, Ground and Level 1)';
+    expect(labels(hall(), steps)[2]).toEqual([
+      `${lift}: now step-free`,
+      `${LONG_HALL}: now step-free`,
+    ]);
+    expect(labels(steps)[2]).toEqual([
+      `${lift}: no longer step-free`,
+      `${LONG_HALL}: no longer step-free`,
+    ]);
+  });
+
+  it('says another name, use, kind and direction, together in one line', () => {
+    const next = hall((map) => {
+      set('paths', EAST, { name: 'Gallery', modes: 'both' })(map);
+      set('connectors', STAIRS, { kind: 'escalator', direction: 'forward' })(map);
+    });
+    expect(labels(next)[2]).toEqual([
+      'Stairs near Main entrance (Ground and Level 1): now an escalator, now one way, to Level 1',
+      `${LONG_HALL}: now called “Gallery”, now for people and vehicles`,
+    ]);
+    const down = hall(set('connectors', STAIRS, { direction: 'backward' }));
+    expect(labels(down)[2]).toEqual([
+      'Stairs near Main entrance (Ground and Level 1): now one way, to Ground',
+    ]);
+  });
+
+  it('never names a hidden walk or place', () => {
+    const now = hall(set('paths', 4, { name: 'Staff corridor' }));
+    expect(JSON.stringify(labels(hall(), now))).not.toMatch(/Staff corridor|Store room/);
+  });
+});

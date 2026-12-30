@@ -122,6 +122,7 @@ test('an Admin publishes the draft after seeing what visitors will see and confi
   await expect(dialog.getByText(PUBLIC_TITLE)).toBeVisible();
   const submit = dialog.getByTestId('wayfinding-publish-submit');
   await expect(submit).toHaveAttribute('aria-disabled', 'true');
+  await dialog.getByTestId('wayfinding-publish-walked').click();
   await dialog.getByText(CONFIRMATION).click();
   await submit.click();
   await expect(dialog).toBeHidden();

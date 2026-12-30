@@ -262,6 +262,8 @@ describe('what a publish changes for visitors: the public part next against the 
     moved: [],
     areas: [],
     renamedAreas: [],
+    goneAreas: [],
+    redrawnAreas: [],
     emptyLevels: [],
     paths: 0,
     connectors: 0,
@@ -271,12 +273,31 @@ describe('what a publish changes for visitors: the public part next against the 
 
   it('says nothing of a version that shows what visitors see now', () => {
     expect(publicChange(yard(), yard())).toEqual(NOTHING);
-    // What a version hides is said elsewhere, as what it takes away.
-    const hidden = both(
-      set('areas', 0, { audience: 'hidden' }),
-      set('places', 1, { audience: 'hidden' }),
-    );
+    // A place that a version hides is said elsewhere, as what it takes away.
+    const hidden = set('places', 1, { audience: 'hidden' });
     expect(publicChange(yard(hidden), yard())).toEqual(NOTHING);
+  });
+
+  it('names a room that visitors no longer see, by the name they know, hidden or removed', () => {
+    const gone = [{ ref: 'room', label: '“Store” (Ground)' }];
+    const hidden = set('areas', 0, { audience: 'hidden', name: 'Cash office' });
+    expect(publicChange(yard(hidden), yard())).toEqual({ ...NOTHING, goneAreas: gone });
+    const removed = (map: Loose) => void map.areas.features.splice(0, 1);
+    expect(publicChange(yard(removed), yard()).goneAreas).toEqual(gone);
+    expect(publicChange(yard(hidden), null).goneAreas).toEqual([]);
+  });
+
+  it('names a room whose walls move or whose use changes', () => {
+    const redrawn = [{ ref: 'room', label: '“Store” (Ground)' }];
+    const wider = (map: Loose) => {
+      const { coordinates } = map.areas.features[0]!.geometry as { coordinates: number[][][] };
+      for (const corner of coordinates[0]!) if (corner[0] === 135.00034) corner[0] = 135.00036;
+    };
+    expect(publicChange(yard(wider), yard())).toEqual({ ...NOTHING, redrawnAreas: redrawn });
+    expect(publicChange(yard(set('areas', 0, { kind: 'shop' })), yard()).redrawnAreas).toEqual(
+      redrawn,
+    );
+    expect(publicChange(yard(wider), null).redrawnAreas).toEqual([]);
   });
 
   it('names a place, and a room, that visitors do not see now, and counts a path', () => {

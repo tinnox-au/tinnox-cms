@@ -35,6 +35,7 @@ import {
   standingEffect,
 } from '../../lib/wayfindingClosures.ts';
 import { PLACE_KIND_LABELS } from '../../lib/wayfindingPlaces.ts';
+import { waysChange, type WaysChange } from '../../lib/wayfindingWays.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
@@ -67,6 +68,8 @@ export interface PublishMapDialogProps {
   readonly map: WayfindingMapDto;
   /** When the version the map shows as published was published, as the page last read both. */
   readonly nowPublishedAt: string | null;
+  /** When that version was imported: a draft older than it lacks what was changed since. */
+  readonly nowImportedAt?: string | null;
   /** The version to publish, a draft or an earlier one; null keeps the dialog closed. */
   readonly target: PublishTarget | null;
   /** The map's links, to name those a refused publish lists by their label. */
@@ -87,6 +90,8 @@ export interface PublishMapDialogProps {
 
 interface ConfirmDraft {
   readonly confirmed: boolean;
+  /** Somebody walked the changed ways: asked, never sent (DEC-63). */
+  readonly walked: boolean;
   /** The closures the member accepts opening again, whole or in part, by id (step 5.2). */
   readonly reopens: readonly string[];
   /** The reading of what visitors see now that the member confirmed on: no other one is. */
@@ -102,6 +107,8 @@ const NO_CHANGE: PublicChange = {
   moved: [],
   areas: [],
   renamedAreas: [],
+  goneAreas: [],
+  redrawnAreas: [],
   emptyLevels: [],
   paths: 0,
   connectors: 0,
@@ -109,9 +116,18 @@ const NO_CHANGE: PublicChange = {
   steppedConnectors: 0,
 };
 
-const START: ConfirmDraft = { confirmed: false, reopens: [], against: '', closuresRead: 0 };
+const NO_WAYS: WaysChange = { added: [], gone: [], changed: [] };
+
+const START: ConfirmDraft = {
+  confirmed: false,
+  walked: false,
+  reopens: [],
+  against: '',
+  closuresRead: 0,
+};
 const startDraft = (): ConfirmDraft => START;
-const changed = (draft: ConfirmDraft) => draft.confirmed || draft.reopens.length > 0;
+const changed = (draft: ConfirmDraft) =>
+  draft.confirmed || draft.walked || draft.reopens.length > 0;
 /** A refusal for closures the member was not shown, or did not accept (`closure_unseen`, `closure_reopened`). */
 const namesClosures = (error: unknown) =>
   isApiRequestError(error) &&
@@ -128,6 +144,33 @@ const PUBLISH_WORDS: WriteErrorWords = {
     detail: 'Another version was published or withdrawn meanwhile, so nothing was published.',
   },
 };
+
+/** What changes, line by line under `lead`; nothing where there is nothing to say. */
+function ChangeList({
+  items,
+  lead,
+  testId,
+}: {
+  readonly items: readonly {
+    readonly key?: string;
+    readonly ref?: string;
+    readonly label: string;
+  }[];
+  readonly lead?: string;
+  readonly testId: string;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      {lead !== undefined && <p>{lead}</p>}
+      <ul data-testid={testId}>
+        {items.map(({ key, ref, label }) => (
+          <li key={key ?? ref}>{label}</li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 /** The ids a `link_start_hidden` refusal names: "The link <id> starts at a place ...". */
 const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -148,6 +191,7 @@ const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 export function PublishMapDialog({
   map,
   nowPublishedAt,
+  nowImportedAt = null,
   target,
   links,
   zone,
@@ -219,8 +263,10 @@ export function PublishMapDialog({
   const known = now.status === 'ready' ? now.data : null;
   // What visitors see now could not be read: nothing can be called new, or said to stay.
   const unread = now.status === 'error';
-  const { change, rooms } = useMemo(() => {
-    if (checked === null || !compared) return { change: NO_CHANGE, rooms: [] };
+  const { change, changedWays, rooms } = useMemo(() => {
+    if (checked === null || !compared) {
+      return { change: NO_CHANGE, changedWays: NO_WAYS, rooms: [] };
+    }
     // One comparison, of the public part next with the one visitors see now: with nothing
     // published, or nothing read, that is an empty one, so every public room and path is here.
     const [next, seen] = [checked.preview, known?.preview ?? null];
@@ -228,6 +274,8 @@ export function PublishMapDialog({
     const comes = new Set(change.areas.map(({ ref }) => ref));
     return {
       change,
+      // With nothing to compare with every way is new, and is counted below.
+      changedWays: seen === null ? NO_WAYS : waysChange(next.part, seen.part),
       // Every one, not only what this publish adds: a room is easily taken for hidden.
       rooms: roomsLeftPublic(
         next.map,
@@ -239,7 +287,8 @@ export function PublishMapDialog({
   }, [checked, compared, known, unread]);
   // With nothing to compare with, the places are the list below, not said twice.
   const added = known === null ? [] : change.places;
-  const { renamed, renamedAreas, areas, reused, moved, emptyLevels } = change;
+  const { renamed, renamedAreas, goneAreas, redrawnAreas, areas, reused, moved, emptyLevels } =
+    change;
   const waysOf = (paths: number, connectors: number) =>
     [
       ...(paths === 0 ? [] : [countLabel(paths, 'path', 'paths')]),
@@ -248,8 +297,18 @@ export function PublishMapDialog({
   const ways = waysOf(change.paths, change.connectors);
   const stepped = waysOf(change.steppedPaths, change.steppedConnectors);
   const restCount = areas.length + emptyLevels.length + change.paths + change.connectors;
+  // Another way, or a door that is new or elsewhere: somebody has to walk it. Not known counts
+  // as changed.
+  const { added: newWays, gone: goneWays, changed: otherWays } = changedWays;
+  const asksWalked =
+    known === null ||
+    [newWays, goneWays, otherWays, change.places, moved].some((list) => list.length > 0);
   // What visitors see now and get otherwise: other words, another use, another position, a step.
   const alteredCount =
+    goneAreas.length +
+    redrawnAreas.length +
+    goneWays.length +
+    otherWays.length +
     renamed.length +
     renamedAreas.length +
     reused.length +
@@ -317,7 +376,7 @@ export function PublishMapDialog({
 
   const read =
     checked !== null && compared && apps.status !== 'loading' && closures.status !== 'loading';
-  const ready = read && reopenIds.every((id) => accepted.has(id));
+  const ready = read && reopenIds.every((id) => accepted.has(id)) && (!asksWalked || draft.walked);
 
   // The answer of the publish was lost and the page has read the map again (SCR-11). When that
   // shows this version as what visitors see, published at another time than the member saw, the
@@ -457,6 +516,17 @@ export function PublishMapDialog({
         <div ref={problem}>
           <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
         </div>
+        {version !== null &&
+          seenAt === null &&
+          nowImportedAt !== null &&
+          version.importedAt < nowImportedAt && (
+            <Banner tone="warn" title="This draft is older than the version visitors see now">
+              <p>
+                What was changed in the map after this draft is not in it. Publishing the draft
+                takes that away again.
+              </p>
+            </Banner>
+          )}
         <section className="tx-wf-preview" aria-labelledby={`${formId}-preview`}>
           {/* The dialog opens here, not at the confirmation under the list: focus on the first
               control would scroll a long list of places out of view before it was read. */}
@@ -587,6 +657,27 @@ export function PublishMapDialog({
                     : `${ways} ${change.paths + change.connectors === 1 ? 'becomes' : 'become'} public that visitors do not see now.`}
                 </p>
               )}
+              <ChangeList items={newWays} testId="wayfinding-publish-new-ways" />
+              <ChangeList
+                items={goneWays}
+                lead="Visitors can no longer go:"
+                testId="wayfinding-publish-gone-ways"
+              />
+              <ChangeList
+                items={otherWays}
+                lead="Ways that visitors use now and that change:"
+                testId="wayfinding-publish-changed-ways"
+              />
+              <ChangeList
+                items={goneAreas}
+                lead="Rooms or other areas that visitors no longer see:"
+                testId="wayfinding-publish-gone-areas"
+              />
+              <ChangeList
+                items={redrawnAreas}
+                lead="Rooms or other areas that get another outline or use:"
+                testId="wayfinding-publish-redrawn-areas"
+              />
               {renamed.length > 0 && (
                 <>
                   <p>
@@ -755,6 +846,18 @@ export function PublishMapDialog({
             });
           }}
         />
+        {asksWalked && (
+          <Checkbox
+            checked={draft.walked}
+            disabled={form.locked || !read}
+            label="Someone who knows this site has walked the new and changed ways, up to each new or moved place."
+            hint="Check that every door is open to visitors, that a step-free way has no steps, and the last few metres to each place. This answer is not recorded. If nobody has walked them, keep the draft."
+            data-testid="wayfinding-publish-walked"
+            onChange={(walked) => {
+              form.edit({ ...draft, walked, against });
+            }}
+          />
+        )}
         <Checkbox
           checked={confirmed}
           disabled={form.locked || !read}

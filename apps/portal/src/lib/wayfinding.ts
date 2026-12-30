@@ -242,6 +242,10 @@ export interface PublicChange {
   readonly areas: readonly { readonly ref: string; readonly label: string }[];
   /** The rooms and other areas they see now that get another name or level. */
   readonly renamedAreas: readonly Relabelled[];
+  /** The rooms and other areas they see now and would no longer, as they know them. */
+  readonly goneAreas: readonly { readonly ref: string; readonly label: string }[];
+  /** The rooms and other areas they see now that get another outline or use. */
+  readonly redrawnAreas: readonly { readonly ref: string; readonly label: string }[];
   /**
    * The levels that they do not see now with no place and no room on them: no list above says
    * that such a level becomes public.
@@ -289,8 +293,9 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     const levels = new Map(
       part.levels.features.map(({ properties }) => [properties.ref, properties.name]),
     );
-    return part.areas.features.map(({ properties }) => ({
+    return part.areas.features.map(({ geometry, properties }) => ({
       ref: properties.ref,
+      drawn: JSON.stringify([properties.kind, geometry.coordinates]),
       label: `${properties.name === null ? `${AREA_WORDS[properties.kind] ?? 'An area'} with no name` : `“${properties.name}”`} (${levels.get(properties.level) ?? properties.level})`,
     }));
   };
@@ -298,12 +303,14 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     (now?.places ?? []).map((place) => [wayfindingRefKey(place.ref), place]),
   );
   const seenAreas = new Map(
-    (now === null ? [] : areaLabels(now.part)).map(({ ref, label }) => [
-      wayfindingRefKey(ref),
-      label,
-    ]),
+    (now === null ? [] : areaLabels(now.part)).map((area) => [wayfindingRefKey(area.ref), area]),
   );
   const areas = areaLabels(next.part);
+  const shownAreas = new Set(areas.map(({ ref }) => wayfindingRefKey(ref)));
+  const named = ({ ref, label }: { readonly ref: string; readonly label: string }) => ({
+    ref,
+    label,
+  });
   // The position is not in a `PublicPlace`: it is read from the public parts, and the use with it.
   const seenFeatures = new Map(
     (now?.part.places.features ?? []).map((place) => [
@@ -353,11 +360,18 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     moved: kept.flatMap(({ ref, label, mark, metres }) =>
       metres < PLACE_MOVED_M ? [] : [{ ref, label: `${label}${mark}: ${metres.toFixed(0)} m` }],
     ),
-    areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))),
+    areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))).map(named),
     renamedAreas: areas.flatMap(({ ref, label }) => {
-      const from = seenAreas.get(wayfindingRefKey(ref));
+      const from = seenAreas.get(wayfindingRefKey(ref))?.label;
       return from === undefined || from === label ? [] : [{ ref, from, to: label }];
     }),
+    goneAreas: [...seenAreas].flatMap(([key, area]) => (shownAreas.has(key) ? [] : [named(area)])),
+    redrawnAreas: areas
+      .filter(({ ref, drawn }) => {
+        const was = seenAreas.get(wayfindingRefKey(ref));
+        return was !== undefined && was.drawn !== drawn;
+      })
+      .map(named),
     emptyLevels: next.part.levels.features.flatMap(({ properties: { ref, name } }) =>
       seenLevels.has(wayfindingRefKey(ref)) || inUse.has(ref) ? [] : [{ ref, label: name }],
     ),
