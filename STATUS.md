@@ -121,12 +121,12 @@ None.
 | CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | Michael 29 Dec | #440 | 29 Dec |
 | CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | Michael 29 Dec | #441 | 29 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #443 | 30 Dec |
-| CMS-261 | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | Michael 30 Dec | #445 | 30 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
@@ -1525,6 +1525,9 @@ from: CMS-195
 - 30 Dec: 1: while adding a stop, searching for defibrillator or first aid says 'No place matches that' though the map has one. 2: Next stop goes away indoors when a GPS trip's position is rougher than 50 m, or when Avoid steps is turned on at a stop.
 - 30 Dec: 3: a double tap on Next stop skips a stop, on Remove takes two away, with no undo. 4: adding a stop before a start is chosen closes 'Where are you?', and a tap on the map then replaces the destination.
 - 30 Dec: 5 (older): the keyboard focus is lost when arrival hides the directions. 6 (older): back from 'no route', no step is chosen. Found on main on 30 Dec, each checked by a second reviewer.
+
+**Evidence**
+Merged 30 Dec: all six findings fixed, each with a test; two independent reviewers agreed, their two small findings corrected before the merge; 16 checks passed. Not tried on a real phone or with a screen reader.
 
 ### CMS-262
 
