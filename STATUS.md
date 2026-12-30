@@ -921,6 +921,9 @@ from: CMS-156
 ### CMS-168
 from: CMS-155
 
+**Notes**
+- 30 Dec: The design is in pull request 446, checked by three independent agents and corrected. It waits for Michael's answers to its questions; nothing is built before that.
+
 ### CMS-169
 
 **Notes**
