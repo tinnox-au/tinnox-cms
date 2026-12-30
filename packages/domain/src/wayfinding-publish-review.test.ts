@@ -719,6 +719,30 @@ describe('a review that would take too long', () => {
     ).emergency;
     expect(after.map(({ unsure }) => unsure)).toEqual(Array(20).fill('too_large'));
     expect(after.map(({ noWay }) => noWay)).toEqual([...Array<null>(19).fill(null), 'lost']);
+    expect(after.map(({ closed }) => closed)).toEqual(Array(20).fill('unsure'));
+    // One that goes is asked about, and one of another use refused like the rest, on such a map too.
+    const [gone, shop] = [
+      structuredClone(many.map),
+      structuredClone(many.map),
+    ] as WayfindingMapV2[];
+    for (const map of [gone!, shop!]) {
+      const { features } = map.places;
+      map.places.features = features.filter(({ properties: { kind } }) => kind !== 'aed');
+    }
+    const those = (many.map as WayfindingMapV2).places.features.filter(
+      ({ properties: { kind } }) => kind === 'aed',
+    );
+    shop!.places.features.push(...structuredClone(those));
+    for (const { properties } of shop!.places.features.slice(-20)) properties.kind = 'shop';
+    for (const before of [few, many]) {
+      const of = (map: WayfindingMapV2) =>
+        wayfindingPublishReview(checkedForTest(map), before, [closing(-1, 8)], NOW).emergency;
+      expect(of(gone!).map(({ changes }) => changes)).toEqual(Array(20).fill(['gone']));
+      expect(of(gone!).some(wayfindingNoticeRefuses)).toBe(false);
+      expect(of(shop!).map(({ kind, noWay }) => [kind, noWay])).toEqual(
+        Array(20).fill(['aed', 'unsure']),
+      );
+    }
   });
 
   // The whole check in the API's worker may take 20 seconds; the rest of it takes about 3.

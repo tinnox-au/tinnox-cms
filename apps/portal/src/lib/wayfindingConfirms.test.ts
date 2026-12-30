@@ -5,7 +5,7 @@ import {
   wayfindingReviewRefs,
   type WayfindingEmergencyNotice,
 } from '@tinnox/domain';
-import { crowdedHall } from '@tinnox/domain/testing';
+import { crowdedHall, hall, LIBRARY, pathV2 } from '@tinnox/domain/testing';
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { hallWithPool, wayfindingClosure } from '../features/wayfinding/wayfinding.test-support.ts';
@@ -187,10 +187,20 @@ describe('what a publish asks', () => {
       }),
     ]);
     expect([asks.emergency, asks.closed]).toEqual([[], []]);
+    // One that goes has its tick there too.
+    const without = crowdedHall();
+    without.places.features = without.places.features.filter(
+      ({ properties }) => properties.kind !== 'aed',
+    );
+    const [next, before] = [without, crowdedHall()].map((map) => checkStoredDocument(map).preview);
+    expect(publishAsks(next!, before!, [], ZONE)).toMatchObject({
+      emergency: [{ says: ['Visitors will not see it any more.'] }],
+      noWay: [],
+    });
   });
 
   it('says from where it judges, and that it leaves out what is closed', () => {
-    const says = (kind: string) => {
+    const says = (kind: string, state: 'current' | 'ended' = 'current') => {
       const next = hallWithPool() as unknown as {
         places: { features: { properties: { kind: string } }[] };
         paths: { features: { properties: { ref: string | null; step_free: boolean } }[] };
@@ -201,14 +211,16 @@ describe('what a publish asks', () => {
       for (const { properties } of next.places.features) {
         if (properties.kind === 'entrance') properties.kind = kind;
       }
-      const closure = wayfindingClosure(1, { connectorRefs: [], pathRefs: ['west-b'] });
+      const closure = wayfindingClosure(1, { connectorRefs: [], pathRefs: ['west-b'], state });
       return publishAsks(checkStoredDocument(next).preview, null, [closure], ZONE)
         .emergency.flatMap(({ says }) => says)
         .join(' ');
     };
     expect(says('entrance')).toContain('cannot get there from an entrance.');
     expect(says('shop')).toContain('cannot get there from the main part of the map.');
+    expect(says('gate')).toContain('cannot get there from an entrance.');
     expect(says('entrance')).toContain('When nothing is closed: ');
+    expect(says('entrance', 'ended')).not.toContain('When nothing is closed: ');
   });
 
   it('says which way a way goes, and tells apart walks that would read the same', () => {
@@ -279,9 +291,44 @@ describe('what a publish asks', () => {
     );
     const { connectors } = publishAsks(checkStoredDocument(map).preview, null, [], ZONE);
     expect(connectors.slice(1).map(({ label }) => label)).toEqual([
-      expect.stringMatching(/^Lift near Pool \(Ground and Level 1\): 21\.7 m south-east of Pool$/),
-      expect.stringMatching(/^Lift near Pool \(Ground and Level 1\): 39\.8 m east of Pool$/),
+      expect.stringMatching(
+        /^Lift near Pool \(Ground and Level 1\): on Ground 21\.7 m south-east of Pool$/,
+      ),
+      expect.stringMatching(
+        /^Lift near Pool \(Ground and Level 1\): on Ground 39\.8 m east of Pool$/,
+      ),
     ]);
+  });
+
+  it('tells apart two lifts from another floor when their first has no public place', () => {
+    const map = hall({ places: [LIBRARY], without: ['direct'] });
+    const lift = map.connectors.features[0]!;
+    const end = map.paths.features.find(({ properties }) => properties.ref === 'upper')!.geometry
+      .coordinates[1]!;
+    const other = structuredClone(lift);
+    other.properties.ref = 'lift-2';
+    other.geometry.coordinates = [end, end];
+    map.paths.features.push(
+      pathV2('g', [
+        [40, 0],
+        [60, 0],
+      ]),
+    );
+    map.connectors.features = [lift, other];
+    for (const { properties } of map.connectors.features) properties.name = null;
+    const labels = () =>
+      publishAsks(checkStoredDocument(map).preview, null, [], ZONE).connectors.map(
+        ({ label }) => label,
+      );
+    expect(labels()).toEqual([
+      'Lift (Level 0 and Level 1): on Level 1 20.0 m west of Library',
+      'Lift (Level 0 and Level 1): on Level 1 1.0 m south of Library',
+    ]);
+    // One way, the floor says that this is where it is and not where it leads.
+    for (const { properties } of map.connectors.features) properties.direction = 'forward';
+    expect(labels()[0]).toBe(
+      'Lift (Level 0 and Level 1): one way, to Level 1, on Level 1 20.0 m west of Library',
+    );
   });
 
   it('takes what is closed now from the server, whatever the clock of this computer says', () => {

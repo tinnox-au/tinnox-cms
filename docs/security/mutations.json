@@ -9739,6 +9739,23 @@
       "digest": "72ee06df60e456caf5c3c6e7984b07e53bc93ccee5601d6ba62d9a69e5fdc917"
     },
     {
+      "id": "publish-gone-on-crowded-not-asked",
+      "change": "A publish goes through that takes a defibrillator away, on a map too crowded to work out its ways",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-publish-review.ts",
+          "find": "      if (place === null) return goes(was);",
+          "replace": "      if (place === null) return [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] asks for an emergency place that goes on such a map too, also over a withdrawn one"
+        }
+      ]
+    },
+    {
       "id": "publish-closed-off-not-asked",
       "change": "A publish goes through while every way to a defibrillator is closed, though the request does not name it",
       "edits": [

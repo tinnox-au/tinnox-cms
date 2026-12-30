@@ -584,11 +584,11 @@
   font-weight: 600;
 }
 
-/* On a phone the picture, drawn 600 wide, is shown at half of that or less, and its text too. */
-@media (max-width: 559px) {
+/* On a phone the picture, drawn 600 wide, is shown at two thirds of that or less, and its text too. */
+@media (max-width: 479px) {
   .tx-wf-closure-picture__number {
     stroke-width: 8;
-    font-size: 30px;
+    font-size: 33px;
   }
 }
 

@@ -499,6 +499,25 @@ it('[B27.10] refuses at once one whose ways nobody can work out, on a map as cro
   ]);
 });
 
+it('[B27.10] asks for an emergency place that goes on such a map too, also over a withdrawn one', async () => {
+  const without = crowdedHall();
+  without.places.features = without.places.features.filter(
+    ({ properties }) => properties.ref !== 'pool',
+  );
+  const { versionId, answer } = await next(without, await confirms());
+  const gone = [expect.objectContaining({ path: 'confirms.emergency' })];
+  expect((await refusedFor(answer, 'emergency_unconfirmed')).details).toEqual(gone);
+  const shop = crowdedHall();
+  shop.places.features.find(({ properties }) => properties.ref === 'pool')!.properties.kind =
+    'shop';
+  const named = await confirms({ emergency: ['pool'] });
+  await refusedFor((await next(shop, named)).answer, 'emergency_no_way');
+  await withdraw(first);
+  const again = await send(versionId, null, await confirms());
+  expect((await refusedFor(again, 'emergency_unconfirmed')).details).toEqual(gone);
+  expect((await send(versionId, null, named)).status).toBe(200);
+});
+
 describe('[B27.10] an emergency place whose every way is closed', () => {
   const oneWay = hall({ without: ['direct'] });
   const close = async (changes: object = {}): Promise<string> => {

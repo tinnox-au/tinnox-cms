@@ -297,9 +297,13 @@ export function publishAsks(
     risers.map((one) => led(names.connector(one), names.connectorLeads(one))),
     (index) => {
       const { geometry, properties } = risers[index] ?? {};
-      const [level, at] = [properties?.levels[0], geometry?.coordinates[0]];
-      const where = level === undefined || at === undefined ? null : beside(level, at);
-      return where === null ? [] : [where];
+      // On the first of its floors that has a public place: a car park often has none.
+      const where = (properties?.levels ?? []).flatMap((level, n) => {
+        const at = geometry?.coordinates[n];
+        const from = at === undefined ? null : beside(level, at);
+        return from === null ? [] : [`on ${names.levelName(level)} ${from}`];
+      });
+      return where.slice(0, 1);
     },
   );
   const connectors = risers.map((one, index) => ({

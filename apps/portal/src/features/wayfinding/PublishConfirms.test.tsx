@@ -5,6 +5,7 @@
  * lib/wayfindingConfirms.test.ts, and what counts as each in packages/domain.
  */
 import type { WayfindingMapDto } from '@tinnox/contracts';
+import { crowdedHall } from '@tinnox/domain/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
@@ -184,6 +185,19 @@ describe('emergency places', () => {
     await confirm(screen);
     for (const box of section(screen).getByRole('checkbox').all()) await box.click();
     await held(screen);
+    await expect
+      .element(submit(screen))
+      .toHaveAccessibleDescription('This version cannot be published');
+  });
+
+  it('that nobody can say of whether people could walk to it are said to be unchecked', async () => {
+    serve(hallWithPool(), crowdedHall());
+    const screen = await show();
+    await expect
+      .element(section(screen))
+      .toMatchTextContent(
+        'We could not check the ways to 1 emergency place: this version cannot be published',
+      );
   });
 
   it('with every way closed take a tick of their own beside the one for their way', async () => {
@@ -284,8 +298,12 @@ it('holds a publish that asks more than one request may name, and says what to d
     await expect.element(tick(screen, /^3\. /)).toBeVisible();
     for (const box of section(screen).getByRole('checkbox').all()) await box.click();
     await confirm(screen);
-    if (holds) await held(screen);
-    else await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled', 'true');
+    if (holds) {
+      await held(screen);
+      await expect
+        .element(submit(screen))
+        .toHaveAccessibleDescription('This version cannot be published');
+    } else await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled', 'true');
     const said = section(screen).getByText('This is more than one publish can confirm');
     if (holds) await expect.element(said).toBeVisible();
     else expect(said.query()).toBeNull();

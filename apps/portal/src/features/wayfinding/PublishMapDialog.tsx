@@ -457,12 +457,13 @@ export function PublishMapDialog({
   }, [form.failure, closuresStatus]);
   const reopenIds = effects.filter(opensAtPublish).map(({ closure }) => closure.id);
 
+  // No tick helps: the notice above says why.
+  const never = asks !== null && (asks.noWay.length > 0 || asks.tooMany);
   const read =
     asks !== null && compared && apps.status !== 'loading' && closures.status !== 'loading';
   const ready =
     read &&
-    asks.noWay.length === 0 &&
-    !asks.tooMany &&
+    !never &&
     asks.ticks.every((key) => isNamed.has(key)) &&
     reopenIds.every((id) => accepted.has(id)) &&
     (!asksWalked || walked);
@@ -477,6 +478,12 @@ export function PublishMapDialog({
         confirmed,
       ];
   const empty = boxes.filter((ticked) => !ticked).length;
+  const waits =
+    read && never
+      ? 'This version cannot be published'
+      : empty > 0
+        ? `${String(empty)} of ${countLabel(boxes.length, 'box', 'boxes')} not ticked`
+        : null;
 
   // The answer of the publish was lost and the page has read the map again (SCR-11). When that
   // shows this version as what visitors see, published at another time than the member saw, the
@@ -601,9 +608,9 @@ export function PublishMapDialog({
       drafts={[form]}
       testId="wayfinding-publish-dialog"
       footerStart={
-        empty === 0 ? undefined : (
+        waits === null ? undefined : (
           <span id={`${formId}-empty`} data-testid="wayfinding-publish-empty">
-            {empty} of {countLabel(boxes.length, 'box', 'boxes')} not ticked
+            {waits}
           </span>
         )
       }
@@ -618,7 +625,7 @@ export function PublishMapDialog({
             form={formId}
             busy={form.pending}
             aria-disabled={!confirmed || !ready || undefined}
-            aria-describedby={empty === 0 ? undefined : `${formId}-empty`}
+            aria-describedby={waits === null ? undefined : `${formId}-empty`}
             data-testid="wayfinding-publish-submit"
           >
             Publish map

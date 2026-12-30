@@ -421,10 +421,16 @@ function emergencyNotices(
     kind,
   });
   const only = { changes: [], unsure: null, noSteps: null, lastOfKind: false, without: null };
+  const goes = (was: Place | null): WayfindingEmergencyNotice[] =>
+    was === null || before === null
+      ? []
+      : [{ ...known(before, was), ...only, changes: ['gone'], noWay: null, closed: [] }];
   if (!isKnown(next)) {
-    return asked.flatMap(({ place }) =>
-      isEmergency(place) ? [{ ...known(next, place), ...only, noWay: 'unsure', closed: [] }] : [],
-    );
+    return asked.flatMap(({ place, was }): WayfindingEmergencyNotice[] => {
+      if (place === null) return goes(was);
+      const { kind } = isEmergency(place) || was === null ? place : was;
+      return [{ ...known(next, place), ...only, kind, noWay: 'unsure', closed: [] }];
+    });
   }
 
   // Always worked out, on the largest map too: it decides what is never published. Of a map before
@@ -461,10 +467,7 @@ function emergencyNotices(
   const cutOff = closedTimes(next, before, serves, closures, now, work.closures);
 
   return asked.flatMap(({ key, place, was, at, wasAt }): WayfindingEmergencyNotice[] => {
-    if (place === null) {
-      if (was === null || before === null) return [];
-      return [{ ...known(before, was), ...only, changes: ['gone'], noWay: null, closed: [] }];
-    }
+    if (place === null) return goes(was);
     const wasEmergency = isEmergency(was);
     const said = isEmergency(place) || was === null ? place : was;
     const levelRef = (on: Side | null, index: number) =>
