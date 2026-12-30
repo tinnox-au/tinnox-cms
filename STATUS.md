@@ -48,7 +48,6 @@ None.
 | CMS-227 | Wayfinding gap 7a: the phone page in a second language, checked by a native speaker | proposed | - | 27 Dec |
 | CMS-228 | Wayfinding gap 7b: place names, and the touch kiosk, in a second language (after 7a) | proposed | - | 27 Dec |
 | CMS-229 | Wayfinding gap 8a: the map inside a customer's website (changes the page's framing rule) | proposed | - | 27 Dec |
-| CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | proposed | - | 27 Dec |
 | CMS-231 | Wayfinding gap 8c: keep the map on the phone for a second visit with no internet (changes 'the page keeps nothing') | proposed | - | 27 Dec |
 | CMS-232 | Wayfinding gap 8d: staff-only maps behind sign-in | proposed | - | 27 Dec |
 | CMS-233 | Wayfinding gap 8e: a public read-only API for a customer's developers (needs service tokens) | proposed | - | 27 Dec |
@@ -62,8 +61,6 @@ None.
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
-| CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | proposed | - | 30 Dec |
-| CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | proposed | - | 30 Dec |
 | CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | proposed | - | 30 Dec |
 | CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | proposed | - | 30 Dec |
 
@@ -76,11 +73,13 @@ None.
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec | - | 26 Dec |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
-| CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 28 Dec |
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 28 Dec |
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
+| CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | Michael 30 Dec | - | 30 Dec |
+| CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | Michael 30 Dec | - | 30 Dec |
+| CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | Michael 30 Dec | - | 30 Dec |
 
 ## In progress
 
@@ -110,6 +109,7 @@ None.
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
+| CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 30 Dec |
 
 ## In review
 
@@ -933,6 +933,7 @@ from: CMS-155
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
 - 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
 - 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
+- 30 Dec: Step 4, the portal's sentences (452), is merged with all checks green. Steps 1, 2 and 4 are in; step 3 is being built. Nothing is released.
 
 ### CMS-169
 
@@ -1313,6 +1314,9 @@ from: CMS-206
 **Notes**
 - 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
 - 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
+- 30 Dec: Michael agreed to build step 1 of the design note, Inspect rooms: it only shows areas, nothing is changed. Outsourced, branch outsource/cms-216-inspect-rooms. Steps 2 to 15 still wait for his eight answers.
+- 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
+- 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
 
 ### CMS-217
 from: CMS-206
@@ -1355,6 +1359,8 @@ from: CMS-206
 **Notes**
 - 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
 - 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
+- 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; staff may mark a walk step-free and an Admin or Owner confirms each; the 'someone walked it' answer is asked, not stored.
+- 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or that place is hidden on purpose.
 
 ### CMS-225
 from: CMS-206
@@ -1373,6 +1379,10 @@ from: CMS-206
 
 ### CMS-230
 from: CMS-206
+
+**Notes**
+- 30 Dec: Outsourced, branch outsource/cms-230-read-aloud. Only on a press, only voices the browser says are on the phone, no voice for Vehicle, no change of the privacy text.
+- 30 Dec: Michael: 'Yes, Android too'. The page cannot tell whether an Android voice uses the internet, so the privacy text gets one new line saying it may. This replaces 'no change of the privacy text' in the note before. A lawyer still has to read that text.
 
 ### CMS-231
 from: CMS-206
@@ -1570,6 +1580,11 @@ Merged 30 Dec: the publish dialog names every emergency place visitors would los
 
 ### CMS-263
 from: CMS-168
+
+### CMS-264
+
+**Notes**
+- 30 Dec: Outsourced with CMS-265 as one pull request, branch outsource/cms-264-265-unreliable-tests.
 
 ### CMS-265
 from: CMS-259

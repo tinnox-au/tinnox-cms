@@ -5,6 +5,7 @@ import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { useNow } from '../shared/useNow.ts';
 import {
+  beforeScreens,
   closedKeys,
   closureLines,
   stillClosed,
@@ -12,6 +13,7 @@ import {
   type ClosureMap,
 } from '../../lib/wayfindingClosures.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { Button, Dialog, useToast, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
 
 const END_WORDS: WriteErrorWords = {
@@ -26,7 +28,7 @@ export interface EndClosureDialogProps {
   readonly closure: WayfindingClosureDto | null;
   /** The published map, to name what opens again; null shows counts. */
   readonly map: ClosureMap | null;
-  /** Whether a version is published: while none is, no closure closes anything for visitors. */
+  /** Whether a version is published: while none is, no closure closes anything on phones. */
   readonly published: boolean;
   /** The map's closures: another may go on closing what this one closed. */
   readonly closures: readonly WayfindingClosureDto[];
@@ -56,6 +58,7 @@ export function EndClosureDialog({
   returnFocus,
 }: EndClosureDialogProps) {
   const toast = useToast();
+  const hold = beforeScreens(useSession().licence.held && !published);
   const open = closure !== null;
   const subject = useOpening(open);
   // The closure as the window opened on it: the page hands it over once, and null as it closes.
@@ -142,17 +145,14 @@ export function EndClosureDialog({
           </p>
         ))}
         <p>
-          {!published
-            ? 'No version of this map is published, so this changes nothing for visitors now.'
-            : coming
-              ? staying === 0
-                ? 'It will not be closed: visitors go on being sent this way.'
-                : `This one will not start. The other ${staying === 1 ? 'closure stays' : 'closures stay'}.`
-              : others.length === 0
-                ? 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'
-                : opensNothing
-                  ? 'Nothing opens yet: to open it, end the other closure too.'
-                  : 'Visitors who open the map are sent the rest of this way again at once. End it only when the way can be used.'}
+          {!published && 'No version of this map is published, so phones are not affected. '}
+          {coming
+            ? staying === 0
+              ? `${hold}It will not be closed: ${published ? 'visitors go on being sent' : 'a screen that still shows this map goes on sending people'} this way.`
+              : `This one will not start. The other ${staying === 1 ? 'closure stays' : 'closures stay'}.`
+            : opensNothing
+              ? `Nothing opens yet: to open it, end the other ${others.length === 1 ? 'closure' : 'closures'} too.`
+              : `${hold}${published ? 'Visitors who open the map are sent' : 'A screen that still shows this map may send people'} ${others.length === 0 ? '' : 'the rest of '}this way again${published ? ' at once' : ''}. End it only when the way can be used.`}
         </p>
         <WriteErrorNotice failure={form.failure} {...END_WORDS} repeatable onRetry={confirm} />
       </div>

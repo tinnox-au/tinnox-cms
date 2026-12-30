@@ -3134,6 +3134,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
             <EndAllClosuresDialog
               closures={open ? ONE_CLOSURE : null}
               map={HALL.data}
+              published
               onClose={onClose}
               onEnded={hostReread}
             />

@@ -142,7 +142,12 @@ beforeEach(() => {
   api.listWayfindingLinks.mockResolvedValue([]);
   api.listWayfindingApps.mockResolvedValue([]);
   api.listWayfindingClosures.mockResolvedValue({ items: [], startRefs: [] });
-  api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
+  api.getWayfindingMapScreens.mockResolvedValue({
+    current: 0,
+    older: 0,
+    olderScreens: [],
+    screens: [],
+  });
   api.listMemberNames.mockResolvedValue([
     { id: WID(1), displayName: 'Dana Lee', removed: false, renamedAt: null },
     { id: WID(2), displayName: null, removed: true, renamedAt: null },

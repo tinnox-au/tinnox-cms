@@ -116,7 +116,12 @@ function serve(apps: WayfindingAppDto[] = [FOYER, ANNEX]) {
   api.listWayfindingLinks.mockResolvedValue([SIGN, OLD_SIGN]);
   api.getWayfindingMap.mockResolvedValue(MAP);
   api.listWayfindingVersions.mockResolvedValue([PUBLISHED]);
-  api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
+  api.getWayfindingMapScreens.mockResolvedValue({
+    current: 0,
+    older: 0,
+    olderScreens: [],
+    screens: [],
+  });
 }
 
 /** The push plan the context holds; a test that swaps it makes the page read again. */
@@ -535,7 +540,7 @@ describe('deleting a Wayfinding app', () => {
 
 describe('the notice on a map’s page: screens given an older version', () => {
   const lobby = { id: WID(7), name: 'Lobby screen' };
-  const one = { current: 0, older: 1, olderScreens: [lobby] };
+  const one = { current: 0, older: 1, olderScreens: [lobby], screens: ['Lobby screen'] };
   const note = (screen: Awaited<ReturnType<typeof openMap>>) =>
     screen.getByTestId('wayfinding-older-screens');
 
@@ -570,6 +575,7 @@ describe('the notice on a map’s page: screens given an older version', () => {
         id: WID(10 + n),
         name: `Screen ${String(n + 1)}`,
       })),
+      screens: Array.from({ length: 10 }, (_, n) => `Screen ${String(n + 1)}`),
     });
     const screen = await openMap('editor');
     await shows(note(screen), '8 screens have been given an older version of this map.');
@@ -613,7 +619,12 @@ describe('the notice on a map’s page: screens given an older version', () => {
     api.getWayfindingMapScreens.mockResolvedValue(one);
     const screen = await openMap('editor');
     await shows(note(screen), '1 screen has been given');
-    api.getWayfindingMapScreens.mockResolvedValue({ current: 1, older: 0, olderScreens: [] });
+    api.getWayfindingMapScreens.mockResolvedValue({
+      current: 1,
+      older: 0,
+      olderScreens: [],
+      screens: ['Lobby screen'],
+    });
     pushPlan = { ...PUSH_PLAN };
     await screen.rerender(
       frame('editor', true, <WayfindingMapPage />, `/apps/wayfinding/${MAP.id}`),
@@ -677,6 +688,7 @@ describe('the wording about screens while the organisation is on hold', () => {
           current: 1,
           older: 1,
           olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
+          screens: ['Hall screen', 'Lobby screen'],
         });
         return (await openMap('viewer', true, licence)).getByTestId('wayfinding-older-screens');
       },
