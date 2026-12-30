@@ -1515,6 +1515,7 @@ describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
       current: 1,
       older: 2,
       olderScreens: [{ id: made.id, name: 'Foyer screen' }],
+      screens: ['Entry screen', 'Foyer screen', 'Hall screen'],
     };
     const { api, last } = await harness(answer);
     expect(await api.getWayfindingMapScreens(made.mapId)).toEqual(answer);
@@ -1524,7 +1525,7 @@ describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
 
   it('refuses an answer that names more screens than the contract lists', async () => {
     const screens = Array.from({ length: 6 }, (_, n) => ({ id: ID(n + 1), name: `Screen ${n}` }));
-    const { api } = await harness({ current: 0, older: 6, olderScreens: screens });
+    const { api } = await harness({ current: 0, older: 6, olderScreens: screens, screens: [] });
     await expect(api.getWayfindingMapScreens(made.mapId)).rejects.toThrow();
   });
 });

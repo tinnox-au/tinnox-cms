@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 268
+next_id: 269
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -110,6 +110,7 @@ None.
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 30 Dec |
+| CMS-268 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | Michael 30 Dec | - | 30 Dec |
 
 ## In review
 
@@ -933,6 +934,9 @@ from: CMS-155
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
 - 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
 - 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
+- 30 Dec: Step 4, the portal's sentences (452), is merged with all checks green. Steps 1, 2 and 4 are in; step 3 is being built. Nothing is released.
+- 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
+- 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
 
 ### CMS-169
 
@@ -1360,6 +1364,8 @@ from: CMS-206
 - 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
 - 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; staff may mark a walk step-free and an Admin or Owner confirms each; the 'someone walked it' answer is asked, not stored.
 - 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or that place is hidden on purpose.
+- 30 Dec: Michael accepted ('Accept all four'): up to ten walks newly marked step-free on a floor are confirmed one by one; with more than ten, one tick covers that floor, with those walks listed and highlighted on the drawing.
+- 30 Dec: Also accepted: a publish that takes the last way not closed now to a defibrillator, first aid point or assembly point is allowed after a warning of its own with a separate confirmation, which the server checks too.
 
 ### CMS-225
 from: CMS-206

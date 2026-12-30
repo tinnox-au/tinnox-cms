@@ -15,6 +15,8 @@ export interface ConfirmDialogProps {
   readonly tone?: 'default' | 'danger';
   /** The action is running: both buttons hold, and the dialog cannot be dismissed. */
   readonly busy?: boolean;
+  /** What the dialog says is still being read: the confirming button waits, Cancel does not. */
+  readonly waiting?: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   /** `data-testid` of the dialog; the buttons get `<testId>-cancel` and `<testId>-confirm`. */
@@ -40,6 +42,7 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   tone = 'default',
   busy = false,
+  waiting = false,
   onConfirm,
   onCancel,
   testId,
@@ -68,6 +71,7 @@ export function ConfirmDialog({
             variant={tone === 'danger' ? 'danger-solid' : 'primary'}
             onClick={onConfirm}
             busy={busy}
+            aria-disabled={waiting || undefined}
             data-testid={testId === undefined ? undefined : `${testId}-confirm`}
           >
             {confirmLabel}

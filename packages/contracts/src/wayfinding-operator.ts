@@ -316,12 +316,15 @@ export const WAYFINDING_OLDER_SCREENS_LISTED = 5;
 
 /**
  * `GET /api/wayfinding/maps/:id/screens` (`org.read`): the screens whose current publication holds
- * a version of the map (docs/wayfinding-plan.md section 6.2, DEC-33). It judges the publication a
+ * a version of the map (docs/wayfinding-plan.md section 6.2, DEC-33). It counts by the publication a
  * screen was given (`display_delivery.desired_publication_id`), not what its player reports: an
  * offline screen that was pushed counts as given. `current` were given the version that is
  * published now; `older` were given an earlier one, or a map that has no published version since
  * it was withdrawn: they keep it until their next push. `olderScreens` names the first few of the
- * older ones by name, each once. Deleted screens are left out; only the caller's own are counted.
+ * older ones by name, each once. `screens`, for the delete dialog, are the names of all of them,
+ * current and older, and of each screen that was given something else since and whose player last
+ * said that it still plays the map, or holds it to play in its working hours: that one is in no
+ * count. Deleted screens are left out; only the caller's own are counted and named.
  */
 export const WayfindingMapScreensResponseSchema = z
   .object({
@@ -330,6 +333,7 @@ export const WayfindingMapScreensResponseSchema = z
     olderScreens: z
       .array(z.object({ id: UuidSchema, name: z.string() }).strict())
       .max(WAYFINDING_OLDER_SCREENS_LISTED),
+    screens: z.array(z.string()),
   })
   .strict();
 export type WayfindingMapScreensResponse = z.infer<typeof WayfindingMapScreensResponseSchema>;

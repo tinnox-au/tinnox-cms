@@ -460,6 +460,8 @@ function registerMaps(app: FastifyInstance, ctx: AppContext): void {
   // (`display_delivery.desired_publication_id`) holds a row of `publication_map_asset` for one of
   // the map's versions. Read under row-level security like every read here, so another
   // organisation's map is 404 as an id never issued and only the caller's own screens are named.
+  // Named, and not counted, is also a screen that was given something else since and whose player
+  // last said that it plays such a publication, or holds one to play in its working hours.
   app.get(
     ROUTES.wayfindingMapScreensPattern,
     async (request): Promise<WayfindingMapScreensResponse> => {
@@ -471,13 +473,24 @@ function registerMaps(app: FastifyInstance, ctx: AppContext): void {
         // no push, so nothing could clear a notice about it: it is left out. A screen once,
         // whatever it holds of the map; current only when every version of the map
         // it holds is the published one. A map with nothing published has no current screen.
-        const { rows } = await tx.query<{ id: string; name: string; current: boolean }>(
-          `SELECT d.id, d.name, COALESCE(bool_and(v.id = m.published_version_id), false) AS current
+        // The three ids of a screen are made rows and joined by equality: with an OR the planner
+        // may compare every push of the map with every screen.
+        const { rows } = await tx.query<{
+          id: string;
+          name: string;
+          given: boolean | null;
+          current: boolean;
+        }>(
+          `SELECT d.id, d.name, bool_or(a.publication_id = dd.desired_publication_id) AS given,
+                  COALESCE(bool_and(v.id = m.published_version_id)
+                    FILTER (WHERE a.publication_id = dd.desired_publication_id), false) AS current
            FROM wayfinding_map m
            JOIN wayfinding_map_version v ON v.map_id = m.id AND v.org_id = m.org_id
            JOIN publication_map_asset a ON a.map_version_id = v.id AND a.org_id = v.org_id
-           JOIN display_delivery dd
-             ON dd.desired_publication_id = a.publication_id AND dd.org_id = a.org_id
+           JOIN (display_delivery dd CROSS JOIN LATERAL
+                 (SELECT dd.desired_publication_id UNION SELECT dd.active_publication_id
+                  UNION SELECT dd.downloaded_publication_id) AS held (publication_id))
+             ON held.publication_id = a.publication_id AND dd.org_id = a.org_id
            JOIN display d
              ON d.id = dd.display_id AND d.org_id = dd.org_id AND d.deleted_at IS NULL
            WHERE m.id = $1 AND m.org_id = app_org_id()
@@ -485,13 +498,14 @@ function registerMaps(app: FastifyInstance, ctx: AppContext): void {
            ORDER BY lower(d.name), d.id`,
           [id],
         );
-        const older = rows.filter((row) => !row.current);
+        const older = rows.filter((row) => row.given === true && !row.current);
         return {
-          current: rows.length - older.length,
+          current: rows.filter((row) => row.current).length,
           older: older.length,
           olderScreens: older
             .slice(0, WAYFINDING_OLDER_SCREENS_LISTED)
             .map(({ id: displayId, name }) => ({ id: displayId, name })),
+          screens: rows.map(({ name }) => name),
         };
       });
     },
