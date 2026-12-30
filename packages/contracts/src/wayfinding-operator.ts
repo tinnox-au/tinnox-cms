@@ -316,7 +316,7 @@ export const WAYFINDING_OLDER_SCREENS_LISTED = 5;
 
 /**
  * `GET /api/wayfinding/maps/:id/screens` (`org.read`): the screens whose current publication holds
- * a version of the map (docs/wayfinding-plan.md section 6.2, DEC-33). It judges the publication a
+ * a version of the map (docs/wayfinding-plan.md section 6.2, DEC-33). It counts by the publication a
  * screen was given (`display_delivery.desired_publication_id`), not what its player reports: an
  * offline screen that was pushed counts as given. `current` were given the version that is
  * published now; `older` were given an earlier one, or a map that has no published version since

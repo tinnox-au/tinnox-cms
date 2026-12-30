@@ -7,7 +7,7 @@ import type { WayfindingClosureDto } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
-import { sessionFor } from '../../session/session.test-support.tsx';
+import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { DeleteMapDialog } from './DeleteMapDialog.tsx';
 import { wayfindingClosure, wayfindingMap } from './wayfinding.test-support.ts';
@@ -21,8 +21,8 @@ vi.mock('../../api/index.ts', () => ({ api }));
 
 const MAP = wayfindingMap(1, { name: 'Campus yard' });
 const noop = () => undefined;
-const page = (open: boolean) => (
-  <AuthenticatedProvider session={sessionFor('editor')}>
+const page = (open: boolean, session = sessionFor('editor')) => (
+  <AuthenticatedProvider session={session}>
     <ToastProvider>
       <DeleteMapDialog
         map={open ? MAP : null}
@@ -95,6 +95,19 @@ describe('deleting a map while something on it is closed', () => {
       expect.stringMatching(/^1 closure is in force\. .* Give these screens other content\.$/),
       `These screens were given this map: ${names.join(', ')}.`,
     ]);
+  });
+
+  it('asks for no other content while the organisation is read-only, when none can be given', async () => {
+    closed(wayfindingClosure(1));
+    given('Foyer', 'Hall');
+    const screen = await render(page(true, sessionFor('editor', { licence: LOCKED_LICENCE })));
+    await expect
+      .element(warning(screen))
+      .toMatchTextContent(
+        'This organisation is read-only, so these screens cannot be given other content until the licence is renewed.',
+      );
+    await expect.element(warning(screen)).not.toMatchTextContent('Give these screens');
+    await expect.element(confirm(screen)).toBeEnabled();
   });
 
   it('names the screens of a map with nothing closed yet and something to come', async () => {

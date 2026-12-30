@@ -9,6 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
+  ROUTES,
   WAYFINDING_OLDER_SCREENS_LISTED,
   WayfindingMapScreensResponseSchema,
   type WayfindingMapScreensResponse,
@@ -312,6 +313,25 @@ describe('the screens that show a map', () => {
 
     await plays(player, late.displayId, 2, next);
     expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: [] });
+  });
+
+  it('goes on naming it after its player was unpaired, which offline still plays the map, but not once it is deleted', async () => {
+    const map = await publishedWayfindingMap(alice, 'Unpaired');
+    const screen = await pushMapTo(alice, org, map, 'Unpaired screen');
+    const player = await pairPlayer(t, alice, screen.displayId);
+    await plays(player, screen.displayId, 1, screen.publicationId);
+    const image = await readyImage(t, alice, { width: 48, height: 24 });
+    const plain = await createPlaylist(alice, 'After the unpairing', [imageItem(image.id, 5)]);
+    await assignPlaylist(alice, screen.displayId, plain);
+    await pushAgain(alice, plain, screen.displayId);
+    const unpaired = await alice.fetch(ROUTES.displayRevokePlayer(screen.displayId), {
+      method: 'POST',
+    });
+    expect(unpaired.ok, await unpaired.clone().text()).toBe(true);
+    expect((await screensOf(alice, map.mapId)).screens).toEqual(['Unpaired screen']);
+    const deleted = await alice.fetch(`/api/displays/${screen.displayId}`, { method: 'DELETE' });
+    expect(deleted.status, await deleted.clone().text()).toBe(204);
+    expect((await screensOf(alice, map.mapId)).screens).toEqual([]);
   });
 
   it('counts a screen by what it was given, not by the older version that it still plays', async () => {

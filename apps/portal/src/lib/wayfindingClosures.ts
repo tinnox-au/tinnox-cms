@@ -21,7 +21,7 @@ import {
   type WayfindingClosureEffect,
   type WayfindingGraphV2,
 } from '@tinnox/domain';
-import { SCREENS_ON_HOLD } from './guidance.ts';
+import { READ_ONLY_SO, SCREENS_ON_HOLD } from './guidance.ts';
 import { countLabel } from './listView.ts';
 import {
   emergencyMark,
@@ -262,19 +262,27 @@ export interface StandingAtDelete {
 /**
  * What the delete dialog says of them (Q8 of docs/wayfinding-kiosk-closures-design.md): nobody can
  * end a closure of a deleted map, and one that has not started never does. Nothing with no closure
- * or no screen.
+ * or no screen. `readOnly` is `useReadOnlyOrganisation()`: no screen can be given anything then.
  */
-export function closuresAtDelete({ current, coming, screens }: StandingAtDelete): string[] {
+export function closuresAtDelete(
+  { current, coming, screens }: StandingAtDelete,
+  readOnly: boolean,
+): string[] {
   if (current + coming === 0 || screens.length === 0) return [];
   const one = screens.length === 1;
   const are = (count: number) => (count === 1 ? 'is' : 'are');
   const screen = one ? 'The screen' : 'A screen';
+  const named = one ? 'this screen' : 'these screens';
   return [
     `${
       current === 0
         ? `${countLabel(coming, 'closure')} ${are(coming)} to come, and will not start once the map is deleted. ${screen} may go on sending people that way`
         : `${countLabel(current, 'closure')} ${are(current)} in force${coming === 0 ? '' : ` and ${String(coming)} ${are(coming)} to come`}. ${screen} may go on leading people round what is closed now, or still send people there`
-    }, and nobody can change that after the deletion. Give ${one ? 'this screen' : 'these screens'} other content.`,
+    }, and nobody can change that after the deletion. ${
+      readOnly
+        ? `${READ_ONLY_SO} ${named} cannot be given other content until the licence is renewed.`
+        : `Give ${named} other content.`
+    }`,
     // Last: many names must not push what they are named for out of view.
     `${one ? 'This screen was' : 'These screens were'} given this map: ${screens.join(', ')}.`,
   ];

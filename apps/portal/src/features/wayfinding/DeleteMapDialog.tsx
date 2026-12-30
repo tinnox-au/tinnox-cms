@@ -6,7 +6,7 @@ import { deletedWords } from '../../lib/writeFailure.ts';
 import { linkCount } from '../../lib/wayfinding.ts';
 import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { closuresAtDelete, type StandingAtDelete } from '../../lib/wayfindingClosures.ts';
-import { useSession } from '../../session/AuthenticatedSession.tsx';
+import { useReadOnlyOrganisation, useSession } from '../../session/AuthenticatedSession.tsx';
 import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
 import { useConfirmedAction } from './useConfirmedAction.ts';
@@ -54,6 +54,7 @@ export function DeleteMapDialog({
   onReread,
 }: DeleteMapDialogProps) {
   const { held } = useSession().licence;
+  const readOnly = useReadOnlyOrganisation();
   const returnFocus = useRowFocusReturn(map !== null, map === null ? [] : [map.id], rowFocus);
   const { shown, busy, failure, confirm } = useConfirmedAction(map, {
     run: (target) => api.deleteWayfindingMap(target.id),
@@ -68,7 +69,7 @@ export function DeleteMapDialog({
   const mapId = map?.id ?? '';
   const read = useCallback((signal: AbortSignal) => readStanding(mapId, signal), [mapId]);
   const standing = useReadAtOpening(map !== null, useOpening(map !== null), read);
-  const closed = standing.status === 'ready' ? closuresAtDelete(standing.data) : [];
+  const closed = standing.status === 'ready' ? closuresAtDelete(standing.data, readOnly) : [];
 
   // What is read here is too long to be read out: a screen reader says one short line once it is
   // there, as in the publish dialog.

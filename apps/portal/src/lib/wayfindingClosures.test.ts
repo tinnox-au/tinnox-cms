@@ -414,7 +414,7 @@ describe('the emergency places a closure cuts off', () => {
 
 describe('what is said before a map with closures is deleted', () => {
   const said = (current: number, coming: number, screens: readonly string[]) =>
-    closuresAtDelete({ current, coming, screens });
+    closuresAtDelete({ current, coming, screens }, false);
 
   it('names every screen, counts the closures and says that nobody can change them', () => {
     expect(said(2, 1, ['Foyer', 'Level 2 lift'])).toEqual([
@@ -438,6 +438,17 @@ describe('what is said before a map with closures is deleted', () => {
     );
     expect(said(0, 1, ['Foyer'])[0]).toBe(
       '1 closure is to come, and will not start once the map is deleted. The screen may go on sending people that way, and nobody can change that after the deletion. Give this screen other content.',
+    );
+  });
+
+  it('says that no screen can be given other content while the organisation is read-only', () => {
+    const lastWords = (screens: readonly string[], coming: number) =>
+      closuresAtDelete({ current: 1 - coming, coming, screens }, true)[0]?.split('deletion. ')[1];
+    expect(lastWords(['Foyer', 'Hall'], 0)).toBe(
+      'This organisation is read-only, so these screens cannot be given other content until the licence is renewed.',
+    );
+    expect(lastWords(['Foyer'], 1)).toBe(
+      'This organisation is read-only, so this screen cannot be given other content until the licence is renewed.',
     );
   });
 
