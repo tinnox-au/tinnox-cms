@@ -932,6 +932,7 @@ from: CMS-155
 - 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
 - 31 Dec: Steps 0 to 4 (450, 451, 452, 461) are merged with all checks green. Step 5, the player asking for closures, is next. Nothing is released.
+- 31 Dec: Michael ('allow'): 'Done clears this route from the screen.' may also move to the last page while the kiosk can't be sure which paths are closed. The lawyer is told.
 
 ### CMS-169
 
