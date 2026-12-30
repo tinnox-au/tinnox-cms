@@ -1,6 +1,10 @@
 // Seam S3 of docs/wayfinding-kiosk-design.md 11.4: the driver of a visitor's session, on a clock
 // the test moves and a drawing that keeps what it was given.
-import type { WayfindingKioskAction, WayfindingKioskView } from '@tinnox/contracts';
+import type {
+  WayfindingKioskAction,
+  WayfindingKioskView,
+  WayfindingPathsNotice,
+} from '@tinnox/contracts';
 import { prepareWayfindingKioskV2, type WayfindingKiosk } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import {
@@ -12,8 +16,8 @@ import {
 } from './kiosk.ts';
 import { inventedMapDocument } from './maps.test-support.ts';
 
-function yard(): WayfindingKiosk {
-  const result = prepareWayfindingKioskV2(inventedMapDocument(), {
+function yard(document: unknown = inventedMapDocument()): WayfindingKiosk {
+  const result = prepareWayfindingKioskV2(document, {
     hereRef: 'kiosk',
     facingDegrees: 0,
     categories: [],
@@ -37,12 +41,16 @@ function rig(
   let nowMs = 5_000;
   const timers = new Set<{ ms: number; run: () => void }>();
   const drawn: WayfindingKioskView[] = [];
+  const said: (WayfindingPathsNotice | null)[] = [];
   const faults: unknown[][] = [];
   const sessions = new KioskSessions();
+  /** Whether a finger is on the glass. */
+  const glass = { finger: false };
   const driver = new KioskDriver({
     kiosk: over.kiosk ?? yard(),
-    draw: (view) => {
+    draw: (view, notice) => {
       drawn.push(view);
+      said.push(notice);
       nowMs += over.drawMs ?? 0;
       over.draw?.(view);
     },
@@ -61,6 +69,7 @@ function rig(
       over.told?.();
     },
     held: () => sessions.held,
+    touched: () => glass.finger,
   });
   const self = {
     driver,
@@ -68,6 +77,8 @@ function rig(
     faults,
     sessions,
     timers,
+    said,
+    glass,
     get screen() {
       return drawn.at(-1)?.screen;
     },
@@ -312,6 +323,229 @@ describe('a fault', () => {
     expect(at.screen).toBe('rest');
     expect(at.faults).toEqual([[]]);
     expect(at.timers.size).toBe(0);
+  });
+});
+
+describe('what is closed (CMS-168)', () => {
+  /** The yard with two ways from the kiosk to the café: `short`, 29 m, and `long`, round it. */
+  function twoWays(): WayfindingKiosk {
+    const document = inventedMapDocument();
+    const { features } = document['paths'] as { features: [Record<string, object>] };
+    const [path] = features;
+    const along = (ref: string, coordinates: number[][]) => ({
+      ...path,
+      geometry: { type: 'LineString', coordinates },
+      properties: { ...path['properties'], ref },
+    });
+    return yard({
+      ...document,
+      paths: {
+        type: 'FeatureCollection',
+        features: [
+          along('short', [
+            [135.0003, -30],
+            [135.0006, -30],
+          ]),
+          along('long', [
+            [135.0003, -30],
+            [135.0003, -30.0004],
+            [135.0006, -30.0004],
+            [135.0006, -30],
+          ]),
+        ],
+      },
+    });
+  }
+  const NOTHING = { paths: [], connectors: [] };
+  const SHORT = { paths: ['short'], connectors: [] };
+  const BOTH = { paths: ['short', 'long'], connectors: [] };
+  /** On the route to the café by the short way. */
+  const onRoute = () => rig({ kiosk: twoWays() }).act(OPEN).act(key('C')).act(CAFE);
+  const metres = (at: ReturnType<typeof rig>) => {
+    const view = at.drawn.at(-1);
+    return view?.screen === 'route' ? (view.route?.metres ?? null) : undefined;
+  };
+  const last = (at: ReturnType<typeof rig>) => [at.drawn.at(-1), at.said.at(-1)] as const;
+
+  it('changes the resting screen at once, under a finger too, and drops no touch for it', () => {
+    const at = rig({ kiosk: twoWays() });
+    const before = at.drawn.at(-1)?.map.directory.find(({ ref }) => ref === 'cafe');
+    at.glass.finger = true;
+    at.driver.hear(SHORT, 'some_closed');
+    expect(last(at)).toMatchObject([{ screen: 'rest' }, 'some_closed']);
+    const after = at.drawn.at(-1)?.map.directory.find(({ ref }) => ref === 'cafe');
+    expect(after?.arrowDegrees).not.toBe(before?.arrowDegrees);
+    expect(at.timers.size).toBe(0);
+    at.glass.finger = false;
+    at.after(1, OPEN);
+    expect(at.screen).toBe('find');
+  });
+
+  it('gives the visit another way at once when no finger is down', () => {
+    const at = onRoute();
+    const short = metres(at);
+    at.driver.hear(SHORT, 'some_closed');
+    expect(last(at)).toMatchObject([{ screen: 'route', changed: true }, 'some_closed']);
+    expect(metres(at)).toBeGreaterThan(Number(short));
+  });
+
+  it('waits while a finger is down, and is there within a second after', () => {
+    const at = onRoute();
+    const short = metres(at);
+    at.glass.finger = true;
+    at.driver.hear(SHORT, 'some_closed');
+    at.driver.touch();
+    at.wait(3);
+    expect(last(at)).toMatchObject([{ screen: 'route', route: { metres: short } }, null]);
+    expect(at.drawn.some((view) => 'changed' in view)).toBe(false);
+    at.glass.finger = false;
+    at.wait(1);
+    expect(last(at)).toMatchObject([{ changed: true }, 'some_closed']);
+  });
+
+  it('keeps only the last answer that came while a finger was down', () => {
+    const at = onRoute();
+    const { length } = at.drawn;
+    at.glass.finger = true;
+    at.driver.hear(SHORT, 'some_closed');
+    at.driver.hear(NOTHING, null);
+    at.glass.finger = false;
+    at.wait(1);
+    expect(at.drawn.slice(length).some((view) => 'changed' in view)).toBe(false);
+    expect(at.said.at(-1)).toBeNull();
+  });
+
+  it('takes a press for the screen that the visitor saw, and then says what has changed', () => {
+    const at = onRoute();
+    at.glass.finger = true;
+    at.driver.hear(SHORT, 'some_closed');
+    at.glass.finger = false;
+    // Its own button on the screen before. Judged on the new one it would hide that sentence.
+    at.act({ kind: 'level', ref: 'ground' });
+    expect(last(at)).toMatchObject([{ screen: 'route', changed: true }, 'some_closed']);
+    at.act({ kind: 'back' });
+    expect(at.screen).toBe('find');
+  });
+
+  it.each([
+    ['a place', CAFE],
+    ['"Avoid steps"', { kind: 'avoid_steps', on: true }],
+  ] as const)('works a new choice out round what is closed: %s', (_, action) => {
+    const at = action === CAFE ? rig({ kiosk: twoWays() }).act(OPEN).act(key('C')) : onRoute();
+    const short = metres(onRoute());
+    at.glass.finger = true;
+    at.driver.hear(SHORT, 'some_closed');
+    at.glass.finger = false;
+    at.act(action);
+    expect(metres(at)).toBeGreaterThan(Number(short));
+    // This way is the first the visitor sees of that choice: nothing on it has changed.
+    expect(at.drawn.at(-1)).not.toHaveProperty('changed');
+    expect(at.said.at(-1)).toBe('some_closed');
+  });
+
+  it('drops a press within 100 ms after the change, except "Done"', () => {
+    for (const [action, screen] of [
+      [{ kind: 'back' }, 'route'],
+      [{ kind: 'done' }, 'rest'],
+    ] as const) {
+      const at = onRoute().wait(5);
+      at.driver.hear(SHORT, 'some_closed');
+      at.after(KIOSK_ACTION_GAP_MS - 1, action);
+      expect(at.screen).toBe(screen);
+    }
+    const at = onRoute().wait(5);
+    at.driver.hear(SHORT, 'some_closed');
+    at.after(KIOSK_ACTION_GAP_MS, { kind: 'back' });
+    expect(at.screen).toBe('find');
+  });
+
+  it('drops no press where the visitor sees no change', () => {
+    // On Find, which says nothing of closed paths.
+    const find = rig({ kiosk: twoWays() }).act(OPEN).wait(5);
+    find.driver.hear(SHORT, 'some_closed');
+    find.after(1, key('C'));
+    expect(find.typed).toBe('C');
+    // And on a route, by an answer that is the same again.
+    const route = onRoute();
+    route.driver.hear(SHORT, 'some_closed');
+    route.wait(5).driver.hear(SHORT, 'some_closed');
+    route.after(1, { kind: 'back' });
+    expect(route.screen).toBe('find');
+  });
+
+  it('drops a press too when only what it says of closed paths has changed', () => {
+    const at = onRoute().wait(5);
+    at.driver.hear(NOTHING, 'may_not_know');
+    expect(at.said.at(-1)).toBe('may_not_know');
+    at.after(KIOSK_ACTION_GAP_MS - 1, { kind: 'back' });
+    expect(at.screen).toBe('route');
+  });
+
+  it('does not keep "Done", the warning, the idle time or an ending from outside waiting', () => {
+    const waiting = () => {
+      const at = onRoute();
+      at.glass.finger = true;
+      at.driver.hear(BOTH, 'some_closed');
+      return at;
+    };
+    const done = waiting().act({ kind: 'done' });
+    expect(last(done)).toMatchObject([{ screen: 'rest' }, 'some_closed']);
+    const ended = waiting();
+    ended.driver.end();
+    expect(last(ended)).toMatchObject([{ screen: 'rest' }, 'some_closed']);
+    expect(ended.timers.size).toBe(0);
+    const idle = waiting().wait(60);
+    expect(idle.drawn.at(-1)).toMatchObject({ warning: { secondsLeft: 20 } });
+    expect(idle.said.at(-1)).toBeNull();
+    expect(last(idle.wait(20))).toMatchObject([{ screen: 'rest' }, 'some_closed']);
+  });
+
+  it('puts neither the idle time nor the warning off', () => {
+    const at = onRoute().wait(50);
+    at.driver.hear(SHORT, 'some_closed');
+    at.wait(10);
+    expect(at.drawn.at(-1)).toMatchObject({ changed: true, warning: { secondsLeft: 20 } });
+    at.driver.hear(BOTH, 'some_closed');
+    expect(at.drawn.at(-1)).toMatchObject({ route: null, warning: { secondsLeft: 20 } });
+    expect(at.wait(20).screen).toBe('rest');
+  });
+
+  it('is known to the next visitor too', () => {
+    const at = onRoute();
+    at.driver.hear(SHORT, 'some_closed');
+    const long = metres(at);
+    at.act({ kind: 'done' }).act(OPEN).act(key('C')).act(CAFE);
+    expect(metres(at)).toBe(long);
+    expect(at.drawn.at(-1)).not.toHaveProperty('changed');
+  });
+
+  it('says that the screen may not know, and keeps the ways, for what it cannot work out', () => {
+    const at = onRoute();
+    at.driver.hear(SHORT, 'some_closed');
+    const long = metres(at);
+    at.driver.hear({ paths: null, connectors: [] } as never, 'some_closed');
+    expect(at.said.at(-1)).toBe('may_not_know');
+    expect(metres(at)).toBe(long);
+    expect(at.faults).toEqual([]);
+  });
+
+  it('is heard while a message holds the sessions, and not once the map has gone', () => {
+    const at = onRoute();
+    at.sessions.hold();
+    at.driver.end();
+    at.driver.hear(SHORT, 'some_closed');
+    expect(last(at)).toMatchObject([{ screen: 'rest' }, 'some_closed']);
+    at.driver.dispose();
+    const { length } = at.drawn;
+    at.driver.hear(NOTHING, null);
+    expect(at.drawn).toHaveLength(length);
+  });
+
+  it('is still there after a fault', () => {
+    const at = onRoute();
+    at.driver.hear(SHORT, 'some_closed');
+    at.driver.fault();
+    expect(last(at)).toMatchObject([{ screen: 'rest' }, 'some_closed']);
   });
 });
 

@@ -4,6 +4,7 @@ import {
   type WayfindingKioskFindView,
   type WayfindingKioskRouteView,
   type WayfindingKioskView,
+  type WayfindingPathsNotice,
   type WayfindingScreenRoute,
   type WayfindingScreenView,
 } from '@tinnox/contracts';
@@ -20,7 +21,7 @@ import {
   type KioskLayout,
 } from './wayfinding-kiosk-layout.ts';
 import { drawCode, kioskMap } from './wayfinding-kiosk-map.ts';
-import { fitRoute, routeControls, titleHeight } from './wayfinding-kiosk-route.ts';
+import { fitRoute, routeControls, titleHeight, type StepsCuts } from './wayfinding-kiosk-route.ts';
 import { kioskTouches } from './wayfinding-kiosk-touch.ts';
 import { COLOURS } from './wayfinding-look.ts';
 import { renderWayfinding, type WayfindingAppView } from './wayfinding.ts';
@@ -47,8 +48,14 @@ export interface WayfindingKioskDrawing {
   readonly ready: Promise<void>;
   /** False when the resting view could not be drawn and the plain state stands in for it. */
   readonly drawn: boolean;
-  /** Draws `view`. Never throws: a fault takes the session off the screen and calls `onFault`. */
-  update(view: WayfindingKioskView): void;
+  /** A finger is down on the drawing, and has not been for so long that it is forgotten. */
+  readonly touched: boolean;
+  /**
+   * Draws `view`, and what the screen says of closed paths: on the resting view and on a route,
+   * not on Find, which shows no way. Never throws: a fault takes the session off the screen and
+   * calls `onFault`.
+   */
+  update(view: WayfindingKioskView, notice?: WayfindingPathsNotice | null): void;
   dispose(): void;
 }
 
@@ -96,7 +103,9 @@ export function renderWayfindingKiosk(
   const ui = kioskControls(env.pxPerMm);
   const { mm, place, control } = ui;
   const sessionMap = kioskMap(root, ui, env.reducedMotion);
+  const cuts: StepsCuts = new WeakMap();
   let view: WayfindingKioskView | null = null;
+  let paths: WayfindingPathsNotice | null = null;
   let key = '';
   let size = { width: 0, height: 0 };
   let seconds: HTMLElement | null = null;
@@ -137,11 +146,11 @@ export function renderWayfindingKiosk(
     controls.append(
       ...(session.screen === 'find'
         ? findControls(ui, session, layout)
-        : routeControls(ui, session, layout)),
+        : routeControls(ui, session, layout, paths)),
     );
     layer.append(band, controls);
     ui.cutNames();
-    if (session.screen === 'route') fitRoute(ui, controls, session, layout);
+    if (session.screen === 'route') fitRoute(ui, controls, session, layout, paths, cuts);
 
     // The code, and the map in what it leaves.
     const { map } = session;
@@ -351,7 +360,7 @@ export function renderWayfindingKiosk(
   });
 
   /** The resting view, drawn once and kept under a session, so that its directory goes on. */
-  function start(map: WayfindingScreenView): void {
+  function start(map: WayfindingScreenView): WayfindingAppView {
     const drawing = renderWayfinding({ ok: true, view: map }, { reducedMotion: env.reducedMotion });
     rest = drawing;
     restBox.append(drawing.element);
@@ -376,6 +385,7 @@ export function renderWayfindingKiosk(
       }
     });
     observer.observe(root);
+    return drawing;
   }
 
   return {
@@ -384,20 +394,27 @@ export function renderWayfindingKiosk(
     get drawn() {
       return rest?.drawn ?? false;
     },
-    update(next) {
+    get touched() {
+      return touches.down;
+    },
+    update(next, notice = null) {
       if (disposed) return;
       const before = view;
       view = next;
+      paths = notice;
       try {
-        if (rest === null) start(next.map);
+        const resting = rest ?? start(next.map);
+        // Another directory takes the place of the old one in the resting view, under a finger too:
+        // the control over it stays. Under a session it waits for the end of that.
+        if (next.screen === 'rest') resting.update(next.map, notice);
         const known = key;
-        key = keyOf(next);
+        key = keyOf(next) + (next.screen === 'route' ? String(notice) : '');
         const resized = measure();
         const alike =
           before !== null &&
           !resized &&
           known === key &&
-          before.map === next.map &&
+          (next.screen === 'rest' ? resting.drawn : before.map === next.map) &&
           lineOf(before) === lineOf(next);
         if (!alike) draw();
         else if (next.screen !== 'rest' && next.warning !== null && seconds !== null) {

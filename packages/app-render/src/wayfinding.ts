@@ -1,4 +1,5 @@
 import {
+  type WayfindingPathsNotice,
   type WayfindingScreen,
   type WayfindingScreenLevel,
   type WayfindingScreenRoute,
@@ -8,7 +9,15 @@ import { div, px, setStyles, svg } from './dom.ts';
 import { FONT, type AppView } from './render.ts';
 import { directoryList, moreElsewhere } from './wayfinding-directory.ts';
 import { givingLayout, screenLayout, type ScreenLayout } from './wayfinding-layout.ts';
-import { codePicture, COLOURS, cut, isolated, NAME_MAX, same } from './wayfinding-look.ts';
+import {
+  codePicture,
+  COLOURS,
+  cut,
+  isolated,
+  NAME_MAX,
+  PATHS_LINE,
+  same,
+} from './wayfinding-look.ts';
 import { drawMap } from './wayfinding-map.ts';
 
 // The wayfinding screen (CMS-117; docs/wayfinding-plan.md section 6.5, step 3.2): a level of a
@@ -42,6 +51,11 @@ export interface WayfindingShow {
 export interface WayfindingAppView extends AppView {
   /** False when the plain state is shown, a fault of the drawing included. Settled with `ready`. */
   readonly drawn: boolean;
+  /**
+   * The same map with the directory of `view`, and what the screen says of closed paths. Draws
+   * nothing where neither is another than before, and leaves the map alone. Never throws.
+   */
+  update(view: WayfindingScreenView, notice?: WayfindingPathsNotice | null): void;
 }
 
 /** Shows only that the map cannot be shown. */
@@ -63,6 +77,7 @@ function plainState(root: HTMLElement): WayfindingAppView {
     element: root,
     drawn: false,
     ready: Promise.resolve(),
+    update: () => undefined,
     dispose: () => undefined,
     setPage: () => undefined,
   };
@@ -148,7 +163,9 @@ function drawScreen(
   });
   panel.dataset['wayfinding'] = 'directory';
   const heading = div({ 'font-weight': '800', flex: 'none' }, 'Directory');
-  const directory = directoryList(view, env.reducedMotion);
+  const paths = div({ 'font-weight': '700', flex: 'none' });
+  paths.dataset['wayfinding'] = 'paths';
+  let directory = directoryList(view, env.reducedMotion);
   panel.append(heading, directory.list, directory.pageMark);
   if (view.directoryNotListed > 0) {
     panel.append(
@@ -192,12 +209,16 @@ function drawScreen(
       padding: `${px(0.3 * u)} ${px(1.2 * u)}`,
     });
     heading.style.setProperty('font-size', px(4 * u));
+    paths.style.setProperty('font-size', px(2.8 * u));
     directory.pageMark.style.setProperty('font-size', px(2.6 * u));
     if (code !== null) {
       setStyles(code, { width: px(at.code), height: px(at.code) });
       setStyles(foot, { gap: px(2 * u), 'font-size': px(2.8 * u) });
     }
   }
+
+  /** Where the map was last drawn: a directory that changes is no reason to draw it again. */
+  let mapAt = '';
 
   function draw(width: number, height: number): void {
     directory.stop();
@@ -210,7 +231,9 @@ function drawScreen(
       directory.measure(layout.u);
     }
     const { u, titleRoom: top } = layout;
-    drawMap(map, view, level, show.route ?? null, { ...layout.map, top, u });
+    const at = { ...layout.map, top, u };
+    if (JSON.stringify(at) !== mapAt) drawMap(map, view, level, show.route ?? null, at);
+    mapAt = JSON.stringify(at);
     directory.start();
   }
 
@@ -218,10 +241,12 @@ function drawScreen(
   let drawn = true;
   let resolveReady!: () => void;
   const ready = new Promise<void>((resolve) => (resolveReady = resolve));
-  const observer = new ResizeObserver(() => {
-    const { clientWidth, clientHeight } = root;
-    if (clientWidth === 0 || clientHeight === 0 || disposed) return;
+  /** Lays the screen out once `change` is made, unless its box has no size yet. */
+  function layOut(change?: () => void): boolean {
     try {
+      change?.();
+      const { clientWidth, clientHeight } = root;
+      if (clientWidth === 0 || clientHeight === 0) return false;
       draw(clientWidth, clientHeight);
     } catch {
       // A fault while laying out: stop, and show the plain state rather than half a screen.
@@ -229,7 +254,10 @@ function drawScreen(
       stop();
       cannotShow(root);
     }
-    resolveReady();
+    return true;
+  }
+  const observer = new ResizeObserver(() => {
+    if (!disposed && layOut()) resolveReady();
   });
   observer.observe(root);
 
@@ -239,12 +267,32 @@ function drawScreen(
     observer.disconnect();
   }
 
+  let listed = view;
+  let said: WayfindingPathsNotice | null = null;
+  function update(next: WayfindingScreenView, notice: WayfindingPathsNotice | null = null): void {
+    if (disposed || (next === listed && notice === said)) return;
+    [listed, said] = [next, notice];
+    layOut(() => {
+      directory.stop();
+      const fresh = directoryList(next, env.reducedMotion);
+      directory.list.replaceWith(fresh.list);
+      directory.pageMark.replaceWith(fresh.pageMark);
+      directory = fresh;
+      if (notice === null) paths.remove();
+      else {
+        paths.textContent = PATHS_LINE[notice];
+        heading.after(paths);
+      }
+    });
+  }
+
   return {
     element: root,
     get drawn() {
       return drawn;
     },
     ready,
+    update,
     dispose: stop,
     // The directory's own paging is the screen's; the portal's page control is for the Directory app.
     setPage: () => undefined,

@@ -7,8 +7,17 @@
 // What a visitor typed or chose is in the state this holds and in what it draws, and nowhere
 // else. This file is given no transport, no store, no error log and no console, and lint keeps it
 // from importing one (KIOSK_SESSION_FILES, eslint.config.js).
-import type { WayfindingKioskAction, WayfindingKioskView } from '@tinnox/contracts';
-import type { WayfindingKiosk, WayfindingKioskEvent, WayfindingKioskState } from '@tinnox/domain';
+import type {
+  WayfindingKioskAction,
+  WayfindingKioskView,
+  WayfindingPathsNotice,
+} from '@tinnox/contracts';
+import type {
+  WayfindingHeardClosures,
+  WayfindingKiosk,
+  WayfindingKioskEvent,
+  WayfindingKioskState,
+} from '@tinnox/domain';
 
 /** I8: more actions than this are no person's, and are dropped, not kept for later. */
 export const KIOSK_ACTION_GAP_MS = 100;
@@ -26,16 +35,23 @@ export interface KioskClock {
 
 export interface KioskDriverDeps {
   readonly kiosk: WayfindingKiosk;
-  readonly draw: (view: WayfindingKioskView) => void;
+  readonly draw: (view: WayfindingKioskView, notice: WayfindingPathsNotice | null) => void;
   readonly clock: KioskClock;
   /** A fault ended the session. Told nothing of it: its text could hold what a visitor typed. */
   readonly onFault: () => void;
   /** True while no session may begin (`KioskSessions`). */
   readonly held: () => boolean;
+  /** True while a finger is on the drawing: nothing may change under it but what it did itself. */
+  readonly touched: () => boolean;
 }
 
 export class KioskDriver {
   readonly #deps: KioskDriverDeps;
+  /** The map round what is closed. */
+  #kiosk: WayfindingKiosk;
+  #notice: WayfindingPathsNotice | null = null;
+  /** The last that was heard, while it waits for a finger to leave. */
+  #heard: { closed: WayfindingHeardClosures; notice: WayfindingPathsNotice | null } | null = null;
   #state: WayfindingKioskState;
   /** The one timer; null at rest. */
   #stopTicks: (() => void) | null = null;
@@ -45,6 +61,7 @@ export class KioskDriver {
 
   constructor(deps: KioskDriverDeps) {
     this.#deps = deps;
+    this.#kiosk = deps.kiosk;
     this.#state = deps.kiosk.rest;
   }
 
@@ -58,6 +75,9 @@ export class KioskDriver {
       // visitor must always be able to clear what they looked for.
       if (action.kind !== 'done' && atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;
       if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;
+      // A new way goes round what is closed from its first moment. Any other press is taken for
+      // the screen the visitor saw, and what was heard comes after it.
+      if (routes) this.#take();
       try {
         this.#step({ kind: 'act', action, atMs });
       } finally {
@@ -76,11 +96,22 @@ export class KioskDriver {
     });
   }
 
+  /**
+   * What is closed now, and what the screen says of it. At rest it shows at once; in a session once
+   * no finger is down, a second after it left at the latest (CMS-168).
+   */
+  hear(closed: WayfindingHeardClosures, notice: WayfindingPathsNotice | null): void {
+    this.#guarded(() => {
+      this.#heard = { closed, notice };
+    });
+  }
+
   /** The drawing could not draw a screen of the session. */
   fault(): void {
     if (this.#disposed) return;
     this.#rest();
     this.#report();
+    this.#take();
     this.refresh();
   }
 
@@ -95,10 +126,10 @@ export class KioskDriver {
   refresh(): void {
     if (this.#disposed) return;
     try {
-      this.#deps.draw(this.#deps.kiosk.view(this.#state));
+      this.#deps.draw(this.#kiosk.view(this.#state), this.#notice);
     } catch {
       // With a session on the screen that is a fault; the resting view has no other to fall to.
-      if (this.#state !== this.#deps.kiosk.rest) this.fault();
+      if (this.#state !== this.#kiosk.rest) this.fault();
     }
   }
 
@@ -119,7 +150,32 @@ export class KioskDriver {
   #rest(): void {
     this.#stopTicks?.();
     this.#stopTicks = null;
-    this.#state = this.#deps.kiosk.rest;
+    this.#state = this.#kiosk.rest;
+  }
+
+  /** Takes what was heard, unless a finger is down in a session. True when that is to be drawn. */
+  #take(): boolean {
+    const heard = this.#heard;
+    const before = this.#state;
+    const inSession = before !== this.#kiosk.rest;
+    if (heard === null || (inSession && this.#deps.touched())) return false;
+    this.#heard = null;
+    const next = this.#kiosk.withClosures(before, heard.closed);
+    // What cannot be worked out leaves the ways as they are, and the screen says so.
+    const notice = next === null ? 'may_not_know' : heard.notice;
+    const other = notice !== this.#notice;
+    if (!other && (next === null || next.kiosk === this.#kiosk)) return false;
+    this.#notice = notice;
+    if (next !== null) {
+      this.#kiosk = next.kiosk;
+      this.#state = next.state;
+    }
+    // A press that was on its way was meant for the screen before. Only a route says the notice.
+    const said = other && this.#kiosk.view(this.#state).screen === 'route';
+    if (this.#state !== before || said) {
+      this.#actedAtMs = this.#deps.clock.now();
+    }
+    return true;
   }
 
   /** The one way in for everything (I9): what is thrown inside is dropped here, unread. */
@@ -127,13 +183,15 @@ export class KioskDriver {
     if (this.#disposed) return;
     try {
       run();
+      if (this.#take()) this.refresh();
     } catch {
       this.fault();
     }
   }
 
   #step(event: WayfindingKioskEvent): void {
-    const { kiosk, clock } = this.#deps;
+    const { clock } = this.#deps;
+    const kiosk = this.#kiosk;
     const before = this.#state;
     const next = kiosk.step(before, event, this.#report);
     if (next === before) return;
