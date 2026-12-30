@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
+import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
 import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -585,6 +586,92 @@ describe('publishing an earlier version again', () => {
     // The kiosk and the twelve.
     await shows(lost, 'and 3 more');
     expect(lost.element().querySelectorAll('li')).toHaveLength(10);
+  });
+
+  describe('an emergency place that visitors see now (CMS-262)', () => {
+    type Place = { geometry: { coordinates: number[] }; properties: Record<string, unknown> };
+    /** The published yard with its kiosk a defibrillator and twelve shops; the version as edited. */
+    const serveYards = (edit: (places: Place[]) => Place[]) => {
+      const yard = () => {
+        const map = inventedMap() as unknown as { places: { features: Place[] } };
+        const [gate, kiosk] = map.places.features;
+        Object.assign(kiosk!.properties, { kind: 'aed', name: 'Wall unit' });
+        for (let n = 1; n <= 12; n += 1) {
+          const copy = structuredClone(gate!);
+          Object.assign(copy.properties, {
+            ref: `shop-${String(n)}`,
+            name: `Aisle ${String(n).padStart(2, '0')}`,
+            kind: 'shop',
+          });
+          map.places.features.push(copy);
+        }
+        return map;
+      };
+      const version = yard();
+      version.places.features = edit(version.places.features);
+      api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+        Promise.resolve(id === FIRST.id ? version : yard()),
+      );
+    };
+    const isUnit = ({ properties }: Place) => properties['ref'] === 'kiosk';
+    const LOST = 'wayfinding-publish-emergency-lost';
+    beforeEach(usePortalDocument);
+
+    it.each([
+      ['removed', (places: Place[]) => places.filter((place) => !isUnit(place))],
+      [
+        'hidden',
+        (places: Place[]) => {
+          Object.assign(places.find(isUnit)!.properties, { audience: 'hidden', kind: 'room' });
+          return places;
+        },
+      ],
+    ])('is named first with its kind when it is %s, and never counted', async (_how, edit) => {
+      serveYards((places) =>
+        edit(places).filter(({ properties }) => !String(properties['ref']).startsWith('shop')),
+      );
+      const dialog = await openAgain(await openMap('owner'));
+      await shows(
+        dialog.getByTestId(LOST),
+        'Wall unit (Ground), Defibrillator (AED): visitors will not see it',
+      );
+      expect(dialog.getByTestId(LOST).element().closest('.tx-banner--warn')).not.toBeNull();
+      const places = dialog.getByTestId('wayfinding-publish-effect-places');
+      const rows = [...places.element().querySelectorAll('li')].map((li) => li.textContent);
+      expect(rows).toHaveLength(11);
+      expect(rows[0]).toBe('Wall unit (Ground), Defibrillator (AED)');
+      await shows(places, 'and 2 more');
+      // Said before everything else that the publish changes.
+      const [first, other] = [
+        dialog.getByTestId(LOST).element(),
+        dialog.getByText('No place becomes public that visitors do not see now').element(),
+      ];
+      expect(first.compareDocumentPosition(other)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      await expectAccessible('publish dialog, an emergency place lost', { dialogOpen: true });
+    });
+
+    it('is named under the name visitors see now when it gets another use', async () => {
+      serveYards((places) => {
+        Object.assign(places.find(isUnit)!.properties, { kind: 'room', name: 'Store' });
+        return places;
+      });
+      const dialog = await openAgain(await openMap('owner'));
+      await shows(
+        dialog.getByTestId(LOST),
+        'Wall unit (Ground), Defibrillator (AED): visitors will see it as Room',
+      );
+      expect(dialog.getByTestId('wayfinding-publish-effect-places').query()).toBeNull();
+    });
+
+    it('is not named while it stays one', async () => {
+      serveYards((places) => {
+        Object.assign(places.find(isUnit)!.properties, { name: 'Foyer unit' });
+        return places;
+      });
+      const dialog = await openAgain(await openMap('owner'));
+      await shows(dialog.getByTestId('wayfinding-publish-relabelled'), 'Foyer unit');
+      expect(dialog.getByTestId(LOST).query()).toBeNull();
+    });
   });
 
   it('never confirms a version on what another version shows', async () => {

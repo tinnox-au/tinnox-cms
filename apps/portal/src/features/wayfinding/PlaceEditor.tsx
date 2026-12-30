@@ -162,25 +162,38 @@ export function PlaceEditor({
     ? chosenLevel
     : (rows[0]?.levelRef ?? levels[0]?.ref ?? '');
 
-  /** The draft as it is now: a read that takes a while must not judge an older one. */
-  const draftNow = useRef<Edits | null>(null);
+  /**
+   * After a lost answer: `reading` whether the save went through, when nothing can be changed (an
+   * Undo then would be of a change the server may hold), or `unknown` when that read did not say.
+   */
+  const [lostSave, setLostSave] = useState<'reading' | 'unknown' | null>(null);
   /** After a lost answer: when the newest version holds every change, the save went through. */
   const reread = useReread(
     useCallback(
       async (signal: AbortSignal) => {
-        const list = await api.listWayfindingVersions(map.id, signal);
-        const newest = list[0];
-        if (newest === undefined || list.length === opened.versionsSeen) return null;
-        const found = await api.getWayfindingVersionDocument(map.id, newest.id, signal);
-        return { list, fresh: openVersion(newest, list.length, found) };
+        setLostSave('reading');
+        try {
+          const list = await api.listWayfindingVersions(map.id, signal);
+          const newest = list[0];
+          if (newest === undefined || list.length === opened.versionsSeen) return null;
+          const found = await api.getWayfindingVersionDocument(map.id, newest.id, signal);
+          return { list, fresh: openVersion(newest, list.length, found) };
+        } finally {
+          if (!signal.aborted) setLostSave('unknown');
+        }
       },
       [map.id, opened.versionsSeen],
     ),
     (answer) => {
-      if (answer === null || draftNow.current !== form.draft) return;
-      if (changesMap(form.draft, answer.fresh)) return;
-      setVersions(answer.list);
-      setOpened(answer.fresh);
+      if (answer !== null) {
+        if (changesMap(form.draft, answer.fresh)) return;
+        // The buttons of the changes go with them.
+        const changes = draftRef.current;
+        if (changes?.contains(window.document.activeElement) === true) changes.focus();
+        setVersions(answer.list);
+        setOpened(answer.fresh);
+      }
+      setLostSave(null);
     },
   );
 
@@ -205,11 +218,9 @@ export function PlaceEditor({
     },
   });
   const { draft: edits, dirty } = form;
-  useEffect(() => {
-    draftNow.current = edits;
-  }, [edits]);
   // Another version is on its way: an edit made now would be judged on the one before it.
-  const locked = form.locked || opening;
+  const reading = opening || lostSave === 'reading';
+  const locked = form.locked || reading;
 
   const shown = useMemo(() => editedRows(document, edits), [document, edits]);
   const pending = useMemo(() => pendingEdits(rows, edits), [rows, edits]);
@@ -277,7 +288,7 @@ export function PlaceEditor({
   const { choices } = startingVersions(versions);
   const used = opened.versionsSeen;
   const full = isFull(used);
-  const savable = dirty && checkedNow && check?.ok === true && !full && !opening;
+  const savable = dirty && checkedNow && check?.ok === true && !full && !reading;
 
   const edit = (next: WayfindingPlaceEdit) => {
     setMoveRefused(null);
@@ -363,7 +374,7 @@ export function PlaceEditor({
    */
   const open = async (versionId: string | null) => {
     // A read: a read-only organisation may look at either version.
-    if (form.pending || opening) return;
+    if (form.pending || reading) return;
     focusAfter.current = versionId === null ? draftRef.current : startRef.current;
     setOpening(true);
     setOpenError(null);
@@ -407,7 +418,9 @@ export function PlaceEditor({
       drafts={[form]}
       status={
         <span role="status" data-testid="places-save-state">
-          {headerStatusLabel(dirty)}
+          {!dirty && lostSave === 'unknown' && form.failure?.kind === 'unconfirmed'
+            ? 'Save not confirmed'
+            : headerStatusLabel(dirty)}
         </span>
       }
       actions={
@@ -427,7 +440,7 @@ export function PlaceEditor({
       <div
         className="tx-places"
         data-testid="place-editor"
-        aria-busy={form.pending || opening || undefined}
+        aria-busy={form.pending || reading || undefined}
       >
         {readOnly && (
           <ReadOnlyNote>You can look at this map’s places. Editors make changes.</ReadOnlyNote>
@@ -484,7 +497,7 @@ export function PlaceEditor({
               baseId={baseId}
               version={opened.version}
               choices={choices}
-              busy={form.pending || opening}
+              busy={form.pending || reading}
               startRef={startRef}
               onOpen={(versionId) => {
                 void open(versionId);

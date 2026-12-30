@@ -3,6 +3,12 @@ import {
   type WayfindingPlaceAdd,
   type WayfindingPlaceEdit,
 } from '@tinnox/contracts';
+import {
+  buildWayfindingGraphV2,
+  findWayfindingRouteV2,
+  type WayfindingGraphV2,
+} from '@tinnox/domain';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   inventedMap,
@@ -12,7 +18,13 @@ import {
   WID,
 } from '../features/wayfinding/wayfinding.test-support.ts';
 import { wayfindingApp } from './mediaLibrary.test-support.ts';
-import { checkStoredDocument, publicChange } from './wayfinding.ts';
+import { changesEmergency, editsOf, readPlaceText } from './placeList.ts';
+import {
+  checkStoredDocument,
+  emergencyPlacesLost,
+  noStartLabel,
+  publicChange,
+} from './wayfinding.ts';
 import {
   changeLines,
   checkDraft,
@@ -29,6 +41,7 @@ import {
   versionLabel,
   withEdit,
   type DraftCheck,
+  type OpenedVersion,
   type PlaceRow,
 } from './wayfindingPlaces.ts';
 
@@ -961,4 +974,490 @@ describe('T24: a place of an emergency kind', () => {
       ],
     ]);
   });
+});
+
+/** A yard of places on public paths, each path by its west and east end in metres. */
+type Spot = readonly [ref: string, name: string, kind: string, east: number, more?: object];
+function spots(places: readonly Spot[], paths: readonly (readonly [number, number])[]) {
+  const degrees = (metres: number) => 135 + metres / 96_486;
+  const document = inventedMap() as unknown as Record<
+    'places' | 'paths',
+    { features: { geometry: unknown; properties: Record<string, unknown> }[] }
+  >;
+  const [place] = document.places.features;
+  const [path] = document.paths.features;
+  document.places.features = places.map(([ref, name, kind, east, more]) => ({
+    ...place,
+    geometry: { type: 'Point', coordinates: [degrees(east), -30.00001] },
+    properties: { ...place?.properties, ref, name, kind, ...more },
+  }));
+  document.paths.features = paths.map(([west, east]) => ({
+    ...path,
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [degrees(west), -30],
+        [degrees(east), -30],
+      ],
+    },
+    properties: { ...path?.properties },
+  }));
+  return {
+    at: (east: number): [number, number] => [degrees(east), -30.00001],
+    opened: openVersion(wayfindingVersion(1), 1, document),
+  };
+}
+const hide = (ref: string): WayfindingPlaceEdit => ({ edit: 'audience', ref, to: 'hidden' });
+const removal = (ref: string): WayfindingPlaceEdit => ({ edit: 'remove', ref });
+const messages = (check: DraftCheck) => passed(check).effects.map(({ message }) => message);
+
+describe('T24: an emergency place that stops being one (CMS-262)', () => {
+  const yard = (more = {}) =>
+    spots(
+      [
+        ['gate', 'Front gate', 'gate', 2],
+        ['zone', 'Zone 4', 'aed', 20, more],
+      ],
+      [[0, 60]],
+    ).opened;
+  const to = (kind: 'room' | 'first_aid'): WayfindingPlaceEdit => ({
+    edit: 'kind',
+    ref: 'zone',
+    to: kind,
+  });
+  const said = (opened: OpenedVersion, edits: readonly WayfindingPlaceEdit[]) =>
+    passed(checkDraft(opened, edits, NO_USES))
+      .effects.filter(({ tone }) => tone === 'emergency')
+      .map(({ message }) => message);
+
+  it('is said before the save, with what it was and what it becomes', () => {
+    expect(said(yard(), [to('room')])).toEqual([
+      '“Zone 4” (Ground): Room, no longer Defibrillator (AED). Visitors will see it so once this version is published.',
+    ]);
+    expect(said(yard(), [to('first_aid')])).toEqual([
+      '“Zone 4” (Ground): First aid, no longer Defibrillator (AED). Visitors will see it so once this version is published.',
+    ]);
+    expect(said(yard(), [to('room'), hide('zone')])).toEqual([
+      '“Zone 4” (Ground): Room, no longer Defibrillator (AED). It is hidden from visitors.',
+    ]);
+    // Hidden in the version opened, and shown as a room in the same save.
+    const shown: WayfindingPlaceEdit = { edit: 'audience', ref: 'zone', to: 'public' };
+    expect(said(yard({ audience: 'hidden' }), [to('room'), shown])).toEqual([
+      '“Zone 4” (Ground): Room, no longer Defibrillator (AED). Visitors will see it so once this version is published.',
+    ]);
+  });
+
+  it('is the rule of the list window too', () => {
+    const base = yard().check.checked;
+    const changes = (use: string) => {
+      const read = readPlaceText(`Reference,Use\nzone,${use}`, base);
+      if (!read.ok) throw new Error(read.message);
+      return read.matches.map(changesEmergency);
+    };
+    expect(changes('room')).toEqual([true]);
+    expect(changes('first_aid')).toEqual([true]);
+    expect(changes('aed')).toEqual([false]);
+  });
+
+  it('is named at the publish in one save or several, by the editor or a list', () => {
+    const published = checkStoredDocument(yard().check.checked.map).preview;
+    let versions = 1;
+    const save = (from: OpenedVersion, edits: readonly WayfindingPlaceEdit[]) =>
+      openVersion(
+        wayfindingVersion((versions += 1)),
+        versions,
+        passed(checkDraft(from, edits, NO_USES)).checked.map,
+      );
+    const lost = (version: OpenedVersion) =>
+      emergencyPlacesLost(
+        checkStoredDocument(version.check.checked.map).preview.places,
+        published.places,
+      ).map(({ place, now }) => [place.name, place.kind, now]);
+    const listed = (from: OpenedVersion) => {
+      const read = readPlaceText('Reference,Name,Use\nzone,Store,room', from.check.checked);
+      if (!read.ok) throw new Error(read.message);
+      return save(from, editsOf(read.matches, new Set(['2'])));
+    };
+    expect(lost(yard())).toEqual([]);
+    expect(lost(save(yard(), [rename('zone', 'Zone 5')]))).toEqual([]);
+    expect(lost(save(yard(), [hide('zone')]))).toEqual([['Zone 4', 'aed', null]]);
+    expect(lost(save(yard(), [to('room')]))).toEqual([['Zone 4', 'aed', 'room']]);
+    expect(lost(save(yard(), [to('first_aid')]))).toEqual([['Zone 4', 'aed', 'first_aid']]);
+    for (const first of [listed(yard()), save(yard(), [to('room'), rename('zone', 'Store')])]) {
+      expect(lost(first)).toEqual([['Zone 4', 'aed', 'room']]);
+      expect(lost(save(first, [removal('zone')]))).toEqual([['Zone 4', 'aed', null]]);
+      expect(lost(save(first, [hide('zone')]))).toEqual([['Zone 4', 'aed', null]]);
+      const back: WayfindingPlaceEdit = { edit: 'kind', ref: 'zone', to: 'aed' };
+      expect(lost(save(first, [back]))).toEqual([]);
+    }
+  });
+
+  it('is named by the published map alone, over random saves', () => {
+    const KINDS = ['aed', 'first_aid', 'assembly_point', 'room', 'shop'] as const;
+    const EMERGENCY = ['aed', 'first_aid', 'assembly_point'];
+    const refs = ['p0', 'p1', 'p2', 'p3'];
+    const edit = fc.oneof(
+      fc.record({
+        edit: fc.constant('kind' as const),
+        ref: fc.constantFrom(...refs),
+        to: fc.constantFrom(...KINDS),
+      }),
+      fc.record({
+        edit: fc.constant('audience' as const),
+        ref: fc.constantFrom(...refs),
+        to: fc.constantFrom('public' as const, 'hidden' as const),
+      }),
+      fc.record({ edit: fc.constant('remove' as const), ref: fc.constantFrom(...refs) }),
+    );
+    let lostOnes = 0;
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.constantFrom(...KINDS), fc.boolean()), { minLength: 4, maxLength: 4 }),
+        fc.array(fc.array(edit, { minLength: 1, maxLength: 3 }), { minLength: 1, maxLength: 4 }),
+        (places, saves) => {
+          const first = spots(
+            [
+              ['gate', 'Front gate', 'gate', 2],
+              ...places.map(([kind, seen], n): Spot => [
+                `p${String(n)}`,
+                `Place ${String(n)}`,
+                kind,
+                10 + n * 5,
+                { audience: seen ? 'public' : 'hidden' },
+              ]),
+            ],
+            [[0, 60]],
+          ).opened;
+          const model = new Map(places.map(([kind, seen], n) => [refs[n], { kind, seen }]));
+          let version = first;
+          for (const [n, wanted] of saves.entries()) {
+            const before = placeRows(version.check.checked.map);
+            let edits: readonly WayfindingPlaceEdit[] = [];
+            for (const one of wanted) {
+              if (before.some(({ ref }) => ref === one.ref)) edits = withEdit(before, edits, one);
+            }
+            const check = checkDraft(version, edits, NO_USES);
+            if (!check.ok) continue;
+            version = openVersion(wayfindingVersion(n + 2), n + 2, check.checked.map);
+            for (const one of edits) {
+              const held = model.get(one.ref);
+              if (held === undefined) continue;
+              if (one.edit === 'remove') model.delete(one.ref);
+              else if (one.edit === 'kind')
+                model.set(one.ref, { ...held, kind: one.to as (typeof KINDS)[number] });
+              else if (one.edit === 'audience')
+                model.set(one.ref, { ...held, seen: one.to === 'public' });
+            }
+          }
+          const expected = places.flatMap(([kind, seen], n) => {
+            const held = model.get(refs[n]);
+            const now = held?.seen === true ? held.kind : null;
+            return seen && EMERGENCY.includes(kind) && now !== kind ? [[refs[n], now]] : [];
+          });
+          lostOnes += expected.length;
+          expect(
+            emergencyPlacesLost(
+              checkStoredDocument(version.check.checked.map).preview.places,
+              checkStoredDocument(first.check.checked.map).preview.places,
+            ).map(({ place, now }) => [place.ref, now]),
+          ).toEqual(expected);
+        },
+      ),
+      { numRuns: 150 },
+    );
+    expect(lostOnes).toBeGreaterThan(20);
+  }, 30_000);
+});
+
+describe('a kiosk that comes or goes (CMS-262)', () => {
+  const yard = (kiosks: readonly string[]) =>
+    spots(
+      [
+        ['shop', 'Corner shop', 'shop', 2],
+        ...kiosks.map((name, n): Spot => [name.toLowerCase(), name, 'kiosk', 10 + n * 10]),
+      ],
+      [[0, 60]],
+    ).opened;
+  const starts = (opened: OpenedVersion, edits: readonly WayfindingPlaceEdit[]) =>
+    passed(checkDraft(opened, edits, NO_USES))
+      .effects.filter(({ key }) => key === 'start')
+      .map(({ message }) => message);
+
+  it('says once where links and codes with no start begin from then on', () => {
+    const atRear =
+      'Links and codes with no starting place, or with one visitors cannot see, will start at the kiosk “Rear” (Ground) once this version is published. In the version you started from, they ask visitors where they are.';
+    expect(starts(yard(['Foyer', 'Rear']), [removal('foyer')])).toEqual([atRear]);
+    expect(starts(yard(['Foyer', 'Rear']), [hide('foyer')])).toEqual([atRear]);
+    expect(starts(yard(['Foyer', 'Mid', 'Rear']), [hide('foyer'), removal('mid')])).toEqual([
+      atRear,
+    ]);
+    const asks =
+      'Links and codes with no starting place, or with one visitors cannot see, will ask visitors where they are once this version is published. In the version you started from, they start at the kiosk “Foyer” (Ground).';
+    expect(starts(yard(['Foyer']), [removal('foyer')])).toEqual([asks]);
+    expect(starts(yard(['Foyer']), [hide('foyer')])).toEqual([asks]);
+    // Nothing changes: two are left, none was, or both of two go.
+    expect(starts(yard(['Foyer', 'Mid', 'Rear']), [hide('foyer')])).toEqual([]);
+    expect(starts(yard(['Foyer', 'Rear']), [hide('foyer'), hide('rear')])).toEqual([]);
+    expect(starts(yard(['Foyer']), [rename('foyer', 'Lobby')])).toEqual([]);
+  });
+
+  it('says it exactly when the start of a link with none changes', () => {
+    const kiosks = ['Foyer', 'Mid', 'Rear'];
+    fc.assert(
+      fc.property(
+        fc.subarray(kiosks),
+        fc.array(fc.tuple(fc.constantFrom(...kiosks), fc.constantFrom('hide', 'remove', 'room'))),
+        (there, acts) => {
+          const opened = yard(there);
+          let edits: readonly WayfindingPlaceEdit[] = [];
+          for (const [name, act] of acts) {
+            const ref = name.toLowerCase();
+            // A place that is removed takes no other change: it has left the list.
+            if (!there.includes(name) || edits.some((e) => e.edit === 'remove' && e.ref === ref))
+              continue;
+            edits = withEdit(
+              placeRows(opened.check.checked.map),
+              edits,
+              act === 'hide'
+                ? hide(ref)
+                : act === 'remove'
+                  ? removal(ref)
+                  : { edit: 'kind', ref, to: 'room' },
+            );
+          }
+          const label = (document: unknown) =>
+            noStartLabel(checkStoredDocument(document).preview.places);
+          const { checked } = passed(checkDraft(opened, edits, NO_USES));
+          expect(starts(opened, edits)).toHaveLength(
+            label(opened.check.checked.map) === label(checked.map) ? 0 : 1,
+          );
+        },
+      ),
+      { numRuns: 80 },
+    );
+  });
+
+  it('says where codes that start at a removed place begin', () => {
+    const removed = (opened: OpenedVersion, ref: string) =>
+      messages(checkDraft(opened, [removal(ref)], NO_USES)).find((one) => one.startsWith('You'));
+    // A kiosk is never a destination.
+    expect(removed(yard(['Foyer', 'Rear']), 'foyer')).toBe(
+      'You remove “Foyer” (Ground). Shared addresses and printed codes that start at it will start at their link’s own place, else at the kiosk “Rear” (Ground).',
+    );
+    expect(removed(yard(['Foyer']), 'foyer')).toBe(
+      'You remove “Foyer” (Ground). Shared addresses and printed codes that start at it will start at their link’s own place, else ask visitors where they are.',
+    );
+    expect(removed(yard(['Foyer']), 'shop')).toBe(
+      'You remove “Corner shop” (Ground). Shared addresses and printed codes to it will open the map with no place chosen. Those that start at it will start at their link’s own place, else at the kiosk “Foyer” (Ground).',
+    );
+  });
+});
+
+describe('who can no longer be reached (CMS-262)', () => {
+  const NAMES = ['Bakery', 'Florist', 'Books', 'Shoes', 'Bags', 'Hats'];
+  /** Two networks that do not join; the second has one more path, so it is the checker's largest. */
+  const two = () =>
+    spots(
+      NAMES.map((name, n): Spot => [
+        name.toLowerCase(),
+        name,
+        'shop',
+        [2, 8, 14, 42, 48, 54][n] ?? 0,
+      ]),
+      [
+        [0, 20],
+        [40, 50],
+        [50, 60],
+      ],
+    );
+  const reach = (check: DraftCheck) =>
+    passed(check)
+      .effects.filter(({ key }) => key.startsWith('reach:'))
+      .map(({ message }) => message);
+
+  it('is nobody when a place of another network goes, and no old warning is called new', () => {
+    for (const edit of [removal('shoes'), hide('shoes')]) {
+      const check = passed(checkDraft(two().opened, [edit], NO_USES));
+      expect(reach(check)).toEqual([]);
+      expect(check.warnings).toEqual([]);
+    }
+  });
+
+  it('is the place that moved to another network, not those it left', () => {
+    const { opened, at } = two();
+    const move: WayfindingPlaceEdit = { edit: 'position', ref: 'books', to: at(45) };
+    expect(reach(checkDraft(opened, [move], NO_USES))).toEqual([
+      '“Books” (Ground) can no longer be reached on foot, step-free from some of the other places.',
+    ]);
+  });
+
+  it('is said exactly for the places that lose a route to one that stays, by the route finder', () => {
+    const spot = fc.integer({ min: 0, max: 60 });
+    let told = 0;
+    fc.assert(
+      fc.property(
+        fc.array(spot, { minLength: 3, maxLength: 5 }),
+        fc.array(
+          fc.record({
+            n: fc.nat(4),
+            act: fc.constantFrom('hide', 'remove', 'move', 'move'),
+            to: spot,
+          }),
+          { minLength: 1, maxLength: 3 },
+        ),
+        fc.constantFrom('no', 'all'),
+        (places, acts, oneway) => {
+          const made = spots(
+            places.map((east, n): Spot => [`p${String(n)}`, `Place ${String(n)}`, 'shop', east]),
+            [
+              [0, 20],
+              [20, 34],
+              [40, 60],
+            ],
+          );
+          const document = structuredClone(made.opened.check.checked.map) as unknown as {
+            paths: { features: { properties: Record<string, unknown> }[] };
+          };
+          Object.assign(document.paths.features[1]?.properties ?? {}, { oneway });
+          const opened = openVersion(wayfindingVersion(1), 1, document);
+          const before = placeRows(opened.check.checked.map);
+          let edits: readonly WayfindingPlaceEdit[] = [];
+          for (const { n, act, to } of acts) {
+            const ref = `p${String(n % places.length)}`;
+            edits = withEdit(
+              before,
+              edits,
+              act === 'hide'
+                ? hide(ref)
+                : act === 'remove'
+                  ? removal(ref)
+                  : { edit: 'position', ref, to: made.at(to) },
+            );
+          }
+          const check = checkDraft(opened, edits, NO_USES);
+          if (!check.ok) return;
+          const graphs = [opened.check.checked, check.checked].map(buildWayfindingGraphV2);
+          const stay = placeRows(check.checked.map).filter(({ audience }) => audience === 'public');
+          const route = (graph: WayfindingGraphV2 | undefined, from: string, to: string) =>
+            graph !== undefined &&
+            findWayfindingRouteV2(graph, {
+              from: { kind: 'place', ref: from },
+              to: { kind: 'place', ref: to },
+              profile: { kind: 'walk' },
+            }).kind === 'route';
+          const lost = (from: string, to: string) =>
+            route(graphs[0], from, to) && !route(graphs[1], from, to);
+          const said = new Map(
+            check.effects
+              .filter(({ key }) => key.startsWith('reach:'))
+              .map(({ key, message }) => [key.slice(6), message]),
+          );
+          for (const { ref } of stay) {
+            const others = stay.filter((other) => other.ref !== ref);
+            const loses = others.some((other) => lost(other.ref, ref) || lost(ref, other.ref));
+            // Of two that lose each other, one moved: it is the one that is named.
+            const at = (from: OpenedVersion['check']['checked']) =>
+              String(placeRows(from.map).find((row) => row.ref === ref)?.position);
+            const moved = at(opened.check.checked) !== at(check.checked);
+            expect([ref, said.has(ref)]).toEqual([ref, loses && moved]);
+            if (loses) expect(moved || others.some((other) => said.has(other.ref))).toBe(true);
+            if (said.has(ref)) told += 1;
+          }
+        },
+      ),
+      {
+        numRuns: 200,
+        // Moved to where it stands already: not a move, so the other one is named.
+        examples: [
+          [
+            [0, 0, 18, 0],
+            [
+              { n: 0, act: 'move', to: 38 },
+              { n: 2, act: 'move', to: 18 },
+            ],
+            'no',
+          ],
+        ],
+      },
+    );
+    expect(told).toBeGreaterThan(20);
+  }, 60_000);
+});
+
+describe('two places of one name on a level (CMS-262)', () => {
+  const yard = (first: object, second: object, on = 'Toilet') =>
+    spots(
+      [
+        ['gate', 'Front gate', 'gate', 2],
+        ['wc-1', 'Toilet', 'toilet', 10, first],
+        ['wc-2', on, 'toilet', 20, second],
+      ],
+      [[0, 60]],
+    ).opened;
+  const said = (opened: OpenedVersion) => {
+    const { map } = opened.check.checked;
+    return [
+      changeLines(map, placeRows(map), [removal('wc-1')])[0]?.place,
+      messages(checkDraft(opened, [removal('wc-1')], NO_USES))[0]?.split('. ')[0],
+    ];
+  };
+
+  it('are told apart by code, else category, and never by a reference', () => {
+    expect(said(yard({ code: 'T1' }, { code: 'T2' }))).toEqual([
+      'Toilet T1',
+      'You remove “Toilet T1” (Ground)',
+    ]);
+    expect(said(yard({ category: 'services' }, { category: 'food' }))).toEqual([
+      'Toilet, Services',
+      'You remove “Toilet, Services” (Ground)',
+    ]);
+    expect(said(yard({}, {}))).toEqual(['Toilet', 'You remove “Toilet” (Ground)']);
+    // One of its name: as before, with or without a code.
+    expect(said(yard({ code: 'T1' }, { code: 'T2' }, 'Shower'))).toEqual([
+      'Toilet',
+      'You remove “Toilet” (Ground)',
+    ]);
+  });
+
+  it('are told apart in capitals and spaces that look the same, and when both go', () => {
+    const opened = yard({ code: 'T1' }, { code: 'T2' }, 'toilet ');
+    const lines = messages(checkDraft(opened, [removal('wc-1'), removal('wc-2')], NO_USES));
+    expect(lines.slice(0, 2).join(' ')).toMatch(/“toilet\s+T2”.*“Toilet T1”/);
+  });
+});
+
+it('says for an app that shows all categories what hiding or a new use empties (CMS-262)', () => {
+  const { opened } = spots(
+    [
+      ['gate', 'Front gate', 'gate', 2],
+      ['bar', 'Juice bar', 'cafe', 10, { category: 'food' }],
+    ],
+    [[0, 60]],
+  );
+  const apps = [wayfindingApp(1, { name: 'All', mapId: WID(101), hereRef: 'gate' })];
+  const said = (edit: WayfindingPlaceEdit) =>
+    passed(checkDraft(opened, [edit], { apps, links: [] }))
+      .effects.filter(({ key }) => key.startsWith('category:'))
+      .map(({ message }) => message);
+  const none =
+    'No place is left under “Food and drink” in the directory of the Wayfinding app “All”.';
+  expect(said(hide('bar'))).toEqual([none]);
+  expect(said({ edit: 'kind', ref: 'bar', to: 'aed' })).toEqual([none]);
+  expect(said(removal('bar'))).toEqual([
+    none.replace('No place is left', 'You remove the last place'),
+  ]);
+});
+
+it('speaks of the version opened when a removed place was hidden in a public room (CMS-262)', () => {
+  const document = WayfindingMapV2Schema.parse(withRoom(inventedMap(), 'Server room'));
+  const [, kiosk] = document.places.features;
+  if (!kiosk) throw new Error('incomplete fixture');
+  Object.assign(kiosk.properties, { name: 'Server room', audience: 'hidden' });
+  const [said] = messages(
+    checkDraft(openVersion(wayfindingVersion(1), 1, document), [removal('kiosk')], NO_USES),
+  );
+  expect(said).toContain(
+    'In the version you started from, the room is public although the place is hidden.',
+  );
+  expect(said).not.toMatch(/already see/);
 });

@@ -15,6 +15,7 @@
 import {
   isWayfindingEmergencyKind,
   WAYFINDING_EMERGENCY_NAMES,
+  wayfindingPlaceNameKey,
   wayfindingRefKey,
   type WayfindingAppDto,
   type WayfindingAudience,
@@ -30,18 +31,24 @@ import {
 } from '@tinnox/contracts';
 import {
   applyWayfindingPlaceEdits,
+  buildWayfindingGraphV2,
   WAYFINDING_SCREEN_KIND_ORDER,
+  wayfindingDoorsV2,
   wayfindingMapMetres,
   wayfindingOnLevel,
+  wayfindingReachV2,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingPlaceEditRefusal,
+  type WayfindingProfileV2,
 } from '@tinnox/domain';
 import { formatTimestamp } from './format.ts';
 import {
+  changesEmergencyKind,
   checkForEditing,
   emergencyMark,
   mapWarnings,
+  onlyKiosk,
   roomsFollowing,
   type EditingCheck,
   type MapFinding,
@@ -232,6 +239,26 @@ export function findPlaces(rows: readonly PlaceRow[], query: string): readonly P
       .toLocaleLowerCase('en-AU');
     return words.every((word) => text.includes(word));
   });
+}
+
+/**
+ * The name of a place, with its code or else its category where another of `rows` on its level has
+ * that name too, and not the same code or category. Never its reference, which says nothing.
+ */
+function nameApart(row: PlaceRow, rows: readonly PlaceRow[]): string {
+  const [key, name] = [wayfindingRefKey(row.ref), wayfindingPlaceNameKey(row.name)];
+  const twins = rows.filter(
+    (other) =>
+      other.levelRef === row.levelRef &&
+      wayfindingPlaceNameKey(other.name) === name &&
+      wayfindingRefKey(other.ref) !== key,
+  );
+  if (row.code !== null && twins.some(({ code }) => code !== row.code)) {
+    return `${row.name} ${row.code}`;
+  }
+  return row.category !== null && twins.some(({ category }) => category !== row.category)
+    ? `${row.name}, ${CATEGORY_LABELS[row.category]}`
+    : row.name;
 }
 
 // ------------------------------------------------------------------------------- the edits
@@ -438,7 +465,10 @@ function movedBy(
 export interface ChangeLine {
   readonly key: string;
   readonly edit: WayfindingPlaceEdit;
-  /** The place as the map names it, or its reference when this version has no such place. */
+  /**
+   * The place as the map names it, told apart from another of its name on the level, or its
+   * reference when this version has no such place.
+   */
   readonly place: string;
   readonly level: string | null;
   /** What of it: "Name". */
@@ -485,7 +515,7 @@ export function changeLines(
     const line = {
       key: editKey(edit),
       edit,
-      place: row?.name ?? edit.ref,
+      place: row === undefined ? edit.ref : nameApart(row, rows),
       level: row?.level ?? null,
       what: EDIT_LABELS[edit.edit],
     };
@@ -588,7 +618,63 @@ const REACHED_BY: { readonly [P in WayfindingCheckProfile]: string } = {
   vehicle: 'by vehicle',
 };
 
-const named = (row: PlaceRow): string => `“${row.name}” (${row.level})`;
+/** Each way of travelling, as a route is asked for: the lowest vehicle the phone page takes. */
+const PROFILES: readonly WayfindingProfileV2[] = [
+  { kind: 'walk' },
+  { kind: 'step_free' },
+  { kind: 'vehicle', heightM: 1.5 },
+];
+
+/**
+ * The routes each moved place loses to and from the places that `stay` with visitors, in words by
+ * its reference's key. No edit changes a path, so when two places lose the route between them one
+ * has moved, and that one is named. A map too crowded to ask (`wayfindingDoorsV2`) says nothing
+ * here: the checker's own warnings remain.
+ */
+function routesLost(
+  before: CheckedWayfindingMap,
+  after: CheckedWayfindingMap,
+  moved: readonly string[],
+  stay: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const lost = new Map<string, string>();
+  if (moved.length === 0) return lost;
+  const [had, has] = [before, after].map((checked) => {
+    const graph = buildWayfindingGraphV2(checked);
+    const doors = wayfindingDoorsV2(graph);
+    // The places that stay and have a route to the one that moved (`towards`), or from it.
+    return (profile: WayfindingProfileV2, towards: boolean, ref: string) => {
+      if (doors === null) return null;
+      const [places] = wayfindingReachV2(graph, { from: [ref], profile, towards, doors });
+      return [...(places ?? [])]
+        .map((at) => wayfindingRefKey(graph.places[at]?.ref ?? ''))
+        .filter((key) => key !== wayfindingRefKey(ref) && stay.has(key));
+    };
+  });
+  for (const ref of moved) {
+    const said: string[] = [];
+    const told = new Set<WayfindingCheckProfile>();
+    for (const towards of [true, false]) {
+      const ways = { all: [] as string[], some: [] as string[] };
+      for (const profile of PROFILES) {
+        const [was, is] = [had?.(profile, towards, ref), has?.(profile, towards, ref)];
+        if (!was || !is || told.has(profile.kind) || was.every((key) => is.includes(key))) continue;
+        told.add(profile.kind);
+        ways[is.length === 0 ? 'all' : 'some'].push(REACHED_BY[profile.kind]);
+      }
+      const [says, joins] = towards
+        ? ['can no longer be reached', 'from']
+        : ['no longer has a route', 'to'];
+      if (ways.all.length > 0)
+        said.push(`${says} ${ways.all.join(', ')} ${joins} the other places`);
+      if (ways.some.length > 0) {
+        said.push(`${says} ${ways.some.join(', ')} ${joins} some of the other places`);
+      }
+    }
+    if (said.length > 0) lost.set(wayfindingRefKey(ref), said.join(', and '));
+  }
+  return lost;
+}
 
 export function checkDraft(
   opened: OpenedVersion,
@@ -613,6 +699,8 @@ export function checkDraft(
     };
   }
   const after = placeRows(result.checked.map);
+  const everyRow = [...before, ...after];
+  const named = (row: PlaceRow): string => `“${nameApart(row, everyRow)}” (${row.level})`;
   const effects: Effect[] = [];
   const levels = new Set(
     base.checked.map.levels.features
@@ -625,33 +713,40 @@ export function checkDraft(
   const was = new Map(before.map((row) => [wayfindingRefKey(row.ref), row]));
   const edited = new Set(pending.map(({ ref }) => wayfindingRefKey(ref)));
   const removed = new Set<string>();
-  const removedCategories = new Set<WayfindingCategoryV2>();
+  // Where the phone page starts when nothing names a place that visitors see.
+  const [startsNow, starts] = [before, after].map((rows) => onlyKiosk(rows.filter(shown)));
 
   for (const [key, row] of was) {
     if (now.has(key)) continue;
     removed.add(key);
     if (!shown(row)) continue;
-    if (row.category !== null) removedCategories.add(row.category);
+    const begin = `start at it will start at their link’s own place, else ${starts ? `at the kiosk ${named(starts)}` : 'ask visitors where they are'}.`;
     effects.push({
       key: `remove:${key}`,
       tone: 'warning',
-      message: `You remove ${named(row)}. Shared addresses and printed codes to it will open the map with no place chosen.`,
+      // A kiosk is a start only: no address leads to it.
+      message: `You remove ${named(row)}. Shared addresses and printed codes ${row.kind === 'kiosk' ? 'that' : 'to it will open the map with no place chosen. Those that'} ${begin}`,
     });
   }
 
   for (const [key, row] of now) {
-    if (shown(row) && !shown(was.get(key))) {
+    const old = was.get(key);
+    const comes = shown(row) && !shown(old);
+    if (comes) {
       const kind = emergencyMark(row.kind);
       effects.push({
         key: `public:${key}`,
         tone: 'public',
         message: `Visitors will see ${named(row)}${kind === '' ? '' : `${kind},`} once this version is published. They do not see it in the version you started from.`,
       });
-    } else if (edited.has(key) && isWayfindingEmergencyKind(row.kind)) {
+    }
+    const [is, no] = [row.kind, old?.kind ?? row.kind];
+    const stops = isWayfindingEmergencyKind(no) && changesEmergencyKind(no, is);
+    if (stops || (!comes && edited.has(key) && isWayfindingEmergencyKind(is))) {
       effects.push({
         key: `emergency:${key}`,
         tone: 'emergency',
-        message: `${named(row)}: ${WAYFINDING_EMERGENCY_NAMES[row.kind]}. ${
+        message: `${named(row)}: ${isWayfindingEmergencyKind(is) ? WAYFINDING_EMERGENCY_NAMES[is] : PLACE_KIND_LABELS[is]}${stops ? `, no longer ${WAYFINDING_EMERGENCY_NAMES[no]}` : ''}. ${
           shown(row)
             ? 'Visitors will see it so once this version is published.'
             : 'It is hidden from visitors.'
@@ -714,6 +809,15 @@ export function checkDraft(
       });
     }
   }
+  if (startsNow?.ref !== starts?.ref) {
+    const begins = (kiosk: PlaceRow | null | undefined) =>
+      kiosk ? `start at the kiosk ${named(kiosk)}` : 'ask visitors where they are';
+    effects.push({
+      key: 'start',
+      tone: 'warning',
+      message: `Links and codes with no starting place, or with one visitors cannot see, will ${begins(starts)} once this version is published. In the version you started from, they ${begins(startsNow)}.`,
+    });
+  }
   // No edit changes the category of a place that is there, so the opened version's say what each place is listed under.
   for (const { properties } of base.checked.map.places.features) {
     const key = wayfindingRefKey(properties.ref);
@@ -750,7 +854,7 @@ export function checkDraft(
     const here = wayfindingRefKey(app.hereRef);
     const hasEntry = (refs: Set<string> | undefined) =>
       refs !== undefined && (refs.size > 1 || !refs.has(here));
-    for (const category of app.categories.length === 0 ? removedCategories : app.categories) {
+    for (const category of app.categories.length === 0 ? had.keys() : app.categories) {
       if (!hasEntry(had.get(category)) || hasEntry(left.get(category))) continue;
       const gone = [...(had.get(category) ?? [])].filter((ref) => ref !== here);
       const byRemoval = gone.every((ref) => removed.has(ref));
@@ -762,37 +866,35 @@ export function checkDraft(
     }
   }
 
-  const reachedBy = (reports: typeof result.reachability, profile: WayfindingCheckProfile) =>
-    new Set(
-      reports
-        .filter((report) => report.scope === 'public' && report.profile === profile)
-        .flatMap((report) => report.reached.map(wayfindingRefKey)),
-    );
-  const lost = new Map<string, string[]>();
-  for (const [profile, words] of Object.entries(REACHED_BY) as [WayfindingCheckProfile, string][]) {
-    const still = reachedBy(result.reachability, profile);
-    for (const key of reachedBy(base.reachability, profile)) {
-      if (!still.has(key) && shown(now.get(key))) lost.set(key, [...(lost.get(key) ?? []), words]);
-    }
-  }
-  for (const [key, ways] of lost) {
+  const lost = routesLost(
+    base.checked,
+    result.checked,
+    after.flatMap((row) => {
+      const old = was.get(wayfindingRefKey(row.ref));
+      return shown(row) && shown(old) && stored(row.position) !== stored(old.position)
+        ? [row.ref]
+        : [];
+    }),
+    new Set([...now].flatMap(([key, row]) => (shown(row) && shown(was.get(key)) ? [key] : []))),
+  );
+  for (const [key, says] of lost) {
     const row = now.get(key);
     if (row === undefined) continue;
-    effects.push({
-      key: `reach:${key}`,
-      tone: 'warning',
-      message: `${named(row)} can no longer be reached ${ways.join(', ')} from the other places.`,
-    });
+    effects.push({ key: `reach:${key}`, tone: 'warning', message: `${named(row)} ${says}.` });
   }
 
   const known = new Set(base.warnings.map(warningKey));
   const saidRooms = new Set(result.rooms.map(({ room }) => wayfindingRefKey(room.properties.ref)));
-  /** A place out of reach or a room left public, said above: not said again. */
+  /**
+   * A place out of reach or a room left public, said above: not said again. Nor that a place the
+   * draft does not touch is cut off: it was before, though the checker, which measures by the
+   * largest group of places, may have called the others so.
+   */
   const said = ({ code, feature }: MapFinding): boolean => {
     if (feature === null) return false;
     const key = wayfindingRefKey(feature);
     return (
-      (code === 'place_unreachable' && lost.has(key)) ||
+      (code === 'place_unreachable' && (lost.has(key) || !edited.has(key))) ||
       (code === 'hidden_place_room_public' && saidRooms.has(key))
     );
   };

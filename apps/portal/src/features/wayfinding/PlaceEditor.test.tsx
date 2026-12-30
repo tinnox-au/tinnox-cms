@@ -1068,37 +1068,107 @@ describe('removing a place', () => {
     expect(screen.getByTestId('places-replaces').query()).toBeNull();
   });
 
-  it('keeps an Undo pressed while the page still reads whether a lost save went through', async () => {
-    serve([[DRAFT, yard()]]);
-    const screen = await open();
-    await choose(screen, /Visitor kiosk/);
-    await remove(screen).click();
-    const theirs = yard();
-    theirs.places.features.splice(1, 1);
-    let answer = () => {};
-    api.importWayfindingVersion.mockImplementationOnce(() => {
-      serve([
-        [wayfindingVersion(3), theirs],
-        [DRAFT, yard()],
-      ]);
-      api.listWayfindingVersions.mockReturnValue(
-        new Promise((resolve) => {
-          answer = () => {
-            resolve([wayfindingVersion(3), DRAFT]);
-          };
-        }),
+  describe('while the page reads whether a lost save went through (CMS-262)', () => {
+    /** A save that the server took and whose answer was lost, with the list of versions waiting. */
+    const loseAnswer = async (screen: Screen) => {
+      let answer: (took: boolean) => void = () => {};
+      api.importWayfindingVersion.mockImplementationOnce(
+        (_id: string, checked: { map: unknown }) => {
+          serve([
+            [wayfindingVersion(3), checked.map],
+            [DRAFT, yard()],
+          ]);
+          api.listWayfindingVersions.mockReturnValueOnce(
+            new Promise((resolve, reject) => {
+              answer = (took) => {
+                if (took) resolve([wayfindingVersion(3), DRAFT]);
+                else reject(refused('network_error'));
+              };
+            }),
+          );
+          return Promise.reject(refused('network_error'));
+        },
       );
-      return Promise.reject(refused('network_error'));
+      await screen.getByTestId('places-save').click();
+      await expect.element(screen.getByText('The save could not be confirmed')).toBeVisible();
+      return (took: boolean) => {
+        answer(took);
+      };
+    };
+    const state = (screen: Screen) => textOf(screen.getByTestId('places-save-state'));
+    const CHANGES = {
+      'a removal': async (screen: Screen) => {
+        await remove(screen).click();
+        return 'Undo removing Visitor kiosk';
+      },
+      'a hide': async (screen: Screen) => {
+        await screen.getByRole('radio', { name: 'Hidden' }).click({ force: true });
+        return 'Undo who sees it of Visitor kiosk';
+      },
+      'a new name': async (screen: Screen) => {
+        await screen.getByTestId('place-name').fill('Help desk');
+        return 'Undo name of Visitor kiosk';
+      },
+    };
+
+    it.each(Object.entries(CHANGES))(
+      'takes no Undo of %s, and then shows what was saved',
+      async (what, change) => {
+        serve([[DRAFT, yard()]]);
+        const screen = await open();
+        await choose(screen, /Visitor kiosk/);
+        const button = await change(screen);
+        const answer = await loseAnswer(screen);
+        const undo = screen.getByRole('button', { name: button });
+        await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+        await undo.click({ force: true });
+        expect(state(screen)()).toBe('Unsaved changes');
+        answer(true);
+        await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+        expect(state(screen)()).toBe('Saved');
+        await expect.poll(focused).toBe('places-draft');
+        const list = textOf(screen.getByTestId('places-list'));
+        if (what === 'a removal') expect(list()).not.toContain('Visitor kiosk');
+        else expect(list()).toContain(what === 'a hide' ? 'Ground, Hidden' : 'Help desk');
+        // From here on the next save is made on the version that holds it.
+        await choose(screen, /Front gate/);
+        await screen.getByTestId('place-code').fill('G1');
+        api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(5));
+        await screen.getByTestId('places-save').click();
+        await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+        expect(sent('front-gate').versionsSeen).toBe(2);
+      },
+    );
+
+    it('takes no Remove either, of a place just added', async () => {
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await screen.getByTestId('places-add').click();
+      await screen.getByTestId('places-put').click();
+      await screen.getByTestId('place-name').fill('Studio');
+      const answer = await loseAnswer(screen);
+      await expect.element(remove(screen)).toHaveAttribute('aria-disabled', 'true');
+      await remove(screen).click({ force: true });
+      answer(true);
+      await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      expect(textOf(screen.getByTestId('places-list'))()).toContain('Studio');
+      expect(state(screen)()).toBe('Saved');
     });
-    await screen.getByTestId('places-save').click();
-    await screen.getByRole('button', { name: 'Undo removing Visitor kiosk' }).click();
-    const reads = api.getWayfindingVersionDocument.mock.calls.length;
-    answer();
-    await expect
-      .poll(() => api.getWayfindingVersionDocument.mock.calls.length)
-      .toBeGreaterThan(reads);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(textOf(screen.getByTestId('places-list'))()).toContain('Visitor kiosk');
+
+    it('may be edited again when that read fails, and never says “Saved” then', async () => {
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      const answer = await loseAnswer(screen);
+      answer(false);
+      const undo = screen.getByRole('button', { name: 'Undo name of Visitor kiosk' });
+      await expect.element(undo).not.toHaveAttribute('aria-disabled');
+      expect(state(screen)()).toBe('Unsaved changes');
+      await undo.click();
+      await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      expect(state(screen)()).toBe('Save not confirmed');
+    });
   });
 
   it('counts a colleague’s removal as done while keeping other changes', async () => {
