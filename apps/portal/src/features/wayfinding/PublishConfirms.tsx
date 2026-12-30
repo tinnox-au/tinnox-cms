@@ -29,9 +29,10 @@ function WalksPicture({ map, level }: { map: PublishAsks['map']; level: ConfirmL
   }, [map, level]);
   return (
     // For the eye only: the list says each walk with the same number.
+    // The room beside and above it is for the number of a walk that runs along an edge.
     <svg
       className="tx-wf-closure-picture"
-      viewBox={`0 0 ${String(picture.width)} ${String(picture.height)}`}
+      viewBox={`-10 -14 ${String(picture.width + 20)} ${String(picture.height + 14)}`}
       aria-hidden="true"
       focusable="false"
     >

@@ -309,7 +309,7 @@ Each line also says from how many public places there is no way to it, on foot a
 
 **Ways round the refusal.** Known limits, not closed by a new rule. On 29 December Michael accepted that the kind of an emergency place can be changed first and the place removed later: it is said, not refused (`docs/wayfinding-plan.md` section 14.77). For taking its way, all four are [proposed below](#what-step-2b-needs-and-what-it-leaves).
 
-- One publish changes a defibrillator's kind, with its way intact. It is named and confirmed. The next publish takes the way. The place is an emergency place on neither map by then, so nothing is said, and visitors may still see a place called “Defibrillator”.
+- One publish changes a defibrillator's kind, with its way intact. It is named and confirmed. The next publish takes the way. The place is an emergency place on neither map by then, so nothing is said, and visitors may still see a place called “Defibrillator”. Nobody has to mean it: one person changes the kind, and another later takes the walk away.
 - A file, or removing and adding, brings the same place back under a new ID and another kind. The defibrillator counts as one that goes, which a confirmation allows, while the place stays visible without a way.
 - A new public entrance is put on the piece that was cut off. The place then has a way from an entrance.
 - Every public entrance is hidden. The largest group of places then decides, and a place that the entrance could not reach may lie in it. Every emergency place is named, because the entrances changed, and a confirmation is enough.
@@ -339,7 +339,7 @@ Point D. A defibrillator has two ways. One is closed until 9 January. A publish 
 
 | What is left | Why |
 | --- | --- |
-| The four ways round the refusal, above | Closing them needs a rule about position or kind that nobody asked for |
+| The four ways round the refusal, above. The first, in two publishes, need not be on purpose: two people can do it without knowing of each other | Closing them needs a rule about position or kind that nobody asked for |
 | A publish can go through while every way to an emergency place is closed, or while it has no way without steps | Points A and D: it is named and confirmed, not refused |
 | Somebody who starts inside, at a kiosk or in a shop, can be cut off from an emergency place that the entrance still reaches. A one-way walk or a closure can do that | Both rules judge from the entrances. The line of a named place counts the public places without a way, with closures left out |
 | One tick for a floor can pass over a single wrong walk | Point C |
@@ -348,7 +348,7 @@ Point D. A defibrillator has two ways. One is closed until 9 January. A publish 
 | Any client can confirm everything without showing it to anybody, and what only the portal asks can be left out altogether | The server sees references, not a person |
 | Afterwards nobody can show which questions were asked and answered | Answer 5: the record stays as it is |
 | Somebody who is not signed in can make the API read 1.6 MB instead of 256 KB | Ten times a minute for each address |
-| Somebody on the same network can hold up a publish for a minute at a time | The ten publishes a minute count for everybody behind one address, signed in or not. Withdrawing a map is not affected |
+| Somebody on the same network can hold up every publish from there for as long as they keep sending requests | The ten publishes a minute count for everybody behind one address, signed in or not. Publishing from another network still works, and withdrawing a map is not affected |
 
 An old browser tab knows nothing of `confirms`. Its publish is refused only when there is something to confirm, and the message says to load the page again.
 

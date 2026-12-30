@@ -661,8 +661,8 @@ function registerPublishing(app: FastifyInstance, ctx: AppContext): void {
    * `closure_unseen` and `closure_reopened` (step 5.2: a closure in force or to come was not shown
    * to the member, or closes something this version lacks or draws differently and the member did
    * not accept that; T29), `emergency_no_way`, `step_free_unconfirmed` and
-   * `emergency_unconfirmed` (DEC-63: an emergency place nobody could walk to, and what the member
-   * did not confirm by name). Its body may name every feature of the largest map, so it has a size
+   * `emergency_unconfirmed` (DEC-63: an emergency place nobody could walk to, or nobody could work
+   * out whether it has a way, and what the member did not confirm by name). Its body may name every feature of the largest map, so it has a size
    * limit and a rate limit of its own. A version published before goes through the same checks when the
    * request says `again`, and is `already_published` when it does not or when it is the one
    * published now; `stale` when it was published since the member saw it, also if that publish

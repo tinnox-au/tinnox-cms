@@ -324,6 +324,43 @@ it('says at the button how many boxes are empty', async () => {
   expect(screen.getByTestId('wayfinding-publish-empty').query()).toBeNull();
 });
 
+it('draws the number of a walk along an edge whole, on a phone', async () => {
+  const [width, height] = [innerWidth, innerHeight];
+  await page.viewport(320, 700);
+  const next = hallWithPool({ stubs: 10 }) as unknown as Record<
+    'levels' | 'paths',
+    { features: { geometry: { coordinates: unknown }; properties: { ref: string } }[] }
+  >;
+  const ring = (next.levels.features[0]!.geometry.coordinates as [number, number][][])[0]!;
+  const [west, north] = [Math.min(...ring.map(([x]) => x)), Math.max(...ring.map(([, y]) => y))];
+  const lay = (ref: string, coordinates: [number, number][]) => {
+    next.paths.features.find(({ properties }) => properties.ref === ref)!.geometry.coordinates =
+      coordinates;
+  };
+  // The first along the upper edge, and the tenth, of two digits, along the left one.
+  lay('stub-0', [
+    [west + 0.0004, north],
+    [west + 0.0006, north],
+  ]);
+  lay('stub-9', [
+    [west, north - 0.0003],
+    [west, north - 0.0005],
+  ]);
+  serve(hallWithPool(), next);
+  const screen = await show();
+  await expect.element(tick(screen, /^10\. /)).toBeVisible();
+  const svg = section(screen).element().querySelector<SVGSVGElement>('.tx-wf-closure-picture')!;
+  const { x: left, y: top } = svg.viewBox.baseVal;
+  const numbers = [...svg.querySelectorAll('text')];
+  const at = (n: string) => numbers.find(({ textContent }) => textContent === n)!;
+  const { fontSize, strokeWidth } = getComputedStyle(numbers[0]!);
+  const halo = parseFloat(strokeWidth) / 2;
+  // A digit is less than three quarters of the letter size high.
+  expect(at('1').y.baseVal[0]!.value - 0.75 * parseFloat(fontSize) - halo).toBeGreaterThan(top);
+  expect(at('10').getBBox().x - halo).toBeGreaterThan(left);
+  await page.viewport(width, height);
+});
+
 it('draws numbers that can be read on a phone', async () => {
   const [width, height] = [innerWidth, innerHeight];
   await page.viewport(320, 700);
@@ -332,6 +369,7 @@ it('draws numbers that can be read on a phone', async () => {
   await expect.element(tick(screen, /^1\. /)).toBeVisible();
   const svg = section(screen).element().querySelector<SVGSVGElement>('.tx-wf-closure-picture')!;
   const size = parseFloat(getComputedStyle(svg.querySelector('text')!).fontSize);
+  // CI has a scrollbar of 15 px that a Mac has not: the picture, and so the number, is smaller there.
   expect(size * svg.getScreenCTM()!.a).toBeGreaterThan(11);
   await page.viewport(width, height);
 });

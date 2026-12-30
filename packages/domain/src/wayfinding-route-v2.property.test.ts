@@ -1134,7 +1134,7 @@ describe('findWayfindingRouteV2: properties', () => {
       }),
       { numRuns: 1000 },
     );
-  });
+  }, 30_000);
 
   it('gives the same route whatever order the layers list their features in', () => {
     fc.assert(

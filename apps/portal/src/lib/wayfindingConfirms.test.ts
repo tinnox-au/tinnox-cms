@@ -5,7 +5,7 @@ import {
   wayfindingReviewRefs,
   type WayfindingEmergencyNotice,
 } from '@tinnox/domain';
-import { crowdedHall, hall, LIBRARY, pathV2 } from '@tinnox/domain/testing';
+import { crowdedHall, hall, LIBRARY, pathV2, SHOP } from '@tinnox/domain/testing';
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { hallWithPool, wayfindingClosure } from '../features/wayfinding/wayfinding.test-support.ts';
@@ -335,6 +335,47 @@ describe('what a publish asks', () => {
     other.geometry.coordinates = [start, end];
     for (const { properties } of map.connectors.features) properties.kind = 'ramp';
     expect(labels()[0]).toMatch(/, on Level 1 20\.0 m west of Library$/);
+  });
+
+  it('tells ramps and lifts apart from the first floor where they differ, as far as they do', () => {
+    const map = hall({ places: [LIBRARY, { ...SHOP, properties: { ...SHOP.properties } }] });
+    const [ramp] = map.connectors.features;
+    const [fork] = ramp!.geometry.coordinates;
+    const front = map.paths.features[0]!.geometry.coordinates[0]!;
+    const east = (metres: number): [number, number] => {
+      const upper = map.paths.features.find(({ properties }) => properties.ref === 'upper')!;
+      const [a, b] = [upper.geometry.coordinates[0]!, upper.geometry.coordinates[1]!];
+      return [a[0] + ((b[0] - a[0]) * metres) / 20, a[1]];
+    };
+    const labels = (...tops: number[]) => ramps(...tops.map((top) => [40, top] as const));
+    const ramps = (...ends: (readonly [low: number, top: number])[]) => {
+      map.connectors.features = ends.map(([low, top], n) => ({
+        ...ramp!,
+        geometry: { ...ramp!.geometry, coordinates: [low === 40 ? fork! : front, east(top)] },
+        properties: { ...ramp!.properties, ref: `ramp-${String(n)}`, kind: 'ramp', name: null },
+      }));
+      return publishAsks(checkStoredDocument(map).preview, null, [], ZONE).connectors.map(
+        ({ label }) => label.replace(/^.*?\): /, ''),
+      );
+    };
+    // All begin at one point on the ground.
+    expect(labels(0, 20)).toEqual([
+      'on Level 1 20.0 m west of Library',
+      'on Level 1 1.0 m south of Library',
+    ]);
+    expect(labels(0, 20, 0)).toEqual([
+      'on Level 1 20.0 m west of Library',
+      'on Level 1 1.0 m south of Library',
+      'on Level 1 20.0 m west of Library',
+    ]);
+    // One floor is not enough for the first two, and is for the third.
+    expect(ramps([40, 0], [40, 20], [0, 0])).toEqual([
+      'on Level 0 20.0 m east of Shop, on Level 1 20.0 m west of Library',
+      'on Level 0 20.0 m east of Shop, on Level 1 1.0 m south of Library',
+      'on Level 0 20.0 m west of Shop',
+    ]);
+    // Where no floor tells them apart, the first says where both are.
+    expect(new Set(labels(0, 0))).toEqual(new Set(['on Level 0 20.0 m east of Shop']));
   });
 
   it('takes what is closed now from the server, whatever the clock of this computer says', () => {

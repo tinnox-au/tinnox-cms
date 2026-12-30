@@ -293,19 +293,31 @@ export function publishAsks(
     return [{ ref, name, walks, tick: walks.length > WALKS_TICKED_EACH ? `level:${ref}` : null }];
   });
   const risers = review.connectors.flatMap((index) => map.connectors.features[index] ?? []);
-  const riserLabels = toldApart(
-    risers.map((one) => led(names.connector(one), names.connectorLeads(one))),
-    (index) => {
-      const { geometry, properties } = risers[index] ?? {};
-      // On the first of its floors that has a public place: a car park often has none.
-      const where = (properties?.levels ?? []).flatMap((level, n) => {
-        const at = geometry?.coordinates[n];
+  const riserNames = risers.map((one) => led(names.connector(one), names.connectorLeads(one)));
+  /** Where each is, floor by floor from the lowest; null on one with no public place. */
+  const riserPoints = risers.map(({ geometry, properties }) =>
+    properties.levels
+      .map((level, n) => ({ level, at: geometry.coordinates[n] }))
+      .sort((one, two) => names.byLevel(one.level, two.level))
+      .map(({ level, at }) => {
         const from = at === undefined ? null : beside(level, at);
-        return from === null ? [] : [`on ${names.levelName(level)} ${from}`];
-      });
-      return where.slice(0, 1);
-    },
+        return from === null ? null : `on ${names.levelName(level)} ${from}`;
+      }),
   );
+  const riserLabels = toldApart(riserNames, (index) => {
+    const own = riserPoints[index] ?? [];
+    const alike = riserPoints.filter((_, n) => riserNames[n] === riserNames[index]);
+    const saidOn = (floors: readonly number[]) => floors.flatMap((n) => own[n] ?? []);
+    // The floors where they differ, as many as it takes until no other reads like this one.
+    const differ = [...own.keys()].filter((n) => new Set(alike.map((one) => one[n])).size > 1);
+    const last = differ.findIndex(
+      (_, count) =>
+        alike.filter((one) => differ.slice(0, count + 1).every((n) => one[n] === own[n])).length <
+        2,
+    );
+    const said = saidOn(last < 0 ? differ : differ.slice(0, last + 1));
+    return said.length > 0 ? said : saidOn([...own.keys()]).slice(0, 1);
+  });
   const connectors = risers.map((one, index) => ({
     key: wayKey(one),
     label: riserLabels[index] ?? '',
