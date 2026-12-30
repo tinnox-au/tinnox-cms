@@ -131,6 +131,8 @@ describe('what a publish asks', () => {
     expect(asked('current')[0]?.says[0]).toMatch(/^From this publish until at least 9 Jan 2020/);
     expect(asked('coming')[0]?.says[0]).toMatch(/^From 1 Jan 2020/);
     expect(asked('ended')).toEqual([]);
+    // A tick is for the times that were read: with others it is given anew.
+    expect(asked('current')[0]?.key).not.toBe(asked('coming')[0]?.key);
   });
 
   // The server's own steps (apps/api/src/wayfinding-documents.ts and wayfinding-publish.ts), with
