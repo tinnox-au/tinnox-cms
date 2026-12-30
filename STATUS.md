@@ -924,16 +924,16 @@ from: CMS-156
 ### CMS-168
 from: CMS-155
 
+from: CMS-155
+
 **Notes**
-- 30 Dec: Michael accepted all eight recommendations of the design (pull request 446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
-- 30 Dec: Step 0, the speed test on the bench Pi, is done: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
-- 30 Dec: Step 1, the server's answer (450), is merged. Michael accepted its limit ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
+- 30 Dec: Michael accepted all eight recommendations of the design (446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
+- 30 Dec: Step 0, speed test on the bench Pi: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
+- 30 Dec: Michael accepted the limit of the server's answer ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
-- 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
-- 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
-- 30 Dec: Step 4, the portal's sentences (452), is merged with all checks green. Steps 1, 2 and 4 are in; step 3 is being built. Nothing is released.
 - 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
+- 31 Dec: Steps 0 to 4 (450, 451, 452, 461) are merged with all checks green. Step 5, the player asking for closures, is next. Nothing is released.
 
 ### CMS-169
 
