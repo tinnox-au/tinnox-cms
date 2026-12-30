@@ -567,39 +567,51 @@ export function replacedElsewhere(
 
 // ----------------------------------------------------------------- rooms that would come back
 
-/** A draft on a version of the map. */
+/** A hidden room that a draft shows with its place. */
+export interface RoomShown {
+  /** The place that brings it back, by its reference. */
+  readonly place: string;
+  /** The room's name as visitors would see it. */
+  readonly name: string | null;
+  readonly message: string;
+}
+/** The rooms a draft shows with their places, each by all that a member accepts of it. */
+export type RoomsShown = ReadonlyMap<string, RoomShown>;
+
 interface DraftOn {
   readonly opened: OpenedVersion;
   readonly edits: Edits;
 }
+const showsPlace = (edit: WayfindingPlaceEdit) => edit.edit === 'audience' && edit.to === 'public';
 
-/** The hidden rooms a draft shows with their places, each by all that a member accepts of it. */
-function roomsShown({ opened, edits }: DraftOn): Map<string, string> {
+/** The hidden rooms a draft shows with their places. Null when it is refused: they are not known. */
+export function roomsShown({ opened, edits }: DraftOn): RoomsShown | null {
   const { checked } = opened.check;
   // Only a place that is shown again brings its room back: most drafts are not worked out here.
-  if (!edits.some((edit) => edit.edit === 'audience' && edit.to === 'public')) return new Map();
+  if (!edits.some(showsPlace)) return new Map();
   const result = applyWayfindingPlaceEdits(checked, pendingEdits(placeRows(checked.map), edits));
-  // A refused draft cannot be saved. Once it is put right, its rooms count as new.
-  if (!result.ok) return new Map();
-  const levels = new Map(
-    checked.map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
-  );
+  if (!result.ok) return null;
   return new Map(
-    result.rooms.flatMap((one): [string, string][] => {
+    result.rooms.flatMap((one): [string, RoomShown][] => {
       if (one.does !== 'shown') return [];
       const { properties, geometry } = one.room;
-      const its = one.place.properties.name;
+      const { ref, name: its } = one.place.properties;
       const name = one.name ?? properties.name;
-      const level = levels.get(properties.level) ?? properties.level;
+      const level = levelName(checked.map, properties.level);
       // The name a member gives the place is theirs to show: only another one is asked about.
       const same = name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its);
-      const refs = [one.place.properties.ref, properties.ref].map(wayfindingRefKey);
+      const refs = [ref, properties.ref].map(wayfindingRefKey);
       return [
         [
           JSON.stringify([refs, same || name, level, geometry.coordinates]),
-          name === null
-            ? `Visitors would also see that a room is around “${its}” (${level}). It has no name.`
-            : `Visitors would also see the room “${name}” (${level}), which “${its}” stands in.`,
+          {
+            place: ref,
+            name,
+            message:
+              name === null
+                ? `Visitors would also see that a room is around “${its}” (${level}). It has no name.`
+                : `Visitors would also see the room “${name}” (${level}), which “${its}” stands in.`,
+          },
         ],
       ];
     }),
@@ -607,19 +619,27 @@ function roomsShown({ opened, edits }: DraftOn): Map<string, string> {
 }
 
 /**
- * The hidden rooms that the draft `next` shows with their places and `now` does not: what the
- * editor asks about before it takes `next` (docs/wayfinding-map-drawing-design.md, step 3). A room
- * that was accepted is asked about again when its name, floor or outline is another one, as on a
- * newer version of the map.
+ * The rooms of a draft that nobody accepted yet: what the editor asks about before it takes the
+ * draft (docs/wayfinding-map-drawing-design.md, step 3). A room that was accepted is asked about
+ * again when its name, floor or outline is another one, as on a newer version of the map.
  */
-export function roomsReturning(
-  next: DraftOn,
-  now: DraftOn,
-): readonly { readonly key: string; readonly message: string }[] {
-  const shown = roomsShown(next);
-  if (shown.size === 0) return [];
-  const accepted = roomsShown(now);
-  return [...shown].flatMap(([key, message]) => (accepted.has(key) ? [] : [{ key, message }]));
+export const roomsReturning = (shown: RoomsShown | null, accepted: RoomsShown): RoomShown[] =>
+  [...(shown ?? [])].flatMap(([key, room]) => (accepted.has(key) ? [] : [room]));
+
+/** The draft without the edits that show a place whose room nobody accepted. */
+export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): Edits {
+  const returning = roomsReturning(roomsShown({ opened, edits }), accepted);
+  if (returning.length === 0) return edits;
+  const places = new Set(returning.map(({ place }) => wayfindingRefKey(place)));
+  // Another place in the same room may bring it back as well, so it is asked again. Each time at
+  // least one edit goes.
+  return withoutRooms(
+    {
+      opened,
+      edits: edits.filter((edit) => !showsPlace(edit) || !places.has(wayfindingRefKey(edit.ref))),
+    },
+    accepted,
+  );
 }
 
 // ------------------------------------------------------------------------------ the checks

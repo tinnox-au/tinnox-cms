@@ -32,11 +32,16 @@ import {
   positionRefusal,
   refusedThing,
   replacedElsewhere,
+  roomsReturning,
+  roomsShown,
   startingVersions,
   withEdit,
+  withoutRooms,
   type DraftCheck,
   type OpenedVersion,
   type PlaceRow,
+  type RoomShown,
+  type RoomsShown,
 } from '../../lib/wayfindingPlaces.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
@@ -58,6 +63,7 @@ import { MapFindings } from './MapFindings.tsx';
 import { AddPlacePanel, ChangesCard, ChecksCard, PlacesCard } from './PlaceEditorCards.tsx';
 import { PlaceFields } from './PlaceFields.tsx';
 import { PlacePicture } from './PlacePicture.tsx';
+import { RoomReturnsDialog } from './RoomReturnsDialog.tsx';
 import { isFull, VersionLimitNotice } from './VersionLimitNotice.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import './places.css';
@@ -90,6 +96,32 @@ const SAVE_WORDS: WriteErrorWords = {
 /** `SAVE_WORDS.reread` once that read has ended without finding the save. */
 const NOT_FOUND_SAVED =
   'Reading the map again did not show that it went through. Save your changes again: if it did go through after all, that save is refused and you can open the newest version.';
+
+const CANCEL_SHOWING = {
+  label: 'Cancel showing',
+  words: 'If you cancel, the place stays hidden.',
+};
+const CANCEL_CHANGE = {
+  label: 'Cancel this change',
+  words: 'If you cancel, this change is not made.',
+};
+const CANCEL_ON_NEWER = {
+  label: 'Cancel showing',
+  words:
+    'If you cancel, your changes that show places there are left out. Your other changes stay.',
+};
+
+/** Rooms that visitors would see with their places, and the draft that waits for a yes to them. */
+interface RoomQuestion {
+  readonly open: boolean;
+  readonly rooms: readonly RoomShown[];
+  readonly shown: RoomsShown;
+  /** The version the draft is on: no answer counts for another one. */
+  readonly on: OpenedVersion;
+  readonly next: Edits;
+  readonly then: () => void;
+  readonly cancel: typeof CANCEL_CHANGE;
+}
 
 export interface PlaceEditorProps {
   readonly map: WayfindingMapDto;
@@ -310,20 +342,43 @@ export function PlaceEditor({
   const full = isFull(used);
   const savable = dirty && checkedNow && check?.ok === true && !full && !reading;
 
+  /** The rooms of the last draft that could be saved: the member said yes to each. */
+  const accepted = useRef<RoomsShown>(new Map());
+  const [question, setQuestion] = useState<RoomQuestion | null>(null);
+  /**
+   * Takes `next` as the draft, then does `then`. When it would show visitors a room that nobody
+   * accepted, it asks first, and the draft stays as it is until the member says yes.
+   */
+  const take = (next: Edits, then: () => void, cancel = CANCEL_CHANGE) => {
+    const shown = roomsShown({ opened, edits: next });
+    const rooms = roomsReturning(shown, accepted.current);
+    if (shown !== null && rooms.length > 0) {
+      setQuestion({ open: true, rooms, shown, on: opened, next, then, cancel });
+    } else if (form.edit(next)) {
+      if (shown !== null) accepted.current = shown;
+      then();
+    }
+  };
+
   const edit = (next: WayfindingPlaceEdit) => {
     setMoveRefused(null);
-    if (locked || !form.edit(withEdit(rows, edits, next))) return;
-    if (next.edit === 'remove') {
+    if (locked) return;
+    const then = () => {
+      if (next.edit !== 'remove') return;
       focusNext.current = 'changes';
       setSelectedRef(null);
-    }
+    };
+    const shows = next.edit === 'audience' && next.to === 'public';
+    take(withEdit(rows, edits, next), then, shows ? CANCEL_SHOWING : CANCEL_CHANGE);
   };
   const undo = (keys: ReadonlySet<string>) => {
     setMoveRefused(null);
     if (locked) return;
-    form.edit(edits.filter((other) => !keys.has(editKey(other))));
-    // The button pressed goes with its change.
-    draftRef.current?.focus();
+    take(
+      edits.filter((other) => !keys.has(editKey(other))),
+      // The button pressed goes with its change.
+      () => draftRef.current?.focus(),
+    );
   };
   const select = (ref: string) => {
     setMoveRefused(null);
@@ -411,6 +466,23 @@ export function PlaceEditor({
       const version = chosen ?? newest;
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
+      // The rooms of this version may be others than those the member said yes to.
+      const shown = roomsShown({ opened: fresh, edits });
+      const returning = roomsReturning(shown, accepted.current);
+      if (shown !== null && returning.length > 0) {
+        const kept = withoutRooms({ opened: fresh, edits }, accepted.current);
+        form.edit(kept);
+        accepted.current = roomsShown({ opened: fresh, edits: kept }) ?? accepted.current;
+        setQuestion({
+          open: true,
+          rooms: returning,
+          shown,
+          on: fresh,
+          next: edits,
+          then: () => undefined,
+          cancel: CANCEL_ON_NEWER,
+        });
+      }
       setMadeOn((held) => (pending.length === 0 ? null : (held ?? rows)));
       setCarried(new Set(pending));
       setVersions(list);
@@ -513,6 +585,22 @@ export function PlaceEditor({
           </Banner>
         )}
         <VersionLimitNotice used={used} />
+        <RoomReturnsDialog
+          open={question?.open === true && question.on === opened}
+          rooms={question?.rooms ?? []}
+          cancel={question?.cancel ?? CANCEL_CHANGE}
+          returnFocus={() => draftRef.current}
+          onConfirm={() => {
+            if (question === null) return;
+            setQuestion({ ...question, open: false });
+            if (locked || !form.edit(question.next)) return;
+            accepted.current = question.shown;
+            question.then();
+          }}
+          onCancel={() => {
+            if (question !== null) setQuestion({ ...question, open: false });
+          }}
+        />
 
         <div className="tx-editor">
           <div className="tx-places__column">

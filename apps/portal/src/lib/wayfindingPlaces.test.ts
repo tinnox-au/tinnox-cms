@@ -39,9 +39,11 @@ import {
   positionRefusal,
   replacedElsewhere,
   roomsReturning,
+  roomsShown,
   startingVersions,
   versionLabel,
   withEdit,
+  withoutRooms,
   type DraftCheck,
   type OpenedVersion,
   type PlaceRow,
@@ -1891,8 +1893,10 @@ describe('a hidden room that would come back with its place', () => {
     return openVersion(wayfindingVersion(1), 1, document);
   };
   const show: WayfindingPlaceEdit = { edit: 'audience', ref: 'kiosk', to: 'public' };
-  const said = (...args: Parameters<typeof roomsReturning>) =>
-    roomsReturning(...args).map(({ message }) => message);
+  type DraftOn = Parameters<typeof roomsShown>[0];
+  /** What the editor asks before it takes `next`, with all that `now` shows accepted. */
+  const said = (next: DraftOn, now: DraftOn) =>
+    roomsReturning(roomsShown(next), roomsShown(now) ?? new Map()).map(({ message }) => message);
   const CUPBOARD =
     'Visitors would also see the room “Key cupboard” (Ground), which “Collection” stands in.';
 
@@ -1967,5 +1971,27 @@ describe('a hidden room that would come back with its place', () => {
       places.features.push(twin);
     });
     expect(said({ opened: vault, edits: [show] }, { opened: vault, edits: [] })).toEqual([]);
+  });
+
+  it('says nothing of a draft that cannot be saved: its rooms are not known', () => {
+    const opened = yard('Key cupboard');
+    expect(roomsShown({ opened, edits: [show, rename('kiosk', '')] })).toBeNull();
+    expect(roomsShown({ opened, edits: [rename('kiosk', '')] })).toEqual(new Map());
+  });
+
+  it('takes out every show edit that brings an unaccepted room back, and no other edit', () => {
+    // Two places in one room: with the first one left out the second would still show it.
+    const twin = 'twin';
+    const opened = yard('Key cupboard', ({ places }) => {
+      const kiosk = places.features.find(({ properties }) => properties['ref'] === 'kiosk')!;
+      const other = structuredClone(kiosk);
+      Object.assign(other.properties, { ref: twin, name: 'Returns' });
+      places.features.push(other);
+    });
+    const other: WayfindingPlaceEdit = { edit: 'audience', ref: twin, to: 'public' };
+    const draft = { opened, edits: [show, rename('kiosk', 'Pick up'), other] };
+    expect(roomsShown(draft)?.size).toBe(1);
+    expect(withoutRooms(draft, new Map())).toEqual([rename('kiosk', 'Pick up')]);
+    expect(withoutRooms(draft, roomsShown(draft)!)).toEqual(draft.edits);
   });
 });

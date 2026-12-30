@@ -606,6 +606,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'The same publish, with closures to confirm: scanned in its states as "wayfinding publish dialog".',
   'edit wayfinding app dialog, the map no longer published':
     'The edit dialog of an app whose map was withdrawn or deleted, before any write: the same write is scanned in its states as "edit wayfinding app dialog".',
+  'wayfinding room returns question':
+    'Sends nothing: the answer goes into the draft of the map, which the editor’s own Save sends.',
   'wayfinding compare versions dialog': 'Counts what changed between two versions; no write.',
   'wayfinding download dialog, IMDF with its fields refused':
     'Makes a file in the browser from a version it reads; no write.',

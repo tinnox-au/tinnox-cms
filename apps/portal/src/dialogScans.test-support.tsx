@@ -56,6 +56,7 @@ import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import { AddClosureDialog } from './features/wayfinding/AddClosureDialog.tsx';
 import { EndAllClosuresDialog } from './features/wayfinding/EndAllClosuresDialog.tsx';
 import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
+import { RoomReturnsDialog } from './features/wayfinding/RoomReturnsDialog.tsx';
 import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
 import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
 import {
@@ -1572,6 +1573,37 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           await screen.getByTestId('wayfinding-app-place').selectOptions('kiosk');
         },
         ready: (screen) => screen.getByTestId('wayfinding-screen-preview'),
+      },
+    ],
+  },
+  'features/wayfinding/RoomReturnsDialog.tsx': {
+    scans: [
+      {
+        // PlaceEditor.test.tsx holds what it asks about, and what each answer does.
+        dialog: 'RoomReturnsDialog',
+        name: 'wayfinding room returns question',
+        element: () => (
+          <Host>
+            <RoomReturnsDialog
+              open
+              rooms={[
+                {
+                  place: 'kiosk',
+                  name: 'Key cupboard',
+                  message:
+                    'Visitors would also see the room “Key cupboard” (Ground), which “Collection” stands in.',
+                },
+              ]}
+              cancel={{
+                label: 'Cancel showing',
+                words: 'If you cancel, the place stays hidden.',
+              }}
+              returnFocus="opener"
+              onConfirm={noop}
+              onCancel={noop}
+            />
+          </Host>
+        ),
       },
     ],
   },
