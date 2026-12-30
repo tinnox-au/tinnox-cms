@@ -8804,7 +8804,7 @@
       "edits": [
         {
           "file": "packages/domain/src/wayfinding-kiosk.ts",
-          "find": "to.ref, route.avoidSteps),",
+          "find": "to.ref, way.stepFree),",
           "replace": "to.ref, false),"
         }
       ],
@@ -8814,8 +8814,8 @@
           "title": "[B29.5] avoids steps and back, from the start each time, the code with it"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "d01645571a052776eb5f9fcfe990d245369503b2dd03722d7b1b106e28e29a47"
+      "failedOn": "2026-12-30",
+      "digest": "138964b69048b924f2aef109138a0ab914f7521be464755d7f158571c79f64e8"
     },
     {
       "id": "kiosk-code-address-written",
