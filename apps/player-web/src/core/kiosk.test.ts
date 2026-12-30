@@ -6,7 +6,7 @@ import type {
   WayfindingPathsNotice,
 } from '@tinnox/contracts';
 import { prepareWayfindingKioskV2, type WayfindingKiosk } from '@tinnox/domain';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   atMostHourly,
   KIOSK_ACTION_GAP_MS,
@@ -541,11 +541,33 @@ describe('what is closed (CMS-168)', () => {
     expect(at.drawn).toHaveLength(length);
   });
 
-  it('is still there after a fault', () => {
+  it('is still there after a fault, also when it waited for a finger', () => {
+    for (const finger of [false, true]) {
+      const at = onRoute();
+      at.glass.finger = finger;
+      at.driver.hear(SHORT, 'some_closed');
+      at.driver.fault();
+      expect(last(at)).toMatchObject([{ screen: 'rest' }, 'some_closed']);
+    }
+  });
+
+  it('draws nothing for an answer that changes nothing', () => {
     const at = onRoute();
+    const { length } = at.drawn;
+    at.driver.hear(NOTHING, null);
+    at.wait(5);
+    expect(at.drawn).toHaveLength(length);
     at.driver.hear(SHORT, 'some_closed');
-    at.driver.fault();
-    expect(last(at)).toMatchObject([{ screen: 'rest' }, 'some_closed']);
+    at.driver.hear(SHORT, 'some_closed');
+    expect(at.drawn).toHaveLength(length + 1);
+  });
+
+  it('works each answer out once', () => {
+    const withClosures = vi.fn(() => null);
+    const at = rig({ kiosk: { ...twoWays(), withClosures } }).act(OPEN);
+    at.driver.hear(SHORT, 'some_closed');
+    at.wait(5).act(key('C'));
+    expect(withClosures).toHaveBeenCalledTimes(1);
   });
 });
 
