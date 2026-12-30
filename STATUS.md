@@ -115,12 +115,12 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | #448 | 30 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-262 | 30 Dec | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
 | CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
 | CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
 | CMS-258 | 30 Dec | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | #437 |
@@ -1558,6 +1558,9 @@ Merged 30 Dec: all six findings fixed, each with a test; two independent reviewe
 - 30 Dec: 2: undo or remove pressed while a lost save is checked leaves the old version shown as Saved (new with 435). 3: 'Visitors could already see the room' is said of a room no visitor has seen.
 - 30 Dec: 4: removing or hiding one of two kiosks makes links and codes with no start, or an unknown one, begin at the kiosk left; nothing says so. 5 (older): 'can no longer be reached' is said falsely on maps with separate paths.
 - 30 Dec: Small: two places of one name are not told apart in a removal; hiding the last place of a category is not said. The files are in use by CMS-217 part 2: fix after it, or together with it.
+
+**Evidence**
+Merged 30 Dec: the publish dialog names every emergency place visitors would lose or see as another kind, whatever saves led there; the other findings of the review fixed too. Two independent reviewers agreed; their small findings corrected; 16 checks passed.
 
 ### CMS-263
 from: CMS-168
