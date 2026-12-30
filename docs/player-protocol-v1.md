@@ -792,6 +792,7 @@ Added 30 December 2026 (CMS-168, `docs/wayfinding-kiosk-closures-design.md` sect
 - **A map with nothing closed** is there with two empty lists. **A map that is missing** has no answer. It never means that nothing is closed.
 - **A deleted map.** Its closures in force go on to their end. One that had not started when the map was deleted never starts.
 - **Size.** The body is at most 1.5 MB (`PLAYER_CLOSURES_MAX_BYTES`; one map can take about 670 KB). A map that does not fit is left out, and only that one: a smaller one after it still goes in. What the display plays is given room first, then what it downloaded, then what it was last pushed.
+- **The answer never grows.** Once a player is released that asks, every installed one reads it with the strict schema, so a new fact needs a new path, never a new field.
 - **What it never holds:** a reason, a time, the number of closures, a member, a name or note, the map's own id, a publication's id, or a closure that has not started.
 
 | Response | Meaning |
@@ -799,10 +800,10 @@ Added 30 December 2026 (CMS-168, `docs/wayfinding-kiosk-closures-design.md` sect
 | `200` | The answer above |
 | `401` | Credential missing, malformed, revoked or invalid, as for every credentialed route |
 | `404` | An API without this route. It has no CORS headers, so a browser player sees a network error (section 13) |
-| `429 rate_limited` | More than 20 questions in a minute with this credential, or too many invalid credentials from this address. Wait for `Retry-After` |
+| `429 rate_limited` | More than 20 questions in a minute with this credential, too many invalid credentials from this address, or too many screens asking at this moment. Wait for `Retry-After` |
 | `5xx`, timeout, offline | No answer |
 
-- Rate limit: 20 requests per minute per credential, counted for this route alone (`PLAYER_CLOSURES_PER_MINUTE`).
+- Rate limit: 20 requests per minute per credential, counted for this route alone (`PLAYER_CLOSURES_PER_MINUTE`). One API process also works at no more than four questions at once, two of them for one organisation; one more is answered `429` with `Retry-After: 2`. So screens that all start together get their answers some seconds apart.
 - It is a read: no audit row, and nothing about the display changes. The log line has the method and the path, which holds no id.
 - An answer that has not changed is sent whole again. There is no `ETag`.
 

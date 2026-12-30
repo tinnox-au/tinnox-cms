@@ -9389,6 +9389,63 @@
       "digest": "a6d09e717ab4f82515b49e5827520ce8cce28d33e5e3e4b48cad30fc94eeafa2"
     },
     {
+      "id": "screen-closures-one-organisation-takes-every-place",
+      "change": "One organisation may have four questions worked at once, which are all there are, so its screens keep every other organisation's from an answer",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "const CLOSURES_AT_ONCE_PER_ORG = 2;",
+          "replace": "const CLOSURES_AT_ONCE_PER_ORG = 4;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] works at two questions of one organisation at once and at four in all, and says when to ask again"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "c2fba165554949dc66d5863bb78fa34438ecf258411e43c7495a0e574db8ab92"
+    },
+    {
+      "id": "screen-closures-any-number-at-once",
+      "change": "The questions of several organisations are worked without a limit in all, each on one of the 15 connections every organisation shares, so a burst of large ones holds up everybody's manifests",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "const CLOSURES_AT_ONCE = 4;",
+          "replace": "const CLOSURES_AT_ONCE = 1000;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] works at two questions of one organisation at once and at four in all, and says when to ask again"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "97a708152817cad32f1f7a4f40dcaafc8b62b81ced7a3725cc093318cbfb8ac2"
+    },
+    {
+      "id": "screen-closures-place-never-given-back",
+      "change": "A question whose read fails keeps its place, so after a few failures the organisation's screens get no answer until the API restarts",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "      release();\n      releaseOrg();\n",
+          "replace": "      release();\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] works at two questions of one organisation at once and at four in all, and says when to ask again"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "2c3ff1e774fc81a2c3770cfe2b12c6f067fe4690fe4f64c8299c280b80e376be"
+    },
+    {
       "id": "screen-closures-answer-a-head",
       "change": "GET /player/closures answers HEAD too, as Fastify does by itself, with a rate limit counted apart, so one credential has the whole read done 40 times a minute",
       "edits": [
@@ -9432,8 +9489,8 @@
       "edits": [
         {
           "file": "apps/api/src/player-closures.ts",
-          "find": "COALESCE(m.published_version_id = v.id, false)",
-          "replace": "true"
+          "find": "COALESCE(map.published_version_id = version.id, false)\n           AND map.deleted_at",
+          "replace": "map.deleted_at"
         }
       ],
       "tests": [
@@ -9447,7 +9504,7 @@
         }
       ],
       "failedOn": "2026-12-30",
-      "digest": "4c2ab5732246755bfabc62019326432f57ba96f46dfc59b270a823dcb3e2e298"
+      "digest": "0125895ec987ac13ccbdcee21ec6bb9256da7503c58f426948cc59e69d19f293"
     },
     {
       "id": "screen-closures-kept-while-switched-off",
@@ -9527,7 +9584,26 @@
         }
       ],
       "failedOn": "2026-12-30",
-      "digest": "275c4c0a718501aae59c0843c150ab4750d914b4c494bbc0ecb2e71dd9f4935e"
+      "digest": "3fbf5345571c541dcf4b6a95075ae9362f7eb2e1b14b8bfaec72c99b679e4e5f"
+    },
+    {
+      "id": "screen-closures-room-for-capitals",
+      "change": "A reference two closures name in other capitals takes its room twice, though it is sent once, so a map that fits is left out and its closed ways are not told",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "SELECT DISTINCT r.layer, lower(r.ref) AS key FROM ${CLOSURE_REFS} WHERE ${IN_FORCE}",
+          "replace": "SELECT DISTINCT r.layer, r.ref AS key FROM ${CLOSURE_REFS} WHERE ${IN_FORCE}"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] fills it to the last reference that fits"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "002a92afd783080d331a71521a1fe5b8b7c5039ff5e6f95ec22926a169bf77af"
     },
     {
       "id": "screen-closures-stop-at-the-first-too-big",

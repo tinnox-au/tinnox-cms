@@ -103,7 +103,7 @@ import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { holdingIdOf, holdingManifestOf, readHeldDisplay } from '../holding.ts';
 import { publicDocumentsOf } from '../map-documents.ts';
 import { playerAssetType, serveObject } from '../media/serve.ts';
-import { readClosuresFor } from '../player-closures.ts';
+import { closuresTurns, readClosuresFor } from '../player-closures.ts';
 import {
   activeEmergencyForDisplay,
   emergencyTargetsDisplay,
@@ -1254,6 +1254,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
 
   /* ------------------------------------------------------------ closures */
 
+  const takeTurn = closuresTurns();
   // What is closed now on the maps of this screen (CMS-168; docs/player-protocol-v1.md section
   // 14). The question names nothing: the screen is the credential's. No HEAD: it would do the
   // whole read, under a count of its own.
@@ -1262,7 +1263,12 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
     { exposeHeadRoute: false, config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) },
     async (request): Promise<PlayerClosuresResponse> => {
       const device = await authenticate(request);
-      return readOrg(db, device.orgId, (tx) => readClosuresFor(tx, device.displayId));
+      const release = takeTurn(device.orgId);
+      try {
+        return await readOrg(db, device.orgId, (tx) => readClosuresFor(tx, device.displayId));
+      } finally {
+        release();
+      }
     },
   );
 }

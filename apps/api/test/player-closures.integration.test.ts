@@ -203,6 +203,9 @@ async function report(
 const ask = ({ player }: Pick<Screen, 'player'>): Promise<Response> =>
   fetch(`${t.url}${ROUTES.playerClosures}`, { headers: player.headers });
 
+/** The first read of a question, which finds the maps and counts what is closed on them. */
+const isGivenMaps = (sql: string): boolean => sql.includes('dd.downloaded_publication_id');
+
 /** The maps of a 200, in the order they came. */
 async function closed(screen: Pick<Screen, 'player'>) {
   const answer = await ask(screen);
@@ -395,6 +398,46 @@ describe('GET /player/closures', () => {
     }
   });
 
+  it('[B28.7] works at two questions of one organisation at once and at four in all, and says when to ask again', async () => {
+    const neighbours = await Promise.all(
+      ['Closures next door', 'Closures across the road'].map(async (name) => {
+        const own = await createOrg(name);
+        return pairedScreen(await signIn(t, own), own);
+      }),
+    );
+    const own = [await pairedScreen(), await pairedScreen(), await pairedScreen()] as const;
+    const [next, across] = neighbours;
+    if (next === undefined || across === undefined) throw new Error('expected two neighbours');
+    /** A question whose read waits until the test lets it go on. */
+    const waiting = async (screen: Screen) => {
+      const read = faults.hold(isGivenMaps);
+      const answer = ask(screen);
+      await read.reached;
+      return { answer, release: () => read.release() };
+    };
+    const refused = async (screen: Screen) => {
+      const answer = await ask(screen);
+      await expectError(answer, 'rate_limited');
+      expect(answer.headers.get('retry-after')).toBe('2');
+    };
+    const held = [await waiting(own[0]), await waiting(own[1])];
+    await refused(own[2]);
+    await refused(own[0]);
+    // The neighbours are answered, until four are being worked at.
+    expect(await closed(next)).toEqual([]);
+    held.push(await waiting(next), await waiting(next));
+    await refused(across);
+    for (const { release } of held) release();
+    for (const { answer } of held) expect((await answer).status).toBe(200);
+    // Each gave its place back, and so does one that fails.
+    for (let n = 0; n < 3; n += 1) {
+      const fault = faults.arm({ mode: 'statement-timeout', at: isGivenMaps });
+      await expectError(await ask(own[0]), 'internal_error');
+      await fault.delivered;
+    }
+    for (const screen of [...own, next, across]) expect(await closed(screen)).toEqual([]);
+  });
+
   it('[B28.7] answers no HEAD, which would be counted apart from the questions', async () => {
     const screen = await pairedScreen();
     for (const path of [ROUTES.playerClosures, '/player/no-such-route']) {
@@ -470,6 +513,43 @@ describe('GET /player/closures', () => {
         { assetId: old.versionId, kept: false, ...same },
         { assetId: now.versionId, kept: true, ...same },
       ]);
+    });
+
+    it('reads the closures of a map once, however many of its versions the screen was given', async () => {
+      const [one, three] = [await pairedScreen(), await pairedScreen()];
+      const first = await publishedMap();
+      const playing = await give(three, [first]);
+      await report(three, playing, playing);
+      const second = await publishVersion(first.mapId, first.versionId);
+      await report(three, await give(three, [second]), playing);
+      const third = await publishVersion(first.mapId, second.versionId);
+      await give(three, [third]);
+      await give(one, [third]);
+      await close(third);
+      let statement = '';
+      faults.hold((sql) => {
+        if (statement === '' && isGivenMaps(sql)) statement = sql;
+        return false;
+      });
+      expect(await closed(one)).toHaveLength(1);
+      expect(await closed(three)).toHaveLength(3);
+      /** How often the plan went to the closures when it was really run. */
+      const reads = ({ displayId }: Screen) =>
+        withOrg(t.pool, org.orgId, async (tx) => {
+          const { rows } = await tx.query(`EXPLAIN (ANALYZE, FORMAT JSON) ${statement}`, [
+            displayId,
+          ]);
+          let loops = 0;
+          JSON.stringify(rows, (_, node: Record<string, unknown> | null) => {
+            if (node?.['Relation Name'] === 'wayfinding_closure') {
+              loops += Number(node['Actual Loops']);
+            }
+            return node;
+          });
+          return loops;
+        });
+      expect(await reads(one)).toBeGreaterThan(0);
+      expect(await reads(three)).toBe(await reads(one));
     });
   });
 
@@ -629,6 +709,10 @@ describe('GET /player/closures', () => {
       const filled = await sent(screen);
       expect(filled.ids).toHaveLength(3);
       expect(filled.bytes).toBe(bytes + more * 67);
+      // The same references again, in capitals: they are sent once, and take their room once.
+      await fill(last, [{ paths: refs.slice(0, 200).map((ref) => ref.toUpperCase()) }]);
+      const twice = await sent(screen);
+      expect([twice.ids, twice.bytes]).toEqual([filled.ids, filled.bytes]);
       await fill(last, [{ paths: longRefs(9000, 1) }]);
       expect((await sent(screen)).ids).toEqual([a.versionId, b.versionId]);
     }, 60_000);

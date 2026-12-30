@@ -7,6 +7,42 @@
  */
 import { PLAYER_CLOSURES_MAX_BYTES, type PlayerClosuresResponse } from '@tinnox/contracts';
 import type { OrgReadTx } from '@tinnox/db';
+import { HttpError } from './errors.ts';
+import { createInFlightLimit } from './in-flight.ts';
+
+/**
+ * Questions worked at once in one API process, and for one organisation. Each holds one of the
+ * pool's 15 connections, which all organisations share, and with the most content allowed for
+ * about half a second: a rate for each credential does not bound how many run at one moment.
+ */
+const CLOSURES_AT_ONCE = 4;
+const CLOSURES_AT_ONCE_PER_ORG = 2;
+const CLOSURES_BUSY_RETRY_SECONDS = 2;
+
+/**
+ * Takes one of these places for a question of the organisation `orgId`, or throws 429 with a
+ * short Retry-After. The caller gives it back when the read has ended, however it ended.
+ */
+export function closuresTurns(): (orgId: string) => () => void {
+  const [all, ofOrg] = [
+    createInFlightLimit(CLOSURES_AT_ONCE),
+    createInFlightLimit(CLOSURES_AT_ONCE_PER_ORG),
+  ];
+  return (orgId) => {
+    const releaseOrg = ofOrg.acquire(orgId);
+    const release = releaseOrg === null ? null : all.acquire('all');
+    if (releaseOrg === null || release === null) {
+      releaseOrg?.();
+      throw new HttpError('rate_limited', 'Other screens are asking. Try again in a moment.', {
+        headers: { 'retry-after': String(CLOSURES_BUSY_RETRY_SECONDS) },
+      });
+    }
+    return () => {
+      release();
+      releaseOrg();
+    };
+  };
+}
 
 interface GivenMap {
   readonly asset_id: string;
@@ -37,46 +73,55 @@ const IN_FORCE = `c.map_id = m.id AND c.org_id = app_org_id()
 /**
  * The map versions of three publications of the screen, each once, in the order they are given
  * room: what it plays, what it downloaded, what it was last pushed. display_delivery's foreign
- * keys hold all three to this screen. OFFSET 0 holds the prepared plan to reading a version and a
- * map by their ids, and not all of the organisation's (packages/db/src/prepared.ts).
+ * keys hold all three to this screen. The closures of a map are read once, however many of its
+ * versions are among them. OFFSET 0 holds the prepared plan to reading a version and a map by
+ * their ids, and not all of the organisation's (packages/db/src/prepared.ts).
  *
  * References are ASCII (wayfinding_closure_path_refs_shape), so a length is a size: each goes out
  * with two quotes and a comma.
  */
 const GIVEN_MAPS_SQL = `
-  SELECT v.id AS asset_id, m.id AS map_id,
-         COALESCE(m.published_version_id = v.id, false)
-           AND m.deleted_at IS NULL AND o.wayfinding_enabled AS kept,
-         closed.ids AS closure_ids, size.ref_bytes
-  FROM (
-    SELECT a.map_version_id, min(ARRAY[p.turn, a.position]) AS place
-    FROM display_delivery dd
-    CROSS JOIN LATERAL unnest(ARRAY[
-      dd.active_publication_id, dd.downloaded_publication_id, dd.desired_publication_id
-    ]) WITH ORDINALITY AS p (id, turn)
-    JOIN publication_map_asset a ON a.publication_id = p.id AND a.org_id = dd.org_id
-    WHERE dd.display_id = $1 AND dd.org_id = app_org_id()
-    GROUP BY a.map_version_id
-  ) given
-  CROSS JOIN LATERAL (
-    SELECT id, map_id FROM wayfinding_map_version
-    WHERE id = given.map_version_id AND org_id = app_org_id() OFFSET 0
-  ) v
-  CROSS JOIN LATERAL (
-    SELECT id, published_version_id, deleted_at FROM wayfinding_map
-    WHERE id = v.map_id AND org_id = app_org_id() OFFSET 0
-  ) m
-  JOIN organization o ON o.id = app_org_id()
-  CROSS JOIN LATERAL (
-    SELECT COALESCE(array_agg(c.id), '{}') AS ids FROM wayfinding_closure c WHERE ${IN_FORCE}
-  ) closed
-  CROSS JOIN LATERAL (
-    SELECT COALESCE(sum(length(once.key) + 3), 0)::int AS ref_bytes
+  WITH version AS (
+    SELECT v.id, v.map_id, given.place
     FROM (
-      SELECT DISTINCT r.layer, lower(r.ref) AS key FROM ${CLOSURE_REFS} WHERE ${IN_FORCE}
-    ) once
-  ) size
-  ORDER BY given.place`;
+      SELECT a.map_version_id, min(ARRAY[p.turn, a.position]) AS place
+      FROM display_delivery dd
+      CROSS JOIN LATERAL unnest(ARRAY[
+        dd.active_publication_id, dd.downloaded_publication_id, dd.desired_publication_id
+      ]) WITH ORDINALITY AS p (id, turn)
+      JOIN publication_map_asset a ON a.publication_id = p.id AND a.org_id = dd.org_id
+      WHERE dd.display_id = $1 AND dd.org_id = app_org_id()
+      GROUP BY a.map_version_id
+    ) given
+    CROSS JOIN LATERAL (
+      SELECT id, map_id FROM wayfinding_map_version
+      WHERE id = given.map_version_id AND org_id = app_org_id() OFFSET 0
+    ) v
+  ), map AS MATERIALIZED (
+    SELECT m.id, m.published_version_id, m.deleted_at, closed.ids AS closure_ids, size.ref_bytes
+    FROM (SELECT DISTINCT map_id AS id FROM version) asked
+    CROSS JOIN LATERAL (
+      SELECT id, published_version_id, deleted_at FROM wayfinding_map
+      WHERE id = asked.id AND org_id = app_org_id() OFFSET 0
+    ) m
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(array_agg(c.id), '{}') AS ids FROM wayfinding_closure c WHERE ${IN_FORCE}
+    ) closed
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(sum(length(once.key) + 3), 0)::int AS ref_bytes
+      FROM (
+        SELECT DISTINCT r.layer, lower(r.ref) AS key FROM ${CLOSURE_REFS} WHERE ${IN_FORCE}
+      ) once
+    ) size
+  )
+  SELECT version.id AS asset_id, map.id AS map_id,
+         COALESCE(map.published_version_id = version.id, false)
+           AND map.deleted_at IS NULL AND o.wayfinding_enabled AS kept,
+         map.closure_ids, map.ref_bytes
+  FROM version
+  JOIN map ON map.id = version.map_id
+  JOIN organization o ON o.id = app_org_id()
+  ORDER BY version.place`;
 
 /** The references of these closures, by map: each once in its layer, whatever its capitals. */
 const CLOSED_REFS_SQL = `
