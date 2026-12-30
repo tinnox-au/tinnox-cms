@@ -261,6 +261,38 @@ describe('the panel and its confirmation', () => {
     await expect.poll(toasts).toContain('Emergency message sent');
   });
 
+  it('keeps a ticked screen in sight when the search hides it, and it can be unticked there', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    const screen = await renderShell('owner');
+    await openPanel(screen);
+    await screen.getByTestId('emergency-send-heading').fill('Lift closed');
+    await chooseScreens(screen);
+    await screen.getByRole('checkbox', { name: /Reception/ }).click();
+    await screen.getByTestId('emergency-send-search').fill('y');
+    await screen.getByRole('checkbox', { name: 'All 2 screens found' }).click();
+    const also = screen.getByRole('group', { name: 'Outside this search' });
+    await expect.element(also.getByRole('checkbox', { name: /Reception/ })).toBeChecked();
+    await expect
+      .element(screen.getByTestId('emergency-send-count'))
+      .toHaveTextContent('3 of 3 screens chosen, 1 outside this search');
+    const reception = also.getByRole('checkbox', { name: /Reception/ });
+    await reception.click();
+    await expect.element(reception).not.toBeChecked();
+    await expect.element(reception).toHaveFocus();
+    // The two the search now hides are unticked together, and can be ticked again.
+    await screen.getByTestId('emergency-send-search').fill('Reception');
+    const all = screen.getByRole('checkbox', { name: 'All 2 screens outside this search' });
+    await all.click();
+    await expect
+      .element(screen.getByTestId('emergency-send-count'))
+      .toHaveTextContent('0 of 3 screens chosen');
+    await all.click();
+    await screen.getByTestId('emergency-send-review').click();
+    await expect
+      .element(screen.getByTestId('emergency-send-screens'))
+      .toHaveTextContent('2 screens: Lobby and Foyer.');
+  });
+
   it('keeps the screens it confirmed, and sends nothing once a chosen screen is gone', async () => {
     api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
     api.triggerEmergency.mockRejectedValue(refusal(404, 'not_found'));
@@ -283,6 +315,11 @@ describe('the panel and its confirmation', () => {
       .toHaveAttribute('aria-disabled', 'true');
     await screen.getByTestId('emergency-send-confirm').click({ force: true });
     expect(api.triggerEmergency).toHaveBeenCalledTimes(1);
+    // Back in the list, the deleted screen no longer counts as chosen.
+    await screen.getByTestId('emergency-send-back').click();
+    await expect
+      .element(screen.getByTestId('emergency-send-count'))
+      .toHaveTextContent('0 of 2 screens chosen');
   });
 
   it('after a lost answer, a retry refused by the limit still says it could not be confirmed', async () => {

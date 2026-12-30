@@ -152,6 +152,7 @@ const CASES: readonly ClearCase[] = [
     file: 'features/shared/ScreenPickerDialog.tsx',
     show: dialog('features/shared/ScreenPickerDialog.tsx', 'screen picker dialog'),
     search: 'shared-screen-picker-search',
+    button: 'Clear filters',
   },
   {
     file: 'features/shared/PlaylistPickerDialog.tsx',

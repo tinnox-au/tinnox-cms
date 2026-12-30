@@ -540,6 +540,13 @@
   border-block-end: 1px solid var(--line);
 }
 
+.tx-shared-picklist__outside {
+  padding: var(--s-2) var(--s-3) 0;
+  border-block-start: 1px solid var(--line);
+  color: var(--ink-2);
+  font: 600 12px/16px var(--font-body);
+}
+
 .tx-shared-pickrow {
   display: flex;
   align-items: center;
