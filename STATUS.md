@@ -78,7 +78,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
 | CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | Michael 30 Dec | - | 30 Dec |
-| CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | Michael 30 Dec | - | 30 Dec |
 | CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | Michael 30 Dec | - | 30 Dec |
 
 ## In progress
@@ -124,6 +123,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-264 | 30 Dec | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | #456 |
 | CMS-262 | 30 Dec | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
 | CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
 | CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
@@ -1590,6 +1590,9 @@ from: CMS-168
 
 **Notes**
 - 30 Dec: Outsourced with CMS-265 as one pull request, branch outsource/cms-264-265-unreliable-tests.
+
+**Evidence**
+Merged. A real fault: the Change menu shut when the layout preview arrived. The button now stays where it was pressed; new tests failed before the fix.
 
 ### CMS-265
 from: CMS-259
