@@ -2268,8 +2268,22 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     for (let page = 0; page === 0 || has(m, 'steps-next'); page += 1) {
       m.drawing.update(view(page), notice(page));
       pages.push(linesOf(m));
+      expectLine(m, notice(page));
     }
     return pages;
+  }
+  /** What the screen says of closed paths is whole, in view, and read right after the steps. */
+  function expectLine(m: Mounted, notice: WayfindingPathsNotice | null): void {
+    expect(has(m, 'paths')).toBe(notice !== null);
+    if (notice === null) return;
+    const line = get(m, 'paths');
+    expect(get(m, 'steps').nextElementSibling).toBe(line);
+    expect(line.textContent).toMatch(/Follow the signs\.( Ask staff for help\.)?$/);
+    expect(line.scrollHeight).toBeLessThanOrEqual(line.clientHeight + 1);
+    const { top, bottom } = line.getBoundingClientRect();
+    expect(top).toBeGreaterThanOrEqual(get(m, 'steps').getBoundingClientRect().bottom);
+    expect(bottom).toBeLessThanOrEqual(get(m, 'controls').getBoundingClientRect().bottom + 1);
+    expect(document.elementFromPoint(...middle(line))).toBe(line);
   }
   /** Every line of every step is there once, in order, and no line of anything else is twice. */
   function expectWhole(pages: readonly string[][]): void {
@@ -2307,6 +2321,7 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     ],
   ];
   it.each(PANELS)('says all there is to say, and each thing once, on $name', async (panel) => {
+    await page.viewport(panel.width, panel.height);
     for (const font of Object.values(FONTS)) {
       const m = await mount([restOf()], { panel, font });
       for (const [name, view, said] of SAID) {
@@ -2340,6 +2355,7 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
   it.each(PAGED)(
     'passes over no line when "This route has changed." goes at "More steps", on $name',
     async (panel) => {
+      await page.viewport(panel.width, panel.height);
       for (const notice of NOTICES) {
         for (const other of [routeOf(), pastTheNearest(false), pastTheNearest(true)]) {
           const m = await mount([restOf()], { panel });
@@ -2401,6 +2417,7 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     it.each(NEWS)(
       'says it on the page that shows, and passes over no step, when %s',
       async (_, [first, firstNotice], [then, thenNotice], news) => {
+        await page.viewport(panel.width, panel.height);
         for (const at of [0, 1, 2]) {
           const m = await mount([restOf()], { panel });
           const line = { ...LINE };
@@ -2418,7 +2435,7 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
             const heard = [...beside(m), ...linesOf(m).map((each) => each.split(' #')[0])];
             expect(heard, `on page ${String(at)}`).toContain(news);
           }
-          expect(has(m, 'paths')).toBe(thenNotice !== null);
+          expectLine(m, thenNotice);
           // Drawn once more, as for the warning, it is the same.
           redraw();
           expect(linesOf(m)).toEqual(pages.at(-1));
