@@ -16,7 +16,7 @@ import {
 } from './wayfinding-emergency.ts';
 import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { twoLevelMap } from './wayfinding-maps.test-support.ts';
-import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
+import { findWayfindingRouteV2, wayfindingReachV2 } from './wayfinding-route-v2.ts';
 import { wayfindingPlaceSearch } from './wayfinding-search.ts';
 import { box, levelV2, mapV2, pathV2, placeV2 } from './wayfinding-v2.test-support.ts';
 
@@ -261,6 +261,12 @@ describe('nearestWayfindingEmergency', () => {
     const far = placeV2('far', 'g', 'aed', 'Far', [395, 20]);
     expect(nearest(graphOf(...cutOff, far))).toEqual({ ref: null, offMap: false, cut: true });
     expect(nearest(graphOf(...cutOff))).toEqual({ ref: null, offMap: false });
+    // Told what can be reached, it asks for that one only.
+    const graph = graphOf(...cutOff, far);
+    const [reached] = wayfindingReachV2(graph, { from: ['info'], profile: WALK });
+    const routes = vi.mocked(findWayfindingRouteV2).mockClear();
+    expect(nearest(graph, { reached })).toEqual({ ref: 'far', offMap: false });
+    expect(routes).toHaveBeenCalledTimes(1);
   });
 
   it('stops asking once no other can be nearer', () => {

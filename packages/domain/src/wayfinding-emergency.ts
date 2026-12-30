@@ -132,6 +132,11 @@ export interface WayfindingNearestRequest {
   readonly from: WayfindingEndV2;
   readonly profile: WayfindingProfileV2;
   readonly closed?: WayfindingClosuresV2 | undefined;
+  /**
+   * What `wayfindingReachV2` answers for the same start, profile and closures: only these places
+   * are asked for, so no search is made in vain and none of them can be left unasked for one.
+   */
+  readonly reached?: ReadonlySet<number> | undefined;
 }
 
 export interface WayfindingNearest {
@@ -158,7 +163,7 @@ export function nearestWayfindingEmergency(
 /** The `count` nearest of a kind that can be reached, nearest first; as `nearestWayfindingEmergency`. */
 export function nearestWayfindingEmergencies(
   graph: WayfindingGraphV2,
-  { kind, from, profile, closed }: WayfindingNearestRequest,
+  { kind, from, profile, closed, reached }: WayfindingNearestRequest,
   count: number,
 ): { readonly refs: readonly string[]; readonly offMap: boolean; readonly cut: boolean } {
   const start =
@@ -167,7 +172,10 @@ export function nearestWayfindingEmergencies(
       : graph.places[graph.placeIndex(from.ref) ?? -1]?.xy;
   if (start === undefined) return { refs: [], offMap: false, cut: false };
   const all = wayfindingEmergencyPlaces(
-    graph.places.filter((place) => place.kind === kind && place.audience === 'public'),
+    graph.places.filter(
+      (place, index) =>
+        place.kind === kind && place.audience === 'public' && (reached?.has(index) ?? true),
+    ),
   )
     .map(({ ref, xy }) => ({ ref, straightM: distanceM(start, xy) }))
     .sort((a, b) => a.straightM - b.straightM);
