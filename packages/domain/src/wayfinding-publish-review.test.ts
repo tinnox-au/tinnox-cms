@@ -17,7 +17,17 @@ import {
   SHOP,
   type Line,
 } from './wayfinding-publish-review.test-support.ts';
-import { checkedForTest, connectorV2, pathV2, placeV2 } from './wayfinding-v2.test-support.ts';
+import { gridSiteAtTheLimits } from './wayfinding-check-v2.test-support.ts';
+import {
+  box,
+  buildingV2,
+  checkedForTest,
+  connectorV2,
+  levelV2,
+  pathV2,
+  placeV2,
+} from './wayfinding-v2.test-support.ts';
+import { WORKED_TEST_TIMEOUT_MS, workedMs } from './worked-ms.test-support.ts';
 
 const NOW = Date.parse('2027-01-01T00:00:00Z');
 const day = (n: number) => NOW + n * 86_400_000;
@@ -135,6 +145,33 @@ describe('what a publish makes newly free of steps', () => {
       [0, -20],
     ]);
     expect(review(hall({ also: [also] }), hall()).walks).toEqual([null]);
+  });
+
+  it('asks of a door that is newly free of steps', () => {
+    const withDoor = (stepFree: boolean) => {
+      const map = hall();
+      map.buildings.features.push(buildingV2('house', box(-50, -50, 200, 200)));
+      for (const { properties } of map.levels.features) properties.building = 'house';
+      map.levels.features.push(levelV2('yard', 0, box(-50, -50, 200, 200), { outdoor: true }));
+      map.paths.features.push(pathV2('yard', LINES.hall, { ref: 'yard-walk' }));
+      map.connectors.features.push(
+        connectorV2(
+          'door',
+          'entrance',
+          [
+            ['g', [0, 0]],
+            ['yard', [0, 0]],
+          ],
+          { step_free: stepFree },
+        ),
+      );
+      return map;
+    };
+    expect(review(withDoor(true), withDoor(false))).toMatchObject({
+      walks: [],
+      connectors: ['door'],
+    });
+    expect(review(withDoor(true), withDoor(true)).connectors).toEqual([]);
   });
 
   it('asks of a walk opened to people that only vehicles had, and never of one not step-free', () => {
@@ -499,6 +536,40 @@ describe('a review that would take too long', () => {
       wayfindingPublishReview(cut, before, [], NOW, { ways: 0, closures: 0 }).emergency[0]?.noWay,
     ).toBe('lost');
   });
+
+  // The whole check in the API's worker may take 20 seconds; the rest of it takes about 3.
+  it(
+    'ends in time on the largest map, with every place an emergency one and 50 closures',
+    () => {
+      const largest = () => {
+        const map = gridSiteAtTheLimits();
+        map.places.features.forEach(({ properties }, n) => {
+          properties.kind = n === 0 ? 'entrance' : 'aed';
+        });
+        map.paths.features.forEach(({ properties }, n) => {
+          properties.ref = `p${String(n)}`;
+        });
+        return map;
+      };
+      const next = largest();
+      next.paths.features.splice(10_000, 1);
+      const [one, two] = [checkedForTest(next), checkedForTest(largest())];
+      const closures = Array.from({ length: 50 }, (_, n) => ({
+        startsAt: day(n),
+        endsAt: day(100 + n),
+        pathRefs: [`p${String(n * 7)}`, `p${String(n * 7 + 1)}`],
+        connectorRefs: [],
+      }));
+      const started = workedMs();
+      const { emergency } = wayfindingPublishReview(one, two, closures, NOW);
+      expect(workedMs() - started).toBeLessThan(15_000);
+      // Too large to compare: every one is named, and that is said.
+      expect(emergency).toHaveLength(986);
+      expect(new Set(emergency.map(({ unsure }) => unsure))).toEqual(new Set(['too_large']));
+    },
+    // Its work takes about 5 seconds, so longer on the clock of a loaded machine.
+    4 * WORKED_TEST_TIMEOUT_MS,
+  );
 
   it('compares nothing where the ways of both maps are the same, on a map of any size', () => {
     const [next, before] = [hall(), checkedForTest(hall())];

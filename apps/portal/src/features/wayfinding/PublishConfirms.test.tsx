@@ -199,7 +199,7 @@ describe('emergency places', () => {
     await expect
       .element(section(screen))
       .toMatchTextContent(
-        'nobody can walk to the defibrillator “Pool”: the only way left is closed.',
+        'nobody can walk to the defibrillator “Pool”: every way there is closed.',
       );
     await screen.getByTestId('wayfinding-publish-walked').click();
     await screen.getByTestId('wayfinding-publish-confirm').click();
@@ -208,6 +208,38 @@ describe('emergency places', () => {
     expect(await sent(screen)).toEqual({ ...NOTHING, compared: COMPARED, closedOff: ['pool'] });
   });
 });
+
+// Both ways are closed now, so the publish that takes one of them cuts nobody off. Then a colleague
+// opens one of them: now it does.
+it.each([
+  ['asks for it', 409, 'conflict', [{ path: 'confirms.closedOff', message: '"Pool": closed.' }]],
+  ['says to try again', 503, 'service_unavailable', []],
+] as const)(
+  'reads the closures again when they changed meanwhile and the server %s',
+  async (_what, status, code, details) => {
+    const closed = [1, 2].map((n) =>
+      wayfindingClosure(n, { connectorRefs: [], pathRefs: [n === 1 ? 'west' : 'west-b'] }),
+    );
+    api.listWayfindingClosures.mockResolvedValue({ items: closed, startRefs: [] });
+    api.publishWayfindingMap.mockRejectedValueOnce(
+      new ApiRequestError({ status, code, message: 'Not now.', details, fromApi: true }),
+    );
+    serve(hallWithPool(), hallWithPool({ without: ['west-b'] }));
+    const screen = await show();
+    await screen.getByTestId(`wayfinding-publish-reopen-${closed[1]!.id}`).click();
+    await confirm(screen);
+    // The way that goes is the longer one, which nobody is sent.
+    expect(section(screen).query()).toBeNull();
+    api.listWayfindingClosures.mockResolvedValue({ items: closed.slice(0, 1), startRefs: [] });
+    await submit(screen).click();
+    const cut = tick(screen, /nobody can walk to the defibrillator “Pool”/);
+    await expect.element(cut).toBeVisible();
+    api.publishWayfindingMap.mockClear();
+    await cut.click();
+    await confirm(screen);
+    expect(await sent(screen)).toEqual({ ...NOTHING, compared: COMPARED, closedOff: ['pool'] });
+  },
+);
 
 describe('a map that is withdrawn', () => {
   const WITHDRAWN = wayfindingMap(1, { publishedVersionId: null });
@@ -227,6 +259,9 @@ describe('a map that is withdrawn', () => {
     );
     const screen = await show(WITHDRAWN);
     await expect.element(tick(screen, /North lift/)).toBeVisible();
+    await expect
+      .element(section(screen))
+      .toMatchTextContent('What visitors see could not be read, so it counts as new to them.');
     serve(hallWithPool(), hallWithPool());
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.poll(() => section(screen).query()).toBeNull();

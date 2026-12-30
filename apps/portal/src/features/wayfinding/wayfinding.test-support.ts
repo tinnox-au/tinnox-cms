@@ -204,13 +204,15 @@ interface PoolHall {
   readonly steps?: readonly string[];
   /** So many short walks more on the ground, each with a reference. */
   readonly stubs?: number;
+  /** The use of the pool: a defibrillator unless said. */
+  readonly pool?: 'aed' | 'shop';
 }
 
 /**
  * The hall with a defibrillator, "Pool", past the cafe, and a second and longer way, west-b,
  * beside the first part of the way there.
  */
-export function hallWithPool({ without = [], steps = [], stubs = 0 }: PoolHall = {}) {
+export function hallWithPool({ without = [], steps = [], stubs = 0, pool = 'aed' }: PoolHall = {}) {
   const map = inventedHall();
   const places = map['places'] as { features: Record<string, unknown>[] };
   const paths = map['paths'] as {
@@ -222,7 +224,7 @@ export function hallWithPool({ without = [], steps = [], stubs = 0 }: PoolHall =
     properties: {
       ref: 'pool',
       level: 'G',
-      kind: 'aed',
+      kind: pool,
       name: 'Pool',
       code: null,
       audience: 'public',

@@ -335,6 +335,37 @@ describe('each row of the design’s table, over the map visitors see', () => {
     ],
     ['a file with new references is not silent', renamed(), 'emergency_unconfirmed'],
     [
+      'one added where people who cannot use steps cannot get is confirmed',
+      hall({
+        places: [...others, POOL, placeV2('kit', 'g', 'first_aid', 'Kit', [1, -9])],
+        also: [
+          pathV2(
+            'g',
+            [
+              [0, 0],
+              [0, -10],
+            ],
+            { ref: 'down', step_free: false },
+          ),
+        ],
+      }),
+      'emergency_unconfirmed',
+    ],
+    [
+      'a map that hides every entrance names them all',
+      hall({ places: [SHOP, LIBRARY, POOL] }),
+      'emergency_unconfirmed',
+    ],
+    [
+      'one that comes back under another reference and use counts as one that goes',
+      hall({
+        without: ['end'],
+        also: [stub],
+        places: [...others, placeV2('basin', 'g', 'shop', 'Pool', [90, 1])],
+      }),
+      'emergency_unconfirmed',
+    ],
+    [
       'one that loses its way and its use at once is refused whatever is confirmed',
       hall({ without: ['end'], also: [stub], places: [...others, pool('shop')] }),
       'emergency_no_way',
@@ -352,6 +383,26 @@ describe('each row of the design’s table, over the map visitors see', () => {
     if (reason === 'emergency_no_way') await refusedFor(named, reason);
     else expect(named.status, await named.clone().text()).toBe(200);
   });
+});
+
+it('says nothing of a place whose use was changed first and its way taken later, as designed', async () => {
+  const shop = placeV2('pool', 'g', 'shop', 'Pool', [90, 1]);
+  const others = [FRONT, SHOP, LIBRARY];
+  const changed = await next(
+    hall({ places: [...others, shop] }),
+    await confirms({ emergency: ['pool'] }),
+  );
+  expect(changed.answer.status).toBe(200);
+  const stub = pathV2(
+    'g',
+    [
+      [85, 0],
+      [90, 0],
+    ],
+    { ref: 'stub', step_free: false },
+  );
+  const later = await importOf(hall({ without: ['end'], also: [stub], places: [...others, shop] }));
+  expect((await send(later, changed.versionId)).status).toBe(200);
 });
 
 describe('what the list was worked out against', () => {
@@ -439,6 +490,30 @@ describe('[B27.10] an emergency place whose every way is closed', () => {
     expect((await send(versionId, first, named)).status).toBe(200);
   });
 
+  it('refuses an earlier version published again until then as well', async () => {
+    const bent = await next(oneWay, await confirms({ emergency: ['pool'] }));
+    expect(bent.answer.status).toBe(200);
+    const both = await importOf(hall());
+    const comes = await confirms({ walks: ['direct'], emergency: ['pool'] }, bent.versionId);
+    expect((await send(both, bent.versionId, comes)).status).toBe(200);
+    const closuresSeen = [await close({ versionId: both })];
+    const more = {
+      closuresSeen,
+      again: { publishedAt: (await seen(bent.versionId)).publishedAt },
+    };
+    const some = await confirms({ emergency: ['pool'] }, both);
+    expect(
+      (
+        await refusedFor(
+          await send(bent.versionId, both, { ...more, ...some }),
+          'emergency_unconfirmed',
+        )
+      ).details,
+    ).toEqual([expect.objectContaining({ path: 'confirms.closedOff' })]);
+    const all = await confirms({ closedOff: ['pool'] }, both);
+    expect((await send(bent.versionId, both, { ...more, ...all })).status).toBe(200);
+  });
+
   it('asks nothing for the other way, while one stays open', async () => {
     const closuresSeen = [await close()];
     expect((await next(hall(), { closuresSeen, ...(await confirms()) })).answer.status).toBe(200);
@@ -449,6 +524,7 @@ describe('[B27.10] an emergency place whose every way is closed', () => {
     versionId: string,
     more: object,
     change: (client: Parameters<Parameters<typeof asMigratorIn>[1]>[0]) => Promise<unknown>,
+    replaces: string | null = first,
   ): Promise<Response> => {
     let sent: Promise<Response> | undefined;
     await asMigratorIn(org.orgId, async (client) => {
@@ -456,7 +532,7 @@ describe('[B27.10] an emergency place whose every way is closed', () => {
         rows: [me],
       } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
       await client.query('SELECT 1 FROM wayfinding_map WHERE id = $1 FOR UPDATE', [mapId]);
-      sent = send(versionId, first, more);
+      sent = send(versionId, replaces, more);
       await expect
         .poll(
           async () =>
@@ -474,6 +550,21 @@ describe('[B27.10] an emergency place whose every way is closed', () => {
     if (sent === undefined) throw new Error('nothing was sent');
     return sent;
   };
+
+  it('is stale when a colleague published and withdrew during the check, also for a page that sends no list', async () => {
+    const [same, theirs] = [await importOf(hall()), await importOf(oneWay)];
+    await withdraw(first);
+    // Checked against the first version, which it matches; what visitors saw last is theirs now.
+    const publishedAndWithdrawn = (client: Parameters<Parameters<typeof during>[2]>[0]) =>
+      client.query(
+        `UPDATE wayfinding_map_version v
+         SET published_at = now(), published_by = f.published_by,
+             publish_confirmation = f.publish_confirmation, public_document = f.public_document
+         FROM wayfinding_map_version f WHERE v.id = $1 AND f.id = $2`,
+        [theirs, first],
+      );
+    await refusedFor(await during(same, {}, publishedAndWithdrawn, null), 'stale');
+  });
 
   it('[B27.10] answers 503 and records nothing when a closure came or ended during the check', async () => {
     const id = await close({ pathRefs: ['hall'] });

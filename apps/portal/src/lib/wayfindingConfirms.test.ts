@@ -9,7 +9,12 @@ import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { hallWithPool, wayfindingClosure } from '../features/wayfinding/wayfinding.test-support.ts';
 import { checkStoredDocument, passedCheck } from './wayfinding.ts';
-import { closedOffWords, emergencyWords, publishAsks } from './wayfindingConfirms.ts';
+import {
+  closedOffWords,
+  emergencyWords,
+  publishAsks,
+  type ComparedWith,
+} from './wayfindingConfirms.ts';
 
 // The real limit is as many as the largest map has features.
 vi.mock('@tinnox/contracts', async (original) => ({
@@ -31,8 +36,10 @@ const NOTICE: WayfindingEmergencyNotice = {
   without: null,
   closed: [],
 };
-const words = (more: Partial<WayfindingEmergencyNotice>) =>
-  emergencyWords({ ...NOTICE, ...more }, 'aed', 'room');
+/** On a map with no other public place, nothing is counted. */
+const COUNTED = { without: { walk: 0, stepFree: 0, of: 0 } };
+const words = (more: Partial<WayfindingEmergencyNotice>, against?: ComparedWith) =>
+  emergencyWords({ ...NOTICE, ...more }, 'aed', 'room', against);
 
 describe('what is said of an emergency place', () => {
   it('says first that no other of its kind can be reached without steps', () => {
@@ -40,13 +47,15 @@ describe('what is said of an emergency place', () => {
       'A walk that was drawn again is not free of steps until someone marks it.',
       'If the way is shut only for a time, close it. Do not change the map.',
     ];
-    expect(words({ noSteps: 'lost', lastOfKind: true, changes: ['way'] })).toEqual([
+    expect(words({ ...COUNTED, noSteps: 'lost', lastOfKind: true, changes: ['way'] })).toEqual([
       'No defibrillator on this map can be reached without steps any more.',
       'People who cannot use steps can no longer get there.',
       ...cause,
       'A way to it changes.',
     ]);
-    expect(words({ noSteps: 'never', kind: 'assembly_point', lastOfKind: true })).toEqual([
+    expect(
+      words({ ...COUNTED, noSteps: 'never', kind: 'assembly_point', lastOfKind: true }),
+    ).toEqual([
       'No assembly point on this map can be reached without steps.',
       'People who cannot use steps cannot get there.',
       ...cause,
@@ -54,23 +63,49 @@ describe('what is said of an emergency place', () => {
   });
 
   it('says every change, and what could not be checked', () => {
-    expect(words({ changes: ['use', 'moved', 'level'], noWay: 'before' })).toEqual([
+    expect(words({ ...COUNTED, changes: ['use', 'moved', 'level'], noWay: 'before' })).toEqual([
       'Visitors see it as Defibrillator now, and will see it as Room.',
       'It moves.',
       'It changes to another level.',
       'Nobody can walk to it, as on the map visitors see now.',
     ]);
-    expect(words({ changes: ['new'] })).toEqual(['Visitors do not see it now.']);
+    expect(words({ ...COUNTED, changes: ['new'] })).toEqual(['Visitors do not see it now.']);
     expect(words({ changes: ['gone'] })).toEqual(['Visitors will not see it any more.']);
-    expect(words({ unsure: 'too_large' })).toEqual([
+    expect(words({ ...COUNTED, unsure: 'too_large' })).toEqual([
       'We could not check whether its way changed: the map is too large.',
     ]);
-    expect(words({ unsure: 'entrances' })[0]).toMatch(/^We could not check .* an entrance, or/);
+    expect(words({ ...COUNTED, unsure: 'entrances' })[0]).toMatch(
+      /^We could not check .* an entrance, or/,
+    );
+  });
+
+  it('says it of what visitors saw last while the map is withdrawn, or that it was not read', () => {
+    expect(words({ ...COUNTED, changes: ['use'], noWay: 'before' }, 'last')).toEqual([
+      'Visitors saw it as Defibrillator, and will see it as Room.',
+      'Nobody can walk to it, as on the map visitors saw last.',
+    ]);
+    expect(words({ ...COUNTED, changes: ['new'] }, 'last')).toEqual([
+      'It was not on the map visitors saw last.',
+    ]);
+    expect(words({ changes: ['gone'] }, 'last')).toEqual([
+      'It was on the map visitors saw last, and is not on this one.',
+    ]);
+    expect(words({ ...COUNTED, unsure: 'entrances' }, 'last')[0]).toMatch(
+      /as on the map visitors saw last\.$/,
+    );
+    expect(words({ ...COUNTED, changes: ['new'] }, 'unread')).toEqual([
+      'What visitors see could not be read, so it counts as new to them.',
+    ]);
   });
 
   it('counts the public places with no way to it', () => {
     expect(words({ without: { walk: 2, stepFree: 5, of: 40 } })).toEqual([
-      'Of 40 other public places, 2 have no way to it on foot and 5 have none without steps.',
+      'Other public places with no way to it on foot: 2 of 40. With no way without steps: 5 of 40.',
+    ]);
+    expect(words({ changes: ['way'], unsure: 'too_large' })).toEqual([
+      'A way to it changes.',
+      'We could not check whether its way changed: the map is too large.',
+      'We could not count the public places with no way to it: the map is too large.',
     ]);
     expect(words({ without: { walk: 0, stepFree: 0, of: 3 } })).toEqual([
       'Every other public place has a way to it, also without steps.',
@@ -90,8 +125,8 @@ describe('what is said of an emergency place', () => {
       ZONE,
     ).map((line) => line.replace(/\s/g, ' '));
     expect(said).toEqual([
-      'From this publish until at least 9 Jan 2027, 11:00 am AEDT nobody can walk to the defibrillator “Pool”: the only way left is closed.',
-      'From 5 Jan 2027, 11:00 am AEDT until at least 9 Jan 2027, 11:00 am AEDT people who cannot use steps cannot get to the defibrillator “Pool”: the only way left is closed.',
+      'From this publish until at least 9 Jan 2027, 11:00 am AEDT nobody can walk to the defibrillator “Pool”: every way there is closed.',
+      'From 5 Jan 2027, 11:00 am AEDT until at least 9 Jan 2027, 11:00 am AEDT people who cannot use steps cannot get to the defibrillator “Pool”: every way there is closed.',
     ]);
     expect(closedOffWords({ ...NOTICE, closed: 'unsure' }, ZONE)).toEqual([
       'We could not check whether closures cut it off.',
@@ -145,19 +180,22 @@ describe('what a publish asks', () => {
     expect(asked('current')[0]?.key).not.toBe(asked('coming')[0]?.key);
   });
 
-  // The server's own steps (apps/api/src/wayfinding-documents.ts and wayfinding-publish.ts), with
-  // its clock: what the window sends is what the server asks for, reference by reference.
-  it('is what the server asks for, on any two halls and with any closures', () => {
+  // The server's steps (apps/api/src/wayfinding-documents.ts and wayfinding-publish.ts) done here,
+  // with its clock: the window derives the public part and counts the closures the same way. The
+  // route itself is held to such lists in wayfinding-publish-confirms.integration.test.ts.
+  it('is what the server’s steps ask for, on any two halls and with any closures', () => {
     // Not 'upper': the checker refuses a level with no path.
     const PATHS = ['west', 'west-b', 'east'];
     const halls = fc.record({
       without: fc.subarray(PATHS, { maxLength: 2 }),
       steps: fc.subarray(PATHS),
       stubs: fc.nat({ max: 2 }),
+      pool: fc.constantFrom('aed' as const, 'shop' as const),
     });
     const closures = fc.array(
       fc.record({
         refs: fc.subarray(PATHS, { minLength: 1 }),
+        lift: fc.boolean(),
         from: fc.integer({ min: -5, max: 5 }),
         length: fc.integer({ min: 1, max: 6 }),
       }),
@@ -171,8 +209,8 @@ describe('what a publish asks', () => {
     let closedOff = 0;
     fc.assert(
       fc.property(halls, fc.option(halls), closures, (one, two, drawn) => {
-        const items = drawn.map(({ refs, from, length }, n) => ({
-          ...wayfindingClosure(n, { connectorRefs: [], pathRefs: refs }),
+        const items = drawn.map(({ refs, lift, from, length }, n) => ({
+          ...wayfindingClosure(n, { connectorRefs: lift ? ['lift'] : [], pathRefs: refs }),
           startsAt: new Date(day(from)).toISOString(),
           endsAt: new Date(day(from + length)).toISOString(),
           state:

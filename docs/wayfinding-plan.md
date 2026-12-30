@@ -2927,4 +2927,15 @@ Step 2b of `docs/wayfinding-map-drawing-design.md`; the rules are there, under "
 
 **Choices the design left open.** Without a public entrance or gate the largest group of places that reach one another on foot counts as the start, and all of them where two are the same size. A place that stops being an emergency one is judged once more. Ways that begin at a place which itself moved count as changed. Where a map has so many step-free lines that comparing them would take too long, they are all asked about.
 
-**Limits.** The window works the list out on the page itself: some seconds on the largest map, during which it does not answer. It takes the comparison from today's rules for what is public, and the server from what was stored at that publish: after a change of those rules the server can name something the window did not list. The window then shows what the server named, and the member cannot publish until that is settled. Everything else that is left is in the design's table of proposed residual risks, which waits for Michael.
+**One sentence differs from the design.** For a place cut off by closures the window says "every way there is closed" where the design says "the only way left is closed": with two ways that are both closed, the design's words are not true.
+
+**Limits.**
+
+- The window works the list out on the page itself, and again each time the closures are read. On the largest map that is about ten seconds, during which the page does not answer (measured on a busy Mac outside a browser).
+- Every way to an emergency place is compared up to a counted amount of work. On an invented grid, 552 places with 1,104 walks were compared; 870 places with 1,740 walks were not. From about that size, each publish that changes a way names every emergency place with "We could not check whether its way changed".
+- The whole check of the largest map took about 12 seconds in the server's worker on a busy Mac, of the 20 it may take. The production server was not measured. If it takes longer there, the publish answers 503 and nothing is published.
+
+**Not in the design's table of proposed residual risks, and put to Michael beside it.**
+
+- *A walk that turns round.* A one-way walk that is free of steps and gets the other direction, or both, is listed among the ways that change, with no tick: the design judges a walk by its line and only lifts, ramps, travelators and doors by direction too.
+- *A change of the rules for what is public.* The window works out what visitors have now from the stored map and today's rules. The server takes what was stored at that publish. After a release that changes those rules, the server can ask about something the window did not list. The window shows what the server named, but has no tick for it, so such a release has to look at this first.

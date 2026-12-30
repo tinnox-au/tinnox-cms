@@ -75,14 +75,23 @@ const KIND_WORDS: { readonly [K in WayfindingEmergencyKind]: string } = {
 const wordOf = (kind: WayfindingPlaceKindV2): string =>
   kind in KIND_WORDS ? KIND_WORDS[kind as WayfindingEmergencyKind] : 'place';
 
+/**
+ * What a version is compared with, for the words: what visitors see `now` (or nothing, on a first
+ * publish), what they saw `last` while the map is withdrawn, or nothing because it was `unread`.
+ */
+export type ComparedWith = 'now' | 'last' | 'unread';
+
 /** What happens to one emergency place, sentence by sentence. `was` and `will`: its use on each map. */
 export function emergencyWords(
   { kind, changes, unsure, noWay, noSteps, lastOfKind, without }: WayfindingEmergencyNotice,
   was: WayfindingPlaceKindV2 | null,
   will: WayfindingPlaceKindV2 | null,
+  against: ComparedWith = 'now',
 ): string[] {
   const has = (change: (typeof changes)[number]) => changes.includes(change);
   const lost = noSteps === 'lost';
+  const last = against === 'last';
+  const theirMap = `the map visitors ${last ? 'saw last' : 'see now'}`;
   return [
     ...(noSteps !== null && lastOfKind
       ? [`No ${wordOf(kind)} on this map can be reached without steps${lost ? ' any more' : ''}.`]
@@ -96,32 +105,49 @@ export function emergencyWords(
           'A walk that was drawn again is not free of steps until someone marks it.',
           'If the way is shut only for a time, close it. Do not change the map.',
         ]),
-    ...(has('new') ? ['Visitors do not see it now.'] : []),
-    ...(has('gone') ? ['Visitors will not see it any more.'] : []),
+    ...(has('new')
+      ? [
+          against === 'unread'
+            ? 'What visitors see could not be read, so it counts as new to them.'
+            : last
+              ? `It was not on ${theirMap}.`
+              : 'Visitors do not see it now.',
+        ]
+      : []),
+    ...(has('gone')
+      ? [
+          last
+            ? `It was on ${theirMap}, and is not on this one.`
+            : 'Visitors will not see it any more.',
+        ]
+      : []),
     ...(has('use') && was !== null && will !== null
       ? [
-          `Visitors see it as ${PLACE_KIND_LABELS[was]} now, and will see it as ${PLACE_KIND_LABELS[will]}.`,
+          `Visitors ${last ? 'saw' : 'see'} it as ${PLACE_KIND_LABELS[was]}${last ? '' : ' now'}, and will see it as ${PLACE_KIND_LABELS[will]}.`,
         ]
       : []),
     ...(has('moved') ? ['It moves.'] : []),
     ...(has('level') ? ['It changes to another level.'] : []),
     ...(has('way') ? ['A way to it changes.'] : []),
-    ...(noWay === 'before' ? ['Nobody can walk to it, as on the map visitors see now.'] : []),
+    ...(noWay === 'before' ? [`Nobody can walk to it, as on ${theirMap}.`] : []),
     ...(unsure === null
       ? []
       : [
           `We could not check whether its way changed: ${
             unsure === 'too_large'
               ? 'the map is too large.'
-              : 'an entrance, or every other place, is not the same as on the map visitors have.'
+              : `an entrance, or every other place, is not the same as on ${theirMap}.`
           }`,
         ]),
+    ...(without === null && !has('gone')
+      ? ['We could not count the public places with no way to it: the map is too large.']
+      : []),
     ...(without === null || without.of === 0
       ? []
       : [
           without.walk + without.stepFree === 0
             ? 'Every other public place has a way to it, also without steps.'
-            : `Of ${String(without.of)} other public places, ${String(without.walk)} have no way to it on foot and ${String(without.stepFree)} have none without steps.`,
+            : `Other public places with no way to it on foot: ${String(without.walk)} of ${String(without.of)}. With no way without steps: ${String(without.stepFree)} of ${String(without.of)}.`,
         ]),
   ];
 }
@@ -137,7 +163,7 @@ export function closedOffWords(
     ({ profile, from, until }) =>
       `From ${from === null ? 'this publish' : at(from)} until at least ${at(until)} ${
         profile === 'walk' ? 'nobody can walk to' : 'people who cannot use steps cannot get to'
-      } the ${wordOf(kind)} “${name}”: the only way left is closed.`,
+      } the ${wordOf(kind)} “${name}”: every way there is closed.`,
   );
 }
 
@@ -156,13 +182,14 @@ const countedFrom = (closures: readonly WayfindingClosureDto[]): number =>
 
 /**
  * What a publish of `next` asks, against `before`, the public part visitors have or had last (null:
- * none, or it could not be read), with the closures of the map.
+ * none, or it could not be read: `against` says which), with the closures of the map.
  */
 export function publishAsks(
   next: PublicPreview,
   before: PublicPreview | null,
   closures: readonly WayfindingClosureDto[],
   zone: string,
+  against: ComparedWith = 'now',
 ): PublishAsks {
   const { checked } = passedCheck(next.part);
   const open = closures.filter(({ state }) => state !== 'ended');
@@ -204,7 +231,7 @@ export function publishAsks(
       ref,
       notice,
       label: `${place === undefined ? notice.name : labelOf(place)}${emergencyMark(notice.kind)}`,
-      says: emergencyWords(notice, was?.kind ?? null, will?.kind ?? null),
+      says: emergencyWords(notice, was?.kind ?? null, will?.kind ?? null, against),
     };
   });
   const isGone = ({ noWay }: WayfindingEmergencyNotice) => noWay === 'lost' || noWay === 'never';
@@ -216,7 +243,11 @@ export function publishAsks(
       says: [
         notice.noWay === 'lost'
           ? 'Draw the way again, or hide this place.'
-          : 'No walk leads to this place yet. Draw one, or keep the place hidden.',
+          : `No walk leads to this place yet. Draw one, or keep the place hidden.${
+              against === 'unread'
+                ? ' Or read again what visitors see: it may have been so before.'
+                : ''
+            }`,
       ],
     }));
   const emergency = lines

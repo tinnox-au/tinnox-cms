@@ -152,6 +152,17 @@ const namesClosures = (error: unknown) =>
   isApiRequestError(error) &&
   error.details.some(({ path }) => path === 'closuresSeen' || path === 'reopensClosures');
 
+/** A refusal for what the member did not confirm by name, or for a place nobody could walk to. */
+const unconfirmedOf = (error: unknown) =>
+  isApiRequestError(error)
+    ? error.details.filter(({ path }) => path === 'emergency' || path.startsWith('confirms.'))
+    : [];
+/** The server asked about closures as they are now: another one, or one ended, changes what. */
+const closuresMoved = (error: unknown) =>
+  namesClosures(error) ||
+  unconfirmedOf(error).length > 0 ||
+  (isApiRequestError(error) && error.code === 'service_unavailable');
+
 const PUBLISH_WORDS: WriteErrorWords = {
   refused: 'The map was not published',
   unconfirmed: 'The publish could not be confirmed',
@@ -200,8 +211,8 @@ const LINK_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
  * are new or get another name, with the rooms that a hidden or renamed place leaves as they were:
  * T24), how many places reach each other, the checker's warnings and what the publish means for
  * the Wayfinding apps and links, and every closure with those it changes and what they cut off on
- * this version; then the member
- * confirms the sentence of W4, which is recorded with the publish as the code
+ * this version; then the member confirms by name what is newly free of steps and what happens to the
+ * emergency places (DEC-63, PublishConfirms.tsx), and the sentence of W4, which is recorded with the publish as the code
  * `public_and_safe_1`. The publish names the version it replaces, as the page had it when the
  * dialog opened, so another publish or a withdrawal first answers 409 `stale` (D24). A publish never changes a screen by itself (DEC-33).
  */
@@ -243,8 +254,9 @@ export function PublishMapDialog({
       });
     },
     onFailed: (reason) => {
-      // A closure was added after the list was read: read again, it stands there.
-      if (namesClosures(reason)) setClosuresRead((n) => n + 1);
+      // A closure was added or ended after the list was read: read again, the window asks what the
+      // server asks.
+      if (closuresMoved(reason)) setClosuresRead((n) => n + 1);
       // What visitors see changed since the page was loaded: the page loads it again and says
       // what changed, so the member decides on the map as it is now (D24).
       if (!isStale(reason)) return;
@@ -405,8 +417,28 @@ export function PublishMapDialog({
     () =>
       checked === null || !beforeRead || !closuresKnown
         ? null
-        : publishAsks(checked.preview, beforePreview, closed?.items ?? [], zone),
-    [checked, beforeRead, beforePreview, closuresKnown, closed, zone],
+        : publishAsks(
+            checked.preview,
+            beforePreview,
+            closed?.items ?? [],
+            zone,
+            before.status === 'error'
+              ? 'unread'
+              : replaces === null && lastAt !== null
+                ? 'last'
+                : 'now',
+          ),
+    [
+      checked,
+      beforeRead,
+      before.status,
+      beforePreview,
+      replaces,
+      lastAt,
+      closuresKnown,
+      closed,
+      zone,
+    ],
   );
   const isNamed = new Set(named);
   const askedWays = new Set(
@@ -516,9 +548,7 @@ export function PublishMapDialog({
         </Banner>
       );
     }
-    const unnamed = error.details.filter(
-      ({ path }) => path === 'emergency' || path.startsWith('confirms.'),
-    );
+    const unnamed = unconfirmedOf(error);
     return (
       <Banner tone="danger" live="assertive" title={PUBLISH_WORDS.refused}>
         <p>
