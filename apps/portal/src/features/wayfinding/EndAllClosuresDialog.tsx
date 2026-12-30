@@ -10,7 +10,13 @@ import {
   runInSequence,
   type BulkOutcome,
 } from '../../lib/bulkOutcome.ts';
-import { closureLines, closureLinesNamed, type ClosureMap } from '../../lib/wayfindingClosures.ts';
+import {
+  beforeScreens,
+  closureLines,
+  closureLinesNamed,
+  type ClosureMap,
+} from '../../lib/wayfindingClosures.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { Button, Dialog, useToast } from '../../ui/index.ts';
 import { BulkFailures } from '../shared/BulkFailures.tsx';
 import './wayfinding.css';
@@ -23,6 +29,8 @@ export interface EndAllClosuresDialogProps {
   readonly closures: readonly WayfindingClosureDto[] | null;
   /** The published map, to name what opens again; null shows counts. */
   readonly map: ClosureMap | null;
+  /** Whether a version is published: while none is, no closure closes anything on phones. */
+  readonly published: boolean;
   readonly onClose: () => void;
   /** The list is out of date: after each run. */
   readonly onEnded: () => void;
@@ -49,10 +57,12 @@ const never = () => false;
 export function EndAllClosuresDialog({
   closures,
   map,
+  published,
   onClose,
   onEnded,
 }: EndAllClosuresDialogProps) {
   const toast = useToast();
+  const { held } = useSession().licence;
   const open = closures !== null;
   const subject = useOpening(open);
   const form = useDraftSave({
@@ -152,8 +162,10 @@ export function EndAllClosuresDialog({
               ))}
             </ul>
             <p>
-              Visitors who open the map are sent all of these ways again at once, and what was to be
-              closed later is not. End them only when every way can be used.
+              {published
+                ? 'Visitors who open the map are sent all of these ways again at once'
+                : `No version of this map is published, so phones are not affected. ${beforeScreens(held)}A screen that still shows this map may send people all of these ways again`}
+              , and what was to be closed later is not. End them only when every way can be used.
             </p>
           </>
         )}

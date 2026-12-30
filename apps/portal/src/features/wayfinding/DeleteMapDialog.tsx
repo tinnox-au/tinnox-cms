@@ -70,6 +70,14 @@ export function DeleteMapDialog({
   const standing = useReadAtOpening(map !== null, useOpening(map !== null), read);
   const closed = standing.status === 'ready' ? closuresAtDelete(standing.data) : [];
 
+  // What is read here is too long to be read out: a screen reader says one short line once it is
+  // there, as in the publish dialog.
+  const readSaid = {
+    loading: '',
+    ready: 'Everything this window shows has been read.',
+    error: 'Not everything this window shows could be read.',
+  }[standing.status];
+
   const links = shown?.activeLinkCount ?? 0;
   return (
     <ConfirmDialog
@@ -84,6 +92,9 @@ export function DeleteMapDialog({
       testId="wayfinding-delete-dialog"
       returnFocus={returnFocus}
     >
+      <p role="status" className="tx-visually-hidden" data-testid="wayfinding-delete-read">
+        {readSaid}
+      </p>
       <p>
         Deleting a map is permanent: it cannot be undone. The map, its versions and its links can
         never be shown again.
@@ -102,7 +113,7 @@ export function DeleteMapDialog({
         <p className="tx-muted">Reading what is closed on this map…</p>
       )}
       {(closed.length > 0 || standing.status === 'error') && (
-        <Banner tone="warn" live="polite">
+        <Banner tone="warn">
           <div className="tx-stack" data-testid="wayfinding-delete-closures">
             {standing.status === 'error' ? (
               <p>

@@ -2242,6 +2242,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
                 wayfindingClosure(2, { state: 'coming', connectorRefs: [], pathRefs: ['west'] }),
               ]}
               map={closureMapOf(inventedHall())}
+              published
               onClose={noop}
               onEnded={noop}
             />

@@ -48,6 +48,7 @@ const given = (...screens: string[]) => {
 type Screen = Awaited<ReturnType<typeof render>>;
 const warning = (screen: Screen) => screen.getByTestId('wayfinding-delete-closures');
 const confirm = (screen: Screen) => screen.getByTestId('wayfinding-delete-dialog-confirm');
+const said = (screen: Screen) => screen.getByTestId('wayfinding-delete-read');
 
 beforeEach(() => {
   api.deleteWayfindingMap.mockResolvedValue(undefined);
@@ -75,9 +76,24 @@ describe('deleting a map while something on it is closed', () => {
       .toMatchTextContent(
         '2 closures are in force and 1 is to come. A screen may go on leading people round what is closed now, or still send people there, and nobody can change that after the deletion. Give these screens other content.',
       );
+    for (const read of [api.listWayfindingClosures, api.getWayfindingMapScreens]) {
+      expect(read).toHaveBeenCalledWith(MAP.id, expect.anything());
+    }
     // It stays allowed (Q8).
     await confirm(screen).click();
     expect(api.deleteWayfindingMap).toHaveBeenCalledWith(MAP.id);
+  });
+
+  it('names the screens of a map with nothing closed yet and something to come', async () => {
+    closed(wayfindingClosure(1, { state: 'coming' }));
+    given('Foyer');
+    const screen = await render(page(true));
+    await expect
+      .element(warning(screen))
+      .toMatchTextContent('This screen was given this map: Foyer.');
+    await expect
+      .element(warning(screen))
+      .toMatchTextContent('1 closure is to come, and will not start once the map is deleted.');
   });
 
   it('says nothing of it when nothing is closed or to come, and asks for no screens', async () => {
@@ -109,11 +125,21 @@ describe('deleting a map while something on it is closed', () => {
     await expect.element(confirm(screen)).toHaveAttribute('aria-disabled', 'true');
     await confirm(screen).click({ force: true });
     expect(api.deleteWayfindingMap).not.toHaveBeenCalled();
+    // Who only wants out does not wait.
+    await expect
+      .element(screen.getByRole('button', { name: 'Cancel' }))
+      .not.toHaveAttribute('aria-disabled');
+    // One short line for a screen reader once it is read; the names and the warning are too long.
+    await expect.element(said(screen)).toHaveTextContent('');
     answer({ current: 1, older: 0, olderScreens: [], screens: ['Foyer'] });
     await expect
       .element(warning(screen))
       .toMatchTextContent('This screen was given this map: Foyer.');
     await expect.element(confirm(screen)).toBeEnabled();
+    await expect
+      .element(said(screen))
+      .toHaveTextContent('Everything this window shows has been read.');
+    expect(screen.getByRole('status').elements()).toEqual([said(screen).element()]);
   });
 
   it('says that it does not know when either could not be read, and still deletes', async () => {
@@ -121,6 +147,9 @@ describe('deleting a map while something on it is closed', () => {
     api.listWayfindingClosures.mockRejectedValue(new Error('offline'));
     const screen = await render(page(true));
     await expect.element(warning(screen)).toMatchTextContent(UNREAD);
+    await expect
+      .element(said(screen))
+      .toHaveTextContent('Not everything this window shows could be read.');
     await screen.unmount();
     closed(wayfindingClosure(1));
     api.getWayfindingMapScreens.mockRejectedValue(new Error('offline'));
@@ -136,8 +165,17 @@ describe('deleting a map while something on it is closed', () => {
     const screen = await render(page(true));
     await expect.element(warning(screen)).toMatchTextContent('Foyer');
     await screen.rerender(page(false));
-    given('Hall');
+    let answer: (value: unknown) => void = noop;
+    api.getWayfindingMapScreens.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
     await screen.rerender(page(true));
+    // The answer of the opening before is not shown for this one.
+    await expect.element(confirm(screen)).toHaveAttribute('aria-disabled', 'true');
+    expect(warning(screen).query()).toBeNull();
+    answer({ current: 1, older: 0, olderScreens: [], screens: ['Hall'] });
     await expect.element(warning(screen)).toMatchTextContent('Hall');
     await expect.element(warning(screen)).not.toMatchTextContent('Foyer');
   });

@@ -372,6 +372,21 @@ describe('the emergency places a closure cuts off', () => {
     expect(effectLines(map, effect)[0]?.text).toBe(
       'On foot: every place can still be reached, but nobody can get back out from 7 of them: Lobby (Level 1), Defibrillator (AED); Library; Room 1; Room 2; Room 3; Room 4 and 1 more.',
     );
+    // Beside another list, of places that nobody can get to.
+    const both = { ...loss, cutOff: ['library'], from: [{ start: 'entrance', lost: 1 }] };
+    const other = { starts: ['entrance'], losses: [{ ...both, noWayOut: refs, outBy: [] }] };
+    expect(effectLines(map, other)[0]?.text).toBe(
+      'On foot: 1 of 8 places can no longer be reached: Library. Nobody can get back out from 7 places: Lobby (Level 1), Defibrillator (AED); Library; Room 1; Room 2; Room 3; Room 4 and 1 more.',
+    );
+  });
+
+  it('are in the order of their level and name, not of the map file', () => {
+    const map = upstairs(
+      ['North', 'Atrium', 'Hall'].map((name) => ({ ref: `at-${name}`, kind: 'aed', name })),
+    );
+    expect(text(map, BOTH)).toContain(
+      'Atrium (Level 1), Defibrillator (AED); Hall (Level 1), Defibrillator (AED); North (Level 1), Defibrillator (AED); Library',
+    );
   });
 });
 

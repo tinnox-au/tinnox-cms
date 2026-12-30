@@ -21,6 +21,7 @@ import {
   type WayfindingClosureEffect,
   type WayfindingGraphV2,
 } from '@tinnox/domain';
+import { SCREENS_ON_HOLD } from './guidance.ts';
 import { countLabel } from './listView.ts';
 import {
   emergencyMark,
@@ -240,10 +241,16 @@ export function closesNothing(closure: ClosedRefs, map: ClosureMap): boolean {
 }
 
 /**
+ * Comes before what a screen goes on showing of a map with no published version, in this file and
+ * in the dialogs that end closures: the hold first, while the organisation's screens are on hold.
+ */
+export const beforeScreens = (held: boolean): string => (held ? `${SCREENS_ON_HOLD} ` : '');
+
+/**
  * Said on a map's page while closures stand and no version is published: a fact, for every member.
  */
-export const CLOSURES_WHILE_UNPUBLISHED =
-  'No version of this map is published, so nothing is closed on phones now. A screen that still shows this map may go on leading people round what is closed. A closure applies again once a version with the ways it names is published.';
+export const closuresWhileUnpublished = (held: boolean): string =>
+  `No version of this map is published, so nothing is closed on phones now. ${beforeScreens(held)}A screen that still shows this map may go on leading people round what is closed. A closure applies again once a version with the ways it names is published.`;
 
 /** What stands on a map about to be deleted: its closures, and every screen that was given it. */
 export interface StandingAtDelete {
@@ -596,9 +603,10 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
       .filter(({ kind }) => isWayfindingEmergencyKind(kind))
       .map((place) => [place.ref, `${labelOf(place)}${emergencyMark(place.kind)}`]),
   );
-  // Every emergency place comes first, with its level and kind, and is never in "and N more".
+  // Every emergency place comes first, by level and name, and is never in "and N more".
   const somePlaces = (refs: readonly string[]): string => {
-    const first = refs.flatMap((ref) => emergency.get(ref) ?? []);
+    const lost = new Set(refs);
+    const first = [...emergency].flatMap(([ref, label]) => (lost.has(ref) ? [label] : []));
     if (first.length === 0) return some(refs);
     const others = refs.filter((ref) => !emergency.has(ref)).map((ref) => name.get(ref) ?? ref);
     return closureLinesNamed([...first, ...others], first.length + NAMED);

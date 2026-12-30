@@ -6,7 +6,7 @@ import { closureScreensNote, guidanceText, MAP_NO_CLOSURES } from '../../lib/gui
 import {
   CLOSURE_PHONES_NOTE,
   CLOSURES_WHILE_READ_ONLY,
-  CLOSURES_WHILE_UNPUBLISHED,
+  closuresWhileUnpublished,
   closesNothing,
   closingNotPossible,
   CLOSURE_REASON_LABELS,
@@ -233,7 +233,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       )}
       {map.publishedVersionId === null && standing.length > 0 && (
         <p className="tx-wf-card-note" data-testid="wayfinding-closures-unpublished">
-          {CLOSURES_WHILE_UNPUBLISHED}
+          {closuresWhileUnpublished(licence.held)}
         </p>
       )}
       {readOnly && canClose && (
@@ -328,6 +328,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       <EndAllClosuresDialog
         closures={endingAll}
         map={named}
+        published={map.publishedVersionId !== null}
         onClose={() => {
           setEndingAll(null);
         }}
