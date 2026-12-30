@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 260
+next_id: 264
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -35,7 +35,6 @@ None.
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
 | CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
-| CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
@@ -62,6 +61,7 @@ None.
 | CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
+| CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
 
 ## To do
 
@@ -76,6 +76,7 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 28 Dec |
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
+| CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
 
 ## In progress
 
@@ -104,7 +105,8 @@ None.
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
-| CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #435 | 29 Dec |
+| CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | - | 30 Dec |
+| CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
 
 ## In review
 
@@ -118,6 +120,8 @@ None.
 | CMS-257 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | Michael 29 Dec | #439 | 29 Dec |
 | CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | Michael 29 Dec | #440 | 29 Dec |
 | CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | Michael 29 Dec | #441 | 29 Dec |
+| CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #443 | 30 Dec |
+| CMS-261 | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | Michael 30 Dec | #445 | 30 Dec |
 
 ## Done, last 14 days
 
@@ -917,6 +921,9 @@ from: CMS-156
 ### CMS-168
 from: CMS-155
 
+**Notes**
+- 30 Dec: The design is in pull request 446, checked by three independent agents and corrected. It waits for Michael's answers to its questions; nothing is built before that.
+
 ### CMS-169
 
 **Notes**
@@ -1133,6 +1140,9 @@ from: CMS-37
 - 26 Dec: 26 Dec: CMS-103 (parked 17 Dec) also names an organisation deletion tool. This card takes that part, because the plan needs it before the first external customer.
 - 26 Dec: The database ties each audit row to the organisation's row, so both stay while audit rows must stay. The design says what stays and where the deletion's own audit row goes. Question 7 for the lawyer (plan 9.3).
 - 29 Dec: To be outsourced to a Fable model in two parts: a design note with questions for Michael, then a stop. The build starts only after Michael has answered every question in the note. Tests on invented customers only.
+- 30 Dec: 30 Dec: Michael agreed all 16 recommendations of the design review ("Yes, agreed"). Pull request 436 is being corrected with his answers; part 2 starts only once it is merged. Still open for him: where the register of deletions is kept.
+- 30 Dec: Pull request 436 was merged with the old design, all answers still open. The corrected note with Michael's 16 answers comes in a pull request of its own. Part 2 starts only after that one is merged.
+- 30 Dec: Pull request 444 is merged: the design note on main holds Michael's 16 answers. Part 2, the build, can start on his word. No real customer is deleted before the five conditions on the note's first page are met.
 
 ### CMS-196
 
@@ -1505,3 +1515,24 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 **Notes**
 - 29 Dec: Seen: main zone's right edge typed as 1400 px. Zones 2 and 3 then overlapped it, and Save was refused until 1400 was typed in both as well.
 - 29 Dec: Typing must not move neighbours by itself: it passes through 8 on the way to 80 (plan, section 4). So for example a button beside the overlap message: Move the zones that touch it.
+
+### CMS-260
+from: CMS-195
+
+### CMS-261
+
+**Notes**
+- 30 Dec: 1: while adding a stop, searching for defibrillator or first aid says 'No place matches that' though the map has one. 2: Next stop goes away indoors when a GPS trip's position is rougher than 50 m, or when Avoid steps is turned on at a stop.
+- 30 Dec: 3: a double tap on Next stop skips a stop, on Remove takes two away, with no undo. 4: adding a stop before a start is chosen closes 'Where are you?', and a tap on the map then replaces the destination.
+- 30 Dec: 5 (older): the keyboard focus is lost when arrival hides the directions. 6 (older): back from 'no route', no step is chosen. Found on main on 30 Dec, each checked by a second reviewer.
+
+### CMS-262
+
+**Notes**
+- 30 Dec: 1 (Medium, partly older): kind changed in one save and removed or hidden in the next, a defibrillator visitors see goes and the publish dialog does not say it was one; past ten lost places it is not named. Say it at the first save too.
+- 30 Dec: 2: undo or remove pressed while a lost save is checked leaves the old version shown as Saved (new with 435). 3: 'Visitors could already see the room' is said of a room no visitor has seen.
+- 30 Dec: 4: removing or hiding one of two kiosks makes links and codes with no start, or an unknown one, begin at the kiosk left; nothing says so. 5 (older): 'can no longer be reached' is said falsely on maps with separate paths.
+- 30 Dec: Small: two places of one name are not told apart in a removal; hiding the last place of a category is not said. The files are in use by CMS-217 part 2: fix after it, or together with it.
+
+### CMS-263
+from: CMS-168
