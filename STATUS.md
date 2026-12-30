@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 264
+next_id: 265
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -62,6 +62,7 @@ None.
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
+| CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | proposed | - | 30 Dec |
 
 ## To do
 
@@ -105,7 +106,6 @@ None.
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
-| CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | - | 30 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
 
 ## In review
@@ -115,6 +115,7 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
+| CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | #448 | 30 Dec |
 
 ## Done, last 14 days
 
@@ -925,6 +926,7 @@ from: CMS-155
 **Notes**
 - 30 Dec: The design is in pull request 446, checked by three independent agents and corrected. It waits for Michael's answers to its questions; nothing is built before that.
 - 30 Dec: 30 Dec: Michael accepted all eight recommendations ('Accept all'): Q1 to Q4 and Q7 to Q9 of the design in 446, and measuring on the bench Pi. The build starts: steps 0 to 8, one pull request each.
+- 30 Dec: 30 Dec: step 1 (the server's answer) is in review as pull request 450; the route search of step 2 is being corrected after its review.
 
 ### CMS-169
 
