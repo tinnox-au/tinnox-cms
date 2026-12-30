@@ -1240,6 +1240,8 @@ describe('removing a place', () => {
       (document.activeElement as HTMLElement).blur();
       answer(true);
       await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      // The focus moves in an effect, after the page is drawn.
+      await new Promise((resolve) => setTimeout(resolve, 100));
       expect(focused()).toBe('the page');
     });
 
