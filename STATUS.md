@@ -1313,6 +1313,7 @@ from: CMS-206
 **Notes**
 - 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
 - 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
+- 30 Dec: Michael agreed to build step 1 of the design note, Inspect rooms: it only shows areas, nothing is changed. Outsourced, branch outsource/cms-216-inspect-rooms. Steps 2 to 15 still wait for his eight answers.
 
 ### CMS-217
 from: CMS-206
