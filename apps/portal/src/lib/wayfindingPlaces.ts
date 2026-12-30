@@ -569,15 +569,13 @@ export function replacedElsewhere(
 
 // ----------------------------------------------------------------- rooms that would come back
 
-/** A hidden room that a draft shows with its place. */
+/** A hidden room that a draft shows with its place, as the question names it. */
 export interface RoomShown {
   /** The place that brings it back, by its reference. */
   readonly place: string;
   readonly room: WayfindingRoomFollows['room'];
   /** The room's name as visitors would see it. */
   readonly name: string | null;
-  /** That name is the place's too. */
-  readonly own: boolean;
   readonly message: string;
 }
 /**
@@ -593,9 +591,10 @@ interface DraftOn {
 const showsPlace = (edit: WayfindingPlaceEdit) => edit.edit === 'audience' && edit.to === 'public';
 
 /**
- * The hidden rooms a draft shows with their places. A place that is refused itself (it has no name
- * for a moment, or stands where it may not) keeps the rooms that were `accepted` with it, and any
- * other room of it is said once the place is put right.
+ * The hidden rooms a draft shows with their places. A room that was `accepted` stays as it was
+ * accepted while it is called by the name of its place, which the member gives and visitors see.
+ * It also does while its place is refused (it has no name for a moment, or stands where it may
+ * not). Any other room of such a place is said once the place is put right.
  */
 export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): RoomsShown {
   const { checked } = opened.check;
@@ -613,25 +612,30 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
   const rows = editedRows(checked.map, edits);
   const found = result.rooms.flatMap((one): [string, RoomShown][] => {
     const { ref, name: its } = one.place.properties;
-    if (one.does !== 'shown' || refused.has(wayfindingRefKey(ref))) return [];
+    if (one.does !== 'shown') return [];
     const { properties, geometry } = one.room;
     const name = one.name ?? properties.name;
     const level = levelName(checked.map, properties.level);
+    const key = JSON.stringify([
+      wayfindingRefKey(properties.ref),
+      properties.name,
+      level,
+      geometry.coordinates,
+    ]);
+    const waits = refused.has(wayfindingRefKey(ref));
+    const own = name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its);
+    const yes = accepted.get(key);
+    if (yes !== undefined && (own || waits)) return [[key, { ...yes, place: ref }]];
+    if (waits) return [];
     const row = rowOf(rows, ref);
     const place = row === undefined ? its : nameApart(row, rows);
     return [
       [
-        JSON.stringify([
-          wayfindingRefKey(properties.ref),
-          properties.name,
-          level,
-          geometry.coordinates,
-        ]),
+        key,
         {
           place: ref,
           room: one.room,
           name,
-          own: name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its),
           message:
             name === null
               ? `Visitors would also see that a room is around “${place}” (${level}). It has no name.`
@@ -645,14 +649,11 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
 
 /**
  * The rooms of a draft that nobody accepted yet: what the editor asks about before it takes the
- * draft (docs/wayfinding-map-drawing-design.md, step 3). A yes is to a room by the name it was
- * shown by. It holds for the name of its place too, which the member gives and visitors see.
+ * draft (docs/wayfinding-map-drawing-design.md, step 3). A yes is to a room by the name the
+ * question gave it.
  */
 export const roomsReturning = (shown: RoomsShown, accepted: RoomsShown): RoomShown[] =>
-  [...shown].flatMap(([key, room]) => {
-    const yes = accepted.get(key);
-    return yes !== undefined && (yes.name === room.name || room.own) ? [] : [room];
-  });
+  [...shown].flatMap(([key, room]) => (accepted.get(key)?.name === room.name ? [] : [room]));
 
 /** The draft without the edits that show a place in a room that nobody accepted. */
 export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): Edits {

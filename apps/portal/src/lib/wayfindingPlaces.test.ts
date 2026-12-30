@@ -1956,6 +1956,13 @@ describe('a hidden room that would come back with its place', () => {
     ).toEqual([
       'Visitors would also see the room “Collection” (Ground), which “Pick up” stands in.',
     ]);
+    // Nor when the name was undone meanwhile, which asks nothing: no question named it so.
+    const before = yard('Collection');
+    const yes = roomsShown({ opened: before, edits: typed }, new Map());
+    const undone = roomsShown({ opened: before, edits: [show] }, yes);
+    expect(roomsReturning(undone, yes)).toEqual([]);
+    const theirsNow = roomsShown({ opened: freed, edits: [show] }, undone);
+    expect(roomsReturning(theirsNow, undone).map(({ name }) => name)).toEqual(['Collection']);
   });
 
   it('asks again on a newer version where the room has another name, floor or outline', () => {
@@ -2032,6 +2039,17 @@ describe('a hidden room that would come back with its place', () => {
     expect(roomsShown({ opened, edits: [show, blank] }, accepted)).toEqual(accepted);
     expect(roomsShown({ opened, edits: [show, blank] }, new Map()).size).toBe(0);
     expect(roomsShown({ opened, edits: [blank, showTwin] }, accepted).size).toBe(0);
+  });
+
+  it('keeps the yes to a room while another place in it is refused', () => {
+    const opened = yard('Key cupboard', twinAt(135.000245));
+    const blank = rename('twin', '');
+    // The place further west is the one the rule names for the room.
+    const yes = roomsShown({ opened, edits: [show] }, new Map());
+    const waits = roomsShown({ opened, edits: [show, showTwin, blank] }, yes);
+    expect([yes.size, waits.size]).toEqual([1, 1]);
+    const named = roomsShown({ opened, edits: [show, showTwin, rename('twin', 'D')] }, waits);
+    expect(roomsReturning(named, waits)).toEqual([]);
   });
 
   it('asks once for a room with two places, in either order, and not when one of them goes', () => {

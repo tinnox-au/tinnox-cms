@@ -82,8 +82,9 @@ export interface WayfindingPlaceEditRefusal {
 
 export type WayfindingPlaceEditsResult = {
   /**
-   * What the edits do to the rooms of the places they hide, remove, show again or rename. In a
-   * refused result it leaves out what a refused edit would do.
+   * What the edits do to the rooms of the places they hide, remove, show again or rename. A
+   * refused result has them too: without the edits whose value was refused, but with those that
+   * the checker refuses on the map they make.
    */
   readonly rooms: readonly WayfindingRoomFollows[];
 } & (
