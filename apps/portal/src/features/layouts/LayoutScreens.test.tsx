@@ -152,21 +152,11 @@ describe('LayoutEditor: the screens that use the layout', () => {
     expect(screen.getByTestId('layout-schedule-note').query()).toBeNull();
   });
 
-  it('with none, tells an editor where to assign it, and a Viewer only that there is none', async () => {
+  it('with none, says so', async () => {
     listDisplays.mockResolvedValue([display(1, 1920, 1080, null)]);
-    const editor = await renderLayoutEditor();
-    const fact = editor.getByTestId('layout-fact-screens');
-    await expect.element(fact).toMatchTextContent(/^Not assigned/);
+    const screen = await renderLayoutEditor();
     await expect
-      .element(
-        fact.getByRole('link', { name: 'Open a screen in Screens, then choose Assign layout' }),
-      )
-      .toHaveAttribute('href', '/screens');
-    await editor.unmount();
-
-    const viewer = await renderLayoutEditor({ role: 'viewer' });
-    await expect
-      .element(viewer.getByTestId('layout-fact-screens'))
+      .element(screen.getByTestId('layout-fact-screens'))
       .toHaveTextContent('Not assigned');
   });
 });

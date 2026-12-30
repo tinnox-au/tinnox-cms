@@ -68,6 +68,23 @@ describe('CreateLayoutDialog: the starting shape', () => {
     });
   });
 
+  it('says what a band is for only while the shape has one, and what the main zone does always', async () => {
+    const screen = await openDialog();
+    const main = 'The screen reports its status from the main zone.';
+    const band = 'Put a Ticker or Text app in the band; its text is sized to the band.';
+    const shapes = screen.getByRole('group', { name: 'Starting shape' });
+    await expect.element(shapes).toHaveAccessibleDescription(`${main} ${band}`);
+    await expect.element(screen.getByText(band)).toBeVisible();
+    await screen.getByText(BESIDE).click();
+    await expect.element(shapes).toHaveAccessibleDescription(main);
+    await expect.element(screen.getByText(band)).not.toBeVisible();
+    await screen.getByText('Two halves, one above the other').click();
+    await expect
+      .element(screen.getByTestId('layouts-create-second'))
+      .toHaveAccessibleName('Band playlist (bottom)');
+    await expect.element(screen.getByText(band)).toBeVisible();
+  });
+
   it('counts as unsaved work once something is filled in, so the sign-in screen can say it went', async () => {
     const hold = vi.fn(() => noop);
     const work = {
@@ -95,9 +112,7 @@ describe('CreateLayoutDialog: the starting shape', () => {
     // The third is asked for, and the fourth, which is not of this shape, is not.
     await screen.getByTestId('layouts-create-submit').click();
     await expect.element(screen.getByTestId('layouts-create-third')).toHaveFocus();
-    await expect
-      .element(screen.getByText('Choose a playlist for the bottom right zone.'))
-      .toBeVisible();
+    await expect.element(screen.getByText('Choose a playlist for zone 3.')).toBeVisible();
     await expect
       .element(screen.getByTestId('layouts-create-fourth'))
       .not.toHaveAttribute('aria-invalid');
@@ -157,10 +172,8 @@ describe('CreateLayoutDialog: the starting shape', () => {
     await screen.getByText('Four quarters, two by two').click();
     await expect.element(screen.getByTestId('layouts-create-main')).toHaveValue(ID(2));
     // The second zone is still without one; the two new fields have not been checked yet.
-    const second = screen.getByRole('combobox', { name: 'Top right zone playlist' });
-    await expect
-      .element(second)
-      .toHaveAccessibleDescription('Choose a playlist for the top right zone.');
+    const second = screen.getByRole('combobox', { name: 'Zone 2 playlist (top right)' });
+    await expect.element(second).toHaveAccessibleDescription('Choose a playlist for zone 2.');
     await expect
       .element(screen.getByTestId('layouts-create-third'))
       .not.toHaveAttribute('aria-invalid');
@@ -221,7 +234,7 @@ describe('CreateLayoutDialog: the starting shape', () => {
     const screen = await openDialog();
     await screen.getByText('Four quarters, two by two').click();
     await screen.getByTestId('layouts-create-submit').click();
-    const last = screen.getByText('Choose a playlist for the bottom right zone.');
+    const last = screen.getByText('Choose a playlist for zone 4.');
     await expect.element(last).toBeInViewport({ ratio: 1 });
     const footer = screen.getByTestId('layouts-create-submit').element().getBoundingClientRect();
     expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(footer.top);
@@ -265,9 +278,7 @@ describe('CreateLayoutDialog: the starting shape', () => {
       // Nor with every message shown.
       choose('quarters');
       await screen.getByTestId('layouts-create-submit').click();
-      await expect
-        .element(screen.getByText('Choose a playlist for the bottom right zone.'))
-        .toBeVisible();
+      await expect.element(screen.getByText('Choose a playlist for zone 4.')).toBeVisible();
       await chooseEach();
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
     },

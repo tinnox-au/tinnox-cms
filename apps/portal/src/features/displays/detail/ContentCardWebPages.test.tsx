@@ -17,7 +17,7 @@ import { render } from 'vitest-browser-react';
 import { expectAccessible, usePortalDocument } from '../../../a11y.test-support.ts';
 import type { PortalPlaylistSummary } from '../../../api/playlistSummary.ts';
 import { webPage } from '../../../lib/mediaLibrary.test-support.ts';
-import { assignedContent } from '../../../lib/screenDetail.ts';
+import { assignedContent, type AssignedLayoutRead } from '../../../lib/screenDetail.ts';
 import { webPageOnScreenNote } from '../../../lib/webPages.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
@@ -72,10 +72,14 @@ const WITH_WEB_PAGE: PlaylistDto = {
 };
 const WITHOUT_WEB_PAGE: PlaylistDto = { ...WITH_WEB_PAGE, items: [] };
 
-const ready = (playlist: PlaylistDto): AssignedPlaylistState => ({
+const ready = (
+  playlist: PlaylistDto,
+  layout: AssignedLayoutRead | null = null,
+): AssignedPlaylistState => ({
   status: 'ready',
   playlist,
   content: assignedContent(playlist, 'contain'),
+  layout,
   refreshError: null,
 });
 
@@ -283,33 +287,31 @@ describe('ContentCard: a web page on a screen that shows it inside the player’
     expect(screen.getByTestId(NOTE).query()).toBeNull();
   });
 
-  it('warns for a layout when another zone’s playlist holds a web page', async () => {
-    getLayout.mockResolvedValue(LAYOUT);
-    listPlaylists.mockResolvedValue([summary(20, false), summary(22, true)]);
-    // The main zone's playlist, read in full, holds none: the band zone's does.
-    const screen = await renderCard(LAID_OUT, ready(WITHOUT_WEB_PAGE));
+  it('warns for a layout when another zone’s playlist holds a web page, and not when none does', async () => {
+    // The main zone's playlist, read in full, holds none: the band zone's does. The page has read
+    // the layout for its preview: nothing more is read for this.
+    const withPage = [summary(20, false), summary(22, true)];
+    const screen = await renderCard(
+      LAID_OUT,
+      ready(WITHOUT_WEB_PAGE, { zones: LAYOUT.zones, playlists: withPage }),
+    );
     await expect
       .element(screen.getByTestId(NOTE))
       .toHaveTextContent(webPageOnScreenNote(LAID_OUT) ?? '');
-    expect(getLayout).toHaveBeenCalledWith(ID(40), expect.anything());
-  });
-
-  it('says nothing for a layout none of whose zones holds a web page', async () => {
-    getLayout.mockResolvedValue(LAYOUT);
-    listPlaylists.mockResolvedValue([summary(20, false), summary(22, false)]);
-    const screen = await renderCard(LAID_OUT, ready(WITHOUT_WEB_PAGE));
-    await expect
-      .poll(() => listPlaylists.mock.settledResults.some((r) => r.type === 'fulfilled'))
-      .toBe(true);
-    await expect.element(screen.getByText('No items').first()).toBeVisible();
-    expect(screen.getByTestId(NOTE).query()).toBeNull();
+    const without = [summary(20, false), summary(22, false), summary(23, true)];
+    await screen.rerender(
+      card(LAID_OUT, ready(WITHOUT_WEB_PAGE, { zones: LAYOUT.zones, playlists: without })),
+    );
+    await expect.element(screen.getByTestId(NOTE)).not.toBeInTheDocument();
+    expect(getLayout).not.toHaveBeenCalled();
+    expect(listPlaylists).not.toHaveBeenCalled();
   });
 
   it('says nothing when the playlists cannot be read, where a read would have shown it', async () => {
-    getLayout.mockResolvedValue(LAYOUT);
-    // Had this answered, the band zone's playlist would hold a web page.
+    getSchedule.mockResolvedValue(SCHEDULE);
+    // Had this answered, the event's playlist would hold a web page.
     listPlaylists.mockRejectedValue(new Error('offline'));
-    const screen = await renderCard(LAID_OUT, ready(WITHOUT_WEB_PAGE));
+    const screen = await renderCard(SCHEDULED, ready(WITHOUT_WEB_PAGE));
     await expect
       .poll(() => listPlaylists.mock.settledResults.some((r) => r.type === 'rejected'))
       .toBe(true);
@@ -323,21 +325,33 @@ describe('ContentCard: a web page on a screen that shows it inside the player’
     const screen = await renderCard(SCHEDULED, ready(WITHOUT_WEB_PAGE));
     await expect.element(screen.getByTestId(NOTE)).toBeVisible();
 
-    // The screen now has a layout whose reads have not answered yet: the schedule's answer is
-    // not this layout's.
-    getLayout.mockReturnValue(new Promise<never>(() => undefined));
+    // The screen now has a layout: the schedule's answer is not this layout's.
     await screen.rerender(card(LAID_OUT, { status: 'loading' }));
-    await expect.poll(() => getLayout.mock.calls.length).toBeGreaterThan(0);
     await expect.element(screen.getByTestId(NOTE)).not.toBeInTheDocument();
-
-    // Back to the schedule, then to the layout once more, whose read now fails.
     await screen.rerender(card(SCHEDULED, ready(WITHOUT_WEB_PAGE)));
     await expect.element(screen.getByTestId(NOTE)).toBeVisible();
-    getLayout.mockRejectedValue(new Error('offline'));
-    const failures = getLayout.mock.calls.length;
-    await screen.rerender(card(LAID_OUT, ready(WITHOUT_WEB_PAGE)));
-    await expect.poll(() => getLayout.mock.calls.length).toBeGreaterThan(failures);
-    await expect.poll(() => getLayout.mock.settledResults.at(-1)?.type).toBe('rejected');
+
+    // Then another schedule, whose read has not answered yet.
+    const other = {
+      ...SCHEDULED,
+      assignedSchedule: {
+        id: ID(31),
+        name: 'Other week',
+        defaultPlaylist: SCHEDULE.defaultPlaylist,
+      },
+    };
+    getSchedule.mockReturnValue(new Promise<never>(() => undefined));
+    await screen.rerender(card(other, ready(WITHOUT_WEB_PAGE)));
+    await expect.poll(() => getSchedule.mock.lastCall?.[0]).toBe(ID(31));
+    await expect.element(screen.getByTestId(NOTE)).not.toBeInTheDocument();
+
+    // Back to the first, then to the other once more, whose read now fails.
+    getSchedule.mockResolvedValue(SCHEDULE);
+    await screen.rerender(card(SCHEDULED, ready(WITHOUT_WEB_PAGE)));
+    await expect.element(screen.getByTestId(NOTE)).toBeVisible();
+    getSchedule.mockRejectedValue(new Error('offline'));
+    await screen.rerender(card(other, ready(WITHOUT_WEB_PAGE)));
+    await expect.poll(() => getSchedule.mock.settledResults.at(-1)?.type).toBe('rejected');
     await expect.element(screen.getByText('No items').first()).toBeVisible();
     expect(screen.getByTestId(NOTE).query()).toBeNull();
   });

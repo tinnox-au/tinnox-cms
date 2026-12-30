@@ -2830,6 +2830,24 @@ In "Edit places", "Remove this place" takes a place out of the next version. Hid
 
 **Left.** Nothing of the card: adding places by a list, its part 2, is 14.76.
 
+### 14.75 What the review of several stops found on the phone page (CMS-261, 30 December 2026)
+
+Michael, 30 December: fix the findings of the independent review of 14.72. The rules of 14.72 stay as they are.
+
+- **When Next stop is offered.** With later stops, and only while the visitor may be at the current one:
+  - there is a route to it, or the visitor has arrived; or
+  - there is no route now, but there was one from this start: another way of travelling, or a fix, took it away; or
+  - GPS is the start, at least one position has come, and it cannot be used now: inside a building, over 50 m rough, off the paths, or the permission was taken back.
+
+  The next leg starts at the stop just left, by the way of travelling chosen, so a step-free leg has no steps. Next stop is not offered before the first position, while a vehicle's height is missing, or past a stop that has had no route from the start. A route with steps that the page works out while it opens a step-free address does not count: the visitor never saw it.
+- **Emergency places while adding a stop.** The picker has the same emergency part as "Where are you going?", and its search finds these places. Its lists by category and type leave them out. Choosing one goes there and clears the later stops, as before.
+- **One press.** A tap within half a second of another at the same place on the screen does not count when either is on Next stop or Remove, whatever the page moves under the finger. Only a tap that did something starts the half second: one beside a button does not, nor one that did not count. A held Enter key presses a button once.
+- **"Where are you?"** comes back after a stop is added, or its picker is closed, with no start chosen. A tap on the map then answers it. The page brings it into sight, with what was said and the map above it, and its heading has the focus, which opens no keyboard.
+- **The focus.** When a fix or the end of a closure hides what has the focus, the focus goes to Next stop, else the first Remove, else "Add a stop", else "To". The status alone says what happened.
+- **Back from no route.** When a change of the way of travelling brings a route back, its first step is chosen and its level shown. A fix that brings the same route back leaves the map where it is.
+
+**Limits.** The page cannot know that a visitor stands at a stop: as before, Next stop can be pressed early. With GPS as the start it is now also offered when the first position is far from every path, and when a position cannot be used now although an earlier good one gave no route to the stop, as it was indoors before. Nothing moves without a press. The map's zoom is not changed when a route comes back, only its level. A double tap was tried with a mouse and with events like an iPhone's, not on a real phone; a screen reader was not tried.
+
 ### 14.76 Adding places from a list (CMS-217, part 2, 30 December 2026)
 
 "Update from a list" (14.44) can also add places. No change to the API, the map format or the permissions, and a download stays the same, byte for byte.

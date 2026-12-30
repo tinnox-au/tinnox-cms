@@ -282,9 +282,13 @@ describe('LayoutPreview: a zone’s marks over its picture', () => {
       const screen = await renderPictures();
       await expect.poll(() => drawn(screen)).toEqual(ids([11], [21]));
       const readable = (words: string) => {
-        const style = getComputedStyle(screen.getByText(words, { exact: true }).element());
-        expect(style.backgroundColor).toMatch(/^rgb\(/);
-        expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+        const label = screen.getByText(words, { exact: true }).element();
+        // The parts of a label have the backing, each its own.
+        for (const part of label.childElementCount === 0 ? [label] : label.children) {
+          const style = getComputedStyle(part);
+          expect(style.backgroundColor).toMatch(/^rgb\(/);
+          expect(contrast(style.color, style.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+        }
       };
       readable('Main zone: Playlist 1');
       await expectAccessible(`layout preview, pictures (${mode})`);

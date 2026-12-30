@@ -1,7 +1,9 @@
 import { isWayfindingEmergencyKind, type WayfindingMapV2 } from '@tinnox/contracts';
 import * as domain from '@tinnox/domain';
 import { describe, expect, it, vi } from 'vitest';
-import { routeToShare } from './deep-link.ts';
+import { twoBuildings } from './buildings.test-support.ts';
+import { deepLinkEvents, routeToShare } from './deep-link.ts';
+import { parseFragment } from './fragment.ts';
 import {
   INITIAL_SESSION,
   reduceSession,
@@ -236,21 +238,95 @@ describe('adding, replacing and removing stops', () => {
 });
 
 describe('when to go on', () => {
-  it('waits for a route with no start, height, position or path near the phone', () => {
+  it('waits for a route with no start, height or first position', () => {
     for (const [kind, events] of [
       ['needs_start', []],
       ['needs_height', [from(desk), { type: 'mode_chosen', mode: 'vehicle' }]],
       ['needs_position', [gps]],
-      [
-        'off_map',
-        [gps, { type: 'fix_received', fix: { lon: 135.02, lat: -30.02, accuracyM: 5, at: 1000 } }],
-      ],
     ] as const) {
       const state = run([load, to(dresses), add(tea), ...events]);
       expect(state.plan.kind).toBe(kind);
       expect(view(state).canAdvance).toBe(false);
       expect(reduceSession(state, next())).toBe(state);
     }
+  });
+
+  const offPaths: SessionEvent = {
+    type: 'fix_received',
+    fix: { lon: 135.02, lat: -30.02, accuracyM: 5, at: 20_000 },
+  };
+  const denied: SessionEvent = { type: 'position_failed', reason: 'denied' };
+
+  it.each([
+    ['needs_position', 'a rough fix', [fix('gate'), fix(desk, 20_000, 51)]],
+    ['needs_position', 'a first fix that is rough', [fix(desk, 20_000, 1500)]],
+    ['needs_position', 'permission taken back', [fix('gate'), denied]],
+    ['needs_position', 'permission taken back after a rough fix', [fix(desk, 1000, 65), denied]],
+    ['off_map', 'a fix off the paths', [fix('gate'), offPaths]],
+    ['indoors', 'an indoor fix', [fix(desk, 20_000, 50)]],
+  ] as const)('goes on from the stop with GPS and %s: %s', (kind, _words, events) => {
+    const before = run([load, gps, to(dresses), add(tea), ...events]);
+    expect(before.plan.kind).toBe(kind);
+    expect(view(before).canAdvance).toBe(true);
+    const after = reduceSession(before, next(20_500));
+    expect(after.fallbackRef).toBe(dresses);
+    expect(after.destinationRef).toBe(tea);
+    expect(after.plan).toMatchObject({ kind: 'route', from: 'kiosk' });
+    expect(viewSession(after, 20_500).statusDetail).toContain('Delphine Dresses');
+  });
+
+  describe('avoiding steps at a stop reached by them', () => {
+    // The west building has stairs only; a café is on the same floor as its toilets.
+    const document = twoBuildings();
+    for (const { properties } of document.connectors.features)
+      if (properties.ref === 'west-lift')
+        Object.assign(properties, { kind: 'stairs', step_free: false });
+    const [toilets] = document.places.features.filter(
+      ({ properties }) => properties.ref === 'west-1-toilet',
+    );
+    if (!toilets) throw new Error('no toilets');
+    document.places.features.push({
+      ...toilets,
+      geometry: { type: 'Point', coordinates: [135 - 0.0003, -30] },
+      properties: { ...toilets.properties, ref: 'cafe', kind: 'cafe', name: 'Cafe' },
+    });
+    const stairs = { type: 'map_loaded', checked: checkedOf(document) } as const;
+    const mode = (mode: 'walk' | 'step_free'): SessionEvent => ({ type: 'mode_chosen', mode });
+    const reached = [stairs, from('east-g-library'), to('west-1-toilet')];
+
+    it.each([
+      ['with the next stop on the list', [add('cafe'), mode('step_free')]],
+      ['with the next stop added after', [mode('step_free'), add('cafe')]],
+      ['also by GPS from another building', [add('cafe'), mode('step_free'), gps]],
+    ])('goes on without steps, %s', (_words, events) => {
+      const at = run([...reached, ...events]);
+      expect(at.plan.kind).toBe('no_route');
+      expect(view(at).canAdvance).toBe(true);
+      const on = reduceSession(at, next());
+      expect(on).toMatchObject({ mode: 'step_free', fallbackRef: 'west-1-toilet' });
+      expect(on.destinationRef).toBe('cafe');
+      expect(on.plan).toMatchObject({ kind: 'route', route: { changes: [] } });
+    });
+
+    it('does not go past a stop with no route yet: opened without steps, or from another start', () => {
+      const link = { ...parseFragment(`#t=${'A'.repeat(43)}&to=west-1-toilet&step-free=1`) };
+      const site = run([stairs]).site;
+      if (site === null) throw new Error('no site');
+      const opened = run([stairs, ...deepLinkEvents(site, link, 'east-g-library'), add('cafe')]);
+      expect(opened.plan.kind).toBe('no_route');
+      expect(view(opened).canAdvance).toBe(false);
+      expect(reduceSession(opened, next())).toBe(opened);
+      // The visitor saw a way with steps: from then on the stop is one they may have reached.
+      expect(view(run([mode('walk'), mode('step_free')], opened)).canAdvance).toBe(true);
+      const elsewhere = run([add('cafe'), mode('step_free'), from('east-1-toilet')], run(reached));
+      expect(elsewhere.plan.kind).toBe('no_route');
+      expect(view(elsewhere).canAdvance).toBe(false);
+      // Another stop has not had one either.
+      const another = run([mode('step_free'), add('cafe'), add('east-1-toilet')], run(reached));
+      const cafe = reduceSession(another, remove('west-1-toilet'));
+      expect(cafe.plan.kind).toBe('no_route');
+      expect(view(cafe).canAdvance).toBe(false);
+    });
   });
 
   it('finds a closed way only at that stop, lets the visitor remove it, and reopens it on time', () => {

@@ -1,12 +1,10 @@
 import type { DisplayRef } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { guidanceText, LAYOUT_NOT_ASSIGNED } from '../../lib/guidance.ts';
 import { layoutScheduleNote, usedBySchedulesLabel } from '../../lib/layouts.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { pushRowFor } from '../../lib/screenDetail.ts';
 import { isParkedPlanRow } from '../../lib/screenStatusPush.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { cssVars, Truncate } from '../../ui/index.ts';
 import { usePush } from '../push/PushContext.tsx';
 import { PushStatePill } from '../shared/index.ts';
@@ -83,26 +81,12 @@ export interface LayoutScreensProps {
 /**
  * The "Screens" fact of the layout editor: which screens use the layout and, beside one that does
  * not have what is assigned, its push state ("Changes waiting"), from the push plan the shell
- * already reads. With none, a role that can assign content gets the way to Screens. Every line has
- * its room from the count, so the answer moves nothing under the card.
+ * already reads. Every line has its room from the count, so the answer moves nothing under the card.
  */
 export function LayoutScreens({ layoutId, count, screens }: LayoutScreensProps) {
   const { plan } = usePush();
-  const canAssign = useCan('screen.assign');
 
-  if (count === 0) {
-    const where = guidanceText(LAYOUT_NOT_ASSIGNED, canAssign);
-    return (
-      <>
-        {assignedScreensLabel(0)}{' '}
-        {where !== null && (
-          <Link className="tx-layout-screens__link" to="/screens">
-            {where}
-          </Link>
-        )}
-      </>
-    );
-  }
+  if (count === 0) return assignedScreensLabel(0);
   const pushState = (screen: DisplayRef) => {
     const row = pushRowFor(plan, screen.id);
     // A row about other content is older than the assignment and says nothing of this layout.

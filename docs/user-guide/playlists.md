@@ -61,7 +61,7 @@ Choose which screens will use this playlist directly. This replaces any playlist
 
 Send the saved version to the players you choose.
 
-1. For a playlist assigned directly, select **Push now** in the playlist. If a [layout](layouts.md) or [schedule](schedules.md) uses it, select **Push to screens** on **Dashboard**.
+1. For a playlist assigned directly, select **Push now** in the playlist. If a [layout](layouts.md#put-the-layout-on-screens) uses it, select **Push now** in the layout. If a [schedule](schedules.md) uses it, select **Push to screens** on **Dashboard**.
 2. Under **Changes waiting**, check every tick. Other screens may already be ticked. Untick any you want to leave alone.
 3. Check the selected count. Select **Push to 1 screen** for one screen. For two, the button says **Push to 2 screens**.
 4. Read the result and select **Done**. In **Screens**, [check the latest report](screens.md#check-what-the-player-reported).

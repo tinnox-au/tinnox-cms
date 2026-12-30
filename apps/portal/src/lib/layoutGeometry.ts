@@ -28,6 +28,11 @@ export function percentText(units: number): string {
   return String(units / 100);
 }
 
+/** "85%": `part` of `whole`, for a stylesheet. */
+export function cssPercent(part: number, whole: number): string {
+  return `${String((part / whole) * 100)}%`;
+}
+
 /** "33.33" gives 3333; null unless 0 to 100 with at most two decimals. */
 export function unitsFromPercentText(text: string): number | null {
   const value = parseStepperValue(text);
@@ -848,6 +853,30 @@ export function nudged(
   const boxes = after(px);
   const box = boxes[index];
   return box !== undefined && edgeOf(box, side) === at ? after(px + Math.sign(px)) : boxes;
+}
+
+/**
+ * The boxes with edge `side` of zone `index` at exactly `to`, where it was typed (4.6), and the
+ * edges that touched it in `start` taken along: what a drag of it there leaves, but for the
+ * snapping, which a typed value never does. `zones` are those of the edges taken along. Null when
+ * none touched it, when it lay on the border, where nothing is dragged, and when the line cannot
+ * stop there.
+ */
+export function takenAlong(
+  start: readonly LayoutBox[],
+  index: number,
+  side: Side,
+  to: number,
+  { area, min }: { readonly area: ContentSize; readonly min: PerAxis },
+): { readonly boxes: readonly LayoutBox[]; readonly zones: readonly number[] } | null {
+  const box = start[index];
+  if (box === undefined || edgeOf(box, side) === to) return null;
+  if (!innerSides(box, AXIS[side]).includes(side)) return null;
+  const joined = joinedEdges(start, index, side, halfPixel(area));
+  const boxes = lineMoved(start, joined, to, min);
+  if (joined.length < 2 || edgeOf(boxes[index] ?? box, side) !== to) return null;
+  const zones = joined.map((edge) => edge.index).filter((at) => at !== index);
+  return { boxes, zones: zones.sort((a, b) => a - b) };
 }
 
 /** The arrow keys on `axis` can move what is aimed at: a zone goes both ways, an edge one. */

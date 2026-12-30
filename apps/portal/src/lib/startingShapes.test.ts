@@ -1,9 +1,9 @@
 import { LayoutInputSchema, rectsOverlap, type LayoutBox } from '@tinnox/contracts';
 import { zoneRect } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
-import { bandPercentOf, leavesGap } from './layouts.ts';
+import { bandPercentOf, leavesGap, zoneLabel } from './layouts.ts';
 import { ID } from './mediaLibrary.test-support.ts';
-import { STARTING_SHAPES, startingZones } from './startingShapes.ts';
+import { hasBand, STARTING_SHAPES, startingZones } from './startingShapes.ts';
 
 const IDS = [ID(1), ID(2), ID(3), ID(4)];
 
@@ -111,32 +111,48 @@ describe('the starting shapes', () => {
     }
   });
 
-  it('say where each zone is, and which one is the main zone', () => {
+  it("name each zone as the editor will, and say where it is when the shape's name leaves that open", () => {
     const labels = Object.fromEntries(
       STARTING_SHAPES.map(({ id, zones }) => [id, zones.map(({ label }) => label)]),
     );
     expect(labels).toEqual({
       band: ['Main zone playlist', 'Band playlist'],
-      beside: ['Main zone playlist', 'Top right zone playlist', 'Bottom right zone playlist'],
-      'side-bar': ['Main zone playlist', 'Side bar playlist'],
-      'halves-across': ['Main zone playlist (left)', 'Right half playlist'],
-      'halves-down': ['Main zone playlist (top)', 'Bottom half playlist'],
+      beside: [
+        'Main zone playlist',
+        'Zone 2 playlist (top right)',
+        'Zone 3 playlist (bottom right)',
+      ],
+      'side-bar': ['Main zone playlist', 'Zone 2 playlist (right)'],
+      'halves-across': ['Main zone playlist (left)', 'Zone 2 playlist (right)'],
+      // A band as high as it can be: the editor calls it one.
+      'halves-down': ['Main zone playlist (top)', 'Band playlist (bottom)'],
       quarters: [
         'Main zone playlist (top left)',
-        'Top right zone playlist',
-        'Bottom left zone playlist',
-        'Bottom right zone playlist',
+        'Zone 2 playlist (top right)',
+        'Zone 3 playlist (bottom left)',
+        'Zone 4 playlist (bottom right)',
       ],
-      columns: ['Main zone playlist (left)', 'Middle column playlist', 'Right column playlist'],
-      rows: ['Main zone playlist (top)', 'Middle row playlist', 'Bottom row playlist'],
+      columns: ['Main zone playlist (left)', 'Zone 2 playlist (middle)', 'Zone 3 playlist (right)'],
+      rows: ['Main zone playlist (top)', 'Zone 2 playlist (middle)', 'Zone 3 playlist (bottom)'],
     });
+    for (const { id, zones } of STARTING_SHAPES) {
+      const percent = bandPercentOf(zones.map(({ box }) => box));
+      zones.forEach(({ label }, index) => {
+        const name = zoneLabel(index, percent !== null);
+        expect(label.startsWith(`${name} playlist`), `${id}: ${label}`).toBe(true);
+      });
+    }
     const missing = STARTING_SHAPES.flatMap(({ zones }) => zones.map((zone) => zone.missing));
     expect(missing.slice(0, 5)).toEqual([
       'Choose a playlist for the main zone.',
       'Choose a playlist for the band.',
       'Choose a playlist for the main zone.',
-      'Choose a playlist for the top right zone.',
-      'Choose a playlist for the bottom right zone.',
+      'Choose a playlist for zone 2.',
+      'Choose a playlist for zone 3.',
     ]);
+  });
+
+  it('say what a band is for only where a zone is called one', () => {
+    expect(STARTING_SHAPES.filter(hasBand).map(({ id }) => id)).toEqual(['band', 'halves-down']);
   });
 });

@@ -805,17 +805,6 @@
   color: var(--warn);
 }
 
-.tx-playlist-editor-push__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-/* The two actions share the row; where it is too narrow for both, each takes a full line. */
-.tx-playlist-editor-push__actions > * {
-  flex: 1 1 auto;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .tx-playlist-editor-tile,
   .tx-playlist-editor-tile__grip,

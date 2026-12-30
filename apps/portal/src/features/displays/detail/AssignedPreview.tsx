@@ -1,7 +1,9 @@
 import type { DisplayDto } from '@tinnox/contracts';
 import { isTimeBased, previewZoneNote } from '../../../lib/apps.ts';
+import { contentArea, drawnZones, drawnZonesSentence } from '../../../lib/layouts.ts';
 import {
   APP_PREVIEW_DISCLAIMER,
+  LAYOUT_PREVIEW_DISCLAIMER,
   PREVIEW_DISCLAIMER,
   previewCaption,
   previewStateOf,
@@ -20,6 +22,7 @@ import {
 import { Icon, Spinner } from '../../../ui/index.ts';
 import { MediaThumb } from '../../shared/index.ts';
 import { AppPreview } from '../../apps/AppPreview.tsx';
+import { LayoutZone } from '../../layouts/LayoutZone.tsx';
 import { CanvasFrame } from './CanvasFrame.tsx';
 import type { AssignedPlaylistState } from './useAssignedPlaylist.ts';
 
@@ -41,8 +44,9 @@ export interface AssignedPreviewProps {
  * The first item of the assigned playlist, drawn inside a frame in the shape of the canvas
  * with the content rectangle where content goes. It is a mock-up made from the library file (or,
  * for an app, by the player's renderer), never a picture of the physical screen, and says so.
- * With a schedule assigned it draws the schedule's default playlist, and with a layout the
- * main zone's playlist; the caption says so.
+ * With a schedule assigned it draws the schedule's default playlist, and the caption says so. With
+ * a layout it draws every zone as the layout editor's preview does, on this screen's shape and with
+ * its Default fit.
  */
 export function AssignedPreview({ display, assigned }: AssignedPreviewProps) {
   const content =
@@ -64,7 +68,9 @@ export function AssignedPreview({ display, assigned }: AssignedPreviewProps) {
     display.assignedLayout?.name ?? null,
   );
   const shape = shapeOfDisplay(display);
-  const app = first !== null && 'app' in first ? first.app : null;
+  const layout = assigned.status === 'ready' ? assigned.layout : null;
+  const zones = layout === null ? null : drawnZones(shape, layout.zones, layout.playlists);
+  const app = zones === null && first !== null && 'app' in first ? first.app : null;
 
   return (
     <figure className="tx-screen-detail-summary__part tx-screen-detail-preview">
@@ -73,7 +79,11 @@ export function AssignedPreview({ display, assigned }: AssignedPreviewProps) {
           Assigned content preview
         </h2>
         <p className="tx-screen-detail-note">
-          {app === null ? PREVIEW_DISCLAIMER : APP_PREVIEW_DISCLAIMER}
+          {display.assignedLayout !== null
+            ? LAYOUT_PREVIEW_DISCLAIMER
+            : app === null
+              ? PREVIEW_DISCLAIMER
+              : APP_PREVIEW_DISCLAIMER}
         </p>
         {app !== null && isTimeBased(app.content.type) && (
           <p className="tx-screen-detail-note">
@@ -83,10 +93,21 @@ export function AssignedPreview({ display, assigned }: AssignedPreviewProps) {
       </div>
       <CanvasFrame
         shape={shape}
-        description={`Assigned content preview. ${caption}`}
+        description={`Assigned content preview. ${caption}${zones === null ? '' : ` ${drawnZonesSentence(zones)}`}`}
         testId="screen-detail-preview"
       >
-        {state === 'ready' ? (
+        {zones !== null ? (
+          zones.map((zone, index) => (
+            <LayoutZone
+              key={index}
+              {...zone}
+              index={index}
+              area={contentArea(shape)}
+              screen={display}
+              data-testid={`screen-detail-preview-zone-${String(index)}`}
+            />
+          ))
+        ) : state === 'ready' ? (
           first === null ? null : 'app' in first ? (
             <AppPreview content={first.app.content} />
           ) : 'webPage' in first ? (

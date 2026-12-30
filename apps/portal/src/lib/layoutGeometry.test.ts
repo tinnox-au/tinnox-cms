@@ -24,6 +24,7 @@ import {
   pixelsOf,
   snapTolerance,
   splitBox,
+  takenAlong,
   unitsFromPercentText,
   unitsFromPixels,
 } from './layoutGeometry.ts';
@@ -1141,6 +1142,91 @@ describe('dragged', () => {
       width: 3500,
       height: 10_000,
     });
+  });
+});
+
+describe('takenAlong: a typed edge with the edges that touched it', () => {
+  const AREA = { area: { width: 1920, height: 1080 }, min: { x: 100, y: 149 } };
+  /** A main zone, with two zones above each other to its right. */
+  const panels = [
+    { x: 0, y: 0, width: 7000, height: 10_000 },
+    { x: 7000, y: 0, width: 3000, height: 5000 },
+    { x: 7000, y: 5000, width: 3000, height: 5000 },
+  ];
+
+  it.each([7292, 5000])('puts every edge on the line at exactly %i, as a drag would', (to) => {
+    const taken = takenAlong(panels, 0, 'right', to, AREA);
+    expect(taken).toEqual({
+      boxes: [
+        { x: 0, y: 0, width: to, height: 10_000 },
+        { x: to, y: 0, width: 10_000 - to, height: 5000 },
+        { x: to, y: 5000, width: 10_000 - to, height: 5000 },
+      ],
+      zones: [1, 2],
+    });
+    const options = { tolerance: { x: 0, y: 0 }, min: AREA.min, grid: 1 };
+    expect(taken?.boxes).toEqual(dragged(panels, 0, 'e', to - 7000, 0, options));
+  });
+
+  it('gives the zones by position, also when the typed edge is of the last', () => {
+    expect(takenAlong(L_SHAPE, 2, 'top', 7500, AREA)?.zones).toEqual([0, 1]);
+  });
+
+  it('stops exactly there, also a hair from an edge that a drag would snap to', () => {
+    const rows = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 5000, y: 0, width: 5000, height: 5000 },
+      { x: 0, y: 5000, width: 7200, height: 5000 },
+      { x: 7200, y: 5000, width: 2800, height: 5000 },
+    ];
+    // Pixel 1382 of 1920, where the edge at 72 % is drawn too.
+    expect(takenAlong(rows, 0, 'right', 7198, AREA)).toEqual({
+      boxes: rows
+        .with(0, { x: 0, y: 0, width: 7198, height: 5000 })
+        .with(1, { x: 7198, y: 0, width: 2802, height: 5000 }),
+      zones: [1],
+    });
+  });
+
+  it('takes a hairline under half a pixel for touching, and closes it', () => {
+    const hairline = panels.with(1, { ...panels[1]!, x: 7002, width: 2998 });
+    expect(takenAlong(hairline, 0, 'right', 7500, AREA)?.boxes[1]).toEqual({
+      x: 7500,
+      y: 0,
+      width: 2500,
+      height: 5000,
+    });
+    const gap = panels.with(1, { ...panels[1]!, x: 7100, width: 2900 });
+    expect(takenAlong(gap, 0, 'right', 7050, AREA)?.zones).toEqual([2]);
+  });
+
+  it('is null when nothing touched the edge, it did not move, or it lay on the border', () => {
+    expect(takenAlong(panels, 1, 'right', 9000, AREA)).toBeNull();
+    expect(takenAlong(panels, 0, 'right', 7000, AREA)).toBeNull();
+    // A zone typed over the main one, which ends on the border too: no handle is there to drag.
+    const whole = { x: 0, y: 0, width: 10_000, height: 10_000 };
+    const over = [whole, { x: 7000, y: 0, width: 3000, height: 10_000 }];
+    expect(takenAlong(over, 0, 'right', 8000, AREA)).toBeNull();
+    expect(takenAlong(panels, 9, 'right', 8000, AREA)).toBeNull();
+  });
+
+  it('is null when a zone on the line would go under its least size, or grow into one that stays', () => {
+    expect(takenAlong(panels, 0, 'right', 9900, AREA)).not.toBeNull();
+    expect(takenAlong(panels, 0, 'right', 9901, AREA)).toBeNull();
+    expect(takenAlong(panels, 0, 'right', 10_000, AREA)).toBeNull();
+    expect(takenAlong(panels, 0, 'right', 99, AREA)).toBeNull();
+    const inTheWay = [
+      { x: 0, y: 0, width: 5000, height: 4000 },
+      { x: 5000, y: 0, width: 1000, height: 6000 },
+      { x: 3000, y: 5000, width: 1000, height: 1000 },
+    ];
+    expect(takenAlong(inTheWay, 0, 'right', 4000, AREA)?.boxes[1]).toEqual({
+      x: 4000,
+      y: 0,
+      width: 2000,
+      height: 6000,
+    });
+    expect(takenAlong(inTheWay, 0, 'right', 3999, AREA)).toBeNull();
   });
 });
 

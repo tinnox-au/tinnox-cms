@@ -6,17 +6,26 @@ import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { LAYOUTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
-  bandLabel,
   DEFAULT_LAYOUT_SORT,
   filterLayoutList,
   LAYOUT_SORT_ACCESSORS,
+  layoutSummaryParts,
 } from '../../lib/layouts.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
 import { duplicatedWords } from '../../lib/writeFailure.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import { Copy, Ellipsis, LayoutTemplate, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
+import {
+  Copy,
+  Ellipsis,
+  LayoutTemplate,
+  Monitor,
+  Plus,
+  RefreshCw,
+  SearchX,
+  Trash,
+} from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -41,6 +50,7 @@ import {
   rowByTestId,
   useDuplicate,
 } from '../shared/index.ts';
+import { AssignToScreens } from '../shared/AssignToScreens.tsx';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutScheduleUse } from './LayoutScreens.tsx';
@@ -51,18 +61,20 @@ const NO_LAYOUTS: readonly LayoutDto[] = [];
 
 /**
  * The layouts list (docs/portal-v2/stage-b.md, slice 4, section 7): search, sorting in the
- * browser, per layout Edit, Duplicate and Delete, and "Create layout", which asks for a name, a
- * starting shape and a playlist for each zone, and opens the editor.
+ * browser, per layout Edit, Assign to screens, Duplicate and Delete, and "Create layout", which
+ * asks for a name, a starting shape and a playlist for each zone, and opens the editor.
  */
 // shortcut: no grid, bulk selection or pagination; add when an organisation has over 100 layouts.
 export function LayoutsPage() {
   const toast = useToast();
   const canCreate = useCan('content.write');
   const canDelete = useCan('content.delete');
+  const canAssign = useCan('screen.assign');
   const { state, reload } = useLoad(loadLayouts);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState>(DEFAULT_LAYOUT_SORT);
   const [creating, setCreating] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<LayoutDto | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LayoutDto | null>(null);
   // The state a refresh was asked from; a new state, good or bad, ends the refresh.
   const [refreshFrom, setRefreshFrom] = useState<LoadState<LayoutDto[]> | null>(null);
@@ -91,9 +103,8 @@ export function LayoutsPage() {
   });
 
   const now = new Date();
-  // Columns of one priority leave together, and the kit has three steps for four columns, so
-  // the two least telling (Band, Updated) share the first. Main zone and Screens then leave one
-  // at a time: a phone keeps whether the layout is on a screen.
+  // Updated leaves first. Main zone and Zones leave together (priority 3): the name cell's second
+  // line then repeats both. Screens stays longest: a phone keeps whether the layout is on a screen.
   const columns: readonly DataTableColumn<LayoutDto>[] = [
     {
       id: 'name',
@@ -110,6 +121,7 @@ export function LayoutsPage() {
             </span>
           }
           meta={layout.description ?? undefined}
+          summary={layoutSummaryParts(layout)}
         />
       ),
     },
@@ -128,12 +140,13 @@ export function LayoutsPage() {
       },
     },
     {
-      id: 'band',
-      header: 'Band',
+      id: 'zones',
+      header: 'Zones',
       sortable: true,
-      nowrap: true,
-      priority: 4,
-      cell: (layout) => bandLabel(layout),
+      numeric: true,
+      align: 'end',
+      priority: 3,
+      cell: (layout) => layout.zones.length,
     },
     {
       id: 'screens',
@@ -177,6 +190,16 @@ export function LayoutsPage() {
       )}
     >
       <EditMenuItem to={`/layouts/${layout.id}`} />
+      {canAssign && (
+        <MenuItem
+          icon={Monitor}
+          onSelect={() => {
+            setAssignTarget(layout);
+          }}
+        >
+          Assign to screens
+        </MenuItem>
+      )}
       {canCreate && (
         <MenuItem
           icon={Copy}
@@ -225,6 +248,14 @@ export function LayoutsPage() {
         onClose={() => {
           setCreating(false);
         }}
+      />
+      <AssignToScreens
+        kind="layout"
+        item={assignTarget}
+        onClose={() => {
+          setAssignTarget(null);
+        }}
+        onAssigned={reload}
       />
       <DeleteLayoutDialog
         layout={deleteTarget}
@@ -343,7 +374,7 @@ export function LayoutsPage() {
             sort={sort}
             onSortChange={setSort}
             // Edit alone is the name's link: no menu without another action.
-            rowActions={canCreate || canDelete ? rowMenu : undefined}
+            rowActions={canAssign || canCreate || canDelete ? rowMenu : undefined}
             rowTestId={(layout) => `layouts-row-${layout.id}`}
             loading={loading || refreshing}
             empty={

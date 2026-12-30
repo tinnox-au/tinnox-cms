@@ -5,16 +5,18 @@ import {
   assignedAreas,
   assignedScreenWarnings,
   BAND_PERCENT,
-  bandLabel,
   bandPercentOf,
   bandPercentValue,
   bandZones,
   DEFAULT_LAYOUT_SORT,
   defaultShapeValue,
   draftInputZones,
+  drawnZones,
+  drawnZonesSentence,
   edgeFromPixels,
   edgeInPixels,
   edgeMessage,
+  edgeOffer,
   fillZone,
   filterLayoutList,
   LAYOUT_SORT_ACCESSORS,
@@ -24,6 +26,7 @@ import {
   layoutIsDirty,
   layoutScheduleNote,
   layoutSummaryLabel,
+  layoutSummaryParts,
   leavesGap,
   mainFirst,
   NO_LAYOUT_ERRORS,
@@ -45,6 +48,7 @@ import {
   zoneEditOf,
   zoneFieldOfPath,
   zoneLabel,
+  zoneLabelParts,
   zoneOverlapLine,
   zoneSizeLine,
   zoneSizes,
@@ -53,7 +57,7 @@ import {
   usedBySchedulesLabel,
   type LayoutDraft,
 } from './layouts.ts';
-import { unitsFromPercentText } from './layoutGeometry.ts';
+import { unitsFromPercentText, type Side } from './layoutGeometry.ts';
 import { sortRows } from './listView.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 import { descriptionProblem } from './playlistEditor.ts';
@@ -467,6 +471,45 @@ describe('the draft', () => {
         { id: CLOCK, kinds: ['image', 'video'] },
       ]),
     ).toBe(2);
+  });
+});
+
+describe('edgeOffer: the zones that touched an edge before it was typed', () => {
+  const LANDSCAPE = { area: { width: 1920, height: 1080 }, min: MIN };
+  const draftOf = (zones: LayoutDto['zones']) => layoutDraftFromDto(layout(1, { zones }));
+  const offer = (zones: LayoutDto['zones'], index: number, side: Side, text: string) =>
+    edgeOffer(zones, withEdge(draftOf(zones), index, side, text), index, side, LANDSCAPE);
+
+  it('names one zone, several, and the main zone, in the editor’s own words', () => {
+    const two = layout(1).zones;
+    expect(offer(two, 0, 'bottom', '80')).toMatchObject({
+      text: 'Move zone 2 with it',
+      done: 'Zone 2 moved with the bottom edge of the main zone',
+    });
+    expect(offer(two, 1, 'top', '80')).toMatchObject({
+      text: 'Move the main zone with it',
+      done: 'The main zone moved with the top edge of zone 2',
+    });
+    expect(offer(CUSTOM_ZONES, 0, 'bottom', '75')?.text).toBe('Move zones 2 and 3 with it');
+    expect(offer(CUSTOM_ZONES, 2, 'top', '75')).toMatchObject({
+      text: 'Move the main zone and zone 2 with it',
+      done: 'The main zone and zone 2 moved with the top edge of zone 3',
+    });
+  });
+
+  it('gives the boxes with every edge at exactly the value typed', () => {
+    expect(offer(CUSTOM_ZONES, 0, 'bottom', '72.92')?.boxes).toMatchObject([
+      { x: 0, y: 0, width: 5000, height: 7292 },
+      { x: 5000, y: 0, width: 5000, height: 7292 },
+      { x: 0, y: 7292, width: 10_000, height: 2708 },
+    ]);
+  });
+
+  it('is null while the edge does not read, has not moved, or cannot stop there', () => {
+    for (const text of ['', '72.923', '72px', '80', '080', '100', '0']) {
+      expect(offer(CUSTOM_ZONES, 0, 'bottom', text), text).toBeNull();
+    }
+    expect(offer(CUSTOM_ZONES, 0, 'left', '5')).toBeNull();
   });
 });
 
@@ -1063,10 +1106,63 @@ describe('zone sizes', () => {
   });
 });
 
+describe("a zone's words on the preview", () => {
+  it('come in parts that can leave from the end, and read as one', () => {
+    expect(zoneLabelParts('Zone 2', '', 'Menu')).toEqual(['Zone 2', ': Menu']);
+    const named = zoneLabelParts('Zone 2', ' Ticker ', 'Menu');
+    expect(named).toEqual(['Zone 2', ' · Ticker', ': Menu']);
+    expect(named.join('')).toBe(`${zoneTitle('Zone 2', 'Ticker')}: Menu`);
+  });
+});
+
+describe('the zones of a stored layout, as a picture draws them', () => {
+  const pictures = (id: string) => ({
+    id,
+    kinds: ['image' as const],
+    previewMediaIds: [ID(11)],
+    previewFit: null,
+  });
+
+  it('are placed in the content rectangle, each with its name and its playlist', () => {
+    const [main, band] = layout(5).zones;
+    if (main === undefined || band === undefined) throw new Error('two zones expected');
+    const playlists = [pictures(BAND), pictures(MAIN)];
+    const zones = drawnZones(
+      shape(1920, 1080, { x: 100, y: 40, width: 1000, height: 400 }),
+      [main, { ...band, name: 'Offers' }],
+      playlists,
+    );
+    expect(zones).toEqual([
+      {
+        rect: { x: 100, y: 40, width: 1000, height: 340 },
+        words: ['Main zone', ': Menu'],
+        playlist: playlists[1],
+      },
+      {
+        rect: { x: 100, y: 380, width: 1000, height: 60 },
+        words: ['Band', ' · Offers', ': Specials ticker'],
+        playlist: playlists[0],
+      },
+    ]);
+    expect(drawnZonesSentence(zones)).toBe('Main zone: Menu. Band · Offers: Specials ticker.');
+  });
+
+  it('are numbered where there is no band, and drawn without a playlist that is not listed', () => {
+    const zones = drawnZones(shape(1920, 1080), CUSTOM_ZONES, [pictures(MAIN)]);
+    expect(drawnZonesSentence(zones)).toBe(
+      'Main zone: Menu. Zone 2: Specials ticker. Zone 3: Clock.',
+    );
+    expect(zones.map(({ playlist }) => playlist?.id)).toEqual([MAIN, undefined, undefined]);
+  });
+});
+
 describe('the list', () => {
-  it('labels the band and the summary line', () => {
-    expect(bandLabel(layout(5))).toBe('15%');
-    expect(bandLabel(layout(5, { zones: CUSTOM_ZONES }))).toBe('Custom');
+  it('gives the main zone and the number of zones in words, and the line of a picker', () => {
+    expect(layoutSummaryParts(layout(5))).toEqual(['Main zone: Menu', '2 zones']);
+    expect(layoutSummaryParts(layout(5, { zones: CUSTOM_ZONES }))).toEqual([
+      'Main zone: Menu',
+      '3 zones',
+    ]);
     expect(layoutSummaryLabel(layout(5))).toBe('Main zone: Menu · Band 15%');
     expect(layoutSummaryLabel(layout(5, { zones: CUSTOM_ZONES }))).toBe(
       'Main zone: Menu · 3 zones',
@@ -1112,20 +1208,16 @@ describe('the list', () => {
     expect(names('ticker')).toEqual(['Café board', 'Foyer', 'Lobby']);
   });
 
-  it('sorts by name first, and by band height with custom layouts last', () => {
+  it('sorts by name first, and by the number of zones', () => {
     const items = [
       layout(1, { name: 'b', zones: CUSTOM_ZONES }),
       layout(2, { name: 'c' }),
-      layout(3, {
-        name: 'a',
-        zones: bandZones(30, MAIN, BAND).map(({ playlistId, ...box }) =>
-          zone(playlistId, 'Menu', box),
-        ),
-      }),
+      layout(3, { name: 'a' }),
     ];
     const order = (sort: typeof DEFAULT_LAYOUT_SORT) =>
       sortRows(items, sort, LAYOUT_SORT_ACCESSORS).map((item) => item.name);
     expect(order(DEFAULT_LAYOUT_SORT)).toEqual(['a', 'b', 'c']);
-    expect(order({ columnId: 'band', direction: 'asc' })).toEqual(['c', 'a', 'b']);
+    expect(order({ columnId: 'zones', direction: 'desc' })[0]).toBe('b');
+    expect(order({ columnId: 'zones', direction: 'asc' })[2]).toBe('b');
   });
 });

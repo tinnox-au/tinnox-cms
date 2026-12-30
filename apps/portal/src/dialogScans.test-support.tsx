@@ -88,7 +88,6 @@ import { LeaveWhileUploadingDialog } from './features/media/library/MediaLibrary
 import { DocumentPagesDialog } from './features/playlists/editor/DocumentPagesDialog.tsx';
 import { DiscardChangesDialog } from './features/playlists/editor/PlaylistEditor.tsx';
 import { PlaylistPreviewDialog } from './features/playlists/editor/PlaylistPreviewDialog.tsx';
-import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
 import { DeletePlaylistsDialog } from './features/playlists/list/DeletePlaylistsDialog.tsx';
 import { NewPlaylistDialog } from './features/playlists/list/NewPlaylistDialog.tsx';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
@@ -100,6 +99,7 @@ import { RemoveAddressDialog } from './features/settings/AlertsPage.tsx';
 import { DialogSection } from './features/styleguide/ActionSections.tsx';
 import { DeleteTagDialog } from './features/settings/DeleteTagDialog.tsx';
 import { TagFormDialog } from './features/settings/TagFormDialog.tsx';
+import { AssignToScreens } from './features/shared/AssignToScreens.tsx';
 import { LayoutPickerDialog } from './features/shared/LayoutPickerDialog.tsx';
 import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
 import { PlaylistPickerDialog } from './features/shared/PlaylistPickerDialog.tsx';
@@ -812,11 +812,11 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       },
     ],
   },
-  'features/playlists/list/AssignToScreens.tsx': {
+  'features/shared/AssignToScreens.tsx': {
     scans: [
       {
         // The picker is ScreenPickerDialog's; this file's own dialog is the result after it.
-        dialog: 'playlists-assign-result',
+        dialog: 'AssignToScreens',
         name: 'assign result dialog',
         serve: () => {
           serveLists();
@@ -824,7 +824,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         },
         element: () => (
           <Host>
-            <AssignToScreens playlist={playlist(8)} onClose={noop} onAssigned={noop} />
+            <AssignToScreens kind="playlist" item={playlist(8)} onClose={noop} onAssigned={noop} />
           </Host>
         ),
         act: async (screen) => {

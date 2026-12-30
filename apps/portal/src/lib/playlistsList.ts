@@ -8,7 +8,13 @@ import { countLabel, type SortAccessors, type SortDirection, type SortState } fr
 
 type PlaylistRow = Pick<
   PlaylistSummaryDto,
-  'name' | 'description' | 'itemCount' | 'totalDurationMs' | 'assignedDisplayCount' | 'updatedAt'
+  | 'name'
+  | 'description'
+  | 'itemCount'
+  | 'totalDurationMs'
+  | 'assignedDisplayCount'
+  | 'displayCount'
+  | 'updatedAt'
 >;
 
 /** The sortable columns of the list, by column id. */
@@ -19,7 +25,7 @@ export const PLAYLIST_SORT_ACCESSORS: SortAccessors<PlaylistRow> = {
   name: (playlist) => playlist.name,
   items: (playlist) => playlist.itemCount,
   length: (playlist) => playlist.totalDurationMs,
-  screens: (playlist) => playlist.assignedDisplayCount,
+  screens: playlistScreenCount,
   modified: (playlist) => new Date(playlist.updatedAt),
 } satisfies { readonly [K in PlaylistSortColumn]: (playlist: PlaylistRow) => unknown };
 
@@ -90,19 +96,28 @@ export function playlistsCountLabel(matched: number, total: number, searching: b
   return searching ? `${matched} of ${all}` : all;
 }
 
-/** How many screens have the playlist assigned, in words: "Not assigned", "1 screen", "3 screens". */
+/**
+ * How many screens have the content itself assigned, in words: "Not assigned", "1 screen",
+ * "3 screens".
+ */
 export function assignedScreensLabel(assignedDisplayCount: number): string {
   return assignedDisplayCount <= 0 ? 'Not assigned' : countLabel(assignedDisplayCount, 'screen');
 }
 
+type PlaylistScreens = Pick<PlaylistSummaryDto, 'assignedDisplayCount' | 'displayCount'>;
+
 /**
- * The same for a playlist. The count is of the screens that have the playlist itself: one that
- * plays through a layout or a schedule is in none, so none is said as "No direct screens".
+ * Every screen that has the playlist: assigned itself, or through its schedule or its layout. An
+ * API from before that count gives only the first.
  */
-export function playlistScreensLabel(assignedDisplayCount: number): string {
-  return assignedDisplayCount <= 0
-    ? 'No direct screens'
-    : assignedScreensLabel(assignedDisplayCount);
+export function playlistScreenCount(playlist: PlaylistScreens): number {
+  return playlist.displayCount ?? playlist.assignedDisplayCount;
+}
+
+/** The same in words: "No screens", "1 screen", "3 screens". */
+export function playlistScreensLabel(playlist: PlaylistScreens): string {
+  const count = playlistScreenCount(playlist);
+  return count === 0 ? 'No screens' : countLabel(count, 'screen');
 }
 
 export type PlaylistNameCheck =
