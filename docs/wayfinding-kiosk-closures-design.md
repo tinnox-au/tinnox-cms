@@ -202,19 +202,19 @@ They draw no route, but their directory gives each place a walking time, a step-
 
 That is about 7 % more than the same screens cause today. At 1,000 screens today's own questions are the larger matter, with about 1,300 round trips a second.
 
-**On the device.** After a change the page works the times out again and can do nothing else meanwhile. A kiosk keeps its prepared map and works out only the directory. A screen without touch keeps none and prepares its map anew. Measured on a Mac (M3 Pro, Node), **not on a Pi 5 and not in a browser**, with invented maps:
+**On the device.** After a change the page works the times out again and can do nothing else meanwhile. A kiosk keeps its prepared map and works out only the directory. A screen without touch keeps none and prepares its map anew. With something closed, the network is walked once on foot and once without steps, and the way to every place is read from those two walks. Measured on a Mac (M3 Pro, Node 23.10, other work running), **not on a Pi 5 and not in a browser**, with invented maps and ten paths closed:
 
 | Map | One route | Kiosk: the directory | Without touch: the whole map |
 |---|---|---|---|
-| Shopping centre, 120 places | 0.1 ms | 7 ms | 15 ms |
-| Campus, 1,920 paths | 0.3 ms | 21 ms | 63 ms |
-| The largest allowed, 20,000 features | 0.5 to 13 ms | 70 to 150 ms; 350 ms with the most closures allowed | 620 to 720 ms |
+| Shopping centre, 120 places | 0.1 ms | 2 ms | 5 to 9 ms |
+| Campus, 1,920 paths | 0.3 ms | 5 to 6 ms | 31 to 38 ms |
+| The largest allowed, 20,000 features | 0.5 to 13 ms | 28 to 70 ms | 310 to 450 ms |
 
-The last column is with nothing closed; the most closures allowed add about 200 ms at the largest map. Not in these figures: reading the map file, and emergency places that cannot be reached.
+The most closures allowed (500) take no longer. Not in these figures: reading the map file.
 
-**Emergency places cut off** are the slowest case. With 240 of them on a level that cannot be reached, on a map of 18,784 paths, today's search takes about 3.5 seconds on the Mac, because it tries one after the other and each try walks the whole network. A single such walk takes 7 ms. So step 2 first works out, once, what can be reached at all, and searches only those.
+**Emergency places cut off**, or far round a closed lift, were the slowest case: a search for each place walked most of the network each time. 240 that cannot be reached, on 18,784 paths, took about 3.5 seconds; 240 on the upper of two floors, with the near lift closed and one in the far corner, about 6 seconds. Read from the two walks they take 40 ms and 120 to 145 ms on a kiosk, and with both lifts closed 150 to 170 ms. The slowest is now a crowded map: 5,000 places beside a path of 20,000 points take 0.4 to 0.5 seconds on a kiosk and 0.7 without touch.
 
-There is no measured factor between this Mac and a Pi 5. Were it five times slower, the shopping centre would take 35 to 75 ms, and the largest map up to about 4.6 seconds with the most closures, once for each change and without the case above.
+There is no measured factor between this Mac and a Pi 5. Were it five times slower, a kiosk would take about 10 ms at the shopping centre, under a second on the largest map and about 2.3 seconds on the crowded one, and a screen without touch up to about 3.5 seconds, once for each change.
 
 **The marks.** For making the site's own map ready: 300 ms (proposed in `docs/wayfinding-step-3-5-run-sheet.md`, M1). Above it, the work moves off the page's main thread first, which is one more build step. For one route: above 300 ms the step-free route is worked out only when asked for, and above 2 seconds the work moves too (`docs/wayfinding-kiosk-design.md` section 14). The largest map allowed is over the first mark on the Mac already.
 

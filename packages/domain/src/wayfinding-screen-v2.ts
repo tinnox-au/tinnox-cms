@@ -280,8 +280,8 @@ export function wayfindingScreenWay(
 
 /**
  * For each kind a visitor can ask the nearest of, the one nearest to `here` on foot, and the one
- * nearest without steps, which may be another: null when none can be reached. A kind the map has none of is left out, and so is the kind of `here`
- * itself, from which nobody is sent away.
+ * nearest without steps, which may be another: null when none can be reached. A kind the map has
+ * none of is left out, and so is the kind of `here` itself, from which nobody is sent away.
  */
 function nearestTo(map: Map2, graph: WayfindingGraphV2, here: string): NearestPlaces {
   const kinds = new Set(map.places.features.map(({ properties }) => properties.kind));

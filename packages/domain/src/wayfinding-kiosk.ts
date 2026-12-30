@@ -725,18 +725,56 @@ function kioskOf(
   };
 
   const kioskAround = (around: ReadyWayfindingScreen): WayfindingKiosk => {
+    const step: WayfindingKiosk['step'] = (state, event, onFault) => {
+      try {
+        return frozen(next(around, state, event));
+      } catch {
+        // What was thrown may hold a place's name: it is dropped here (section 8.8).
+        onFault?.();
+        return REST;
+      }
+    };
+    const view: WayfindingKiosk['view'] = (state) => {
+      if (state.screen === 'rest') {
+        return { screen: 'rest', map: around.view, open: { kind: 'open' } };
+      }
+      const { find, route } = state;
+      const shared = {
+        map: screen,
+        done: { kind: 'done' },
+        warning:
+          state.warning === null
+            ? null
+            : { secondsLeft: state.warning.secondsLeft, stay: { kind: 'stay' } as const },
+      } as const;
+      if (route !== null) {
+        return { ...shared, screen: 'route', ...shown(route), back: { kind: 'back' } };
+      }
+      const { typed, group, list, page } = find;
+      const full = typed.length >= WAYFINDING_KIOSK_MAX_TYPED;
+      return {
+        ...shared,
+        screen: 'find',
+        typed,
+        full,
+        keys: full ? KEYS_FULL : KEYS,
+        delete: typed.length > 0 ? { kind: 'delete' } : null,
+        clear: typed.length >= CLEAR_FROM ? { kind: 'clear' } : null,
+        allGroups: group !== null ? { kind: 'all_groups' } : null,
+        list,
+        listPage: pageOf(
+          page,
+          lastListPage(find),
+          { kind: 'list_next' } as const,
+          { kind: 'list_previous' } as const,
+        ),
+      };
+    };
     const kiosk: WayfindingKiosk = {
       screen: around.view,
       rest: REST,
-      step: (state, event, onFault) => {
-        try {
-          return frozen(next(around, state, event));
-        } catch {
-          // What was thrown may hold a place's name: it is dropped here (section 8.8).
-          onFault?.();
-          return REST;
-        }
-      },
+      step,
+      view,
       withClosures: (state, closed) => {
         try {
           const other = closedWayfindingScreen(ready, around, settings, closed);
@@ -745,42 +783,6 @@ function kioskOf(
         } catch {
           return null;
         }
-      },
-      view: (state) => {
-        if (state.screen === 'rest') {
-          return { screen: 'rest', map: around.view, open: { kind: 'open' } };
-        }
-        const { find, route } = state;
-        const shared = {
-          map: screen,
-          done: { kind: 'done' },
-          warning:
-            state.warning === null
-              ? null
-              : { secondsLeft: state.warning.secondsLeft, stay: { kind: 'stay' } as const },
-        } as const;
-        if (route !== null) {
-          return { ...shared, screen: 'route', ...shown(route), back: { kind: 'back' } };
-        }
-        const { typed, group, list, page } = find;
-        const full = typed.length >= WAYFINDING_KIOSK_MAX_TYPED;
-        return {
-          ...shared,
-          screen: 'find',
-          typed,
-          full,
-          keys: full ? KEYS_FULL : KEYS,
-          delete: typed.length > 0 ? { kind: 'delete' } : null,
-          clear: typed.length >= CLEAR_FROM ? { kind: 'clear' } : null,
-          allGroups: group !== null ? { kind: 'all_groups' } : null,
-          list,
-          listPage: pageOf(
-            page,
-            lastListPage(find),
-            { kind: 'list_next' } as const,
-            { kind: 'list_previous' } as const,
-          ),
-        };
       },
     };
     return kiosk;
