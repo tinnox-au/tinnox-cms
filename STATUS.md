@@ -932,6 +932,7 @@ from: CMS-155
 - 30 Dec: Michael accepted the limit of step 1 ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. Review by 30 March 2027. Step 1 (pull request 450) is merged.
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.', because the first words can be untrue once a path has opened again.
 - 30 Dec: Step 2, the route search round closures (pull request 451), is merged after three reviews and two rounds of corrections. Step 4 (pull request 452) is being corrected; step 3 comes next.
+- 30 Dec: Correction: step 2 (pull request 451) is not merged yet; the note before this one was too early. It is checked, and waits for its automatic checks on the newest version.
 
 ### CMS-169
 
