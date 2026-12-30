@@ -13,11 +13,23 @@ import {
   type WayfindingScreenRoute,
   type WayfindingScreenView,
 } from '@tinnox/contracts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { commands, page, userEvent } from 'vitest/browser';
 import { qrPath } from './qr.ts';
 import { renderWayfindingKiosk, type WayfindingKioskDrawing } from './wayfinding-kiosk.ts';
 import centre from './wayfinding-kiosk.shopping-centre.json';
+
+declare module 'vitest/browser' {
+  interface BrowserCommands {
+    /** The scan of tests/support/component-axe.ts: what of its answer is judged here. */
+    axeScan: (name: string) => Promise<{
+      readonly allowlistProblems: readonly string[];
+      readonly ruleProblems: readonly string[];
+      readonly report: readonly string[];
+      readonly reportMessage: string;
+    }>;
+  }
+}
 
 const LINK = 'https://map.example.test/#t=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const ROUTE_LINK = `${LINK}&from=info&to=upper-shop-1&step-free=1`;
@@ -2073,6 +2085,49 @@ describe.each(PANELS)('renderWayfindingKiosk on $name', (panel) => {
       expect(right - left).toBeGreaterThanOrEqual(20 - slack);
     }
     expect([...doneAt], 'one place for "Done"').toHaveLength(1);
+  });
+});
+
+describe('renderWayfindingKiosk: what it says of closed paths, for everybody', () => {
+  it('passes the accessibility scan', async () => {
+    // The scan judges a page: with a title, a language and a main part, as the player's has.
+    const { lang } = document.documentElement;
+    const { title } = document;
+    document.documentElement.lang = 'en-AU';
+    document.title = 'TINNOX';
+    onTestFinished(() => {
+      document.documentElement.lang = lang;
+      document.title = title;
+    });
+    const m = await mount([restOf()]);
+    m.host.setAttribute('role', 'main');
+    const views: Record<string, WayfindingKioskView> = {
+      rest: restOf(),
+      route: routeOf(),
+      ...LONGEST,
+      'no way': routeOf({ route: null, avoidSteps: null, code: null }),
+    };
+    for (const [name, view] of Object.entries(views)) {
+      m.drawing.update(view, 'may_not_know');
+      const verdict = await commands.axeScan(`the kiosk, ${name}`);
+      expect([...verdict.allowlistProblems, ...verdict.ruleProblems]).toEqual([]);
+      expect(verdict.report, verdict.reportMessage).toEqual([]);
+    }
+  });
+
+  it('keeps the place of a keyboard when the line comes, changes and goes', async () => {
+    const m = await mount([restOf(), routeOf()]);
+    for (const id of ['done', 'avoid-steps', 'back', 'steps-next']) {
+      get(m, id).focus();
+      for (const notice of [...NOTICES, null]) {
+        m.drawing.update(routeOf(), notice);
+        expect(document.activeElement, `${id}, ${String(notice)}`).toBe(get(m, id));
+      }
+    }
+    m.drawing.update(restOf(), null);
+    get(m, 'open').focus();
+    m.drawing.update(restOf({ ...MAP, directory: [...MAP.directory].reverse() }), 'some_closed');
+    expect(document.activeElement).toBe(get(m, 'open'));
   });
 });
 
