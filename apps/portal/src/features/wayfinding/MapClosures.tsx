@@ -66,7 +66,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
   const readOnly = canEnd && !licensed;
   const canClose = canEnd && on && map.publishedVersionId !== null;
   // A member who holds the key and cannot close now is told why, not that an editor does it.
-  const whyNot = !canEnd || canClose ? null : closingNotPossible(on);
+  const whyNot = !canEnd || canClose ? null : closingNotPossible(on, licence.held);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState<WayfindingClosureDto | null>(null);
   const [endingAll, setEndingAll] = useState<readonly WayfindingClosureDto[] | null>(null);

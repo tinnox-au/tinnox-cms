@@ -24,6 +24,7 @@ import {
   expectError,
   imageItem,
   importWayfindingVersion,
+  pairPlayer,
   publishedWayfindingMap,
   readyImage,
   signIn,
@@ -31,6 +32,7 @@ import {
   switchWayfinding,
   wayfindingTestMap,
   type Operator,
+  type PairedPlayer,
   type PublishedWayfindingMap,
   type TestApp,
   type TestOrg,
@@ -73,22 +75,55 @@ async function pushMapTo(
   owner: TestOrg,
   map: PublishedWayfindingMap,
   name: string,
-): Promise<{ displayId: string; playlistId: string }> {
+): Promise<{ displayId: string; playlistId: string; publicationId: string }> {
   const app = await createWayfindingApp(operator, map, { name: `${name} map`, linkId: null });
   const playlistId = await createPlaylist(operator, `${name} loop`, [appItem(app.id, 60)]);
   const display = await createDisplay(operator, owner, name);
   await assignPlaylist(operator, display.id, playlistId);
-  await pushAgain(operator, playlistId, display.id);
-  return { displayId: display.id, playlistId };
+  const publicationId = await pushAgain(operator, playlistId, display.id);
+  return { displayId: display.id, playlistId, publicationId };
 }
 
-async function pushAgain(operator: Operator, playlistId: string, displayId: string): Promise<void> {
+/** Pushes and gives the id of the publication. */
+async function pushAgain(
+  operator: Operator,
+  playlistId: string,
+  displayId: string,
+): Promise<string> {
   const response = await operator.fetch(`/api/playlists/${playlistId}/publish`, {
     method: 'POST',
     headers: { 'idempotency-key': randomUUID() },
     json: { displayId },
   });
   expect(response.status, await response.clone().text()).toBe(201);
+  return ((await response.json()) as { publicationId: string }).publicationId;
+}
+
+/** The screen's player says that it plays this publication. */
+async function plays(
+  player: PairedPlayer,
+  displayId: string,
+  seq: number,
+  publicationId: string,
+): Promise<void> {
+  const response = await fetch(`${t.url}/player/heartbeat`, {
+    method: 'POST',
+    headers: { ...player.headers, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      schemaVersion: 1,
+      seq,
+      sentAt: new Date().toISOString(),
+      displayId,
+      downloadedPublicationId: publicationId,
+      activePublicationId: publicationId,
+      activeItemIndex: 0,
+      playerState: 'playing',
+      staging: null,
+      errors: [],
+      player: { version: 'test', storagePersisted: null, online: true },
+    }),
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
 }
 
 /** Imports the same yard again and publishes it over `map`'s published version. */
@@ -253,6 +288,60 @@ describe('the screens that show a map', () => {
     const answer = await screensOf(alice, map.mapId);
     expect([answer.current, answer.older]).toEqual([3, 1]);
     expect(answer.screens).toEqual(['A current', 'b older', 'C twin', 'C twin']);
+  });
+
+  it('names a screen that plays the map while newer content waits for it, and does not count it', async () => {
+    const map = await publishedWayfindingMap(alice, 'Still playing');
+    const late = await pushMapTo(alice, org, map, 'Late screen');
+    const player = await pairPlayer(t, alice, late.displayId);
+    await plays(player, late.displayId, 1, late.publicationId);
+    const given = { current: 1, older: 0, olderScreens: [], screens: ['Late screen'] };
+    expect(await screensOf(alice, map.mapId)).toEqual(given);
+
+    const image = await readyImage(t, alice, { width: 48, height: 24 });
+    const plain = await createPlaylist(alice, 'Waits for the late screen', [
+      imageItem(image.id, 5),
+    ]);
+    await assignPlaylist(alice, late.displayId, plain);
+    const next = await pushAgain(alice, plain, late.displayId);
+    const none = { current: 0, older: 0, olderScreens: [] };
+    expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: ['Late screen'] });
+    // Nor is it one of the older ones once another version is published.
+    await publishAgain(alice, map);
+    expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: ['Late screen'] });
+
+    await plays(player, late.displayId, 2, next);
+    expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: [] });
+  });
+
+  it('counts a screen by what it was given, not by the older version that it still plays', async () => {
+    const map = await publishedWayfindingMap(alice, 'Plays the one before');
+    const screen = await pushMapTo(alice, org, map, 'Behind');
+    const player = await pairPlayer(t, alice, screen.displayId);
+    await plays(player, screen.displayId, 1, screen.publicationId);
+    await publishAgain(alice, map);
+    await pushAgain(alice, screen.playlistId, screen.displayId);
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 1,
+      older: 0,
+      olderScreens: [],
+      screens: ['Behind'],
+    });
+  });
+
+  it('names more than a hundred screens, none left out', { timeout: 120_000 }, async () => {
+    const map = await publishedWayfindingMap(alice, 'On every wall');
+    const app = await createWayfindingApp(alice, map, { name: 'Every wall', linkId: null });
+    const playlistId = await createPlaylist(alice, 'Every wall loop', [appItem(app.id, 60)]);
+    const names = Array.from({ length: 101 }, (_, n) => `Wall ${String(n).padStart(3, '0')}`);
+    for (const name of names) {
+      const display = await createDisplay(alice, org, name);
+      await assignPlaylist(alice, display.id, playlistId);
+      await pushAgain(alice, playlistId, display.id);
+    }
+    const { current, screens } = await screensOf(alice, map.mapId);
+    expect(current).toBe(101);
+    expect(screens).toEqual(names);
   });
 
   it('[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens', async () => {

@@ -84,6 +84,19 @@ describe('deleting a map while something on it is closed', () => {
     expect(api.deleteWayfindingMap).toHaveBeenCalledWith(MAP.id);
   });
 
+  it('says first what is closed, then names every screen, however many', async () => {
+    closed(wayfindingClosure(1));
+    const names = Array.from({ length: 40 }, (_, n) => `Screen ${n}`);
+    given(...names);
+    const screen = await render(page(true));
+    await expect.element(warning(screen)).toBeVisible();
+    const said = Array.from(warning(screen).element().querySelectorAll('p'), (p) => p.textContent);
+    expect(said).toEqual([
+      expect.stringMatching(/^1 closure is in force\. .* Give these screens other content\.$/),
+      `These screens were given this map: ${names.join(', ')}.`,
+    ]);
+  });
+
   it('names the screens of a map with nothing closed yet and something to come', async () => {
     closed(wayfindingClosure(1, { state: 'coming' }));
     given('Foyer');

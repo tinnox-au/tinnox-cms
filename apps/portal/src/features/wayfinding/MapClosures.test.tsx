@@ -331,6 +331,11 @@ describe('the list', () => {
         .toMatchTextContent(
           `${GONE} nothing is closed on phones now. ${hold}${SHOWS} go on leading people round`,
         );
+      await expect
+        .element(screen.getByTestId('wayfinding-closures-why-not'))
+        .toMatchTextContent(
+          `Nothing can be closed until a version is published. ${hold}If a screen still shows this map`,
+        );
       const end = screen.getByTestId('wayfinding-end-closure-dialog');
       const ends = screen.getByTestId('wayfinding-closure-end');
       await ends.first().click();
@@ -900,12 +905,25 @@ describe('ending one', () => {
       .element(dialog)
       .toMatchTextContent(/Another closure still closes North lift .* until 10 Jan 2099/);
     // All of it stays closed: nothing opens at this press.
-    await expect.element(dialog).toMatchTextContent('Nothing opens yet');
+    await expect
+      .element(dialog)
+      .toMatchTextContent('Nothing opens yet: to open it, end the other closure too.');
     await expect.element(dialog).not.toMatchTextContent('sent this way again at once');
     await dialog.getByRole('button', { name: 'Keep it' }).click();
     await end(2).click();
     await expect.element(dialog).toMatchTextContent('Another closure still closes North lift');
     await expect.element(dialog).toMatchTextContent('the rest of this way again at once');
+    await screen.unmount();
+    // Two others: both must end.
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [1, 2, 3].map((n) => wayfindingClosure(n)),
+      startRefs: [],
+    });
+    const three = await show();
+    await three.getByTestId('wayfinding-closure-end').first().click();
+    await expect
+      .element(three.getByTestId('wayfinding-end-closure-dialog'))
+      .toMatchTextContent('Nothing opens yet: to open it, end the other closures too.');
   });
 
   it('does not say that visitors go on that way when a planned one is called off under another closure', async () => {

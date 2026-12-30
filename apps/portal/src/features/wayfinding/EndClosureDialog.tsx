@@ -151,7 +151,7 @@ export function EndClosureDialog({
               ? `${hold}It will not be closed: ${published ? 'visitors go on being sent' : 'a screen that still shows this map goes on sending people'} this way.`
               : `This one will not start. The other ${staying === 1 ? 'closure stays' : 'closures stay'}.`
             : opensNothing
-              ? 'Nothing opens yet: to open it, end the other closure too.'
+              ? `Nothing opens yet: to open it, end the other ${others.length === 1 ? 'closure' : 'closures'} too.`
               : `${hold}${published ? 'Visitors who open the map are sent' : 'A screen that still shows this map may send people'} ${others.length === 0 ? '' : 'the rest of '}this way again${published ? ' at once' : ''}. End it only when the way can be used.`}
         </p>
         <WriteErrorNotice failure={form.failure} {...END_WORDS} repeatable onRetry={confirm} />

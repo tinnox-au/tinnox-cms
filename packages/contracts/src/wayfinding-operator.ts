@@ -321,8 +321,10 @@ export const WAYFINDING_OLDER_SCREENS_LISTED = 5;
  * offline screen that was pushed counts as given. `current` were given the version that is
  * published now; `older` were given an earlier one, or a map that has no published version since
  * it was withdrawn: they keep it until their next push. `olderScreens` names the first few of the
- * older ones by name, each once; `screens` are the names of all of them, current and older, for
- * the delete dialog. Deleted screens are left out; only the caller's own are counted.
+ * older ones by name, each once. `screens`, for the delete dialog, are the names of all of them,
+ * current and older, and of each screen that was given something else since and whose player last
+ * said that it still plays the map: that one is in no count. Deleted screens are left out; only the
+ * caller's own are counted and named.
  */
 export const WayfindingMapScreensResponseSchema = z
   .object({

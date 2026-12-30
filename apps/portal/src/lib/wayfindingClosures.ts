@@ -45,14 +45,20 @@ export const CLOSURE_REASON_LABELS: { readonly [R in WayfindingClosureReason]: s
 export const CLOSURE_PHONES_NOTE =
   'A phone that opens the map is routed around what is closed. A phone that already has the map open learns of it when the map is opened again.';
 /**
+ * Comes before what a screen goes on showing of a map with no published version, in this file and
+ * in the dialogs that end closures: the hold first, while the organisation's screens are on hold.
+ */
+export const beforeScreens = (held: boolean): string => (held ? `${SCREENS_ON_HOLD} ` : '');
+
+/**
  * Why a member who may close cannot now: the organisation's wayfinding is switched off, or
  * nothing is published. Facts, for a member who holds `map.write`. Read-only is no reason: a
  * closure is added whatever the licence (Michael, 24 December 2026).
  */
-export const closingNotPossible = (switchedOn: boolean): string =>
+export const closingNotPossible = (switchedOn: boolean, held: boolean): string =>
   !switchedOn
     ? 'Nothing can be closed while wayfinding is switched off. What is closed can still be ended.'
-    : 'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed and give the screen other content.';
+    : `Nothing can be closed until a version is published. ${beforeScreens(held)}If a screen still shows this map, put a sign where the way is closed and give the screen other content.`;
 
 /** On the card of a read-only organisation, for a member who holds `map.write`. */
 export const CLOSURES_WHILE_READ_ONLY =
@@ -241,18 +247,12 @@ export function closesNothing(closure: ClosedRefs, map: ClosureMap): boolean {
 }
 
 /**
- * Comes before what a screen goes on showing of a map with no published version, in this file and
- * in the dialogs that end closures: the hold first, while the organisation's screens are on hold.
- */
-export const beforeScreens = (held: boolean): string => (held ? `${SCREENS_ON_HOLD} ` : '');
-
-/**
  * Said on a map's page while closures stand and no version is published: a fact, for every member.
  */
 export const closuresWhileUnpublished = (held: boolean): string =>
   `No version of this map is published, so nothing is closed on phones now. ${beforeScreens(held)}A screen that still shows this map may go on leading people round what is closed. A closure applies again once a version with the ways it names is published.`;
 
-/** What stands on a map about to be deleted: its closures, and every screen that was given it. */
+/** What stands on a map about to be deleted: its closures, and the screens that may show it. */
 export interface StandingAtDelete {
   readonly current: number;
   readonly coming: number;
@@ -270,12 +270,13 @@ export function closuresAtDelete({ current, coming, screens }: StandingAtDelete)
   const are = (count: number) => (count === 1 ? 'is' : 'are');
   const screen = one ? 'The screen' : 'A screen';
   return [
-    `${one ? 'This screen was' : 'These screens were'} given this map: ${screens.join(', ')}.`,
     `${
       current === 0
         ? `${countLabel(coming, 'closure')} ${are(coming)} to come, and will not start once the map is deleted. ${screen} may go on sending people that way`
         : `${countLabel(current, 'closure')} ${are(current)} in force${coming === 0 ? '' : ` and ${String(coming)} ${are(coming)} to come`}. ${screen} may go on leading people round what is closed now, or still send people there`
     }, and nobody can change that after the deletion. Give ${one ? 'this screen' : 'these screens'} other content.`,
+    // Last: many names must not push what they are named for out of view.
+    `${one ? 'This screen was' : 'These screens were'} given this map: ${screens.join(', ')}.`,
   ];
 }
 

@@ -77,9 +77,16 @@ describe('what can be closed', () => {
 
 describe('why nothing can be closed', () => {
   it('names the first of switched off and nothing published', () => {
-    expect(closingNotPossible(false)).toMatch(/while wayfinding is switched off/);
-    expect(closingNotPossible(true)).toBe(
+    for (const held of [false, true]) {
+      expect(closingNotPossible(false, held)).toBe(
+        'Nothing can be closed while wayfinding is switched off. What is closed can still be ended.',
+      );
+    }
+    expect(closingNotPossible(true, false)).toBe(
       'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed and give the screen other content.',
+    );
+    expect(closingNotPossible(true, true)).toBe(
+      'Nothing can be closed until a version is published. Your screens are on hold now. What follows is about what they show when the hold ends. If a screen still shows this map, put a sign where the way is closed and give the screen other content.',
     );
   });
 });
@@ -306,7 +313,9 @@ describe('what a closure does', () => {
 
 describe('the emergency places a closure cuts off', () => {
   /** The hall with `more` places upstairs, which only the lift and the stairs lead to. */
-  const upstairs = (more: readonly { ref: string; kind: string; name: string }[]) => {
+  const upstairs = (
+    more: readonly { ref: string; kind: string; name: string; level?: string }[],
+  ) => {
     const document = inventedHall();
     const { features } = document['places'] as {
       features: { geometry: object; properties: { ref: string } }[];
@@ -387,6 +396,19 @@ describe('the emergency places a closure cuts off', () => {
     expect(text(map, BOTH)).toContain(
       'Atrium (Level 1), Defibrillator (AED); Hall (Level 1), Defibrillator (AED); North (Level 1), Defibrillator (AED); Library',
     );
+    // On two levels: by the level first, whatever the names. The others keep the file's order.
+    const refs = ['z-up', 'library', 'a-up', 'ground'];
+    const two = upstairs([
+      { ref: 'z-up', kind: 'aed', name: 'Zinc' },
+      { ref: 'a-up', kind: 'aed', name: 'Amber' },
+      { ref: 'ground', kind: 'aed', name: 'Middle', level: 'G' },
+    ]);
+    const from = [{ start: 'entrance', lost: 4 }];
+    const loss = { profile: 'walk' as const, served: 9, from, noWayOut: [], outBy: [] };
+    const effect = { starts: ['entrance'], losses: [{ ...loss, cutOff: refs }] };
+    expect(effectLines(two, effect)[0]?.text).toContain(
+      ': Middle (Ground), Defibrillator (AED); Amber (Level 1), Defibrillator (AED); Zinc (Level 1), Defibrillator (AED); Library',
+    );
   });
 });
 
@@ -396,25 +418,25 @@ describe('what is said before a map with closures is deleted', () => {
 
   it('names every screen, counts the closures and says that nobody can change them', () => {
     expect(said(2, 1, ['Foyer', 'Level 2 lift'])).toEqual([
-      'These screens were given this map: Foyer, Level 2 lift.',
       '2 closures are in force and 1 is to come. A screen may go on leading people round what is closed now, or still send people there, and nobody can change that after the deletion. Give these screens other content.',
+      'These screens were given this map: Foyer, Level 2 lift.',
     ]);
     const many = Array.from({ length: 40 }, (_, n) => `Screen ${n}`);
-    expect(said(1, 0, many)[0]).toBe(`These screens were given this map: ${many.join(', ')}.`);
+    expect(said(1, 0, many)[1]).toBe(`These screens were given this map: ${many.join(', ')}.`);
   });
 
   it('speaks of one screen and of one closure', () => {
     expect(said(1, 0, ['Foyer'])).toEqual([
-      'This screen was given this map: Foyer.',
       '1 closure is in force. The screen may go on leading people round what is closed now, or still send people there, and nobody can change that after the deletion. Give this screen other content.',
+      'This screen was given this map: Foyer.',
     ]);
   });
 
   it('says of closures that are only planned that they never start there', () => {
-    expect(said(0, 2, ['Foyer', 'Hall'])[1]).toBe(
+    expect(said(0, 2, ['Foyer', 'Hall'])[0]).toBe(
       '2 closures are to come, and will not start once the map is deleted. A screen may go on sending people that way, and nobody can change that after the deletion. Give these screens other content.',
     );
-    expect(said(0, 1, ['Foyer'])[1]).toBe(
+    expect(said(0, 1, ['Foyer'])[0]).toBe(
       '1 closure is to come, and will not start once the map is deleted. The screen may go on sending people that way, and nobody can change that after the deletion. Give this screen other content.',
     );
   });
