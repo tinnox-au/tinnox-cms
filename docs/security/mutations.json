@@ -8275,8 +8275,8 @@
           "title": "[B28.5][B29.3] writes a name that is %s as text, in an element of its own"
         }
       ],
-      "failedOn": "2026-12-25",
-      "digest": "1b5880725cb670ee7f9e1bc7b45c67e9be5924526f3103dc97b1634d7b7c44df"
+      "failedOn": "2026-12-30",
+      "digest": "ee7dcca6568eb61384165d5755d1ea50b9d77c27a2c9b0431862d34515839084"
     },
     {
       "id": "map-name-not-isolated",
@@ -8897,8 +8897,8 @@
       "edits": [
         {
           "file": "apps/player-web/src/core/kiosk.ts",
-          "find": "      if (action.kind !== 'done' && atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
-          "replace": ""
+          "find": "      if (action.kind !== 'done' && (isLate || atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS))\n        return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
+          "replace": "      if (action.kind !== 'done' && isLate) return;\n"
         }
       ],
       "tests": [
@@ -8911,8 +8911,8 @@
           "title": "[B29.7] works out at most one route in half a second"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "aeede9de0ff88a7d5084e3b28726d55e807f07c9d7ab0bf388fa7959bf28e471"
+      "failedOn": "2026-12-30",
+      "digest": "411c8b97c41ce65603d3a6f143f8c9da888c13465041cb4eb5ede89221621846"
     },
     {
       "id": "kiosk-fault-told-with-error",
