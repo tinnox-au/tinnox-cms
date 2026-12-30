@@ -16,6 +16,7 @@ import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
 import {
   closuresMap,
   DESK,
+  detourMap,
   GYM,
   landingMap,
   MIDDLE,
@@ -307,8 +308,9 @@ const closableCaseArb = fc.record({
       ),
     },
     { weight: 3, arbitrary: fc.constant(null).map(() => closuresMap(MIDDLE, GYM, DESK)) },
-    // Few drawn maps have a door that a closure moves, or cuts off beside a way without steps.
-    { weight: 3, arbitrary: fc.constantFrom(studyMap, landingMap).map((map) => map()) },
+    // Few drawn maps have a door that a closure moves, or cuts off beside a way without steps, or
+    // a second way to the nearest that is longer than the one to the next.
+    { weight: 5, arbitrary: fc.constantFrom(studyMap, landingMap, detourMap).map((map) => map()) },
   ),
   kinds: fc.array(fc.constantFrom('aed', 'aed', 'first_aid', 'assembly_point', 'office'), {
     minLength: 1,
@@ -715,21 +717,38 @@ describe('a visit while paths close and open, on any map', () => {
           const first = ready.nearest.find((entry) => entry.kind === kind);
           const meant = (on ? first?.stepFreeRef : first?.ref) ?? null;
           if (view.route !== null) {
+            // Where the next visitor is led who asks for the same.
+            const ask: WayfindingKioskAction[] = [
+              { kind: 'open' },
+              { kind: 'place', ref: first?.ref ?? '' },
+              ...(on ? [{ kind: 'avoid_steps', on } as const] : []),
+            ];
+            const other = kiosk.view(
+              ask.reduce((s, action) => kiosk.step(s, { kind: 'act', action, atMs }), kiosk.rest),
+            );
+            if (other.screen !== 'route') throw new Error(`expected Route, got ${other.screen}`);
+            const leads = other.to.ref;
             const keeps = keepsPlace(meant, on, closed);
             const waits = stayed && keeps && view.to.ref !== meant;
             if (waits) seen.waits += 1;
             else if (keeps) expect(view.to.ref).toBe(meant);
             else if (!stayed) expect(found?.timeS).toBeCloseTo(least(kind, on, closed), 4);
-            const passed = !keeps && meant !== null && meant !== view.to.ref;
+            const passed = meant !== null && meant !== view.to.ref && meant !== leads;
+            if (keeps) expect(passed).toBe(false);
             expect(view.nearest?.closed !== undefined).toBe(passed);
             if (passed) seen.passed += 1;
             if (keeps && (found?.timeS ?? 0) > least(kind, on, closed) + 1) seen.held += 1;
             expect(view.nearest?.closed?.stepFree ?? on).toBe(on);
             // On, `other` is said of the place shown; off, of where the control leads.
-            const { other = false } = view.avoidSteps ?? {};
-            if (on) expect(other).toBe(view.to.ref !== first?.ref && !waits);
-            else if (pressed.screen === 'route' && pressed.avoidSteps?.on === true) {
-              expect(other).toBe(pressed.to.ref !== view.to.ref);
+            const isOther = view.avoidSteps?.other === true;
+            if (on) {
+              // Alone, it says that this is another than the nearest, and the nearest without steps.
+              expect(isOther).toBe(view.to.ref !== first?.ref && (passed || leads === view.to.ref));
+              if (isOther && !passed && !keeps) {
+                expect(found?.timeS).toBeCloseTo(least(kind, true, closed), 4);
+              }
+            } else if (pressed.screen === 'route' && pressed.avoidSteps?.on === true) {
+              expect(isOther).toBe(pressed.to.ref !== view.to.ref);
             }
           } else {
             const none = [false, true].every((free) => least(kind, free, closed) === Infinity);

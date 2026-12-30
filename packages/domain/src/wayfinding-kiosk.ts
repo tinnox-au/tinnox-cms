@@ -122,7 +122,10 @@ interface Routing {
   readonly avoidSteps: boolean;
   /** The kind whose nearest was asked for; null for a place chosen by its name. */
   readonly nearest: WayfindingNearestKind | null;
-  /** A new choice would lead to that one again; until then the way shown leads to another. */
+  /**
+   * A new choice would lead to another place, and no `closed` says why: that one is the nearest
+   * again, or this one is, by a longer way than to the other.
+   */
   readonly nearestWaits: boolean;
   /** "Avoid steps" is on, and a new choice would lead to the place shown by a quicker way. */
   readonly quickerWaits: boolean;
@@ -609,15 +612,17 @@ function kioskOf(
     if (way !== null && now !== null) {
       // A phone is asked for what it finds now.
       const kept = { ...way, stepFree: now.stepFree };
-      route = {
+      const stays: Routing = {
         ...next,
         ...(avoidSteps ? { stepFree: kept, stepFreeTo: goal } : { walk: kept, to: goal }),
-        nearestWaits: shownGoal(next).ref !== goal.ref && nearestOf(next) === null,
         quickerWaits: avoidSteps && now.minutes < way.minutes,
         level: was.level,
         page: was.page,
         changed: was.changed && around.closures !== undefined,
       };
+      const nearestWaits =
+        shownGoal(next).ref !== goal.ref && (nearestOf(next) === null || nearestOf(stays) === null);
+      route = { ...stays, nearestWaits };
     }
     // The closed way goes even where the new one looks the same, as by the lift beside it: it would
     // be called closed again at the next answer.

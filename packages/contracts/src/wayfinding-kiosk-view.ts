@@ -332,8 +332,8 @@ const routeViewSchema = z
          * The nearest of a kind was asked for. When `on`, `to` is not the nearest there is with
          * nothing closed; else the control goes to another place than `to`. Beside
          * `nearest.closed` when `on`, `to` need not be the nearest without steps either: only the
-         * words of `nearest` are then said. Not there when `on` and a new choice would lead to the
-         * nearest without steps again while `to` still leads to another: that one is not it.
+         * words of `nearest` are then said. Not there when `on`, without `nearest.closed`, and a new
+         * choice would lead to another place than `to`: this one is not the nearest without steps.
          */
         other: z.literal(true).optional(),
         /**

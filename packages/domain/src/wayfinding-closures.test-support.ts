@@ -122,6 +122,20 @@ export function closuresMap(...places: Place[]): WayfindingMapV2 {
   });
 }
 
+/** The three defibrillators, and a way round to the Gym without steps: 541 m, 8 min. */
+export function detourMap(): WayfindingMapV2 {
+  const map = closuresMap(MIDDLE, GYM, DESK);
+  const round = [
+    [0, 0],
+    [-60, -60],
+    [-60, -190],
+    [-190, -190],
+    [-144, 0],
+  ] as const;
+  map.paths.features.push(pathV2('g', round, { ref: 'round' }));
+  return map;
+}
+
 type Line = readonly [ref: string, step_free: boolean, points: readonly Metres[]];
 const floor = (places: Place[], paths: readonly Line[]): WayfindingMapV2 =>
   mapV2({

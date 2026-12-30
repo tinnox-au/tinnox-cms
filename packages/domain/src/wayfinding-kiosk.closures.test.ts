@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import {
   closuresMap,
   DESK,
+  detourMap,
   GYM,
   ISLAND,
   landingMap,
@@ -600,6 +601,22 @@ describe('the nearest of a kind, asked for as that', () => {
     expect(at.closed().route).toEqual({
       ...before,
       avoidSteps: { on: true, action: avoid(false), times: null },
+    });
+  });
+
+  it('is not said to be the nearest without steps when it stays by a detour and another opens', () => {
+    // Round to the Gym it is 8 min. Without steps the Desk is 6 min off.
+    const at = nearestTo(detourMap()).act(avoid(true)).closed('west', 'shop');
+    const gym = { to: { ref: 'gym' }, route: { minutes: 8 } };
+    expect(at.route).toMatchObject({ ...gym, avoidSteps: { on: true, other: true } });
+    expect(at.closed('west').route).toMatchObject({ ...gym, changed: true });
+    expect(at.route.avoidSteps).toEqual({ on: true, action: avoid(false), times: null });
+    expect(at.route).not.toHaveProperty('nearest');
+    // The next visitor is led to the Desk, and told that the way to the Gym is closed.
+    expect(at.act(DONE, OPEN, place('middle'), avoid(true)).route).toMatchObject({
+      to: { ref: 'desk' },
+      route: { minutes: 6 },
+      nearest: { closed: { name: { map: 'Gym' }, stepFree: true } },
     });
   });
 
