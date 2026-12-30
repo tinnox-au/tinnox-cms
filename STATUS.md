@@ -77,7 +77,6 @@ None.
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
-| CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | Michael 30 Dec | - | 30 Dec |
 
 ## In progress
 
@@ -131,6 +130,7 @@ None.
 | CMS-257 | 30 Dec | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
 | CMS-256 | 30 Dec | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | #440 |
 | CMS-255 | 30 Dec | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | #441 |
+| CMS-230 | 30 Dec | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | #455 |
 | CMS-217 | 30 Dec | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | #443 |
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
@@ -1388,6 +1388,9 @@ from: CMS-206
 **Notes**
 - 30 Dec: Outsourced, branch outsource/cms-230-read-aloud. Only on a press, only voices the browser says are on the phone, no voice for Vehicle, no change of the privacy text.
 - 30 Dec: Michael: 'Yes, Android too'. The page cannot tell whether an Android voice uses the internet, so the privacy text gets one new line saying it may. This replaces 'no change of the privacy text' in the note before. A lawyer still has to read that text.
+
+**Evidence**
+Merged: 'Read aloud' on the phone page, all checks passed. Still to try on a real iPhone and Android phone, Android with the internet off first.
 
 ### CMS-231
 from: CMS-206
