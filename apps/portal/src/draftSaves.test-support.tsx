@@ -2932,8 +2932,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       field: (screen) => screen.getByTestId('wayfinding-publish-confirm'),
       formRoot: (screen) => screen.getByTestId('wayfinding-publish-dialog'),
-      // The confirmation of W4, ticked: the one field of the form.
-      change: (screen) => screen.getByTestId('wayfinding-publish-confirm').click(),
+      // The confirmation of W4, ticked. A first publish also asks whether the ways were walked,
+      // and that answer is not sent.
+      change: async (screen) => {
+        await screen.getByTestId('wayfinding-publish-walked').click();
+        await screen.getByTestId('wayfinding-publish-confirm').click();
+      },
       changeAgain: (screen) => screen.getByTestId('wayfinding-publish-confirm').click(),
       read: (screen) => {
         const box = screen.getByTestId('wayfinding-publish-confirm').query();

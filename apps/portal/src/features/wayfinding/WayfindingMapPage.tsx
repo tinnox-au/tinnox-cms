@@ -720,6 +720,7 @@ export function WayfindingMapPage() {
       <PublishMapDialog
         map={map}
         nowPublishedAt={published?.publishedAt ?? null}
+        nowImportedAt={published?.importedAt ?? null}
         target={publishing}
         links={links}
         zone={closureZone(siteZone ?? null)}
