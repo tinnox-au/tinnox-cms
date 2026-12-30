@@ -924,8 +924,6 @@ from: CMS-156
 ### CMS-168
 from: CMS-155
 
-from: CMS-155
-
 **Notes**
 - 30 Dec: Michael accepted all eight recommendations of the design (446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
 - 30 Dec: Step 0, speed test on the bench Pi: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
