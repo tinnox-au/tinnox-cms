@@ -410,6 +410,19 @@ describe('what is closed (CMS-168)', () => {
     expect(last(at)).toMatchObject([{ changed: true }, 'some_closed']);
   });
 
+  it('waits for the finger with a second closure too, when the screen says one already', () => {
+    const at = onRoute();
+    at.driver.hear(SHORT, 'some_closed');
+    const [view] = last(at);
+    at.glass.finger = true;
+    at.driver.hear(BOTH, 'some_closed');
+    at.wait(3);
+    expect(last(at)).toEqual([view, 'some_closed']);
+    at.glass.finger = false;
+    at.wait(1);
+    expect(last(at)).toMatchObject([{ screen: 'route', route: null }, 'some_closed']);
+  });
+
   it('keeps only the last answer that came while a finger was down', () => {
     const at = onRoute();
     const { length } = at.drawn;

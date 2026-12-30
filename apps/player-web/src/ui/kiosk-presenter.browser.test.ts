@@ -712,8 +712,14 @@ describe('a closure that moves the buttons under a visitor, by engine, driver an
     return document;
   }
 
+  /** The device's two faces, and beside each one of about the same widths. */
+  const FACES = {
+    Liberation: "'Liberation Sans', Arial, sans-serif",
+    DejaVu: "'DejaVu Sans', Verdana, sans-serif",
+  };
+
   /** On the way to the nearest defibrillator, on 15.6 inches upright; the clock is the test's. */
-  async function onRoute() {
+  async function onRoute(font = FACES.DejaVu) {
     const made = prepareWayfindingKioskV2(twoDefibrillators(), {
       hereRef: 'kiosk',
       facingDegrees: 0,
@@ -767,6 +773,7 @@ describe('a closure that moves the buttons under a visitor, by engine, driver an
       driver.dispose();
       view.dispose();
     });
+    view.element.style.setProperty('font-family', font);
     root.append(view.element);
     driver.refresh();
     await view.ready;
@@ -793,23 +800,33 @@ describe('a closure that moves the buttons under a visitor, by engine, driver an
     return { root, driver, part, middle, tap };
   }
 
-  it('takes no press where a button was, 300 ms after the change, and takes the next', async () => {
-    const at = await onRoute();
-    const before = at.middle('back');
-    expect(at.part('to')?.textContent).toBe('Yard house');
-    at.driver.hear({ paths: ['east'], connectors: [] }, 'some_closed');
-    expect(at.part('to')?.textContent).toBe('Gate house');
-    expect(at.root.textContent).toContain('This route leads to another one.');
-    // Where "Back" was there is another button now.
-    const there = document.elementFromPoint(before.clientX, before.clientY)?.closest('button');
-    expect(there?.dataset['kiosk']).toBe('steps-next');
-    const shown = at.root.textContent;
-    at.tap(300, before);
-    expect(at.root.textContent).toBe(shown);
-    at.tap(KIOSK_CHANGE_GAP_MS, at.middle('steps-next'));
-    expect(at.root.textContent).not.toBe(shown);
-    expect(at.part('steps-previous')).not.toBeNull();
-  });
+  it.each(Object.entries(FACES))(
+    'takes no press where a button was, 300 ms after the change, and takes the next, in %s',
+    async (_, font) => {
+      const at = await onRoute(font);
+      const before = at.middle('back');
+      expect(at.part('to')?.textContent).toBe('Yard house');
+      at.driver.hear({ paths: ['east'], connectors: [] }, 'some_closed');
+      expect(at.part('to')?.textContent).toBe('Gate house');
+      expect(at.root.textContent).toContain('This route has changed.');
+      // Where "Back" was there is another button now.
+      const there = document.elementFromPoint(before.clientX, before.clientY)?.closest('button');
+      expect(there?.dataset['kiosk']).toBe('steps-next');
+      const shown = at.root.textContent;
+      at.tap(300, before);
+      expect(at.root.textContent).toBe(shown);
+      at.tap(KIOSK_CHANGE_GAP_MS, at.middle('steps-next'));
+      expect(at.root.textContent).not.toContain('This route has changed.');
+      // On that page or, in the wider face, on the next: why it has.
+      const read = [shown, at.root.textContent];
+      while (at.part('steps-next') !== null) {
+        at.tap(KIOSK_CHANGE_GAP_MS, at.middle('steps-next'));
+        read.push(at.root.textContent);
+      }
+      expect(read.join()).toContain('This route leads to another one.');
+      expect(new Set(read).size).toBe(read.length);
+    },
+  );
 
   it('takes "Done" at once: it is where it was', async () => {
     const at = await onRoute();

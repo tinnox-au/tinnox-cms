@@ -2251,35 +2251,41 @@ describe('renderWayfindingKiosk: what it says of closed paths, on every panel', 
   it.each(PANELS)(
     'moves no control when the line comes, changes or goes, on $name',
     async (panel) => {
-      // In the device's own font. In the wider one the line can take three rows of the lowest panel.
-      const m = await mount([restOf()], { panel, font: FONTS.Liberation });
       const noFlat = { avoidSteps: { on: false, action: null, times: null } } as const;
-      // On a way to an emergency place, a sentence in front of the steps may: the first step goes
-      // before that (below).
-      for (const [name, view, mayChange] of [
-        ['a route', routeOf(), true],
-        ['one with steps only', routeOf(noFlat), true],
-        ['a defibrillator', pastTheNearest(false, { nearest: undefined }), false],
-        ['one without steps', pastTheNearest(true, { nearest: undefined }), false],
-        [
-          'a defibrillator by its name, by steps',
-          pastTheNearest(false, { ...noFlat, nearest: undefined }),
-          false,
-        ],
-      ] as const) {
-        m.drawing.update(view, null);
-        const before = places(m);
-        // Nor has such a way room for the line on the lowest panels: what says least goes.
-        if (isLow(panel) && !mayChange) continue;
-        for (const notice of NOTICES) {
-          m.drawing.update(view, notice);
-          expect(places(m), `${name}, ${notice}`).toEqual(before);
-          if (!mayChange) continue;
-          m.drawing.update({ ...view, changed: true }, notice);
-          expect(places(m), `${name}, ${notice}, changed`).toEqual(before);
+      for (const [family, font] of Object.entries(FONTS)) {
+        const m = await mount([restOf()], { panel, font });
+        // On a way to an emergency place, a sentence in front of the steps may: the first step goes
+        // before that (below).
+        for (const [name, view, mayChange] of [
+          ['a route', routeOf(), true],
+          ['one with steps only', routeOf(noFlat), true],
+          ['a defibrillator', pastTheNearest(false, { nearest: undefined }), false],
+          ['one without steps', pastTheNearest(true, { nearest: undefined }), false],
+          [
+            'a defibrillator by its name, by steps',
+            pastTheNearest(false, { ...noFlat, nearest: undefined }),
+            false,
+          ],
+        ] as const) {
+          m.drawing.update(view, null);
+          const before = places(m);
+          // Nor has such a way room for the line on the lowest panels, or on more of them in the
+          // wider face, which is the device's: what says least goes.
+          if ((isLow(panel) || family === 'DejaVu') && !mayChange) continue;
+          for (const notice of NOTICES) {
+            // There the longer line takes three rows in that face.
+            if (isLow(panel) && family === 'DejaVu' && notice === 'may_not_know') continue;
+            m.drawing.update(view, notice);
+            expect(places(m), `${family}, ${name}, ${notice}`).toEqual(before);
+            if (!mayChange) continue;
+            m.drawing.update({ ...view, changed: true }, notice);
+            expect(places(m), `${family}, ${name}, ${notice}, changed`).toEqual(before);
+          }
+          m.drawing.update(view, null);
+          expect(places(m), name).toEqual(before);
         }
-        m.drawing.update(view, null);
-        expect(places(m), name).toEqual(before);
+        m.drawing.dispose();
+        m.host.remove();
       }
     },
   );
@@ -2354,12 +2360,17 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     expect(bottom).toBeLessThanOrEqual(get(m, 'controls').getBoundingClientRect().bottom + 1);
     expect(document.elementFromPoint(...middle(line))).toBe(line);
   }
-  /** Every line of every step is there once, in order, and no line of anything else is twice. */
+  /**
+   * Every line of every step is there once, in order, and no line of anything else is twice. What
+   * goes behind the last step is behind it.
+   */
   function expectWhole(pages: readonly string[][]): void {
     const lines = pages.flat();
     expect(new Set(lines).size).toBe(lines.length);
     const steps = lines.filter((line) => line.startsWith('Step'));
     expect(steps).toEqual([...steps].sort());
+    const behind = lines.findIndex((line) => line.startsWith(CLEARS));
+    if (behind >= 0) expect(lines.slice(behind).join()).not.toContain('Step');
     const last = new Map(steps.map((line) => [line.slice(0, 7), Number(line.split('#')[1])]));
     expect(last.size).toBe(STEPS);
     expect(steps.length).toBe([...last.values()].reduce((sum, n) => sum + n + 1, 0));
@@ -2557,31 +2568,39 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
       'keeps the first step whole when only the line of closed paths comes, on $name',
       async (panel) => {
         await page.viewport(panel.width, panel.height);
-        const steps = [
-          [
-            ...REAL[0]!.slice(0, -1),
-            { own: ', go to the path, then turn left and walk about 20 metres to a right turn.' },
-          ],
-          ...REAL.slice(1),
-        ];
         // "Avoid steps" goes to another one, or to the same by another way, or there is none.
         const avoid = { on: false, action: { kind: 'avoid_steps', on: true } } as const;
         const times = { walkMinutes: 4, stepFreeMinutes: 9 };
         const ways = [{}, { avoidSteps: { ...avoid, times } }, { avoidSteps: null }];
-        for (const levels of [1, 2] as const) {
-          for (const [n, more] of ways.entries()) {
-            const m = await mount([restOf()], { panel });
-            const at = way(levels, { ...LINE }, { nearest: undefined, ...more })(0);
-            const isWhole = (notice: WayfindingPathsNotice | null) => {
-              const found = { ...at.route!, steps, line: { ...LINE } };
-              m.drawing.update({ ...at, route: found }, notice);
-              return hasWhole(m, FIRST);
-            };
-            const what = `${String(levels)} levels, ${String(n)}`;
-            expect(isWhole(null), what).toBe(true);
-            for (const notice of NOTICES) expect(isWhole(notice), `${what}, ${notice}`).toBe(true);
-            m.drawing.dispose();
-            m.host.remove();
+        for (const [family, font] of Object.entries(FONTS)) {
+          for (const levels of [1, 2] as const) {
+            for (const [n, more] of ways.entries()) {
+              const m = await mount([restOf()], { panel, font });
+              const at = way(levels, { ...LINE }, { nearest: undefined, ...more })(0);
+              /** How many lines the longest first step has that this page still shows whole. */
+              const longest = (notice: WayfindingPathsNotice | null): number => {
+                let lines = 0;
+                for (let own = ', go to the path'; ; own += ', then on along the path') {
+                  const steps = [[...REAL[0]!.slice(0, -1), { own }], ...REAL.slice(1)];
+                  const found = { ...at.route!, steps, line: { ...LINE } };
+                  m.drawing.update({ ...at, route: found }, notice);
+                  if (!hasWhole(m, FIRST)) return lines;
+                  lines = linesOf(m).filter((each) => each.startsWith(FIRST)).length;
+                }
+              };
+              const today = longest(null);
+              expect(today).toBeGreaterThan(1);
+              // Over two levels and with no "Avoid steps" there is too little to give way for all.
+              const short = levels === 2 && n === 2 ? 1 : 0;
+              for (const notice of NOTICES) {
+                expect(
+                  longest(notice),
+                  `${family}, ${String(levels)} levels, ${String(n)}, ${notice}`,
+                ).toBeGreaterThanOrEqual(today - short);
+              }
+              m.drawing.dispose();
+              m.host.remove();
+            }
           }
         }
       },
@@ -2761,28 +2780,43 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     'passes over no line when "This route has changed." goes at "More steps", on $name',
     async (panel) => {
       await page.viewport(panel.width, panel.height);
-      for (const notice of NOTICES) {
-        for (const other of [routeOf(), pastTheNearest(false), pastTheNearest(true)]) {
-          const m = await mount([restOf()], { panel });
-          const line = { ...LINE };
-          const pages = read(
-            m,
-            (page) => ({
-              ...other,
-              ...onPage(page, line),
-              ...(page === 0 ? { changed: true as const } : {}),
-            }),
-            () => notice,
-          );
-          expect(pages[0]?.[0]).toBe(`${CHANGED} #0`);
-          expectWhole(pages);
-          // Back on the first page it is as if nothing had changed.
-          m.drawing.update({ ...other, ...onPage(0, line) }, notice);
-          const again = linesOf(m);
-          m.drawing.update({ ...other, ...onPage(0, { ...LINE }) }, notice);
-          expect(linesOf(m)).toEqual(again);
-          m.drawing.dispose();
-          m.host.remove();
+      for (const [family, font] of Object.entries(FONTS)) {
+        for (const notice of NOTICES) {
+          for (const other of [routeOf(), pastTheNearest(false), pastTheNearest(true)]) {
+            const m = await mount([restOf()], { panel, font });
+            const line = { ...LINE };
+            const pages = read(
+              m,
+              (page) => ({
+                ...other,
+                ...onPage(page, line),
+                ...(page === 0 ? { changed: true as const } : {}),
+              }),
+              () => notice,
+            );
+            expect(pages[0]?.[0]).toBe(`${CHANGED} #0`);
+            expectWhole(pages);
+            // Back to the first page, and on once more: every line but that sentence's, in order.
+            // What gave way for it stays away, so a page can hold more than on a new route.
+            for (let page = pages.length - 2; page >= 0; page -= 1) {
+              m.drawing.update({ ...other, ...onPage(page, line) }, notice);
+            }
+            expect(has(m, 'steps-previous')).toBe(false);
+            const again = read(
+              m,
+              (page) => ({ ...other, ...onPage(page, line) }),
+              () => notice,
+            );
+            expectWhole(again);
+            const kept = pages.flat().filter((each) => !each.startsWith(CHANGED));
+            expect(again.flat(), `${family}, ${notice}`).toEqual(
+              // What gave way later stands behind the last step.
+              expect.arrayContaining(kept.filter((each) => !each.startsWith(CLEARS))),
+            );
+            expect(again.flat()[0]).toBe(kept[0]);
+            m.drawing.dispose();
+            m.host.remove();
+          }
         }
       }
     },
@@ -2856,55 +2890,77 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     );
   });
 
-  it('shows the last steps when all that its page said goes elsewhere', async () => {
-    const m = await mount([restOf()], { panel: panelOf(15.6, 1920, 'portrait') });
-    // By its name and by steps: there "Done clears…" stands behind the last step.
-    const way = pastTheNearest(false, { ...noFlat, nearest: undefined });
-    let alone = 0;
-    for (let count = 1; count <= STEPS; count += 1) {
-      const line = { ...LINE };
-      const view = (page: number) => ({ ...way, ...onPage(page, line, count) });
-      const pages = read(m, view, () => 'some_closed');
-      if (pages.at(-1)?.every((each) => each.startsWith(CLEARS)) !== true) continue;
-      alone += 1;
-      m.drawing.update(view(pages.length - 1), null);
-      expect(beside(m)).toContain(CLEARS);
-      expect(linesOf(m).at(-1)).toMatch(/^Step/);
-      expect([has(m, 'steps-next'), has(m, 'steps-previous')]).toEqual([false, true]);
-    }
-    expect(alone).toBeGreaterThan(0);
-  });
+  it.each(Object.entries(FONTS))(
+    'shows the last steps when all that its page said goes elsewhere, in %s',
+    async (_, font) => {
+      const m = await mount([restOf()], { panel: panelOf(15.6, 1920, 'portrait'), font });
+      // By its name and by steps: there "Done clears…" stands behind the last step.
+      const way = pastTheNearest(false, { ...noFlat, nearest: undefined });
+      let alone = 0;
+      for (let count = 1; count <= STEPS; count += 1) {
+        const line = { ...LINE };
+        const view = (page: number) => ({ ...way, ...onPage(page, line, count) });
+        const pages = read(m, view, () => 'some_closed');
+        if (pages.at(-1)?.every((each) => each.startsWith(CLEARS)) !== true) continue;
+        alone += 1;
+        let page = pages.length - 1;
+        m.drawing.update(view(page), null);
+        expect(beside(m)).toContain(CLEARS);
+        expect(linesOf(m).at(-1)).toMatch(/^Step/);
+        // From there on, and from the first page on, no line is passed over.
+        const steps = pages.flat().filter((each) => each.startsWith('Step'));
+        const onward = () => {
+          const lines = linesOf(m);
+          while (has(m, 'steps-next')) {
+            m.drawing.update(view((page += 1)), null);
+            lines.push(...linesOf(m));
+          }
+          return lines;
+        };
+        const rest = onward();
+        expect(rest).toEqual(steps.slice(-rest.length));
+        while (has(m, 'steps-previous')) m.drawing.update(view((page -= 1)), null);
+        expect(onward()).toEqual(steps);
+      }
+      expect(alone).toBeGreaterThan(0);
+    },
+  );
 
   it.each(LOW)('shows the one step of a level, on $name', async (panel) => {
     await page.viewport(panel.width, panel.height);
-    const m = await mount([restOf()], { panel });
-    const arrived = 'You have arrived at Lobby.';
-    // By its name and by steps, with a name of one line and of two.
-    const way = pastTheNearest(false, { ...noFlat, nearest: undefined });
-    for (const to of [way.to, { ...way.to, name: LONG_NAME.name }]) {
-      for (const notice of NOTICES) {
-        const line = { ...LINE };
-        const steps = [[{ own: arrived }]];
-        const stepsPage = foundOf().stepsPage;
-        const pages = read(
-          m,
-          (nth) => ({
-            ...way,
-            to,
-            route: foundOf({ line, steps, stepsPage: { ...stepsPage, page: nth } }),
-          }),
-          () => notice,
-        );
-        // On the first page, or on the one that "Show the way" leads to.
-        expect(
-          pages.findIndex((page) => page.includes(`${arrived} #0`)),
-          notice,
-        ).toBeOneOf([0, 1]);
-        // Nothing gives way where that step has its line all the same.
-        if (to !== way.to || notice !== 'some_closed') continue;
-        expect(pages).toEqual([[`${arrived} #0`]]);
-        expect(beside(m)).toContain(CLEARS);
+    for (const [family, font] of Object.entries(FONTS)) {
+      const m = await mount([restOf()], { panel, font });
+      const arrived = 'You have arrived at Lobby.';
+      // By its name and by steps, with a name of one line and of two.
+      const way = pastTheNearest(false, { ...noFlat, nearest: undefined });
+      for (const to of [way.to, { ...way.to, name: LONG_NAME.name }]) {
+        for (const notice of NOTICES) {
+          const line = { ...LINE };
+          const steps = [[{ own: arrived }]];
+          const stepsPage = foundOf().stepsPage;
+          const pages = read(
+            m,
+            (nth) => ({
+              ...way,
+              to,
+              route: foundOf({ line, steps, stepsPage: { ...stepsPage, page: nth } }),
+            }),
+            () => notice,
+          );
+          // On the first page, or on the one that "Show the way" leads to.
+          expect(
+            pages.findIndex((page) => page.includes(`${arrived} #0`)),
+            `${family}, ${notice}`,
+          ).toBeOneOf([0, 1]);
+          // Nothing gives way where that step has its line all the same. In the wider face it has
+          // not: there the sentence over the buttons takes two lines.
+          if (family !== 'Liberation' || to !== way.to || notice !== 'some_closed') continue;
+          expect(pages).toEqual([[`${arrived} #0`]]);
+          expect(beside(m)).toContain(CLEARS);
+        }
       }
+      m.drawing.dispose();
+      m.host.remove();
     }
   });
 
@@ -3026,23 +3082,72 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     },
   );
 
-  it('cuts each page for itself where nothing is said of closed paths', async () => {
-    const m = await mount([restOf()], { panel: panelOf(15.6, 1920, 'portrait') });
-    const line = { ...LINE };
-    // The first page has a line less for the steps than the second.
-    const roomy = (at: WayfindingScreenRoute) => ({
-      ...routeOf({ avoidSteps: null }),
-      ...onPage(1, at),
-    });
-    m.drawing.update({ ...routeOf(), ...onPage(0, line) });
-    const less = linesOf(m).length;
-    m.drawing.update({ ...roomy(line), ...onPage(0, { ...LINE }) });
-    expect(linesOf(m).length).toBeGreaterThan(less);
-    m.drawing.update(roomy(line));
-    const after = written(m);
-    m.drawing.update(roomy({ ...LINE }));
-    expect(written(m)).toBe(after);
-  });
+  it.each([...PAGED, zoneOf(380, 230)])(
+    'goes back to other steps at each press after a sentence came on a later page, on $name',
+    async (panel) => {
+      await page.viewport(panel.width, panel.height);
+      for (const [family, font] of Object.entries(FONTS)) {
+        const m = await mount([restOf()], { panel, font });
+        const open = pastTheNearest(false, { nearest: undefined });
+        const line = { ...LINE };
+        const at = (view: WayfindingKioskRouteView, nth: number) => {
+          m.drawing.update({ ...view, ...onPage(nth, line) }, view === open ? null : 'some_closed');
+          return linesOf(m);
+        };
+        let last = 0;
+        const first = [at(open, 0)];
+        while (has(m, 'steps-next')) first.push(at(open, (last += 1)));
+        const news = passed('defibrillator');
+        let shown = at(closedNow, last).join();
+        expect(shown, family).toContain(news);
+        for (let nth = last - 1; nth >= 0; nth -= 1) {
+          const now = at(closedNow, nth);
+          expect(now.join(), `${family}, page ${String(nth)}`).not.toBe(shown);
+          // Said where it came and on the first page; between them are the steps that were read.
+          if (nth > 0) expect(now[0], `${family}, page ${String(nth)}`).toBe(first[nth]?.[0]);
+          else expect(now[0]).toBe(`${news} #0`);
+          shown = now.join();
+        }
+        expect(has(m, 'steps-previous')).toBe(false);
+        const again = read(
+          m,
+          (nth) => ({ ...closedNow, ...onPage(nth, line) }),
+          () => 'some_closed',
+        );
+        expectWhole(again);
+        m.drawing.dispose();
+        m.host.remove();
+      }
+    },
+  );
+
+  it.each(Object.entries(FONTS))(
+    'cuts each page for itself where nothing is said of closed paths, in %s',
+    async (_, font) => {
+      const roomy = (at: WayfindingScreenRoute) => ({
+        ...routeOf({ avoidSteps: null }),
+        ...onPage(1, at),
+      });
+      let differ = 0;
+      for (const panel of PAGED) {
+        await page.viewport(panel.width, panel.height);
+        const m = await mount([restOf()], { panel, font });
+        const line = { ...LINE };
+        // Where what stands over the steps leaves the first page fewer lines than the second.
+        m.drawing.update({ ...roomy(line), ...onPage(0, { ...LINE }) });
+        const more = linesOf(m).length;
+        m.drawing.update({ ...pastTheNearest(false, { nearest: undefined }), ...onPage(0, line) });
+        if (linesOf(m).length < more) differ += 1;
+        m.drawing.update(roomy(line));
+        const after = written(m);
+        m.drawing.update(roomy({ ...LINE }));
+        expect(written(m), panel.name).toBe(after);
+        m.drawing.dispose();
+        m.host.remove();
+      }
+      expect(differ).toBeGreaterThan(0);
+    },
+  );
 });
 
 describe('renderWayfindingKiosk: contrast', () => {

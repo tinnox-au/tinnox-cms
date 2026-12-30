@@ -378,6 +378,15 @@ function fitSteps(
     const read = told ? (known?.pages.slice(0, asked) ?? []) : [];
     before = read.filter((page) => page.some(({ key }) => items.has(key)));
     at = asked - (read.length - before.length);
+    // First what is new, then what this page held when it was read, then the rest: a sentence that
+    // came on a later page is said there and on the first page, and hides no page between them.
+    const cutBefore = told && asked > 0 ? (known?.pages ?? []) : [];
+    const keysOf = (some: typeof cutBefore) => some.flatMap((page) => page.map(({ key }) => key));
+    const old = new Set(keysOf(cutBefore));
+    const sooner = new Set([
+      ...front.map((parts) => JSON.stringify(parts)).filter((key) => !old.has(key)),
+      ...keysOf(cutBefore.slice(0, asked + 1)),
+    ]);
     for (;;) {
       const done = new Map(before.flat().map(({ key, from, lines }) => [key, from + lines]));
       left = [...items].flatMap(([key, el]) => {
@@ -385,6 +394,7 @@ function fitSteps(
         const lines = Math.max(1, Math.round(el.offsetHeight / line)) - from;
         return lines > 0 ? [{ key, from, lines }] : [];
       });
+      left.sort((a, b) => Number(sooner.has(b.key)) - Number(sooner.has(a.key)));
       if (left.length > 0 || before.length === 0) break;
       before = before.slice(0, -1);
     }

@@ -95,6 +95,17 @@ async function mount(view: WayfindingScreenView, width = 1920, height = 1080, fo
 }
 
 const box = (el: Element | null | undefined) => el?.getBoundingClientRect() ?? new DOMRect();
+/** Where the lowest of its words end: a row has room of its own under them. */
+const footOfWords = (el: Element | null | undefined): number => {
+  const range = document.createRange();
+  const texts = el ? document.createTreeWalker(el, NodeFilter.SHOW_TEXT) : null;
+  let foot = Number.NEGATIVE_INFINITY;
+  while (texts?.nextNode()) {
+    range.selectNodeContents(texts.currentNode);
+    foot = Math.max(foot, range.getBoundingClientRect().bottom);
+  }
+  return foot;
+};
 
 describe('the line about closed paths', () => {
   it('is not there until the player says so, and goes when it says so no more', async () => {
@@ -147,7 +158,8 @@ describe('the line about closed paths', () => {
       expect(host.textContent).toContain('No step-free route');
       const list = all('row')[0]?.parentElement;
       expect(box(line).bottom).toBeLessThanOrEqual(box(list).top + 0.5);
-      expect(box(all('row')[0]).bottom).toBeLessThanOrEqual(box(list).bottom + 0.5);
+      // The list is measured in whole pixels, so a part of one of the row's own room can pass it.
+      expect(footOfWords(all('row')[0])).toBeLessThanOrEqual(box(list).bottom);
       expect(list?.scrollHeight).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
       // Everything of the directory is inside it, and the code is as large as it was.
       const panel = box(all('directory')[0]);
