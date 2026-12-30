@@ -378,23 +378,28 @@ function fitSteps(
     const read = told ? (known?.pages.slice(0, asked) ?? []) : [];
     before = read.filter((page) => page.some(({ key }) => items.has(key)));
     at = asked - (read.length - before.length);
-    // First what is new, then what this page held when it was read, then the rest: a sentence that
-    // came on a later page is said there and on the first page, and hides no page between them.
-    const cutBefore = asked > 0 ? (known?.pages ?? []) : [];
+    // The first page says all in its order. After pages that were read what is new comes first, and
+    // the rest keeps the order it had. So a sentence that came on a later page is said there and on
+    // the first page, hides no page between them, and a page drawn again is the same.
+    const last = behind.map((parts) => JSON.stringify(parts));
+    const cutBefore = before.length > 0 ? (known?.pages ?? []) : [];
     const keysOf = (some: typeof cutBefore) => some.flatMap((page) => page.map(({ key }) => key));
-    const old = new Set(keysOf(cutBefore));
-    const sooner = new Set([
-      ...front.map((parts) => JSON.stringify(parts)).filter((key) => !old.has(key)),
-      ...keysOf(cutBefore.slice(0, asked + 1)),
-    ]);
+    const old = keysOf(cutBefore);
+    const order = [
+      ...front.map((parts) => JSON.stringify(parts)).filter((key) => !old.includes(key)),
+      ...keysOf(cutBefore.slice(asked)),
+      ...items.keys(),
+    ];
+    const inOrder = new Set([...order.filter((key) => !last.includes(key)), ...last]);
     for (;;) {
       const done = new Map(before.flat().map(({ key, from, lines }) => [key, from + lines]));
-      left = [...items].flatMap(([key, el]) => {
+      left = [...inOrder].flatMap((key) => {
+        const el = items.get(key);
+        if (el === undefined) return [];
         const from = done.get(key) ?? 0;
         const lines = Math.max(1, Math.round(el.offsetHeight / line)) - from;
         return lines > 0 ? [{ key, from, lines }] : [];
       });
-      left.sort((a, b) => Number(sooner.has(b.key)) - Number(sooner.has(a.key)));
       if (left.length > 0 || before.length === 0) break;
       before = before.slice(0, -1);
     }

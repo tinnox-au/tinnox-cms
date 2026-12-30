@@ -802,7 +802,7 @@ describe('a closure that moves the buttons under a visitor, by engine, driver an
 
   it.each(Object.entries(FACES))(
     'takes no press where a button was, 300 ms after the change, and takes the next, in %s',
-    async (_, font) => {
+    async (family, font) => {
       const at = await onRoute(font);
       const before = at.middle('back');
       expect(at.part('to')?.textContent).toBe('Yard house');
@@ -817,7 +817,12 @@ describe('a closure that moves the buttons under a visitor, by engine, driver an
       expect(at.root.textContent).toBe(shown);
       at.tap(KIOSK_CHANGE_GAP_MS, at.middle('steps-next'));
       expect(at.root.textContent).not.toContain('This route has changed.');
-      // On that page or, in the wider face, on the next: why it has.
+      // On the first page why it has or, in the wider face, on the next: there the first page
+      // said nothing else, and counts no more.
+      if (family === 'Liberation') {
+        expect(shown).toContain('This route leads to another one.');
+        expect(at.part('steps-previous')).not.toBeNull();
+      }
       const read = [shown, at.root.textContent];
       while (at.part('steps-next') !== null) {
         at.tap(KIOSK_CHANGE_GAP_MS, at.middle('steps-next'));

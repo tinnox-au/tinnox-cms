@@ -2590,8 +2590,10 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
               };
               const today = longest(null);
               expect(today).toBeGreaterThan(1);
-              // Over two levels and with no "Avoid steps" there is too little to give way for all.
-              const short = levels === 2 && n === 2 ? 1 : 0;
+              // Over two levels and with no "Avoid steps" there is too little to give way for all,
+              // but on the panels with the most room.
+              const roomy = /^(32 in portrait|43|55)/.test(panel.name);
+              const short = levels === 2 && n === 2 && !roomy ? 1 : 0;
               for (const notice of NOTICES) {
                 expect(
                   longest(notice),
@@ -2814,6 +2816,9 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
               expect.arrayContaining(kept.filter((each) => !each.startsWith(CLEARS))),
             );
             expect(again.flat()[0]).toBe(kept[0]);
+            // The first page was cut again for its room: it holds no less than on a new route.
+            m.drawing.update({ ...other, ...onPage(0, { ...LINE }) }, notice);
+            expect(again[0]?.length).toBeGreaterThanOrEqual(linesOf(m).length);
             m.drawing.dispose();
             m.host.remove();
           }
@@ -2867,16 +2872,16 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
           }
           // The page that shows is drawn again, and the visitor goes on from there.
           pages.pop();
-          const redraw = () => m.drawing.update({ ...then, ...onPage(at, line) }, thenNotice);
-          redraw();
+          m.drawing.update({ ...then, ...onPage(at, line) }, thenNotice);
           pages.push(linesOf(m));
           if (news !== null) {
             const heard = [...beside(m), ...linesOf(m).map((each) => each.split(' #')[0])];
             expect(heard, `on page ${String(at)}`).toContain(news);
           }
           expectLine(m, thenNotice);
-          // Drawn once more, as for the warning, it is the same.
-          redraw();
+          // Drawn once more, for the warning, it is the same.
+          const view = { ...then, ...onPage(at, line), warning: warningOf() };
+          m.drawing.update(view, thenNotice);
           expect(linesOf(m)).toEqual(pages.at(-1));
           for (let page = at + 1; has(m, 'steps-next'); page += 1) {
             m.drawing.update({ ...then, ...onPage(page, line) }, thenNotice);
@@ -3115,6 +3120,66 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
           () => 'some_closed',
         );
         expectWhole(again);
+        m.drawing.dispose();
+        m.host.remove();
+      }
+    },
+  );
+
+  // Short visits, one after the other: what is closed changes on each page in turn, the visitor
+  // goes back a page or none, and it changes there again.
+  it.each([PAGED[0]!, PANEL])(
+    'says what is new on the page being read, all on the page that has become the first, and the same when drawn again, on $name',
+    async (panel) => {
+      await page.viewport(panel.width, panel.height);
+      const news = passed('defibrillator');
+      const open = pastTheNearest(false, { nearest: undefined });
+      const flat = pastTheNearest(false, { ...noFlat, nearest: undefined });
+      const both = pastTheNearest(false, noFlat);
+      const says = (view: WayfindingKioskRouteView): string[] => [
+        ...(view.nearest === undefined ? [] : [news]),
+        ...(view.avoidSteps?.action === null ? [NO_FLAT] : []),
+      ];
+      const visits = [
+        [closedNow, both, flat],
+        [open, flat, both],
+        [open, closedNow, both],
+        [both, closedNow, closedNow],
+      ] as const;
+      for (const [family, font] of Object.entries(FONTS)) {
+        const m = await mount([restOf()], { panel, font });
+        for (const count of [1, 2, 3]) {
+          for (const [n, [from, then, last]] of visits.entries()) {
+            for (const [came, back] of [0, 1, 2, 3, 4, 5].flatMap((at) => [
+              [at, 0] as const,
+              [at, 1] as const,
+            ])) {
+              const line = { ...LINE };
+              const at = (view: WayfindingKioskRouteView, was: typeof view, nth: number): void => {
+                const what = `${family}, ${String(count)} steps, visit ${String(n)}, ${String(came)}, ${String(back)}, page ${String(nth)}`;
+                const drawn = { ...view, ...onPage(nth, line, count) };
+                m.drawing.update(drawn, 'some_closed');
+                const lines = linesOf(m);
+                const isFirst = !has(m, 'steps-previous');
+                const due = says(view).find((words) => isFirst || !says(was).includes(words));
+                if (due !== undefined) expect([...lines, ...beside(m)].join(), what).toContain(due);
+                const order = lines.map((each) =>
+                  [TO_ANOTHER, CLEARS].indexOf(each.split(' #')[0]!),
+                );
+                expect(order, what).toEqual([...order].sort());
+                m.drawing.update({ ...drawn, warning: warningOf() }, 'some_closed');
+                expect(linesOf(m), `${what}, drawn again`).toEqual(lines);
+              };
+              let nth = 0;
+              at(from, from, nth);
+              while (nth < came && has(m, 'steps-next')) at(from, from, (nth += 1));
+              if (nth < came) break;
+              at(then, from, nth);
+              if (back === 1 && has(m, 'steps-previous')) at(then, then, (nth -= 1));
+              at(last, then, nth);
+            }
+          }
+        }
         m.drawing.dispose();
         m.host.remove();
       }
