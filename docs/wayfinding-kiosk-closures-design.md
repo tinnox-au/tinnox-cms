@@ -1,8 +1,8 @@
 # Wayfinding: screens and kiosks learn of closures (design note, CMS-168)
 
-Status: **PROPOSED**, 30 December 2026. Nothing in it is decided and nothing is built. Board card CMS-168. It works out option (c) of `docs/wayfinding-plan.md` section 14.42.
+Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`docs/decisions-2026-11.md`). The build steps of section 12 say what is built. Board card CMS-168. It works out option (c) of `docs/wayfinding-plan.md` section 14.42.
 
-**Michael: sections 1 and 2 are enough to decide. The rest is for the builder.**
+**Sections 1 and 2 are for the owner. The rest is for the builder.**
 
 ## 1. For the owner: what this does
 
@@ -25,13 +25,22 @@ Status: **PROPOSED**, 30 December 2026. Nothing in it is decided and nothing is 
 
 **Touch stays off at customer sites** until this release is on the kiosk, the kiosk remembers closures over its nightly restart (Q4), its speed on the device is measured and good enough, and the plan's other conditions are met.
 
-## 2. Questions for Michael
+## 2. Michael's answers
 
-Q5 and Q6 are now part of Q1. The other numbers are as first sent.
+**Accepted by Michael, 30 December 2026.** The directing session asked "Accept all eight recommendations for the kiosk closure check?" and he answered "Accept all". So the column "Recommended" is what holds. What he was shown, in plain words:
+
+1. A closure reaches every screen with a map without a push. After a publish those screens say that they may not know about closed paths, until they are pushed (Q1, with Q5 and Q6 of the first draft).
+2. Our server decides start and end (Q2).
+3. No answer: the kiosk keeps giving routes, and warns after 2 minutes, at once without a network (Q3).
+4. Closures are remembered over an offline restart, and this is ready before touch at a customer site (Q4).
+5. The way to the nearest defibrillator is closed: the kiosk says so, still shows where it is, and guides to the next (Q9).
+6. Both limits are accepted, with a review by 30 March 2027 at the latest (Q7).
+7. Deleting a map with closures stays allowed, after a warning that names the affected screens. A closure that has not started never starts (Q8).
+8. "The session may measure speed on your test Raspberry Pi." (step 0)
 
 | | Question | Recommended | What it costs |
 |---|---|---|---|
-| Q1 | May closures change every screen with a map without a push, screens without touch too? The rule (DEC-33, still marked as proposed) is that only a push changes a screen. (7) | **Yes**, for routes, times, arrows, emergency places and the lines about closures. Nothing else | An Editor's closure reaches every such screen within about a minute. After every publish, even of a corrected name, these screens say that they may not know, until they are pushed. Screens in a browser take all this at their next reload, devices with the release |
+| Q1 | May closures change every screen with a map without a push, screens without touch too? The rule (DEC-33) is that only a push changes a screen. (7) | **Yes**, for routes, times, arrows, emergency places and the lines about closures. Nothing else | An Editor's closure reaches every such screen within about a minute. After every publish, even of a corrected name, these screens say that they may not know, until they are pushed. Screens in a browser take all this at their next reload, devices with the release |
 | Q2 | Who decides whether a closure has started or ended? (5.3) | **Our server, at each answer** | Without a connection, a planned closure does not start, and one that ends stays closed: for a person who cannot use steps, perhaps no way at all |
 | Q3 | What does a kiosk do without an answer? (5.2) | **Go on, and say so:** at once when the device has no network, otherwise after 2 minutes | A route may lead to a closed place, for up to 2 minutes without a warning |
 | Q4 | Must a kiosk remember closures over a restart without a connection? Every kiosk page restarts at 03:30. (5.1) | **Yes, in the memory of the device's own program,** before touch at a customer site | One more build step. A power cut, or a restart of the device or of that program, still forgets them |
@@ -161,7 +170,7 @@ They draw no route, but their directory gives each place a walking time, a step-
 | A reference used again for another path | The kiosk closes the path that has it now, as the phone does, and cannot tell. Before a push this can happen on any older map; on the published one only when a member accepted that closure at the publish, where the dialog tells them to end it (14.42) |
 | A push between two answers | The player asks when the new content arrives, normally before it is shown. If there is no answer yet, the rule of 5.2 applies |
 | The map is withdrawn, or wayfinding is switched off | The screen still shows the map until a push, so the answer goes on, with `kept` false: the line "may not know" shows, also when nothing is closed. Closures can be ended, and new ones cannot be added, as today |
-| The map is deleted | The same, but nobody can end its closures any more. Recommended (Q8): the deletion stays allowed, and the dialog says it with numbers (section 11). A closure that had not started at the deletion never starts: without that rule one could begin up to 180 days later and last 180 more. The other way, refusing the deletion while the content of a screen holds the map, leads staff to end a closure that is still true, just to be able to delete |
+| The map is deleted | The same, but nobody can end its closures any more. Decided (Q8): the deletion stays allowed, and the dialog says it with numbers (section 11). A closure that had not started at the deletion never starts: without that rule one could begin up to 180 days later and last 180 more. The other way, refusing the deletion while the content of a screen holds the map, leads staff to end a closure that is still true, just to be able to delete |
 | An older player, a newer server | It never asks. Nothing changes |
 | A newer player, an older server | No answer. Routes go on, with the line |
 | An answer that cannot be read or worked out | Counts as no answer. It never counts as "nothing is closed" |
@@ -171,7 +180,7 @@ They draw no route, but their directory gives each place a walking time, a step-
 | Thing | Needed? | In the plan? |
 |---|---|---|
 | Device route `GET /player/closures` | Yes | Yes, option (c) of 14.42 |
-| An exception to DEC-33 | Yes, recorded as a new decision, also for screens without touch | Named there as open (Q1) |
+| An exception to DEC-33 | Yes, DEC-62, also for screens without touch | Named there as open (Q1) |
 | Database migration, grant, `sec.*` function | No. The runtime role may already read all these tables | - |
 | Manifest field, heartbeat field | No | - |
 | Stored data on the device | No. The supervisor's memory and one address inside the device | Open point of 14.42 (Q4) |

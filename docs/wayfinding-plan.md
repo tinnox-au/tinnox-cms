@@ -1789,6 +1789,8 @@ IMDF asks for a venue's category and address, which a map does not hold, so the 
 
 **Decided by Michael**, 24 December 2026, through the directing session ("Accept all" to its ten recommendations): on touch kiosks the portal says plainly that screens do not know closures and to put up a sign, which is (a), as built; an automatic check comes later as its own work, before any customer gets a touch kiosk.
 
+**Decided by Michael**, 30 December 2026 ("Accept all"): (c), for screens with and without touch, as DEC-62; the design and its answers are in `docs/wayfinding-kiosk-closures-design.md`, which also settles the three things below.
+
 (c) leaves three things to decide: whether the last answer must survive a restart with no network (it then has to be stored on the device, or a kiosk that restarts offline knows no closure); what a kiosk does when its answer is old (goes on drawing routes, says that closures may be missing, or stops drawing routes); and the device's clock, by which each closure starts and ends, and which can be wrong.
 
 **Tests.** The effect and its bounds (`wayfinding-closure-effect.test.ts`) and the reach it rests on, held to the route finder's own answers by a property test; the contracts; the migration, with what each grant does not allow; the routes and seven races against a real database; the registers of roles, licence, audit failure and cross-organisation ids; the portal's card and dialogs, the held-save table and the accessibility scans; the phone's sentence; and end to end, an Editor closes Lift A, a phone is routed by Lift B, and by Lift A again after "End now" (`tests/e2e/27-wayfinding-journey.spec.ts`).
