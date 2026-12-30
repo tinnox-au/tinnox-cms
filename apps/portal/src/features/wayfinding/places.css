@@ -75,6 +75,50 @@
   color: var(--ink);
 }
 
+/* Keep the list short enough to see the picture, with the details beside it when they fit. */
+.tx-places-outlines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: var(--s-3);
+  overflow-wrap: anywhere;
+}
+
+.tx-places-outlines__search {
+  flex: 1 1 15rem;
+  max-inline-size: 320px;
+}
+
+.tx-places-outlines .tx-places-list__rows {
+  max-block-size: 176px;
+  padding: var(--s-1);
+}
+
+.tx-places-outlines .tx-places-list__row {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tx-places-outlines__choice {
+  align-items: start;
+  min-block-size: 4lh;
+}
+
+.tx-places-outlines__choice [role='status'] {
+  flex: 1 1 11rem;
+}
+
+@media (max-width: 599px) {
+  .tx-places-outlines .tx-places-list__rows {
+    max-block-size: 120px;
+  }
+
+  .tx-places-outlines__choice {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--s-3);
+  }
+}
+
 /* ---------- The picture ---------- */
 
 .tx-places-picture {
