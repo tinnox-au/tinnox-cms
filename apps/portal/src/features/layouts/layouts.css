@@ -325,9 +325,20 @@
   min-block-size: 36px;
 }
 
-/* Two lines, one per check, kept for a warning that comes and goes with the edges. */
+/* Two lines, one per check, and a button under them, kept for what comes and goes with the edges. */
 .tx-layout-zone__checks {
-  min-block-size: 36px;
+  min-block-size: 72px;
+}
+
+/* In a narrow zone the names wrap: two lines have room beside one check. */
+.tx-layout-zone__offer.tx-button {
+  block-size: auto;
+  min-block-size: var(--_h);
+  margin-block-start: 4px;
+  padding-block: 4px;
+  text-align: start;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 .tx-layout-zone__size {
@@ -386,10 +397,15 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+/* A long screen name in "Preview on" is cut before it widens the card. */
+.tx-layout-preview-card .tx-card__actions {
+  min-inline-size: 0;
+}
+
 .tx-layout-preview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--s-4);
   min-inline-size: 0;
 }
@@ -467,8 +483,8 @@
  * From 1100 px, in a window tall enough for the whole card, the preview stays in view beside the
  * details and the zones while their fields are used; in a lower window it keeps its place between
  * them (.tx-editor). The frame takes the height that is left by the header (101 px with the gap
- * under it), the card's other parts at their tallest (384 px), the page's end (56 px) and the strip
- * above the header, so no part of the card is cut off, whatever the shape.
+ * under it), the card's other parts at their tallest (300 px, its own header on one line), the page's
+ * end (56 px) and the strip above the header, so no part of the card is cut off, whatever the shape.
  */
 @media (min-width: 1100px) and (min-height: 720px) {
   .tx-editor.tx-layout-editor__columns {
@@ -488,115 +504,17 @@
     align-self: start;
   }
 
+  .tx-layout-preview-card .tx-card__header {
+    flex-wrap: nowrap;
+  }
+
+  /* Only "Preview on" gives way to a long screen name, not the title. */
+  .tx-layout-preview-card .tx-card__heading {
+    flex: none;
+  }
+
   .tx-layout-preview .tx-screen-detail-stage--xl {
-    --tx-screen-detail-frame-max: min(360px, calc(100vh - 544px - var(--tx-notice-h, 0px)));
-  }
-}
-
-/*
- * A zone in the preview: an outline placed in the content area of the frame from its pixel
- * rectangle, with the faint tint of canvasDiagram.css, so the bare panel is a part no zone covers.
- * The label is light on the dark panel in both themes (as canvasDiagram.css).
- */
-.tx-layout-preview__zone,
-.tx-layout-preview__handles,
-.tx-layout-preview__grip {
-  --tx-zone-ink: var(--surface);
-}
-
-.tx-layout-preview__zone {
-  position: absolute;
-  inset-block-start: var(--tx-zone-top);
-  inset-inline-start: var(--tx-zone-left);
-  display: grid;
-  place-items: center;
-  inline-size: var(--tx-zone-width);
-  block-size: var(--tx-zone-height);
-  overflow: hidden;
-  outline: 1px dashed var(--tx-canvas-mark);
-  outline-offset: -1px;
-  background-color: color-mix(in srgb, var(--tx-canvas-mark) 26%, transparent);
-  color: var(--tx-zone-ink);
-  container-type: size;
-  isolation: isolate;
-}
-
-/*
- * The playlist's first thumbnail, behind the label and inside the outline, which so keeps the panel
- * under it whatever the picture shows. The zone takes every press, so a picture starts no drag of
- * its own. One that fails leaves the zone's own tint.
- */
-.tx-shared-mosaic.tx-layout-preview__picture {
-  position: absolute;
-  inset: 3px;
-  z-index: -1;
-  inline-size: auto;
-  aspect-ratio: auto;
-  border-radius: 0;
-  background: none;
-  pointer-events: none;
-}
-
-.tx-layout-preview__picture .tx-thumb {
-  background: none;
-}
-
-/* The bars beside a whole picture are the unlit panel, as on the screen. */
-.tx-shared-mosaic.tx-layout-preview__picture .tx-thumb--contain[data-state='loaded'] {
-  background: var(--tx-canvas-fill);
-}
-
-/* The hatch shows through. */
-.tx-layout-preview__zone[data-small] .tx-layout-preview__picture {
-  opacity: 0.4;
-}
-
-/* An upper zone's picture would veil the label and the edge of the zone under it. */
-.tx-layout-preview__zone[data-overlaps] .tx-layout-preview__picture {
-  visibility: hidden;
-}
-
-/* A cut "Zone 2: Opening hours" would lose the number that tells the zone from the next. */
-.tx-layout-preview__short {
-  display: none;
-}
-
-@container (max-width: 79px) {
-  .tx-layout-preview__label {
-    display: none;
-  }
-
-  .tx-layout-preview__short {
-    display: block;
-  }
-}
-
-/* A zone too thin for one line of text shows its outline only; the frame's description has its size. */
-@container (max-height: 15px) {
-  .tx-layout-preview__label,
-  .tx-layout-preview__short,
-  .tx-shared-mosaic.tx-layout-preview__picture {
-    display: none;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .tx-layout-preview__zone,
-  .tx-layout-preview__handles,
-  .tx-layout-preview__grip {
-    --tx-zone-ink: var(--ink);
-  }
-}
-
-/* A contrast theme would paint a zone and a gap alike, so a zone tints itself from its colours. */
-@media (forced-colors: active) {
-  .tx-layout-preview__zone,
-  .tx-layout-preview__grip {
-    --tx-zone-ink: CanvasText;
-    --tx-canvas-mark: GrayText;
-    --tx-canvas-fill: Canvas;
-
-    forced-color-adjust: none;
+    --tx-screen-detail-frame-max: min(360px, calc(100vh - 460px - var(--tx-notice-h, 0px)));
   }
 }
 
@@ -655,8 +573,18 @@
   );
 }
 
+/* The hatch shows through. */
+.tx-layout-preview__zone[data-small] .tx-layout-preview__picture {
+  opacity: 0.4;
+}
+
 .tx-layout-preview__zone[data-overlaps] {
   background-color: color-mix(in srgb, var(--danger) 35%, transparent);
+}
+
+/* An upper zone's picture would veil the label and the edge of the zone under it. */
+.tx-layout-preview__zone[data-overlaps] .tx-layout-preview__picture {
+  visibility: hidden;
 }
 
 /*
@@ -779,26 +707,6 @@
 
 .tx-layout-preview__grip:is([data-aimed], :focus-visible):is([data-part='x'], [data-part='y']) {
   box-shadow: inset 0 0 0 2px var(--tx-canvas-fill);
-}
-
-.tx-layout-preview__label,
-.tx-layout-preview__short {
-  border-radius: var(--r-xs);
-  /* The panel's own colour, so the words read over any picture. */
-  background: var(--tx-canvas-fill);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-/* Clear of the outline at both ends. */
-.tx-layout-preview__label {
-  max-inline-size: calc(100% - 6px);
-  padding-inline: var(--s-2);
-}
-
-/* Room around it that takes none from a zone a few pixels wide. */
-.tx-layout-preview__short {
-  box-shadow: 0 0 0 2px var(--tx-canvas-fill);
 }
 
 /* ---------- Media or apps for a zone ---------- */

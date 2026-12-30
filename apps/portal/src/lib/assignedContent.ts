@@ -8,6 +8,9 @@ import { patchOf, type ChangedFields } from './patchOf.ts';
 
 export type ContentKind = 'playlist' | 'schedule' | 'layout';
 
+/** What "Assign to screens" assigns, from a list or an editor; a schedule has no such action. */
+export type AssignableKind = Exclude<ContentKind, 'schedule'>;
+
 export interface ContentRef {
   readonly kind: ContentKind;
   readonly id: string;
@@ -54,17 +57,23 @@ export function contentHref(kind: ContentKind, id: string): string {
   return `/${kind}s/${id}`;
 }
 
-/** The sentence a playlist-assign dialog adds when a screen it is about has a schedule or a layout. */
-export const CONTENT_REPLACED_NOTE =
-  'A screen that has a schedule or a layout gets this playlist instead.';
+/** The sentence an assign dialog adds when a screen it is about has content of another kind. */
+export const CONTENT_REPLACED_NOTE: Record<AssignableKind, string> = {
+  playlist: 'A screen that has a schedule or a layout gets this playlist instead.',
+  layout: 'A screen that has a playlist or a schedule gets this layout instead.',
+};
 
-/** True when any of the screens has a schedule or a layout: assigning a playlist replaces it. */
+/** What every dialog that assigns a layout says of the players. */
+export const LAYOUT_PLAYER_NOTE = 'Screens need player 0.5.0 or later to show a layout.';
+
+/** True when any of the screens has content of another kind: assigning `kind` replaces it. */
 export function anyHasOtherContent(
   displays: readonly Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>[],
+  kind: AssignableKind,
 ): boolean {
   return displays.some((display) => {
-    const kind = assignedContent(display)?.kind;
-    return kind === 'schedule' || kind === 'layout';
+    const content = assignedContent(display);
+    return content !== null && content.kind !== kind;
   });
 }
 

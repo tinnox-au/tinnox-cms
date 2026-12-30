@@ -1213,6 +1213,6 @@ Licences already paid stay and end on their own days. The offers you did not wit
 
 ### 8.14 Next release — more about each playlist in the list
 
-`docs/portal-v2/layout-canvas-editor-plan.md`, section 4.14 (CMS-258). There is no migration and no new setting, and nothing on a screen changes.
+`docs/portal-v2/layout-canvas-editor-plan.md`, section 4.14 (CMS-258), and `docs/portal-v2/stage-a.md` (CMS-257). There is no migration and no new setting, and nothing on a screen changes.
 
-- **Reload open portal tabs once** (residual EAX-10), and ask people to save their work before the release. Every playlist in the list has a new field, `previewFit`, which the portal reads strictly. In a tab from before the release the Playlists page, the playlist pickers and the layout editor say that they could not load, until it is reloaded. One reload after this release serves every section that asks for one.
+- **Reload open portal tabs once** (residual EAX-10), and ask people to save their work before the release. Every playlist in the list has two new fields, `previewFit` and `displayCount`, which the portal reads strictly. In a tab from before the release the Playlists page, the playlist pickers and the layout editor say that they could not load, until it is reloaded. One reload after this release serves every section that asks for one.

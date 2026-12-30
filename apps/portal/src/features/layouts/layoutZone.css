@@ -1,0 +1,138 @@
+/*
+ * A zone of a layout (LayoutZone.tsx) in the layout editor's preview and in the screen page's: an
+ * outline placed in the content area of the frame from its pixel rectangle, with the faint tint of
+ * canvasDiagram.css, so the bare panel is a part no zone covers. The label is light on the dark
+ * panel in both themes (as canvasDiagram.css), and so are the editor's handles and grips over it
+ * (layouts.css, which has every mark of the editor).
+ */
+.tx-layout-preview__zone,
+.tx-layout-preview__handles,
+.tx-layout-preview__grip {
+  --tx-zone-ink: var(--surface);
+}
+
+.tx-layout-preview__zone {
+  position: absolute;
+  inset-block-start: var(--tx-zone-top);
+  inset-inline-start: var(--tx-zone-left);
+  display: grid;
+  place-items: center;
+  inline-size: var(--tx-zone-width);
+  block-size: var(--tx-zone-height);
+  overflow: hidden;
+  outline: 1px dashed var(--tx-canvas-mark);
+  outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--tx-canvas-mark) 26%, transparent);
+  color: var(--tx-zone-ink);
+  container-type: size;
+  isolation: isolate;
+}
+
+/*
+ * The playlist's first thumbnail, behind the label and inside the outline, which so keeps the panel
+ * under it whatever the picture shows. The zone takes every press, so a picture starts no drag of
+ * its own. One that fails leaves the zone's own tint.
+ */
+.tx-shared-mosaic.tx-layout-preview__picture {
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  inline-size: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.tx-layout-preview__picture .tx-thumb {
+  background: none;
+}
+
+/* The bars beside a whole picture are the unlit panel, as on the screen. */
+.tx-shared-mosaic.tx-layout-preview__picture .tx-thumb--contain[data-state='loaded'] {
+  background: var(--tx-canvas-fill);
+}
+
+/* In a zone with no room for the zone's name either, its number tells it from the next. */
+.tx-layout-preview__short {
+  display: none;
+}
+
+@container (max-width: 79px) {
+  .tx-layout-preview__label {
+    display: none;
+  }
+
+  .tx-layout-preview__short {
+    display: block;
+  }
+}
+
+/* A zone too thin for one line of text shows its outline only; the frame's description has its size. */
+@container (max-height: 15px) {
+  .tx-layout-preview__label,
+  .tx-layout-preview__short,
+  .tx-shared-mosaic.tx-layout-preview__picture {
+    display: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .tx-layout-preview__zone,
+  .tx-layout-preview__handles,
+  .tx-layout-preview__grip {
+    --tx-zone-ink: var(--ink);
+  }
+}
+
+/* A contrast theme would paint a zone and a gap alike, so a zone tints itself from its colours. */
+@media (forced-colors: active) {
+  .tx-layout-preview__zone,
+  .tx-layout-preview__grip {
+    --tx-zone-ink: CanvasText;
+    --tx-canvas-mark: GrayText;
+    --tx-canvas-fill: Canvas;
+
+    forced-color-adjust: none;
+  }
+}
+
+.tx-layout-preview__label > span,
+.tx-layout-preview__short {
+  border-radius: var(--r-xs);
+  /* The panel's own colour, so the words read over any picture. */
+  background: var(--tx-canvas-fill);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/*
+ * One line, clear of the outline at both ends. A part with no room on it wraps to a line that is not
+ * seen, and every part after it. Each has its own backing, over the end of the last one's.
+ */
+.tx-layout-preview__label {
+  max-inline-size: calc(100% - 6px);
+  block-size: 16px;
+  overflow: hidden;
+  line-height: 16px;
+  text-align: center;
+}
+
+.tx-layout-preview__label > span {
+  display: inline-block;
+  padding-inline: var(--s-2);
+  vertical-align: top;
+  white-space: pre;
+}
+
+.tx-layout-preview__label > span + span {
+  margin-inline-start: calc(-1 * var(--s-2));
+  padding-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+/* Room around it that takes none from a zone a few pixels wide. */
+.tx-layout-preview__short {
+  box-shadow: 0 0 0 2px var(--tx-canvas-fill);
+}

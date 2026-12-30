@@ -15,7 +15,9 @@ import { withOrg } from '@tinnox/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   appItem,
+  assignLayout,
   assignPlaylist,
+  assignSchedule,
   auditEvents,
   createApp,
   createDisplay,
@@ -25,6 +27,7 @@ import {
   createSchedule,
   desiredPublicationId,
   imageItem,
+  layoutEvent,
   layoutZones,
   pairPlayer,
   readyImage,
@@ -56,7 +59,8 @@ describe('playlists: description, summary, duplicate and delete', () => {
   let bob: Operator;
 
   beforeAll(async () => {
-    t = await startTestApp();
+    // An event may show a layout, which is one way a screen has a playlist.
+    t = await startTestApp({ MANIFEST_V8_ENABLED: 'true', MANIFEST_V9_ENABLED: 'true' });
     orgA = await createOrg('Playlists A');
     orgB = await createOrg('Playlists B');
     alice = await signIn(t, orgA);
@@ -221,6 +225,85 @@ describe('playlists: description, summary, duplicate and delete', () => {
         previewFit: null,
         assignedDisplayCount: 0,
       });
+    });
+
+    it('counts each screen that has the playlist itself, through its schedule or through its layout', async () => {
+      const org = await createOrg('Playlist screens');
+      const carol = await signIn(t, org);
+      const other = await createPlaylist(carol, 'Other');
+      const direct = await createPlaylist(carol, 'Assigned itself');
+      const byDefault = await createPlaylist(carol, 'Default of a schedule');
+      const byEvent = await createPlaylist(carol, 'In an event');
+      const byLayout = await createPlaylist(carol, 'Second zone of a layout');
+      const byLayoutEvent = await createPlaylist(carol, 'In a layout an event shows');
+      const everyWay = await createPlaylist(carol, 'Every way');
+      const unused = await createPlaylist(carol, 'In a schedule and a layout no screen has');
+
+      const layout = await createLayout(carol, 'Assigned', layoutZones(other, byLayout));
+      const shown = await createLayout(
+        carol,
+        'Shown by an event',
+        layoutZones(other, byLayoutEvent),
+      );
+      const twice = await createLayout(carol, 'Twice', layoutZones(everyWay, everyWay));
+      const week = await createSchedule(carol, 'Week', byDefault, [
+        scheduleEvent(byEvent, '08:00', '10:00'),
+        layoutEvent(shown.id, '10:00', '12:00'),
+      ]);
+      // One screen has it as the default, in two events and in both zones of a layout: once.
+      const all = await createSchedule(carol, 'All', everyWay, [
+        scheduleEvent(everyWay, '08:00', '10:00'),
+        scheduleEvent(everyWay, '10:00', '12:00'),
+        layoutEvent(twice.id, '12:00', '14:00'),
+      ]);
+      await createLayout(carol, 'On no screen', layoutZones(unused, unused));
+      await createSchedule(carol, 'On no screen', unused, [scheduleEvent(unused)]);
+
+      const screen = async (name: string) => (await createDisplay(carol, org, name)).id;
+      await assignPlaylist(carol, await screen('One'), direct);
+      await assignPlaylist(carol, await screen('Two'), everyWay);
+      await assignSchedule(carol, await screen('Three'), week.id);
+      await assignSchedule(carol, await screen('Four'), week.id);
+      await assignSchedule(carol, await screen('Five'), all.id);
+      await assignLayout(carol, await screen('Six'), layout.id);
+      await assignLayout(carol, await screen('Seven'), twice.id);
+      await screen('Nothing assigned');
+
+      const counts = async (operator: Operator) =>
+        Object.fromEntries(
+          (await summaries(operator)).map((item) => [
+            item.id,
+            [item.assignedDisplayCount, item.displayCount],
+          ]),
+        );
+      const expected = {
+        [other]: [0, 3],
+        [direct]: [1, 1],
+        [byDefault]: [0, 2],
+        [byEvent]: [0, 2],
+        [byLayout]: [0, 1],
+        [byLayoutEvent]: [0, 2],
+        [everyWay]: [1, 3],
+        [unused]: [0, 0],
+      };
+      expect(await counts(carol)).toEqual(expected);
+
+      // Another organisation's screens are in its own counts only.
+      const elsewhere = await createOrg('Playlist screens elsewhere');
+      const dave = await signIn(t, elsewhere);
+      const theirs = await createPlaylist(dave, 'Assigned itself');
+      const zoned = await createLayout(dave, 'Assigned', layoutZones(theirs, theirs));
+      const planned = await createSchedule(dave, 'Week', theirs, [layoutEvent(zoned.id)]);
+      const [first, second, third] = [
+        await createDisplay(dave, elsewhere, 'One'),
+        await createDisplay(dave, elsewhere, 'Two'),
+        await createDisplay(dave, elsewhere, 'Three'),
+      ];
+      await assignPlaylist(dave, first.id, theirs);
+      await assignLayout(dave, second.id, zoned.id);
+      await assignSchedule(dave, third.id, planned.id);
+      expect(await counts(dave)).toEqual({ [theirs]: [1, 3] });
+      expect(await counts(carol)).toEqual(expected);
     });
 
     it('counts a video that is still being checked as zero length', async () => {

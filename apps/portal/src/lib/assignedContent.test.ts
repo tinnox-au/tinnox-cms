@@ -95,17 +95,25 @@ describe('contentHref and labels', () => {
 });
 
 describe('anyHasOtherContent', () => {
-  it('is true when any screen has a schedule or a layout', () => {
-    expect(anyHasOtherContent([])).toBe(false);
-    expect(anyHasOtherContent([NOTHING, { ...NOTHING, assignedPlaylist: PLAYLIST }])).toBe(false);
-    expect(anyHasOtherContent([NOTHING, { ...NOTHING, assignedSchedule: SCHEDULE }])).toBe(true);
-    expect(anyHasOtherContent([{ ...NOTHING, assignedLayout: LAYOUT }, NOTHING])).toBe(true);
+  const withPlaylist: Assigned = { ...NOTHING, assignedPlaylist: PLAYLIST };
+  const withSchedule: Assigned = { ...NOTHING, assignedSchedule: SCHEDULE };
+  const withLayout: Assigned = { ...NOTHING, assignedLayout: LAYOUT };
+
+  it('is true when any screen has content of another kind than the one to assign', () => {
+    expect(anyHasOtherContent([], 'playlist')).toBe(false);
+    expect(anyHasOtherContent([NOTHING, withPlaylist], 'playlist')).toBe(false);
+    expect(anyHasOtherContent([NOTHING, withSchedule], 'playlist')).toBe(true);
+    expect(anyHasOtherContent([withLayout, NOTHING], 'playlist')).toBe(true);
+    expect(anyHasOtherContent([NOTHING, withLayout], 'layout')).toBe(false);
+    expect(anyHasOtherContent([NOTHING, withPlaylist], 'layout')).toBe(true);
+    expect(anyHasOtherContent([withSchedule, NOTHING], 'layout')).toBe(true);
   });
 
-  it('says what assigning a playlist does to them', () => {
-    expect(CONTENT_REPLACED_NOTE).toBe(
-      'A screen that has a schedule or a layout gets this playlist instead.',
-    );
+  it('says what assigning does to them', () => {
+    expect(CONTENT_REPLACED_NOTE).toEqual({
+      playlist: 'A screen that has a schedule or a layout gets this playlist instead.',
+      layout: 'A screen that has a playlist or a schedule gets this layout instead.',
+    });
   });
 });
 

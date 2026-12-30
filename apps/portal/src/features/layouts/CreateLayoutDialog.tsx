@@ -8,6 +8,8 @@ import { createdWords } from '../../lib/writeFailure.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import {
+  BAND_SHAPE_HINT,
+  hasBand,
   STARTING_SHAPE_HINT,
   STARTING_SHAPES,
   startingZones,
@@ -240,7 +242,15 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
             </Field>
             <FieldGroup
               legend="Starting shape"
-              hint={STARTING_SHAPE_HINT}
+              hint={
+                // Unseen it holds its room, as an unused slot below does.
+                <>
+                  {STARTING_SHAPE_HINT}{' '}
+                  <span className={hasBand(shape) ? undefined : 'tx-layout-create__held'}>
+                    {BAND_SHAPE_HINT}
+                  </span>
+                </>
+              }
               className="tx-layout-create__shapes"
             >
               {STARTING_SHAPES.map((option) => (

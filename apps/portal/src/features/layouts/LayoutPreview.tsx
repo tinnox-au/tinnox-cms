@@ -5,6 +5,7 @@ import type { PreviewShapeOption } from '../../lib/apps.ts';
 import { guidanceText, LAYOUT_CANVAS_HINT, LAYOUT_CANVAS_PAUSED } from '../../lib/guidance.ts';
 import {
   canMove,
+  cssPercent,
   edgeOf,
   handleHitBoxes,
   leastSizeHeld,
@@ -18,24 +19,20 @@ import {
   contentArea,
   sidePixels,
   ZONE_GAP_NOTE,
+  zoneLabelParts,
   zoneSizeSentence,
   zoneTitle,
   type EdgePixels,
   type ZoneSize,
 } from '../../lib/layouts.ts';
-import { shownFit } from '../../lib/playlistPreview.ts';
-import { Card, CardHeader, cssVars, cx, Field, Icon, Select, Truncate } from '../../ui/index.ts';
+import { Card, CardHeader, cssVars, Icon, Select, Truncate } from '../../ui/index.ts';
 import { TriangleExclamationPoint } from '../../ui/icons.ts';
 import { useMediaQuery } from '../../shell/useMediaQuery.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
-import { PlaylistMosaic } from '../shared/index.ts';
+import { LayoutZone } from './LayoutZone.tsx';
 import type { ZoneDrag } from './useZoneDrag.ts';
 import { gripId, type ZoneNudge } from './useZoneNudge.ts';
 import './layouts.css';
-
-function percent(part: number, whole: number): string {
-  return `${String((part / whole) * 100)}%`;
-}
 
 export interface LayoutPreviewProps {
   /** One per zone (`draftBoxes`): its box, or null while its edges do not read. */
@@ -62,7 +59,7 @@ export interface LayoutPreviewProps {
   readonly pixels: EdgePixels;
   /** A part of the screen is in no zone (`leavesGap`). */
   readonly gap: boolean;
-  /** In the card's header: Undo and Redo for an editor. */
+  /** In the card's header, before "Preview on": Undo and Redo for an editor. */
   readonly actions?: ReactNode;
   /** The reader may change the layout: the canvas marks and hint show. */
   readonly editable: boolean;
@@ -151,10 +148,10 @@ function Grips({
         data-testid={`layout-preview-grip-${gripId(grip)}`}
         onFocus={onFocus}
         style={cssVars({
-          '--tx-zone-left': percent(box.x, LAYOUT_UNITS),
-          '--tx-zone-top': percent(box.y, LAYOUT_UNITS),
-          '--tx-zone-width': percent(box.width, LAYOUT_UNITS),
-          '--tx-zone-height': percent(box.height, LAYOUT_UNITS),
+          '--tx-zone-left': cssPercent(box.x, LAYOUT_UNITS),
+          '--tx-zone-top': cssPercent(box.y, LAYOUT_UNITS),
+          '--tx-zone-width': cssPercent(box.width, LAYOUT_UNITS),
+          '--tx-zone-height': cssPercent(box.height, LAYOUT_UNITS),
         })}
       />
     );
@@ -212,8 +209,8 @@ function ZoneReadout({
  * rounds as the player does; the others are left out and keep their index. The frame is a
  * picture: its accessible description gives the pixel sizes, the overlaps and a part no zone
  * covers, which a line under the frame says too, and a zone under 16 px is named in a warning,
- * never shown by colour alone. Behind its label a zone shows the first picture of its playlist, as
- * the chosen screen fits it (`shownFit`): decoration, and not playback.
+ * never shown by colour alone. `LayoutZone` draws a zone, with the first picture of its playlist as
+ * the chosen screen fits it: decoration, and not playback.
  * For an editor (plan slice 2) the selected zone is outlined solid,
  * and its handles sit on its inner edges in an overlay over it; a press drags an edge, or the zone
  * where it has room, or onto another to swap the two where it has none; `ZoneReadout` gives its
@@ -263,13 +260,17 @@ export function LayoutPreview({
 
   return (
     <Card as="section" className="tx-layout-preview-card" aria-labelledby={titleId}>
-      <CardHeader id={titleId} title="Preview" size="title" actions={actions} />
-      <div className="tx-layout-preview">
-        <Field label="Preview on">
-          {(control) => (
+      <CardHeader
+        id={titleId}
+        title="Preview"
+        size="title"
+        actions={
+          <>
+            {actions}
+            {/* On the title's line: a line of its own would take its height from the canvas. */}
             <Select
-              {...control}
-              width="md"
+              size="sm"
+              aria-label="Preview on"
               value={option?.value ?? 'landscape'}
               data-testid="layout-preview-shape"
               onChange={(event) => {
@@ -282,8 +283,10 @@ export function LayoutPreview({
                 </option>
               ))}
             </Select>
-          )}
-        </Field>
+          </>
+        }
+      />
+      <div className="tx-layout-preview">
         <div
           className="tx-layout-preview__canvas"
           {...(keys !== undefined && {
@@ -309,20 +312,23 @@ export function LayoutPreview({
             {area !== null &&
               sizes.map((size, index) => {
                 if (size === undefined) return null;
-                const { rect } = size;
                 const playlistId = playlistIds[index] ?? '';
                 const name =
                   playlistId === ''
                     ? 'no playlist chosen'
                     : (playlistNames.get(playlistId) ?? 'Unknown playlist');
-                const playlist = playlists.find(({ id }) => id === playlistId);
                 return (
-                  <div
+                  <LayoutZone
                     key={index}
-                    className={cx(
-                      'tx-layout-preview__zone',
-                      pointer !== undefined && 'tx-layout-preview__zone--editing',
-                    )}
+                    index={index}
+                    area={area}
+                    rect={size.rect}
+                    words={zoneLabelParts(labels[index] ?? '', names[index] ?? '', name)}
+                    playlist={playlists.find(({ id }) => id === playlistId)}
+                    screen={option}
+                    className={
+                      pointer === undefined ? undefined : 'tx-layout-preview__zone--editing'
+                    }
                     data-testid={`layout-preview-zone-${String(index)}`}
                     data-selected={index === selected || undefined}
                     // Visual extras: the size line of each fieldset says both in words.
@@ -333,29 +339,7 @@ export function LayoutPreview({
                       undefined
                     }
                     {...pointer?.zone(index)}
-                    style={cssVars({
-                      '--tx-zone-left': percent(rect.x - area.x, area.width),
-                      '--tx-zone-top': percent(rect.y - area.y, area.height),
-                      '--tx-zone-width': percent(rect.width, area.width),
-                      '--tx-zone-height': percent(rect.height, area.height),
-                    })}
-                  >
-                    {/* A playlist with no media (empty, apps, maps, web pages) leaves the plain outline. */}
-                    {playlist !== undefined && playlist.previewMediaIds.length > 0 && (
-                      <PlaylistMosaic
-                        className="tx-layout-preview__picture"
-                        // One picture: the seams between two would look like the edges of zones.
-                        mediaIds={playlist.previewMediaIds.slice(0, 1)}
-                        kinds={playlist.kinds}
-                        fit={shownFit(playlist.previewFit, option)}
-                      />
-                    )}
-                    <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>
-                    {/* In its place in a zone too narrow to show which one it is (layouts.css). */}
-                    <span className="tx-layout-preview__short">
-                      {index === 0 ? 'Main' : String(index + 1)}
-                    </span>
-                  </div>
+                  />
                 );
               })}
             {area !== null && pointer !== undefined && selected !== null && (
