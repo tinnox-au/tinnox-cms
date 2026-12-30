@@ -492,6 +492,7 @@ function registerMaps(app: FastifyInstance, ctx: AppContext): void {
           olderScreens: older
             .slice(0, WAYFINDING_OLDER_SCREENS_LISTED)
             .map(({ id: displayId, name }) => ({ id: displayId, name })),
+          screens: rows.map(({ name }) => name),
         };
       });
     },

@@ -4,6 +4,7 @@
  * what it cuts off, asked of the same route finder the server asks. Pure functions, no DOM.
  */
 import {
+  isWayfindingEmergencyKind,
   localWallClock,
   wayfindingRefKey,
   type WayfindingClosureDto,
@@ -21,7 +22,13 @@ import {
   type WayfindingGraphV2,
 } from '@tinnox/domain';
 import { countLabel } from './listView.ts';
-import { passedCheck, PROFILE_LABELS } from './wayfinding.ts';
+import {
+  emergencyMark,
+  passedCheck,
+  placeLabeller,
+  PROFILE_LABELS,
+  publicPlaces,
+} from './wayfinding.ts';
 
 // ------------------------------------------------------------------------------------ words
 
@@ -44,7 +51,7 @@ export const CLOSURE_PHONES_NOTE =
 export const closingNotPossible = (switchedOn: boolean): string =>
   !switchedOn
     ? 'Nothing can be closed while wayfinding is switched off. What is closed can still be ended.'
-    : 'Nothing can be closed until a version is published: a closure applies to the map visitors see.';
+    : 'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed and give the screen other content.';
 
 /** On the card of a read-only organisation, for a member who holds `map.write`. */
 export const CLOSURES_WHILE_READ_ONLY =
@@ -236,7 +243,34 @@ export function closesNothing(closure: ClosedRefs, map: ClosureMap): boolean {
  * Said on a map's page while closures stand and no version is published: a fact, for every member.
  */
 export const CLOSURES_WHILE_UNPUBLISHED =
-  'No version of this map is published, so nothing is closed for visitors now. A closure applies again once a version with the ways it names is published.';
+  'No version of this map is published, so nothing is closed on phones now. A screen that still shows this map may go on leading people round what is closed. A closure applies again once a version with the ways it names is published.';
+
+/** What stands on a map about to be deleted: its closures, and every screen that was given it. */
+export interface StandingAtDelete {
+  readonly current: number;
+  readonly coming: number;
+  readonly screens: readonly string[];
+}
+
+/**
+ * What the delete dialog says of them (Q8 of docs/wayfinding-kiosk-closures-design.md): nobody can
+ * end a closure of a deleted map, and one that has not started never does. Nothing with no closure
+ * or no screen.
+ */
+export function closuresAtDelete({ current, coming, screens }: StandingAtDelete): string[] {
+  if (current + coming === 0 || screens.length === 0) return [];
+  const one = screens.length === 1;
+  const are = (count: number) => (count === 1 ? 'is' : 'are');
+  const screen = one ? 'The screen' : 'A screen';
+  return [
+    `${one ? 'This screen was' : 'These screens were'} given this map: ${screens.join(', ')}.`,
+    `${
+      current === 0
+        ? `${countLabel(coming, 'closure')} ${are(coming)} to come, and will not start once the map is deleted. ${screen} may go on sending people that way`
+        : `${countLabel(current, 'closure')} ${are(current)} in force${coming === 0 ? '' : ` and ${String(coming)} ${are(coming)} to come`}. ${screen} may go on leading people round what is closed now, or still send people there`
+    }, and nobody can change that after the deletion. Give ${one ? 'this screen' : 'these screens'} other content.`,
+  ];
+}
 
 /** What is closed now and what is to be, by the keys of `ClosureItem`; closed now wins. */
 export function closedKeys(
@@ -532,7 +566,7 @@ export function effectOf(
   });
 }
 
-/** Most places, and most starting places, one sentence names. */
+/** Most places, after every emergency place, and most starting places one sentence names. */
 const NAMED = 5;
 
 /** One way of getting about, and what the closure does to it. */
@@ -555,6 +589,20 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
       ? `${words.join(', ')} and ${String(refs.length - NAMED)} more`
       : listed(words);
   };
+  const places = publicPlaces(map.map);
+  const labelOf = placeLabeller(places);
+  const emergency = new Map(
+    places
+      .filter(({ kind }) => isWayfindingEmergencyKind(kind))
+      .map((place) => [place.ref, `${labelOf(place)}${emergencyMark(place.kind)}`]),
+  );
+  // Every emergency place comes first, with its level and kind, and is never in "and N more".
+  const somePlaces = (refs: readonly string[]): string => {
+    const first = refs.flatMap((ref) => emergency.get(ref) ?? []);
+    if (first.length === 0) return some(refs);
+    const others = refs.filter((ref) => !emergency.has(ref)).map((ref) => name.get(ref) ?? ref);
+    return closureLinesNamed([...first, ...others], first.length + NAMED);
+  };
   return effect.losses.map(({ profile, served, cutOff, from, noWayOut, outBy }) => {
     const safe = PROFILE_LABELS[profile];
     // Vehicles are asked about at every height: what one of them loses, a lower one may keep.
@@ -563,7 +611,7 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
       if (noWayOut.length > 0) {
         return {
           harm: true,
-          text: `${who}: every place can still be reached, but nobody can get back out from ${String(noWayOut.length)} of them: ${some(noWayOut)}.`,
+          text: `${who}: every place can still be reached, but nobody can get back out from ${String(noWayOut.length)} of them: ${somePlaces(noWayOut)}.`,
         };
       }
       if (outBy.length > 0) {
@@ -579,7 +627,7 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
         ? ''
         : noWayOut.join('\n') === cutOff.join('\n')
           ? ' Nobody there can get back out.'
-          : ` Nobody can get back out from ${countLabel(noWayOut.length, 'place')}: ${some(noWayOut)}.`;
+          : ` Nobody can get back out from ${countLabel(noWayOut.length, 'place')}: ${somePlaces(noWayOut)}.`;
     if (cutOff.length === 0) {
       const most = from[0]?.lost ?? 0;
       return {
@@ -589,7 +637,7 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
     }
     return {
       harm: true,
-      text: `${who}: ${String(cutOff.length)} of ${countLabel(served, 'place')} can no longer be reached: ${some(cutOff)}.${out}`,
+      text: `${who}: ${String(cutOff.length)} of ${countLabel(served, 'place')} can no longer be reached: ${somePlaces(cutOff)}.${out}`,
     };
   });
 }

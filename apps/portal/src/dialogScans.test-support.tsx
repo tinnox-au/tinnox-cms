@@ -223,6 +223,18 @@ function serveClosures(): void {
   vi.mocked(api.listWayfindingClosures).mockResolvedValue({ items: [], startRefs: [] });
 }
 
+const deleteMapDialog = () => (
+  <Host>
+    <DeleteMapDialog
+      map={wayfindingMap(1, { activeLinkCount: 2 })}
+      onClose={noop}
+      onDeleted={noop}
+      onReread={noop}
+      rowFocus="opener"
+    />
+  </Host>
+);
+
 const closureDialog = () => (
   <Host>
     <AddClosureDialog
@@ -2050,17 +2062,26 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       {
         dialog: 'DeleteMapDialog',
         name: 'delete wayfinding map dialog',
-        element: () => (
-          <Host>
-            <DeleteMapDialog
-              map={wayfindingMap(1, { activeLinkCount: 2 })}
-              onClose={noop}
-              onDeleted={noop}
-              onReread={noop}
-              rowFocus="opener"
-            />
-          </Host>
-        ),
+        serve: serveClosures,
+        element: deleteMapDialog,
+      },
+      {
+        dialog: 'DeleteMapDialog',
+        name: 'delete wayfinding map dialog, with closures',
+        serve: () => {
+          vi.mocked(api.listWayfindingClosures).mockResolvedValue({
+            items: [wayfindingClosure(1), wayfindingClosure(2, { state: 'coming' })],
+            startRefs: [],
+          });
+          vi.mocked(api.getWayfindingMapScreens).mockResolvedValue({
+            current: 1,
+            older: 1,
+            olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
+            screens: ['Hall screen', 'Lobby screen'],
+          });
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-delete-closures'),
+        element: deleteMapDialog,
       },
     ],
   },

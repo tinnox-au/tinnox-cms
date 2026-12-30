@@ -1,0 +1,144 @@
+/**
+ * The delete dialog of a map while something on it is closed or will be (CMS-168 step 4; decision
+ * Q8 of docs/wayfinding-kiosk-closures-design.md): it names every screen that was given the map
+ * and counts the closures, which nobody can end after the deletion.
+ */
+import type { WayfindingClosureDto } from '@tinnox/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'vitest-browser-react';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor } from '../../session/session.test-support.tsx';
+import { ToastProvider } from '../../ui/index.ts';
+import { DeleteMapDialog } from './DeleteMapDialog.tsx';
+import { wayfindingClosure, wayfindingMap } from './wayfinding.test-support.ts';
+
+const api = vi.hoisted(() => ({
+  listWayfindingClosures: vi.fn(),
+  getWayfindingMapScreens: vi.fn(),
+  deleteWayfindingMap: vi.fn(),
+}));
+vi.mock('../../api/index.ts', () => ({ api }));
+
+const MAP = wayfindingMap(1, { name: 'Campus yard' });
+const noop = () => undefined;
+const page = (open: boolean) => (
+  <AuthenticatedProvider session={sessionFor('editor')}>
+    <ToastProvider>
+      <DeleteMapDialog
+        map={open ? MAP : null}
+        onClose={noop}
+        onDeleted={noop}
+        onReread={noop}
+        rowFocus="opener"
+      />
+    </ToastProvider>
+  </AuthenticatedProvider>
+);
+const closed = (...items: WayfindingClosureDto[]) => {
+  api.listWayfindingClosures.mockResolvedValue({ items, startRefs: [] });
+};
+const given = (...screens: string[]) => {
+  api.getWayfindingMapScreens.mockResolvedValue({
+    current: screens.length,
+    older: 0,
+    olderScreens: [],
+    screens,
+  });
+};
+type Screen = Awaited<ReturnType<typeof render>>;
+const warning = (screen: Screen) => screen.getByTestId('wayfinding-delete-closures');
+const confirm = (screen: Screen) => screen.getByTestId('wayfinding-delete-dialog-confirm');
+
+beforeEach(() => {
+  api.deleteWayfindingMap.mockResolvedValue(undefined);
+});
+afterEach(async () => {
+  await cleanup();
+  vi.resetAllMocks();
+});
+
+describe('deleting a map while something on it is closed', () => {
+  it('names the screens that were given the map and counts what is closed and what is to come', async () => {
+    closed(
+      wayfindingClosure(1),
+      wayfindingClosure(2),
+      wayfindingClosure(3, { state: 'coming' }),
+      wayfindingClosure(4, { state: 'ended' }),
+    );
+    given('Foyer', 'Level 2 lift');
+    const screen = await render(page(true));
+    await expect
+      .element(warning(screen))
+      .toMatchTextContent('These screens were given this map: Foyer, Level 2 lift.');
+    await expect
+      .element(warning(screen))
+      .toMatchTextContent(
+        '2 closures are in force and 1 is to come. A screen may go on leading people round what is closed now, or still send people there, and nobody can change that after the deletion. Give these screens other content.',
+      );
+    // It stays allowed (Q8).
+    await confirm(screen).click();
+    expect(api.deleteWayfindingMap).toHaveBeenCalledWith(MAP.id);
+  });
+
+  it('says nothing of it when nothing is closed or to come, and asks for no screens', async () => {
+    closed(wayfindingClosure(4, { state: 'ended' }));
+    const screen = await render(page(true));
+    await expect.element(confirm(screen)).toBeEnabled();
+    expect(warning(screen).query()).toBeNull();
+    expect(api.getWayfindingMapScreens).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of it when no screen was given the map', async () => {
+    closed(wayfindingClosure(1));
+    given();
+    const screen = await render(page(true));
+    await expect.element(confirm(screen)).toBeEnabled();
+    expect(warning(screen).query()).toBeNull();
+  });
+
+  it('takes no confirmation before the closures and the screens are read', async () => {
+    closed(wayfindingClosure(1));
+    let answer: (value: unknown) => void = noop;
+    api.getWayfindingMapScreens.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const screen = await render(page(true));
+    await expect.element(screen.getByText('Reading what is closed on this map…')).toBeVisible();
+    await expect.element(confirm(screen)).toHaveAttribute('aria-disabled', 'true');
+    await confirm(screen).click({ force: true });
+    expect(api.deleteWayfindingMap).not.toHaveBeenCalled();
+    answer({ current: 1, older: 0, olderScreens: [], screens: ['Foyer'] });
+    await expect
+      .element(warning(screen))
+      .toMatchTextContent('This screen was given this map: Foyer.');
+    await expect.element(confirm(screen)).toBeEnabled();
+  });
+
+  it('says that it does not know when either could not be read, and still deletes', async () => {
+    const UNREAD = 'What is closed on this map, or which screens were given it, could not be read.';
+    api.listWayfindingClosures.mockRejectedValue(new Error('offline'));
+    const screen = await render(page(true));
+    await expect.element(warning(screen)).toMatchTextContent(UNREAD);
+    await screen.unmount();
+    closed(wayfindingClosure(1));
+    api.getWayfindingMapScreens.mockRejectedValue(new Error('offline'));
+    const again = await render(page(true));
+    await expect.element(warning(again)).toMatchTextContent(UNREAD);
+    await confirm(again).click();
+    expect(api.deleteWayfindingMap).toHaveBeenCalledWith(MAP.id);
+  });
+
+  it('reads again at each opening', async () => {
+    closed(wayfindingClosure(1));
+    given('Foyer');
+    const screen = await render(page(true));
+    await expect.element(warning(screen)).toMatchTextContent('Foyer');
+    await screen.rerender(page(false));
+    given('Hall');
+    await screen.rerender(page(true));
+    await expect.element(warning(screen)).toMatchTextContent('Hall');
+    await expect.element(warning(screen)).not.toMatchTextContent('Foyer');
+  });
+});

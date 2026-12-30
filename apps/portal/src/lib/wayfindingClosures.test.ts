@@ -9,6 +9,7 @@ import {
   closureLines,
   closureMapOf,
   closingNotPossible,
+  closuresAtDelete,
   closuresAtPublish,
   opensAtPublish,
   standingEffect,
@@ -77,7 +78,9 @@ describe('what can be closed', () => {
 describe('why nothing can be closed', () => {
   it('names the first of switched off and nothing published', () => {
     expect(closingNotPossible(false)).toMatch(/while wayfinding is switched off/);
-    expect(closingNotPossible(true)).toMatch(/until a version is published/);
+    expect(closingNotPossible(true)).toBe(
+      'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed and give the screen other content.',
+    );
   });
 });
 
@@ -298,6 +301,112 @@ describe('what a closure does', () => {
     });
     const west = effectOf(hall, pick(hall, 'path:upper'), times, [], ['library']);
     expect(west?.losses[0]?.from.map(({ start }) => start)).toContain('library');
+  });
+});
+
+describe('the emergency places a closure cuts off', () => {
+  /** The hall with `more` places upstairs, which only the lift and the stairs lead to. */
+  const upstairs = (more: readonly { ref: string; kind: string; name: string }[]) => {
+    const document = inventedHall();
+    const { features } = document['places'] as {
+      features: { geometry: object; properties: { ref: string } }[];
+    };
+    const library = features.find(({ properties }) => properties.ref === 'library');
+    if (library === undefined) throw new Error('the hall has a library');
+    features.push(
+      ...more.map((place) => ({ ...library, properties: { ...library.properties, ...place } })),
+    );
+    return closureMapOf(document);
+  };
+  const room = (n: number) => ({ ref: `room-${n}`, kind: 'room', name: `Room ${n}` });
+  const text = (map: ClosureMap, keys: readonly string[]) => {
+    const chosen = map.items.filter(({ key }) => keys.includes(key));
+    const times = { startsAt: null, endsAt: '2026-12-20T05:00:00.000Z' };
+    const effect = effectOf(map, chosen, times, [], []);
+    if (effect === null) throw new Error('the hall has an entrance');
+    return effectLines(map, effect)[0]?.text;
+  };
+  const BOTH = ['connector:lift', 'connector:stairs'];
+
+  it('come first, with their level and what they are, however late they are on the map', () => {
+    const map = upstairs([
+      ...[1, 2, 3, 4, 5, 6].map(room),
+      { ref: 'aed', kind: 'aed', name: 'Lift lobby' },
+    ]);
+    expect(text(map, BOTH)).toBe(
+      'On foot: 8 of 9 places can no longer be reached: Lift lobby (Level 1), Defibrillator (AED); Library; Room 1; Room 2; Room 3; Room 4 and 2 more. Nobody there can get back out.',
+    );
+  });
+
+  it('are all named, more of them than the list names of the others', () => {
+    const kinds = ['aed', 'first_aid', 'assembly_point'];
+    const many = Array.from({ length: 8 }, (_, n) => ({
+      ref: `help-${n}`,
+      kind: kinds[n % 3] ?? 'aed',
+      name: `Help ${n}`,
+    }));
+    const said = text(upstairs(many), BOTH) ?? '';
+    for (const { name } of many) expect(said).toContain(`${name} (Level 1), `);
+    expect(said).toContain('Help 1 (Level 1), First aid;');
+    expect(said).toContain('Help 2 (Level 1), Assembly point;');
+    expect(said).not.toContain('more');
+  });
+
+  it('are told apart where two of one name are on a level', () => {
+    const map = upstairs([
+      { ref: 'aed-east', kind: 'aed', name: 'Defibrillator' },
+      { ref: 'aed-west', kind: 'aed', name: 'Defibrillator' },
+    ]);
+    expect(text(map, BOTH)).toContain('Defibrillator (Level 1), aed-east, Defibrillator (AED);');
+    expect(text(map, BOTH)).toContain('Defibrillator (Level 1), aed-west, Defibrillator (AED);');
+  });
+
+  it('come first too where only the way out is lost', () => {
+    const map = upstairs([...[1, 2, 3, 4, 5].map(room), { ref: 'a', kind: 'aed', name: 'Lobby' }]);
+    const refs = ['library', ...[1, 2, 3, 4, 5].map((n) => `room-${n}`), 'a'];
+    const loss = { profile: 'walk' as const, served: 8, cutOff: [], from: [] };
+    const effect = {
+      starts: ['entrance'],
+      losses: [{ ...loss, noWayOut: refs, outBy: [{ exit: 'entrance', lost: 7 }] }],
+    };
+    expect(effectLines(map, effect)[0]?.text).toBe(
+      'On foot: every place can still be reached, but nobody can get back out from 7 of them: Lobby (Level 1), Defibrillator (AED); Library; Room 1; Room 2; Room 3; Room 4 and 1 more.',
+    );
+  });
+});
+
+describe('what is said before a map with closures is deleted', () => {
+  const said = (current: number, coming: number, screens: readonly string[]) =>
+    closuresAtDelete({ current, coming, screens });
+
+  it('names every screen, counts the closures and says that nobody can change them', () => {
+    expect(said(2, 1, ['Foyer', 'Level 2 lift'])).toEqual([
+      'These screens were given this map: Foyer, Level 2 lift.',
+      '2 closures are in force and 1 is to come. A screen may go on leading people round what is closed now, or still send people there, and nobody can change that after the deletion. Give these screens other content.',
+    ]);
+    const many = Array.from({ length: 40 }, (_, n) => `Screen ${n}`);
+    expect(said(1, 0, many)[0]).toBe(`These screens were given this map: ${many.join(', ')}.`);
+  });
+
+  it('speaks of one screen and of one closure', () => {
+    expect(said(1, 0, ['Foyer'])).toEqual([
+      'This screen was given this map: Foyer.',
+      '1 closure is in force. The screen may go on leading people round what is closed now, or still send people there, and nobody can change that after the deletion. Give this screen other content.',
+    ]);
+  });
+
+  it('says of closures that are only planned that they never start there', () => {
+    expect(said(0, 2, ['Foyer', 'Hall'])[1]).toBe(
+      '2 closures are to come, and will not start once the map is deleted. A screen may go on sending people that way, and nobody can change that after the deletion. Give these screens other content.',
+    );
+    expect(said(0, 1, ['Foyer'])[1]).toBe(
+      '1 closure is to come, and will not start once the map is deleted. The screen may go on sending people that way, and nobody can change that after the deletion. Give this screen other content.',
+    );
+  });
+
+  it('has nothing to say with nothing closed, or with the map on no screen', () => {
+    expect(said(0, 0, ['Foyer'])).toEqual([]);
+    expect(said(2, 1, [])).toEqual([]);
   });
 });
 

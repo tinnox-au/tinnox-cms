@@ -2,7 +2,8 @@
  * Which screens show an older version of a map (CMS-117 step 3.4; docs/wayfinding-plan.md
  * section 6.2, decision DEC-33): `GET /api/wayfinding/maps/:id/screens` counts the screens whose
  * current publication names a version of the map, says how many of them show a version that is
- * no longer the published one, and names the first few. Roles are in
+ * no longer the published one, and names the first few of those and, for the delete dialog, every
+ * screen (CMS-168 step 4). Roles are in
  * tests/integration/roles-matrix.test.ts and other organisations' ids in
  * tests/integration/cross-org.test.ts.
  */
@@ -104,23 +105,39 @@ async function publishAgain(operator: Operator, map: PublishedWayfindingMap): Pr
 describe('the screens that show a map', () => {
   it('counts none for a map no screen has been given', async () => {
     const map = await publishedWayfindingMap(alice, 'Unseen');
-    expect(await screensOf(alice, map.mapId)).toEqual({ current: 0, older: 0, olderScreens: [] });
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 0,
+      older: 0,
+      olderScreens: [],
+      screens: [],
+    });
   });
 
   it('counts a screen as current after its push and as older once the map is published again, until the next push', async () => {
     const map = await publishedWayfindingMap(alice, 'Campus');
     const lobby = await pushMapTo(alice, org, map, 'Lobby screen');
-    expect(await screensOf(alice, map.mapId)).toEqual({ current: 1, older: 0, olderScreens: [] });
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 1,
+      older: 0,
+      olderScreens: [],
+      screens: ['Lobby screen'],
+    });
 
     await publishAgain(alice, map);
     expect(await screensOf(alice, map.mapId)).toEqual({
       current: 0,
       older: 1,
       olderScreens: [{ id: lobby.displayId, name: 'Lobby screen' }],
+      screens: ['Lobby screen'],
     });
 
     await pushAgain(alice, lobby.playlistId, lobby.displayId);
-    expect(await screensOf(alice, map.mapId)).toEqual({ current: 1, older: 0, olderScreens: [] });
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 1,
+      older: 0,
+      olderScreens: [],
+      screens: ['Lobby screen'],
+    });
   });
 
   it('counts a screen once, however often its playlist holds the map or however many times it was pushed', async () => {
@@ -134,7 +151,12 @@ describe('the screens that show a map', () => {
     await assignPlaylist(alice, display.id, playlistId);
     await pushAgain(alice, playlistId, display.id);
     await pushAgain(alice, playlistId, display.id);
-    expect(await screensOf(alice, map.mapId)).toEqual({ current: 1, older: 0, olderScreens: [] });
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 1,
+      older: 0,
+      olderScreens: [],
+      screens: ['Twice screen'],
+    });
   });
 
   it('counts a screen as older when the map is withdrawn, since no version is published then', async () => {
@@ -149,6 +171,7 @@ describe('the screens that show a map', () => {
       current: 0,
       older: 1,
       olderScreens: [{ id: screen.displayId, name: 'Withdrawn screen' }],
+      screens: ['Withdrawn screen'],
     });
   });
 
@@ -163,11 +186,17 @@ describe('the screens that show a map', () => {
     const plain = await createPlaylist(alice, 'No map here', [imageItem(image.id, 5)]);
     await assignPlaylist(alice, left.displayId, plain);
     await pushAgain(alice, plain, left.displayId);
-    expect(await screensOf(alice, map.mapId)).toEqual({ current: 0, older: 0, olderScreens: [] });
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 0,
+      older: 0,
+      olderScreens: [],
+      screens: [],
+    });
     expect(await screensOf(alice, elsewhere.mapId)).toEqual({
       current: 1,
       older: 0,
       olderScreens: [],
+      screens: ['Elsewhere screen'],
     });
     expect(given.displayId).not.toBe(left.displayId);
   });
@@ -179,12 +208,18 @@ describe('the screens that show a map', () => {
     expect((await screensOf(alice, map.mapId)).current).toBe(2);
     const deleted = await alice.fetch(`/api/displays/${gone.displayId}`, { method: 'DELETE' });
     expect(deleted.status, await deleted.clone().text()).toBe(204);
-    expect(await screensOf(alice, map.mapId)).toEqual({ current: 1, older: 0, olderScreens: [] });
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 1,
+      older: 0,
+      olderScreens: [],
+      screens: ['Kept screen'],
+    });
     await publishAgain(alice, map);
     expect(await screensOf(alice, map.mapId)).toEqual({
       current: 0,
       older: 1,
       olderScreens: [{ id: kept.displayId, name: 'Kept screen' }],
+      screens: ['Kept screen'],
     });
   });
 
@@ -204,6 +239,20 @@ describe('the screens that show a map', () => {
     expect(answer.olderScreens.map((screen) => screen.name)).toEqual(
       names.slice(0, WAYFINDING_OLDER_SCREENS_LISTED),
     );
+    expect(answer.screens).toEqual(names);
+  });
+
+  it('names every screen that was given the map, whichever version, in the order of the screens page', async () => {
+    const map = await publishedWayfindingMap(alice, 'Everywhere');
+    await pushMapTo(alice, org, map, 'b older');
+    await publishAgain(alice, map);
+    // Two screens may have one name, and capitals do not count for the order.
+    await pushMapTo(alice, org, map, 'A current');
+    await pushMapTo(alice, org, map, 'C twin');
+    await pushMapTo(alice, org, map, 'C twin');
+    const answer = await screensOf(alice, map.mapId);
+    expect([answer.current, answer.older]).toEqual([3, 1]);
+    expect(answer.screens).toEqual(['A current', 'b older', 'C twin', 'C twin']);
   });
 
   it('[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens', async () => {
@@ -228,6 +277,7 @@ describe('the screens that show a map', () => {
     const theirOwn = await screensOf(bob, theirs.mapId);
     expect(theirOwn.older).toBe(1);
     expect(theirOwn.olderScreens.map((screen) => screen.name)).toEqual(['Their screen']);
+    expect(theirOwn.screens).toEqual(['Their screen']);
   });
 
   it('is read with org.read, while wayfinding is switched off too', async () => {
