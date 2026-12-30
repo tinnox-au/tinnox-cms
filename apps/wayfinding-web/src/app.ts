@@ -5,6 +5,7 @@ import { deepLinkEvents, routeToShare } from './core/deep-link.ts';
 import { loadProblemText, type LoadProblem } from './core/findings.ts';
 import type { DeepLink } from './core/fragment.ts';
 import { PAGE_MESSAGES, type PageMessageKey } from './core/page-messages.ts';
+import { createReader, NEEDS_MAP } from './core/read-aloud.ts';
 import {
   destinationAsked,
   INITIAL_SESSION,
@@ -26,6 +27,7 @@ import { stepsSignature } from './core/steps.ts';
 import type { PositionWatch } from './platform/geolocation.ts';
 import type { LinkLoad, PageLoad } from './platform/page-source.ts';
 import type { ShareResult } from './platform/share.ts';
+import type { Speech } from './platform/speech.ts';
 import type { ScreenWakeLock } from './platform/wake-lock.ts';
 import { el, partNodes, requireElement, setLine, setParts } from './ui/dom.ts';
 import { icon } from './ui/icons.ts';
@@ -33,7 +35,7 @@ import type { MapView } from './ui/map-view.ts';
 import { placePicker, type PlacePicker } from './ui/place-picker.ts';
 
 // The page: wires the DOM, the position, the wake lock and the map to the session reducer, and
-// draws its view. Every decision is in src/core/session.ts.
+// draws its view. The decisions are in src/core.
 
 export interface AppDependencies {
   /** The page's map: through the link, or (development and preview) from files. */
@@ -51,6 +53,7 @@ export interface AppDependencies {
   readonly development: boolean;
   readonly positionWatch: PositionWatch;
   readonly wakeLock: ScreenWakeLock;
+  readonly speech: Speech | null;
   /** Null when the map cannot be drawn (no WebGL); the page works without it, as when it throws. */
   readonly createMapView: (
     container: HTMLElement,
@@ -118,7 +121,10 @@ function pickerShown(opened: Picking | null, state: SessionState): Picking | nul
 export function startApp(deps: AppDependencies): void {
   // The address changed under an open page (another code opened in the same tab, a pasted link):
   // the page starts again with it, so it never shows one link's map under another's address.
-  window.addEventListener('hashchange', deps.restart);
+  window.addEventListener('hashchange', () => {
+    reader.stop();
+    deps.restart();
+  });
   const masthead = requireElement('masthead', HTMLElement);
   const pageTitle = requireElement('page-title', HTMLHeadingElement);
   const pageHost = requireElement('page-host', HTMLParagraphElement);
@@ -147,6 +153,8 @@ export function startApp(deps: AppDependencies): void {
   const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
   const share = requireElement('share', HTMLButtonElement);
   const shareNoteLine = requireElement('share-note', HTMLParagraphElement);
+  const readAloud = requireElement('read-aloud', HTMLButtonElement);
+  const readNote = requireElement('read-note', HTMLParagraphElement);
   const summaryWithSteps = requireElement('summary-with-steps', HTMLParagraphElement);
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
@@ -341,6 +349,7 @@ export function startApp(deps: AppDependencies): void {
     pickerBefore = shown;
     renderStops(view);
     stepsPanel.hidden = shown !== null || view.steps.length === 0;
+    reader.update(state, view.steps, shown !== null);
     const summary = view.summary;
     routeSummary.hidden = summary === null;
     summaryPace.hidden = summary === null;
@@ -422,7 +431,7 @@ export function startApp(deps: AppDependencies): void {
               ? [
                   el('span', {
                     className: 'step-needs-map',
-                    text: 'This step cannot say which way to go: look at the map.',
+                    text: NEEDS_MAP,
                   }),
                 ]
               : []),
@@ -518,6 +527,15 @@ export function startApp(deps: AppDependencies): void {
       ?.focus();
   };
 
+  const reader = createReader(deps.speech, (label, note) => {
+    const draw = () => setLine(readAloud, label);
+    if (document.activeElement === readAloud) keepingFocus(draw);
+    else draw();
+    setLine(readNote, note);
+  });
+  readAloud.addEventListener('click', () => reader.press(state.selectedStep));
+  window.addEventListener('pagehide', () => reader.stop());
+
   const watchPosition = () => {
     stopWatch?.();
     dispatch({ type: 'tracking_requested' });
@@ -549,7 +567,11 @@ export function startApp(deps: AppDependencies): void {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || state.tracking !== 'on') return;
+    if (document.visibilityState !== 'visible') {
+      reader.stop();
+      return;
+    }
+    if (state.tracking !== 'on') return;
     // The browser drops the wake lock, and may pause the watch, while the page is hidden.
     watchPosition();
   });

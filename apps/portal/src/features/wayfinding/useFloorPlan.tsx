@@ -135,7 +135,12 @@ function PositionFields({
 }
 
 /** Local to the drawing. The editor's draft, checks and save never see a picture or a point. */
-export function useFloorPlan(levelRef: string, level: LevelBox, placing: boolean) {
+export function useFloorPlan(
+  levelRef: string,
+  level: LevelBox,
+  placing: boolean,
+  onMatchStart?: () => void,
+) {
   const [levels, setLevels] = useState<ReadonlyMap<string, Slot>>(new Map());
   const { picture, reading, message } = levels.get(levelRef) ?? {};
   const change = (slot: Slot) => {
@@ -331,6 +336,7 @@ export function useFloorPlan(levelRef: string, level: LevelBox, placing: boolean
                 size="sm"
                 aria-disabled={placing || undefined}
                 onClick={() => {
+                  if (!matching) onMatchStart?.();
                   change({ picture });
                   setPoints(matching ? null : []);
                 }}

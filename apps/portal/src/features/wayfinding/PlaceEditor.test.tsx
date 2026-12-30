@@ -3,7 +3,12 @@
  * member uses it: find a place, change it in the fields, by the keyboard or on the picture, see
  * every change and what it does to others, and save, also when somebody else saved first.
  */
-import { HEADERS, WayfindingMapV2Schema, type WayfindingVersionDto } from '@tinnox/contracts';
+import {
+  HEADERS,
+  WAYFINDING_V2_AREA_KINDS,
+  WayfindingMapV2Schema,
+  type WayfindingVersionDto,
+} from '@tinnox/contracts';
 import { applyWayfindingPlaceEdits, wayfindingMapMetres } from '@tinnox/domain';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +21,7 @@ import {
 } from '../../a11y.test-support.ts';
 import { ApiRequestError, createApiClient } from '../../api/client.ts';
 import { createEndpoints } from '../../api/endpoints.ts';
+import { contrastRatio, parseColour } from '../../lib/contrast.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { editsOf, readPlaceText } from '../../lib/placeList.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -2069,4 +2075,539 @@ describe('a floor plan under the drawing', () => {
     for (const spy of other) expect(spy).not.toHaveBeenCalled();
     expect(revoke.mock.calls).toEqual([[url]]);
   });
+});
+
+describe('inspecting saved outlines', () => {
+  usePortalDocument();
+
+  const box = (west: number, south: number, east: number, north: number) => [
+    [west, south],
+    [east, south],
+    [east, north],
+    [west, north],
+    [west, south],
+  ];
+  const area = (
+    ref: string,
+    level: string,
+    kind: string,
+    name: string | null,
+    coordinates: number[][][],
+    audience = 'public',
+  ) => ({
+    type: 'Feature',
+    geometry: { type: 'Polygon', coordinates },
+    properties: { ref, level, kind, name, audience },
+  });
+  const hall = (hiddenName = 'Finch') => ({
+    ...inventedHall(),
+    areas: {
+      type: 'FeatureCollection',
+      features: [
+        // The east wall runs through the Cafe mark. The second ring is a cut-out.
+        area('G.12', 'G', 'shop', 'Finch', [
+          box(135.0001, -30.00035, 135.0004, -29.99995),
+          box(135.00018, -30.00025, 135.00032, -30.00012).reverse(),
+        ]),
+        area('up', '1', 'corridor', 'Walkway', [box(135, -30.0001, 135.0006, -29.9999)]),
+        area(
+          'G.03',
+          'G',
+          'shop',
+          hiddenName,
+          [box(134.9996, -30.00035, 134.9999, -30.0001)],
+          'hidden',
+        ),
+        area('back', 'G', 'room', null, [box(135.0006, -30.0002, 135.001, -29.9999)], 'hidden'),
+      ],
+    },
+  });
+  const many = (name = 'Studio') => ({
+    ...inventedHall(),
+    areas: {
+      type: 'FeatureCollection',
+      features: ['G', '1'].flatMap((level) =>
+        Array.from({ length: 51 }, (_, i) => {
+          const x = 13499960 + (i % 10) * 12;
+          const y = -3000040 + Math.floor(i / 10) * 12;
+          return area(
+            `${level}-${String(i + 1)}`,
+            level,
+            WAYFINDING_V2_AREA_KINDS[i] ?? 'room',
+            name,
+            [box(x / 1e5, y / 1e5, (x + 8) / 1e5, (y + 8) / 1e5)],
+          );
+        }),
+      ),
+    },
+  });
+  const toggle = (screen: Screen) => screen.getByRole('button', { name: 'Inspect rooms' });
+  const panel = (screen: Screen) => screen.getByRole('region', { name: 'Saved outlines' });
+  const search = (screen: Screen) => panel(screen).getByRole('searchbox');
+  const row = (screen: Screen, name: RegExp) =>
+    panel(screen).getByRole('list').getByRole('button', { name });
+  const details = (screen: Screen) => screen.getByTestId('area-details');
+  const outline = (screen: Screen) =>
+    screen.getByTestId('places-picture').getByTestId('area-outline');
+  const cleared = (screen: Screen) => {
+    expect(outline(screen).query()).toBeNull();
+    expect(details(screen).query()).toBeNull();
+    expect(panel(screen).query()?.querySelector('[aria-pressed="true"]') ?? null).toBeNull();
+  };
+  const inspect = async (screen: Screen, name: RegExp) => {
+    await toggle(screen).click();
+    await row(screen, name).click();
+    await expect.element(outline(screen)).toBeVisible();
+  };
+
+  it('opens and closes in Picture even without Level, and distinguishes an empty level', async () => {
+    serve([[DRAFT, inventedMap()]]);
+    const screen = await open();
+    const picture = screen.getByRole('region', { name: 'Picture' });
+    await expect
+      .element(picture.getByRole('button', { name: 'Inspect rooms' }))
+      .toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('places-level').query()).toBeNull();
+    expect(panel(screen).query()).toBeNull();
+    await toggle(screen).click();
+    await expect.element(toggle(screen)).toHaveAttribute('aria-expanded', 'true');
+    await expect.element(panel(screen).getByText('No rooms or areas on this level')).toBeVisible();
+    await toggle(screen).click();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await expect.element(toggle(screen)).toHaveFocus();
+  });
+
+  it('lists a level in file order, distinguishes duplicate names and counts corners of every ring', async () => {
+    serve([[DRAFT, hall()]]);
+    const screen = await open();
+    await toggle(screen).click();
+    const level = screen.getByTestId('places-level').element();
+    const svg = screen.getByTestId('places-picture').element();
+    expect(
+      level.compareDocumentPosition(toggle(screen).element()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      panel(screen).element().compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect
+      .element(panel(screen).getByRole('heading', { name: 'Saved outlines' }))
+      .toBeVisible();
+    const rows = panel(screen).getByRole('list').getByRole('button').elements();
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveAccessibleName('Finch Shop, Ground, G.12');
+    expect(rows[1]).toHaveAccessibleName('Finch Shop, Ground, Hidden, G.03');
+    expect(rows[2]).toHaveAccessibleName('Unnamed Room, Ground, Hidden, back');
+
+    await row(screen, /G\.12/).click();
+    await expect
+      .element(details(screen))
+      .toMatchTextContent(/Finch.*Shop.*Ground.*G\.12.*Visitors.*8 corners/);
+    await expect.element(row(screen, /G\.12/)).toHaveAttribute('aria-pressed', 'true');
+    const drawn = () => outline(screen).element().querySelector('path')?.getAttribute('d') ?? '';
+    const shop = drawn();
+    expect(shop.match(/M/g)).toHaveLength(2);
+    expect(svg.querySelector('.tx-places-picture__area')?.getAttribute('d')?.startsWith(shop)).toBe(
+      true,
+    );
+    await row(screen, /G\.03/).click();
+    await expect
+      .element(details(screen))
+      .toMatchTextContent(/Finch.*Shop.*Ground.*G\.03.*Hidden.*4 corners/);
+    expect(drawn().match(/M/g)).toHaveLength(1);
+    expect(drawn()).not.toBe(shop);
+    await row(screen, /Unnamed/).click();
+    await expect
+      .element(details(screen))
+      .toMatchTextContent(/Unnamed.*Room.*Ground.*back.*Hidden.*4 corners/);
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+    await panel(screen).getByRole('button', { name: 'Close' }).click();
+    await expect.element(toggle(screen)).toHaveFocus();
+    cleared(screen);
+    await toggle(screen).click();
+    cleared(screen);
+  });
+
+  it('searches only names and references regardless of case and clears even a still matching choice', async () => {
+    serve([[DRAFT, hall()]]);
+    const screen = await open();
+    await inspect(screen, /G\.12/);
+    await search(screen).fill('fINch');
+    cleared(screen);
+    expect(panel(screen).getByRole('listitem').elements()).toHaveLength(2);
+    await search(screen).fill('g.03');
+    expect(panel(screen).getByRole('listitem').elements()).toHaveLength(1);
+    await row(screen, /Hidden, G\.03/).click();
+    await search(screen).fill('Shop');
+    cleared(screen);
+    await expect.element(panel(screen).getByText('No matches')).toBeVisible();
+  });
+
+  it('pages all kinds by 50 and starts again on a new search, level or version', async () => {
+    serve([
+      [DRAFT, many()],
+      [PUBLISHED, many('Gallery')],
+    ]);
+    const screen = await open();
+    await toggle(screen).click();
+    const rows = () => panel(screen).getByRole('list').getByRole('button').elements();
+    const first = () => {
+      cleared(screen);
+      expect(rows()).toHaveLength(50);
+      expect(rows()[0]).toHaveAccessibleName(/-1$/);
+      expect(rows()[49]).toHaveAccessibleName(/-50$/);
+    };
+    const last = async () => {
+      await row(screen, /-1$/).click();
+      await panel(screen).getByRole('button', { name: 'Next page' }).click();
+      cleared(screen);
+      expect(rows()).toHaveLength(1);
+      await row(screen, /-51$/).click();
+      await expect.element(outline(screen)).toBeVisible();
+    };
+    first();
+    const kinds = [
+      'Room',
+      'Shop',
+      'Corridor',
+      'Lobby',
+      'Toilet',
+      'Stairs',
+      'Lift',
+      'Escalator',
+      'Building',
+      'Yard',
+      'Parking',
+      'Other',
+    ];
+    const listed = rows();
+    kinds.forEach((kind, i) => {
+      expect(listed[i]).toHaveAccessibleName(`Studio ${kind}, Ground, G-${String(i + 1)}`);
+    });
+    await last();
+    await search(screen).fill('tU');
+    first();
+    await last();
+    await screen.getByTestId('places-level').selectOptions('1');
+    first();
+    await search(screen).fill('');
+    await last();
+    await screen.getByTestId('places-start-from').selectOptions(PUBLISHED.id);
+    await expect.element(row(screen, /Gallery Room, Level 1, 1-1$/)).toBeVisible();
+    first();
+  });
+
+  it('keeps the choice for a place here and clears it for a place on another level, even on returning', async () => {
+    serve([[DRAFT, hall()]]);
+    const screen = await open();
+    await inspect(screen, /G\.12/);
+    await choose(screen, /Main entrance/);
+    await expect.element(row(screen, /G\.12/)).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(outline(screen)).toBeVisible();
+    await row(screen, /Unnamed/).click();
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Main entrance');
+    await choose(screen, /Library/);
+    await expect.element(screen.getByTestId('places-level')).toHaveValue('1');
+    cleared(screen);
+    expect(panel(screen).getByRole('listitem').elements()).toHaveLength(1);
+    await expect.element(row(screen, /Walkway Corridor, Level 1, up/)).toBeVisible();
+    await choose(screen, /Cafe/);
+    cleared(screen);
+  });
+
+  it.each(['newest version', 'lost save found'])(
+    'clears on a change of opened document without Start from (%s)',
+    async (how) => {
+      const original = withRoom(inventedMap(), 'Visitor kiosk');
+      serve([[DRAFT, original]]);
+      const screen = await open();
+      await inspect(screen, /Visitor kiosk/);
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      if (how === 'newest version') {
+        api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+        await screen.getByTestId('places-save').click();
+        serve([
+          [THEIRS, withRoom(inventedMap(), 'New room')],
+          [DRAFT, original],
+        ]);
+        await screen.getByTestId('places-put-on-newest').click();
+        await expect.element(row(screen, /New room/)).toBeVisible();
+      } else {
+        api.importWayfindingVersion.mockImplementationOnce(
+          (_id: string, checked: { map: unknown }) => {
+            serve([
+              [THEIRS, checked.map],
+              [DRAFT, original],
+            ]);
+            return Promise.reject(refused('network_error'));
+          },
+        );
+        await screen.getByTestId('places-save').click();
+        await expect.element(row(screen, /Help desk/)).toBeVisible();
+        await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      }
+      cleared(screen);
+    },
+  );
+
+  it('clears when Add a place or Match two points starts, and leaves matching and cancelling alone', async () => {
+    serve([[DRAFT, hall()]]);
+    const screen = await open();
+    await inspect(screen, /G\.12/);
+    await screen.getByTestId('places-add').click();
+    cleared(screen);
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    const image = await loadPlan(screen);
+    const position = image.getAttribute('transform');
+    await row(screen, /G\.03/).click();
+    await screen.getByRole('button', { name: 'Match two points' }).click();
+    cleared(screen);
+    await row(screen, /G\.12/).click();
+    await press(screen, 'cafe', 0, 0);
+    await expect.element(screen.getByText(/2 of 4/)).toBeVisible();
+    await screen.getByRole('button', { name: 'Cancel matching' }).click();
+    await expect.element(outline(screen)).toBeVisible();
+    expect(image.getAttribute('transform')).toBe(position);
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+  });
+
+  it.each(['lowered role', 'read-only organisation', 'version limit', 'pending save'])(
+    'can inspect with a %s',
+    async (reason) => {
+      const map = hall();
+      if (reason === 'version limit') {
+        serve(Array.from({ length: 50 }, (_, i) => [wayfindingVersion(100 - i), map] as const));
+      } else serve([[DRAFT, map]]);
+      const screen = await open(
+        true,
+        reason === 'read-only organisation' ? LOCKED_LICENCE : ACTIVE_LICENCE,
+      );
+      await expect.element(screen.getByTestId('places-picture')).toBeVisible();
+      if (reason === 'lowered role') await screen.asViewer();
+      if (reason === 'version limit')
+        await expect.element(screen.getByTestId('places-full')).toBeVisible();
+      if (reason === 'pending save') {
+        api.importWayfindingVersion.mockReturnValue(new Promise(() => undefined));
+        await choose(screen, /Cafe/);
+        await screen.getByTestId('place-code').fill('C1');
+        await screen.getByTestId('places-save').click();
+        await expect
+          .element(screen.getByTestId('place-editor'))
+          .toHaveAttribute('aria-busy', 'true');
+      }
+      await inspect(screen, /Unnamed/);
+      await expect.element(details(screen)).toMatchTextContent(/Unnamed.*Hidden.*4 corners/);
+      if (reason !== 'pending save')
+        await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    },
+  );
+
+  it('keeps a pending rename out of Saved outlines and makes the same requests, checks and save either way', async () => {
+    const save = async (inspecting: boolean) => {
+      vi.clearAllMocks();
+      serve([[DRAFT, withRoom(inventedMap(), 'Visitor kiosk')]]);
+      api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(3));
+      const screen = await open();
+      if (inspecting) {
+        await inspect(screen, /Visitor kiosk/);
+        await search(screen).fill('KIOSK');
+        await row(screen, /Visitor kiosk/).click();
+        await expect.element(screen.getByTestId('places-save-state')).toHaveTextContent('Saved');
+        await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+        expect(checkDraft).not.toHaveBeenCalled();
+      }
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      if (inspecting) {
+        await expect
+          .element(
+            panel(screen).getByText(
+              'As in the version you opened. Changes you have not saved are not shown here.',
+            ),
+          )
+          .toBeVisible();
+        await expect.element(details(screen)).toMatchTextContent(/Visitor kiosk.*Room.*Ground/);
+        expect(textOf(panel(screen))()).not.toContain('Help desk');
+        await panel(screen).getByRole('button', { name: 'Clear choice' }).click();
+        await row(screen, /Visitor kiosk/).click();
+        // Past the 300 ms pause that would start another check of the pending edit.
+        await new Promise((done) => setTimeout(done, 350));
+      }
+      await screen.getByTestId('places-save').click();
+      await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+      const [, checked] = api.importWayfindingVersion.mock.lastCall as [string, { map: unknown }];
+      expect(checked.map).toMatchObject({
+        areas: { features: [{ properties: { name: 'Help desk' } }] },
+      });
+      expect(checkDraft).toHaveBeenCalledOnce();
+      // StrictMode runs the initial read twice. Only the explicit save writes.
+      for (const [name, request] of Object.entries(api)) {
+        expect(request, name).toHaveBeenCalledTimes(
+          request === api.importWayfindingVersion ? 1 : 2,
+        );
+      }
+      await screen.unmount();
+      return JSON.stringify(checked.map);
+    };
+    const without = await save(false);
+    expect(await save(true)).toBe(without);
+  });
+
+  it('renders a hidden name as text only, away from addresses, test ids and logs', async () => {
+    const hostile = '<img src=x onerror=alert(1)>';
+    serve([[DRAFT, hall(hostile)]]);
+    const address = window.location.href;
+    const logs = (['log', 'warn', 'info', 'error', 'debug'] as const).map((key) =>
+      vi.spyOn(console, key),
+    );
+    try {
+      const screen = await open();
+      await inspect(screen, /onerror/);
+      await expect.element(row(screen, /onerror/)).toMatchTextContent(hostile);
+      await expect.element(details(screen)).toMatchTextContent(hostile);
+      expect(screen.container.querySelector('img, [data-testid*="onerror"]')).toBeNull();
+      expect(window.location.href).toBe(address);
+      for (const log of logs) expect(log).not.toHaveBeenCalled();
+    } finally {
+      for (const log of logs) log.mockRestore();
+    }
+  });
+
+  const tabTo = async (target: Locator) => {
+    await expect.element(target).toBeVisible();
+    for (let n = 0; n < 25 && document.activeElement !== target.element(); n++)
+      await userEvent.tab();
+    await expect.element(target).toHaveFocus();
+  };
+  const key = (target: Locator, keys: string) => userEvent.type(target, keys, { skipClick: true });
+
+  it('opens, searches, chooses, clears and closes with the keyboard, giving the search its first Escape', async () => {
+    serve([[DRAFT, hall()]]);
+    const screen = await open();
+    const button = toggle(screen);
+    await tabTo(button);
+    await key(button, '{Enter}');
+    await expect.element(button).toHaveFocus();
+    const field = search(screen);
+    await tabTo(field);
+    await key(field, 'g.03{Escape}');
+    await expect.element(field).toHaveValue('');
+    await expect.element(field).toHaveFocus();
+    await key(field, 'g.03');
+    const shop = row(screen, /G\.03/);
+    await tabTo(shop);
+    await key(shop, '{Enter}');
+    await expect.element(shop).toHaveFocus();
+    await expect.element(outline(screen)).toBeVisible();
+    const clear = panel(screen).getByRole('button', { name: 'Clear choice' });
+    await tabTo(clear);
+    await key(clear, '{Enter}');
+    cleared(screen);
+    await expect.element(shop).toHaveFocus();
+    await key(shop, '{Enter}{Escape}');
+    await expect.element(button).toHaveFocus();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    cleared(screen);
+  });
+
+  it('lets a page arrow dismiss its tooltip on the first Escape', async () => {
+    serve([[DRAFT, many()]]);
+    const screen = await open();
+    await toggle(screen).click();
+    const next = panel(screen).getByRole('button', { name: 'Next page' });
+    await tabTo(next);
+    const tooltip = () => panel(screen).element().querySelector(':popover-open')?.textContent;
+    await expect.poll(tooltip).toBe('Next page');
+    await key(next, '{Escape}');
+    await expect.poll(tooltip).toBeUndefined();
+    await expect.element(next).toHaveFocus();
+    await key(next, '{Escape}');
+    await expect.element(toggle(screen)).toHaveFocus();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+  });
+
+  it('keeps long names, details and page controls inside a narrow phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    try {
+      await browserPage.viewport(320, innerHeight);
+      serve([[DRAFT, many('A'.repeat(120))]]);
+      const screen = await open();
+      await inspect(screen, /G-1$/);
+      for (const element of [panel(screen), row(screen, /G-1$/), details(screen)]) {
+        expect(element.element().scrollWidth).toBeLessThanOrEqual(element.element().clientWidth);
+      }
+      expect(panel(screen).element().getBoundingClientRect().right).toBeLessThanOrEqual(
+        window.innerWidth,
+      );
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
+
+  it('leaves zoom and pan alone and lets a click and a finger drag reach the place on the outline', async () => {
+    serve([[DRAFT, hall()]]);
+    const screen = await open();
+    const picture = screen.getByTestId('places-picture');
+    await screen.getByTestId('places-zoom-in').click();
+    const zoomed = picture.element().getAttribute('viewBox');
+    await userEvent.dragAndDrop(picture, picture, {
+      sourcePosition: { x: 50, y: 50 },
+      targetPosition: { x: 75, y: 65 },
+    });
+    const before = picture.element().getAttribute('viewBox');
+    expect(before).not.toBe(zoomed);
+    await inspect(screen, /G\.12/);
+    expect(picture.element().getAttribute('viewBox')).toBe(before);
+    await press(screen, 'cafe', 0, 0);
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Cafe');
+    await expect.element(outline(screen)).toBeVisible();
+    await withTouch(async () => {
+      const [x, y] = markAt(screen, 'cafe');
+      await touch([x, y], [x - 10, y], [x - 20, y]);
+      await expect
+        .poll(textOf(screen.getByTestId('places-changes')))
+        .toMatch(/Position: moved .* west/);
+    });
+    await panel(screen).getByRole('button', { name: 'Clear choice' }).click();
+    await press(screen, 'cafe', -30, 30);
+    cleared(screen);
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    it(`shows a contrasting, non-interactive outline over a floor plan (${scheme})`, async () => {
+      serve([[DRAFT, hall()]]);
+      await emulateColorScheme(scheme);
+      try {
+        const screen = await open();
+        await loadPlan(screen);
+        await userEvent.type(screen.getByRole('slider', { name: /Opacity/ }), '{End}');
+        await toggle(screen).click();
+        await expectAccessible(`page wayfinding places, saved outlines open (${scheme})`);
+        await row(screen, /G\.12/).click();
+        await expect.element(outline(screen)).toBeVisible();
+        await expectAccessible(`page wayfinding places, saved outlines chosen (${scheme})`);
+        const [edge, line] = outline(screen).element().querySelectorAll('path');
+        if (!edge || !line) throw new Error('expected a line with a contrasting edge');
+        expect(edge.getAttribute('d')).toEqual(line.getAttribute('d'));
+        for (const path of [edge, line]) {
+          const style = getComputedStyle(path);
+          expect(style.pointerEvents).toBe('none');
+          expect(style.fill).toBe('none');
+          expect(style.vectorEffect).toBe('non-scaling-stroke');
+        }
+        const outer = getComputedStyle(edge);
+        const inner = getComputedStyle(line);
+        expect(inner.strokeDasharray).not.toBe('none');
+        expect(parseFloat(outer.strokeWidth)).toBeGreaterThan(parseFloat(inner.strokeWidth));
+        expect(parseFloat(inner.strokeWidth)).toBeGreaterThan(1);
+        const a = parseColour(outer.stroke);
+        const b = parseColour(inner.stroke);
+        if (!a || !b) throw new Error('expected two stroke colours');
+        expect(contrastRatio(a, b)).toBeGreaterThanOrEqual(3);
+      } finally {
+        await emulateColorScheme(null);
+      }
+    });
+  }
 });

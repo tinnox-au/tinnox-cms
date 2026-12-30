@@ -46,6 +46,7 @@ import {
 } from '@tinnox/domain';
 import { countLabel } from './listView.ts';
 import { fromGeojson, isMapGeojson, LAYER_MEMBER_BYTES } from './wayfindingGeojson.ts';
+import { wayKey } from './wayfindingWays.ts';
 import type { z } from 'zod';
 
 // ------------------------------------------------------------------------------------ words
@@ -229,6 +230,8 @@ export interface PublicChange {
   readonly places: readonly PublicPlace[];
   /** The places they see now that get another name, code or level. */
   readonly renamed: readonly Relabelled[];
+  /** Whether a name they know leads to another door: on another level, or that of another place. */
+  readonly otherDoors: boolean;
   /** The places they see now that get another use: a kiosk that becomes a defibrillator. */
   readonly reused: readonly {
     readonly ref: string;
@@ -242,6 +245,10 @@ export interface PublicChange {
   readonly areas: readonly { readonly ref: string; readonly label: string }[];
   /** The rooms and other areas they see now that get another name or level. */
   readonly renamedAreas: readonly Relabelled[];
+  /** The rooms and other areas they see now and would no longer, as they know them. */
+  readonly goneAreas: readonly { readonly ref: string; readonly label: string }[];
+  /** The rooms and other areas they see now that get another outline, use or category. */
+  readonly redrawnAreas: readonly { readonly ref: string; readonly label: string }[];
   /**
    * The levels that they do not see now with no place and no room on them: no list above says
    * that such a level becomes public.
@@ -254,6 +261,12 @@ export interface PublicChange {
   readonly steppedPaths: number;
   readonly steppedConnectors: number;
 }
+
+/** After a label that stays the same though its floor does not: two floors may have one name. */
+const otherFloor = (from: string, to: string, was: string, level: string): string =>
+  from === to && wayfindingRefKey(was) !== wayfindingRefKey(level)
+    ? ', on another floor of that name'
+    : '';
 
 /** A place is said to move from this far: a map stores a position to the centimetre. */
 const PLACE_MOVED_M = 1;
@@ -269,28 +282,24 @@ const PLACE_MOVED_M = 1;
  * known by its level and its line.
  */
 export function publicChange(next: PublicPreview, now: PublicPreview | null): PublicChange {
-  type Feature = {
-    readonly geometry: { readonly coordinates: unknown };
-    readonly properties: { readonly ref: string | null; readonly step_free: boolean };
+  type Way = Parameters<typeof wayKey>[0];
+  const fresh = (layer: readonly Way[], seen: readonly Way[] = []): number => {
+    const shown = new Set(seen.map(wayKey));
+    return layer.filter((one) => !shown.has(wayKey(one))).length;
   };
-  const keyOf = ({ geometry, properties }: Feature): string =>
-    properties.ref === null
-      ? `line ${JSON.stringify(['level' in properties ? properties.level : null, geometry.coordinates])}`
-      : `ref ${wayfindingRefKey(properties.ref)}`;
-  const fresh = (layer: readonly Feature[], seen: readonly Feature[] = []): number => {
-    const shown = new Set(seen.map(keyOf));
-    return layer.filter((one) => !shown.has(keyOf(one))).length;
-  };
-  const stepped = (layer: readonly Feature[], seen: readonly Feature[] = []): number => {
-    const stepFree = new Set(seen.filter((one) => one.properties.step_free).map(keyOf));
-    return layer.filter((one) => !one.properties.step_free && stepFree.has(keyOf(one))).length;
+  const stepped = (layer: readonly Way[], seen: readonly Way[] = []): number => {
+    const stepFree = new Set(seen.filter((one) => one.properties.step_free).map(wayKey));
+    return layer.filter((one) => !one.properties.step_free && stepFree.has(wayKey(one))).length;
   };
   const areaLabels = (part: PublicPreview['part']) => {
     const levels = new Map(
       part.levels.features.map(({ properties }) => [properties.ref, properties.name]),
     );
-    return part.areas.features.map(({ properties }) => ({
+    return part.areas.features.map(({ geometry, properties }) => ({
       ref: properties.ref,
+      level: wayfindingRefKey(properties.level),
+      // The category is the colour visitors see.
+      drawn: JSON.stringify([properties.kind, properties.category ?? null, geometry.coordinates]),
       label: `${properties.name === null ? `${AREA_WORDS[properties.kind] ?? 'An area'} with no name` : `“${properties.name}”`} (${levels.get(properties.level) ?? properties.level})`,
     }));
   };
@@ -298,12 +307,14 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     (now?.places ?? []).map((place) => [wayfindingRefKey(place.ref), place]),
   );
   const seenAreas = new Map(
-    (now === null ? [] : areaLabels(now.part)).map(({ ref, label }) => [
-      wayfindingRefKey(ref),
-      label,
-    ]),
+    (now === null ? [] : areaLabels(now.part)).map((area) => [wayfindingRefKey(area.ref), area]),
   );
   const areas = areaLabels(next.part);
+  const shownAreas = new Set(areas.map(({ ref }) => wayfindingRefKey(ref)));
+  const named = ({ ref, label }: { readonly ref: string; readonly label: string }) => ({
+    ref,
+    label,
+  });
   // The position is not in a `PublicPlace`: it is read from the public parts, and the use with it.
   const seenFeatures = new Map(
     (now?.part.places.features ?? []).map((place) => [
@@ -337,15 +348,25 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
       ({ properties }) => properties.level,
     ),
   );
+  const seenNames = new Set((now?.places ?? []).map(({ name }) => name));
   return {
+    otherDoors: next.places.some(({ ref, name, levelRef }) => {
+      const was = seenPlaces.get(wayfindingRefKey(ref));
+      return (
+        was !== undefined &&
+        (wayfindingRefKey(was.levelRef) !== wayfindingRefKey(levelRef) ||
+          (was.name !== name && seenNames.has(name)))
+      );
+    }),
     places: next.places.filter((place) => !seenPlaces.has(wayfindingRefKey(place.ref))),
     renamed: next.places.flatMap((place) => {
       const was = seenPlaces.get(wayfindingRefKey(place.ref));
       if (was === undefined) return [];
       const [from, to] = [placeLabel(was), placeLabel(place)];
-      return from === to && was.levelRef === place.levelRef
+      const floor = otherFloor(from, to, was.levelRef, place.levelRef);
+      return from === to && floor === ''
         ? []
-        : [{ ref: place.ref, from, to: `${to}${emergencyMark(place.kind)}` }];
+        : [{ ref: place.ref, from, to: `${to}${floor}${emergencyMark(place.kind)}` }];
     }),
     reused: kept.flatMap(({ ref, label, from, to }) =>
       from === to ? [] : [{ ref, label, from, to }],
@@ -353,11 +374,22 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     moved: kept.flatMap(({ ref, label, mark, metres }) =>
       metres < PLACE_MOVED_M ? [] : [{ ref, label: `${label}${mark}: ${metres.toFixed(0)} m` }],
     ),
-    areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))),
-    renamedAreas: areas.flatMap(({ ref, label }) => {
-      const from = seenAreas.get(wayfindingRefKey(ref));
-      return from === undefined || from === label ? [] : [{ ref, from, to: label }];
+    areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))).map(named),
+    renamedAreas: areas.flatMap(({ ref, label, level }) => {
+      const was = seenAreas.get(wayfindingRefKey(ref));
+      if (was === undefined) return [];
+      const floor = otherFloor(was.label, label, was.level, level);
+      return was.label === label && floor === ''
+        ? []
+        : [{ ref, from: was.label, to: `${label}${floor}` }];
     }),
+    goneAreas: [...seenAreas].flatMap(([key, area]) => (shownAreas.has(key) ? [] : [named(area)])),
+    redrawnAreas: areas
+      .filter(({ ref, drawn }) => {
+        const was = seenAreas.get(wayfindingRefKey(ref));
+        return was !== undefined && was.drawn !== drawn;
+      })
+      .map(named),
     emptyLevels: next.part.levels.features.flatMap(({ properties: { ref, name } }) =>
       seenLevels.has(wayfindingRefKey(ref)) || inUse.has(ref) ? [] : [{ ref, label: name }],
     ),

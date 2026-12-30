@@ -197,6 +197,8 @@ describe('a manifest over the database cap (CMS-142)', () => {
 
     const atCap = await withLast(under.extra);
     expect(atCap.response.status).toBe(201);
+    // Its document is about 1 MB: left unread, its connection can keep t.close() waiting.
+    await atCap.response.arrayBuffer();
     const stored = await withOrg(t.pool, org.orgId, async (tx) => {
       // Re-read through text: the stored value may be compressed, which the check never sees.
       const { rows } = await tx.query<{ bytes: number }>(
