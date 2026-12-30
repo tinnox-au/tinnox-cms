@@ -1303,20 +1303,110 @@ describe('who can no longer be reached (CMS-262)', () => {
       ],
     );
 
-  it('says of places that are shown that they join nothing, though they are the larger part', () => {
+  describe('of places that become public', () => {
     const hidden = { audience: 'hidden' };
-    const { opened } = islands([
-      ['x', 'Xray', 'shop', 42, hidden],
-      ['y', 'Yoga', 'shop', 48, hidden],
-      ['z', 'Zoo', 'shop', 54, hidden],
-    ]);
-    const joins = (name: string) =>
-      `“${name}” (Ground) has no route on foot to or from any place that visitors see in the version you started from.`;
-    const check = checkDraft(opened, [show('x'), show('y'), show('z')], NO_USES);
-    expect(reach(check)).toEqual(['Xray', 'Yoga', 'Zoo'].map(joins));
-    expect(passed(check).warnings).toEqual([]);
-    const near = islands([['x', 'Xray', 'shop', 14, hidden]]).opened;
-    expect(reach(checkDraft(near, [show('x')], NO_USES))).toEqual([]);
+    type Way = readonly [west: number, east: number, more?: object];
+    /** `spots` with something of its own on each path. */
+    const ways = (places: readonly Spot[], paths: readonly Way[]) => {
+      const document = structuredClone(
+        spots(
+          places,
+          paths.map(([west, east]) => [west, east] as const),
+        ).opened.check.checked.map,
+      ) as unknown as { paths: { features: { properties: object }[] } };
+      paths.forEach(([, , more], n) => {
+        Object.assign(document.paths.features[n]?.properties ?? {}, more);
+      });
+      return openVersion(wayfindingVersion(1), 1, document);
+    };
+    const shown = (opened: OpenedVersion, more: readonly WayfindingPlaceEdit[] = []) => {
+      const edits = placeRows(opened.check.checked.map)
+        .filter(({ audience }) => audience === 'hidden')
+        .map(({ ref }) => show(ref));
+      const check = checkDraft(opened, [...edits, ...more], NO_USES);
+      return [reach(check), [...new Set(passed(check).warnings.map(({ feature }) => feature))]];
+    };
+    const three = (kind: string, east: number): Spot[] =>
+      ['x', 'y', 'z'].map((ref, n) => [ref, ref.toUpperCase(), kind, east + n * 5, hidden]);
+    const apart = (words: string) =>
+      ['X', 'Y', 'Z'].map(
+        (name) =>
+          `“${name}” (Ground) is not joined to all the other places ${words}: between some of them visitors get no route there and back.`,
+      );
+    const AB: Spot[] = [
+      ['a', 'A', 'shop', 2],
+      ['b', 'B', 'shop', 8],
+    ];
+
+    it('says that they join nothing, though they are the larger part', () => {
+      expect(
+        shown(
+          ways(
+            [...AB, ...three('shop', 42)],
+            [
+              [0, 20],
+              [40, 60],
+            ],
+          ),
+        ),
+      ).toEqual([apart('on foot, step-free'), []]);
+    });
+
+    it('says it where the way there is one-way, or has steps', () => {
+      const oneWay = { oneway: 'all' };
+      expect(
+        shown(
+          ways(
+            [...AB, ...three('shop', 42)],
+            [
+              [0, 20],
+              [20, 40, oneWay],
+              [40, 60],
+            ],
+          ),
+        ),
+      ).toEqual([apart('on foot, step-free'), []]);
+      const steps = { step_free: false };
+      expect(
+        shown(
+          ways(
+            [...AB, ...three('shop', 42)],
+            [
+              [0, 20],
+              [20, 40, steps],
+              [40, 60],
+            ],
+          ),
+        ),
+      ).toEqual([apart('step-free'), []]);
+    });
+
+    it('speaks of a depot by vehicle, and says nothing of a dock on the same road', () => {
+      const road = { modes: 'vehicle' };
+      const depot = (docks: readonly Spot[]) =>
+        ways(
+          [['gate', 'Gate', 'gate', 2], ['d1', 'Dock 1', 'dock', 20], ...docks],
+          [
+            [0, 40, road],
+            [80, 120, road],
+          ],
+        );
+      expect(shown(depot([['d2', 'Dock 2', 'dock', 30, hidden]]))).toEqual([[], []]);
+      expect(shown(depot([['d2', 'Dock 2', 'dock', 90, hidden]]))).toEqual([[], ['d2']]);
+      expect(shown(depot(three('dock', 90)))).toEqual([apart('by vehicle'), []]);
+    });
+
+    it('says what is true of a shop that takes the place of another', () => {
+      const old: Spot = ['old', 'Old', 'shop', 45];
+      const opened = ways(
+        [...AB, old, ['new', 'New', 'shop', 45, hidden]],
+        [
+          [0, 20],
+          [40, 60],
+        ],
+      );
+      expect(shown(opened, [removal('old')])).toEqual([[], ['new']]);
+    });
   });
 
   it('warns of an untouched place that the move of its only neighbour cuts off', () => {
@@ -1342,6 +1432,7 @@ describe('who can no longer be reached (CMS-262)', () => {
     const move: WayfindingPlaceEdit = { edit: 'position', ref: 'florist', to: at(48) };
     expect(reach(checkDraft(opened, [move, show('cafe')], NO_USES))).toEqual([
       '“Florist” (Ground) can no longer be reached on foot, step-free from some of the other places.',
+      '“Cafe” (Ground) is not joined to all the other places on foot, step-free: between some of them visitors get no route there and back.',
     ]);
     expect(reach(checkDraft(opened, [move], NO_USES))).toEqual([
       '“Florist” (Ground) can no longer be reached on foot, step-free from the other places.',

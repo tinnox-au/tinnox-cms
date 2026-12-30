@@ -684,6 +684,15 @@ describe('publishing an earlier version again', () => {
       await shows(dialog.getByTestId('wayfinding-publish-effect-places'), 'aed-west');
     });
 
+    it('is told apart from a new one of its name', async () => {
+      serveYards((places) => {
+        Object.assign(places.find(isUnit)!.properties, { ref: 'unit-new' });
+        return places;
+      });
+      const dialog = await openAgain(await openMap('owner'));
+      await shows(dialog.getByTestId(LOST), 'Wall unit (Ground), kiosk, Defibrillator (AED)');
+    });
+
     it('is not named while it stays one', async () => {
       serveYards((places) => {
         Object.assign(places.find(isUnit)!.properties, { name: 'Foyer unit' });

@@ -1216,6 +1216,33 @@ describe('removing a place', () => {
       expect(state(screen)()).toBe('Save not confirmed');
     });
 
+    it('is not left locked by a browser that cannot join two signals', async () => {
+      serve([[DRAFT, yard()]]);
+      const any = vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
+        throw new TypeError('AbortSignal.any is not a function');
+      });
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
+      await screen.getByTestId('places-save').click();
+      await expect.element(screen.getByText('The save could not be confirmed')).toBeVisible();
+      await expect.poll(state(screen)).toBe('Unsaved changes');
+      any.mockRestore();
+    });
+
+    it('does not take the page to the changes when nothing had the focus', async () => {
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      const answer = await loseAnswer(screen);
+      (document.activeElement as HTMLElement).blur();
+      answer(true);
+      await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      expect(focused()).toBe('the page');
+    });
+
     it('keeps the focus off the page itself when the fields are drawn again', async () => {
       serve([[DRAFT, yard()]]);
       const screen = await open();

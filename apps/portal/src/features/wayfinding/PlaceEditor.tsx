@@ -78,7 +78,7 @@ const SAVE_WORDS: WriteErrorWords = {
   refused: 'The changes were not saved',
   unconfirmed: 'The save could not be confirmed',
   reread:
-    'The map is being read again, and your changes wait until then. If they then no longer show as unsaved, they were saved as a new version. If they still do, save again.',
+    'The map is read again to see whether it went through, and your changes wait for that, 15 seconds at most. If they then no longer show as unsaved, they were saved as a new version. If they still do, save again.',
   stale: {
     title: 'Another version of this map was added after you opened it',
     detail:
@@ -179,8 +179,9 @@ export function PlaceEditor({
     useCallback(
       async (signal: AbortSignal) => {
         setLost({ of: opened, reading: true });
-        const within = AbortSignal.any([signal, AbortSignal.timeout(REREAD_WITHIN_MS)]);
         try {
+          // Inside: a browser without `any` must not leave the changes locked.
+          const within = AbortSignal.any([signal, AbortSignal.timeout(REREAD_WITHIN_MS)]);
           const list = await api.listWayfindingVersions(map.id, within);
           const newest = list[0];
           if (newest === undefined || list.length === opened.versionsSeen) return null;
@@ -194,7 +195,10 @@ export function PlaceEditor({
     ),
     (answer) => {
       if (answer === null || changesMap(form.draft, answer.fresh)) return;
-      focusAfter.current = draftRef.current;
+      // What had the focus may be drawn again or go. With nothing in focus the page stays put.
+      if (window.document.activeElement !== window.document.body) {
+        focusAfter.current = draftRef.current;
+      }
       setVersions(answer.list);
       setOpened(answer.fresh);
     },

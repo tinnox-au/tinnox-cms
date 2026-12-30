@@ -17,7 +17,7 @@ import {
   emergencyMark,
   emergencyPlacesLost,
   placeLabel,
-  placeLabeller,
+  lostPlaceLabeller,
   placeNames,
   placesByLevel,
   previewLine,
@@ -260,7 +260,10 @@ export function PublishMapDialog({
     checked === null || known === null
       ? []
       : emergencyPlacesLost(checked.preview.places, known.preview.places);
-  const emergencyLabel = placeLabeller(known?.preview.places ?? []);
+  const emergencyLabel = lostPlaceLabeller(
+    checked?.preview.places ?? [],
+    known?.preview.places ?? [],
+  );
   const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
   // What the publish means for the Wayfinding apps is said before the confirmation, or that it

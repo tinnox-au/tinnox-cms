@@ -677,6 +677,18 @@ export function placeLabeller(places: readonly PublicPlace[]): (place: PublicPla
   };
 }
 
+/** `placeLabeller` for a place that goes: told apart from what stays and from what comes. */
+export function lostPlaceLabeller(
+  places: readonly PublicPlace[],
+  published: readonly PublicPlace[],
+): (place: PublicPlace) => string {
+  const known = new Set(published.map(({ ref }) => wayfindingRefKey(ref)));
+  return placeLabeller([
+    ...published,
+    ...places.filter(({ ref }) => !known.has(wayfindingRefKey(ref))),
+  ]);
+}
+
 /** The one kiosk among the places visitors see: where the phone page starts when nothing says. */
 export function onlyKiosk<P extends Pick<PublicPlace, 'kind'>>(places: readonly P[]): P | null {
   const [kiosk, another] = places.filter((place) => place.kind === 'kiosk');

@@ -644,27 +644,33 @@ function reachOf(checked: CheckedWayfindingMap) {
 const openedReach = new WeakMap<CheckedWayfindingMap, ReturnType<typeof reachOf>>();
 
 interface RoutesLost {
-  /** What each moved place loses, or that a new one joins nothing, in words by its reference's key. */
+  /** What a moved place loses, or what a new one is not joined to, in words by its reference's key. */
   readonly lost: ReadonlyMap<string, string>;
-  /** Of the places that stay: those that lose a moved place, or that a new one does not join step-free. */
+  /** Of the places that stay: those that lose a route to or from a moved one. */
   readonly apart: ReadonlySet<string>;
 }
 
 /**
  * The routes that each `moved` place loses to and from the places that `stay` with visitors. No
  * edit changes a path, so when two places lose the route between them one has moved, and that one
- * is named. `come` are the places that visitors do not see in the opened version.
+ * is named.
+ *
+ * `come` are the places that become public. They take no route away, but they may now be the
+ * largest group, by which the checker judges: `displaced` are the places that stay and were in it
+ * and no longer are, for each of `PROFILES`. Then the new places are named, not those.
  */
 function routesLost(
   before: CheckedWayfindingMap,
   after: CheckedWayfindingMap,
   moved: readonly string[],
   come: readonly string[],
+  displaced: readonly (readonly string[])[],
   stay: ReadonlySet<string>,
 ): RoutesLost | null {
   const lost = new Map<string, string>();
   const apart = new Set<string>();
-  if (moved.length === 0 && come.length === 0) return { lost, apart };
+  const shifts = come.length > 0 && displaced.some((keys) => keys.length > 0);
+  if (moved.length === 0 && !shifts) return { lost, apart };
   let had = openedReach.get(before);
   if (had === undefined) openedReach.set(before, (had = reachOf(before)));
   const has = reachOf(after);
@@ -710,25 +716,22 @@ function routesLost(
     tell('no longer has a route', 'to', out ?? []);
     if (said.length > 0) lost.set(wayfindingRefKey(ref), said.join(', and '));
   });
-  const joined = ([profile]: readonly WayfindingProfileV2[]) => {
-    if (profile === undefined || come.length === 0) return [];
+  const unjoined = new Map<string, string[]>();
+  PROFILES.forEach((profile, p) => {
+    const keys = displaced[p] ?? [];
+    if (come.length === 0 || keys.length === 0) return;
     const [to, from] = [has(come, profile, true), has(come, profile, false)];
-    return come.map(
-      (_ref, n) => (key: string) => to[n]?.has(key) === true || from[n]?.has(key) === true,
-    );
-  };
-  const [onFoot, stepFree] = [joined(PROFILES), joined(PROFILES.slice(1))];
-  come.forEach((ref, n) => {
-    const others = [...stay];
-    if (others.length > 0 && !others.some((key) => onFoot[n]?.(key))) {
-      lost.set(
-        wayfindingRefKey(ref),
-        'has no route on foot to or from any place that visitors see in the version you started from',
-      );
-    }
-    // Which of the two is cut off step-free is left to the checker.
-    for (const key of others) if (stepFree[n]?.(key) !== true) apart.add(key);
+    come.forEach((ref, n) => {
+      if (keys.every((key) => to[n]?.has(key) === true && from[n]?.has(key) === true)) return;
+      unjoined.set(ref, [...(unjoined.get(ref) ?? []), REACHED_BY[profile.kind]]);
+    });
   });
+  for (const [ref, words] of unjoined) {
+    lost.set(
+      wayfindingRefKey(ref),
+      `is not joined to all the other places ${words.join(', ')}: between some of them visitors get no route there and back`,
+    );
+  }
   return { lost, apart };
 }
 
@@ -936,7 +939,17 @@ export function checkDraft(
       if (row.kind !== old.kind) recast.add(key);
     }
   }
-  const routes = routesLost(base.checked, result.checked, moved, come, stay);
+  const largest = ({ reachability }: Pick<typeof result, 'reachability'>, profile: string) =>
+    new Set(
+      reachability
+        .filter((report) => report.scope === 'public' && report.profile === profile)
+        .flatMap(({ reached }) => reached.map(wayfindingRefKey)),
+    );
+  const displaced = PROFILES.map(({ kind }) => {
+    const still = largest(result, kind);
+    return [...largest(base, kind)].filter((key) => stay.has(key) && !still.has(key));
+  });
+  const routes = routesLost(base.checked, result.checked, moved, come, displaced, stay);
   for (const [key, says] of routes?.lost ?? []) {
     const row = now.get(key);
     if (row === undefined) continue;
@@ -944,6 +957,10 @@ export function checkDraft(
   }
 
   const known = new Set(base.warnings.map(warningKey));
+  const comes = new Set(come.map(wayfindingRefKey));
+  /** Cut off, as it was while hidden: news once visitors see it. */
+  const newlySeen = ({ code, feature }: MapFinding): boolean =>
+    code === 'place_unreachable' && feature !== null && comes.has(wayfindingRefKey(feature));
   const saidRooms = new Set(result.rooms.map(({ room }) => wayfindingRefKey(room.properties.ref)));
   /**
    * A place out of reach or a room left public, said above: not said again. Nor that a place is cut
@@ -954,13 +971,14 @@ export function checkDraft(
     routes !== null &&
     !routes.apart.has(key) &&
     !recast.has(key) &&
-    stay.has(key) &&
     !moved.some((ref) => wayfindingRefKey(ref) === key);
   const said = ({ code, feature }: MapFinding): boolean => {
     if (feature === null) return false;
     const key = wayfindingRefKey(feature);
     return (
-      (code === 'place_unreachable' && (routes?.lost.has(key) === true || asItWas(key))) ||
+      (code === 'place_unreachable' &&
+        !comes.has(key) &&
+        (routes?.lost.has(key) === true || asItWas(key))) ||
       (code === 'hidden_place_room_public' && saidRooms.has(key))
     );
   };
@@ -969,7 +987,7 @@ export function checkDraft(
     checked: result.checked,
     effects,
     warnings: mapWarnings(result.warnings).filter(
-      (warning) => !known.has(warningKey(warning)) && !said(warning),
+      (warning) => (newlySeen(warning) || !known.has(warningKey(warning))) && !said(warning),
     ),
   };
 }
