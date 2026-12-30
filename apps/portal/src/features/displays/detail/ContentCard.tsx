@@ -4,7 +4,7 @@ import type {
   PlaylistSummaryDto,
   ScheduleSummaryDto,
 } from '@tinnox/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   guidanceText,
   SCREEN_CONTENT_DESCRIPTION,
@@ -123,6 +123,26 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
     actionsRef.current?.querySelector('button')?.focus();
   }, [hasContent]);
 
+  // The preview and status can grow above Change while its menu is open. Keep the button
+  // where it was pressed, before the popover measures it again. Leave a user's scroll alone.
+  const menuAnchor = useRef<{ button: HTMLButtonElement; top: number; scrollY: number } | null>(
+    null,
+  );
+  const onMenuChange = (open: boolean) => {
+    const button = open ? actionsRef.current?.querySelector('button') : null;
+    menuAnchor.current = button
+      ? { button, top: button.getBoundingClientRect().top, scrollY: window.scrollY }
+      : null;
+  };
+  useLayoutEffect(() => {
+    const anchor = menuAnchor.current;
+    if (anchor === null || !anchor.button.isConnected || anchor.scrollY !== window.scrollY) return;
+    const shift = anchor.button.getBoundingClientRect().top - anchor.top;
+    if (shift === 0) return;
+    window.scrollBy(0, shift);
+    anchor.scrollY = window.scrollY;
+  });
+
   // The save sent from here has answered: a picker closes once it went through, and stays open
   // with the failure when it did not. The answer reaches the page in the same render, so a save
   // that swapped the buttons for the menu or back has already changed `hasContent`. Only that
@@ -231,6 +251,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
               {!canAssign ? null : hasContent ? (
                 <Menu
                   placement="bottom-end"
+                  onOpenChange={onMenuChange}
                   trigger={(props) => (
                     <Button
                       {...props}
