@@ -460,8 +460,8 @@ function registerMaps(app: FastifyInstance, ctx: AppContext): void {
   // (`display_delivery.desired_publication_id`) holds a row of `publication_map_asset` for one of
   // the map's versions. Read under row-level security like every read here, so another
   // organisation's map is 404 as an id never issued and only the caller's own screens are named.
-  // Named, and not counted, is also a screen whose player last said that it plays such a
-  // publication while a newer one waits for it (`active_publication_id`): it still shows the map.
+  // Named, and not counted, is also a screen that was given something else since and whose player
+  // last said that it plays such a publication, or holds one to play in its working hours.
   app.get(
     ROUTES.wayfindingMapScreensPattern,
     async (request): Promise<WayfindingMapScreensResponse> => {
@@ -473,6 +473,8 @@ function registerMaps(app: FastifyInstance, ctx: AppContext): void {
         // no push, so nothing could clear a notice about it: it is left out. A screen once,
         // whatever it holds of the map; current only when every version of the map
         // it holds is the published one. A map with nothing published has no current screen.
+        // The three ids of a screen are made rows and joined by equality: with an OR the planner
+        // may compare every push of the map with every screen.
         const { rows } = await tx.query<{
           id: string;
           name: string;
@@ -485,9 +487,10 @@ function registerMaps(app: FastifyInstance, ctx: AppContext): void {
            FROM wayfinding_map m
            JOIN wayfinding_map_version v ON v.map_id = m.id AND v.org_id = m.org_id
            JOIN publication_map_asset a ON a.map_version_id = v.id AND a.org_id = v.org_id
-           JOIN display_delivery dd
-             ON a.publication_id IN (dd.desired_publication_id, dd.active_publication_id)
-             AND dd.org_id = a.org_id
+           JOIN (display_delivery dd CROSS JOIN LATERAL
+                 (SELECT dd.desired_publication_id UNION SELECT dd.active_publication_id
+                  UNION SELECT dd.downloaded_publication_id) AS held (publication_id))
+             ON held.publication_id = a.publication_id AND dd.org_id = a.org_id
            JOIN display d
              ON d.id = dd.display_id AND d.org_id = dd.org_id AND d.deleted_at IS NULL
            WHERE m.id = $1 AND m.org_id = app_org_id()

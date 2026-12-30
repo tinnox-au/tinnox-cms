@@ -100,12 +100,13 @@ async function pushAgain(
   return ((await response.json()) as { publicationId: string }).publicationId;
 }
 
-/** The screen's player says that it plays this publication. */
-async function plays(
+/** The screen's player says what it holds and what it plays: nothing outside its working hours. */
+async function reports(
   player: PairedPlayer,
   displayId: string,
   seq: number,
-  publicationId: string,
+  holds: string,
+  playing: string | null = holds,
 ): Promise<void> {
   const response = await fetch(`${t.url}/player/heartbeat`, {
     method: 'POST',
@@ -115,10 +116,10 @@ async function plays(
       seq,
       sentAt: new Date().toISOString(),
       displayId,
-      downloadedPublicationId: publicationId,
-      activePublicationId: publicationId,
-      activeItemIndex: 0,
-      playerState: 'playing',
+      downloadedPublicationId: holds,
+      activePublicationId: playing,
+      activeItemIndex: playing === null ? null : 0,
+      playerState: playing === null ? 'idle' : 'playing',
       staging: null,
       errors: [],
       player: { version: 'test', storagePersisted: null, online: true },
@@ -295,7 +296,7 @@ describe('the screens that show a map', () => {
     const map = await publishedWayfindingMap(alice, 'Still playing');
     const late = await pushMapTo(alice, org, map, 'Late screen');
     const player = await pairPlayer(t, alice, late.displayId);
-    await plays(player, late.displayId, 1, late.publicationId);
+    await reports(player, late.displayId, 1, late.publicationId);
     const given = { current: 1, older: 0, olderScreens: [], screens: ['Late screen'] };
     expect(await screensOf(alice, map.mapId)).toEqual(given);
 
@@ -311,15 +312,36 @@ describe('the screens that show a map', () => {
     await publishAgain(alice, map);
     expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: ['Late screen'] });
 
-    await plays(player, late.displayId, 2, next);
+    // At rest outside its working hours, it plays the map again when they begin.
+    await reports(player, late.displayId, 2, late.publicationId, null);
+    expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: ['Late screen'] });
+    await reports(player, late.displayId, 3, next, late.publicationId);
+    expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: ['Late screen'] });
+
+    await reports(player, late.displayId, 4, next);
     expect(await screensOf(alice, map.mapId)).toEqual({ ...none, screens: [] });
+  });
+
+  it('counts a screen as older that was given an older version and still plays the one before', async () => {
+    const map = await publishedWayfindingMap(alice, 'Two behind');
+    const screen = await pushMapTo(alice, org, map, 'Two behind screen');
+    const player = await pairPlayer(t, alice, screen.displayId);
+    await reports(player, screen.displayId, 1, screen.publicationId);
+    await pushAgain(alice, screen.playlistId, screen.displayId);
+    await publishAgain(alice, map);
+    expect(await screensOf(alice, map.mapId)).toEqual({
+      current: 0,
+      older: 1,
+      olderScreens: [{ id: screen.displayId, name: 'Two behind screen' }],
+      screens: ['Two behind screen'],
+    });
   });
 
   it('goes on naming it after its player was unpaired, which offline still plays the map, but not once it is deleted', async () => {
     const map = await publishedWayfindingMap(alice, 'Unpaired');
     const screen = await pushMapTo(alice, org, map, 'Unpaired screen');
     const player = await pairPlayer(t, alice, screen.displayId);
-    await plays(player, screen.displayId, 1, screen.publicationId);
+    await reports(player, screen.displayId, 1, screen.publicationId);
     const image = await readyImage(t, alice, { width: 48, height: 24 });
     const plain = await createPlaylist(alice, 'After the unpairing', [imageItem(image.id, 5)]);
     await assignPlaylist(alice, screen.displayId, plain);
@@ -338,7 +360,7 @@ describe('the screens that show a map', () => {
     const map = await publishedWayfindingMap(alice, 'Plays the one before');
     const screen = await pushMapTo(alice, org, map, 'Behind');
     const player = await pairPlayer(t, alice, screen.displayId);
-    await plays(player, screen.displayId, 1, screen.publicationId);
+    await reports(player, screen.displayId, 1, screen.publicationId);
     await publishAgain(alice, map);
     await pushAgain(alice, screen.playlistId, screen.displayId);
     expect(await screensOf(alice, map.mapId)).toEqual({

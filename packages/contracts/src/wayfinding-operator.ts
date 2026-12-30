@@ -323,8 +323,8 @@ export const WAYFINDING_OLDER_SCREENS_LISTED = 5;
  * it was withdrawn: they keep it until their next push. `olderScreens` names the first few of the
  * older ones by name, each once. `screens`, for the delete dialog, are the names of all of them,
  * current and older, and of each screen that was given something else since and whose player last
- * said that it still plays the map: that one is in no count. Deleted screens are left out; only the
- * caller's own are counted and named.
+ * said that it still plays the map, or holds it to play in its working hours: that one is in no
+ * count. Deleted screens are left out; only the caller's own are counted and named.
  */
 export const WayfindingMapScreensResponseSchema = z
   .object({
