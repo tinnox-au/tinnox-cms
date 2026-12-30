@@ -16,7 +16,15 @@
 //   Office  180 s + stairs 15 s + 60 s = 4 min      360 s + lift 36 s + 60 s = 8 min
 //   Middle  72 m along 'hall' = 1 min               no way: its door is on 'hall'
 import type { WayfindingMapV2 } from '@tinnox/contracts';
-import { box, connectorV2, levelV2, mapV2, pathV2, placeV2 } from './wayfinding-v2.test-support.ts';
+import {
+  box,
+  connectorV2,
+  levelV2,
+  mapV2,
+  pathV2,
+  placeV2,
+  type Metres,
+} from './wayfinding-v2.test-support.ts';
 
 type Place = WayfindingMapV2['places']['features'][number];
 
@@ -113,3 +121,93 @@ export function closuresMap(...places: Place[]): WayfindingMapV2 {
     ],
   });
 }
+
+type Line = readonly [ref: string, step_free: boolean, points: readonly Metres[]];
+const floor = (places: Place[], paths: readonly Line[]): WayfindingMapV2 =>
+  mapV2({
+    levels: [levelV2('g', 0, box(-200, -200, 200, 200), { name: 'Ground', short_name: 'G' })],
+    places: [placeV2('kiosk', 'g', 'kiosk', 'Kiosk', [0, 0]), ...places],
+    paths: paths.map(([ref, step_free, points]) => pathV2('g', points, { ref, step_free })),
+  });
+
+/**
+ * A stair in three parts with a ramp beside it, 4 m to the north. The Landing's door is on the
+ * middle part, and the ramp is 2.5 m from it: with 'up' closed only the ramp gets there, in 26 s.
+ */
+export const landingMap = (): WayfindingMapV2 =>
+  floor(
+    [placeV2('landing', 'g', 'aed', 'Landing', [30, 1.5])],
+    [
+      [
+        'up',
+        false,
+        [
+          [0, 0],
+          [20, 0],
+        ],
+      ],
+      [
+        'landing',
+        false,
+        [
+          [20, 0],
+          [40, 0],
+        ],
+      ],
+      [
+        'on',
+        false,
+        [
+          [40, 0],
+          [60, 0],
+        ],
+      ],
+      [
+        'ramp',
+        true,
+        [
+          [0, 0],
+          [4, 4],
+          [56, 4],
+          [60, 0],
+        ],
+      ],
+    ],
+  );
+
+/**
+ * The Gym is 144 m off by 'west', 120 s. The Study's door is at the end of 'corridor', 166 m or
+ * 138 s; 'footpath' goes by 3 m from it, and stands in once the corridor is closed: 50 m, 42 s.
+ */
+export const studyMap = (): WayfindingMapV2 =>
+  floor(
+    [GYM, placeV2('study', 'g', 'aed', 'Study', [3, 50])],
+    [
+      [
+        'west',
+        true,
+        [
+          [0, 0],
+          [-144, 0],
+        ],
+      ],
+      [
+        'footpath',
+        true,
+        [
+          [0, 0],
+          [0, 60],
+        ],
+      ],
+      [
+        'corridor',
+        true,
+        [
+          [0, 0],
+          [60, 0],
+          [60, 50],
+          [4, 50],
+        ],
+      ],
+    ],
+  );

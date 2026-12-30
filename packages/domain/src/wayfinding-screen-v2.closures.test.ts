@@ -2,12 +2,11 @@
 // and 7). The times are worked out by hand in the header of wayfinding-closures.test-support.ts.
 import type { WayfindingMapV2, WayfindingScreenView } from '@tinnox/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { closuresMap, DESK, GYM, MIDDLE } from './wayfinding-closures.test-support.ts';
+import { closuresMap, DESK, GYM, landingMap, MIDDLE } from './wayfinding-closures.test-support.ts';
 import { prepareWayfindingKioskV2 } from './wayfinding-kiosk.ts';
 import {
   findWayfindingRouteV2,
-  wayfindingDoorsV2,
-  wayfindingReachV2,
+  wayfindingWaysFromV2,
   type WayfindingClosuresV2,
 } from './wayfinding-route-v2.ts';
 import {
@@ -15,7 +14,7 @@ import {
   WAYFINDING_SCREEN_EMERGENCY_MAX,
   type WayfindingScreenSettingsV2,
 } from './wayfinding-screen-v2.ts';
-import { placeV2 } from './wayfinding-v2.test-support.ts';
+import { connectorV2, pathV2, placeV2 } from './wayfinding-v2.test-support.ts';
 
 // The searches are counted; they are the real ones.
 vi.mock('./wayfinding-route-v2.ts', { spy: true });
@@ -60,6 +59,12 @@ describe('the directory round what is closed', () => {
       ['shop', 6, 6, 270],
     ]);
   });
+
+  it('gives on foot the way without steps where there is no other', () => {
+    expect(rows(viewOf(landingMap()))).toEqual([['landing', 1, 1, 0]]);
+    // North-east, along the ramp.
+    expect(rows(viewOf(landingMap(), { paths: ['up', 'on'] }))).toEqual([['landing', 1, 1, 315]]);
+  });
 });
 
 describe('the emergency places round what is closed', () => {
@@ -91,6 +96,21 @@ describe('the emergency places round what is closed', () => {
     expect(view.directory.slice(WAYFINDING_SCREEN_EMERGENCY_MAX).map(({ ref }) => ref)).toEqual([
       'office',
       'shop',
+    ]);
+  });
+
+  it('keep the one that can be reached without steps when more are nearer by steps', () => {
+    const steps = [1, 2, 3, 4, 5, 6].map((n) =>
+      placeV2(`hall-${String(n)}`, 'g', 'aed', `Hall ${String(n)}`, [60 + 8 * n, 2]),
+    );
+    const map = closuresMap(placeV2('west-aed', 'g', 'aed', 'West', [-12, 2]), ...steps, DESK);
+    expect(rows(viewOf(map, west)).slice(0, 6)).toEqual([
+      ['hall-1', 1, null, 0],
+      ['hall-2', 1, null, 0],
+      ['hall-3', 1, null, 0],
+      ['hall-4', 1, null, 0],
+      ['desk', 3, 6, 0],
+      ['west-aed', null, null, null],
     ]);
   });
 
@@ -156,41 +176,69 @@ describe('what closes nothing here', () => {
 });
 
 describe('the work', () => {
-  it('walks the network once for each profile, however many places are cut off', () => {
-    const upstairs = Array.from({ length: 240 }, (_, n) =>
-      placeV2(`up-${String(n)}`, 'l1', n % 2 === 0 ? 'aed' : 'first_aid', `Up ${String(n)}`, [
-        217 + n / 4,
-        2,
+  /** The map with a lift at the far end of the upper floor too, and many to help above the Shop. */
+  const upstairs = (count: number) => {
+    const map = closuresMap(
+      ...Array.from({ length: count }, (_, n) =>
+        placeV2(`up-${String(n)}`, 'l1', n % 2 === 0 ? 'aed' : 'first_aid', `Up ${String(n)}`, [
+          217 + n / 4,
+          2,
+        ]),
+      ),
+    );
+    // Round by the far lift: 'far' 200 m on the ground, then back along 'upper'.
+    map.paths.features.push(
+      pathV2(
+        'g',
+        [
+          [216, 0],
+          [216, -64],
+          [288, -64],
+          [288, 0],
+        ],
+        { ref: 'far' },
+      ),
+    );
+    map.connectors.features.push(
+      connectorV2('far-lift', 'lift', [
+        ['g', [288, 0]],
+        ['l1', [288, 0]],
       ]),
     );
-    const map = closuresMap(...upstairs);
-    const searches = vi.mocked(findWayfindingRouteV2).mockClear();
-    const walks = vi.mocked(wayfindingReachV2).mockClear();
-    const view = viewOf(map, { connectors: ['lift', 'stairs'] });
-    expect(view.directory.slice(0, 6).map(({ walkMinutes }) => walkMinutes)).toEqual(
-      Array(6).fill(null),
-    );
-    // A search that ends with no way has gone through all that can be reached.
-    const inVain = searches.mock.results.filter(
-      ({ type, value }) => type === 'return' && value.kind === 'none' && value.end === null,
-    );
-    expect([walks.mock.calls.length, inVain.length]).toEqual([2, 0]);
-  });
+    return map;
+  };
 
-  it('looks for the places’ doors once for a map, and not before something is closed', () => {
-    const doors = vi.mocked(wayfindingDoorsV2).mockClear();
-    const walks = vi.mocked(wayfindingReachV2).mockClear();
+  it.each([
+    // To the first up there: 180 s, 200 m, the lift and 71 m back: 442 s; to the last, 392 s.
+    ['the near ways up are closed', { connectors: ['lift', 'stairs'] }, 7],
+    ['all are cut off', { connectors: ['lift', 'stairs', 'far-lift'] }, null],
+  ])(
+    'walks the network once for each profile, however many places there are: %s',
+    (_, closed, first) => {
+      const work = [6, 240].map((count) => {
+        const made = prepareWayfindingKioskV2(upstairs(count), { ...FACING_EAST, idleSeconds: 60 });
+        if (!made.ok) throw new Error(made.reason);
+        const { kiosk } = made;
+        const searches = vi.mocked(findWayfindingRouteV2).mockClear();
+        const walks = vi.mocked(wayfindingWaysFromV2).mockClear();
+        const round = kiosk.withClosures(kiosk.rest, closed);
+        expect(round?.kiosk.screen.directory[0]?.walkMinutes).toBe(first);
+        // The only searches: the way to each nearest place with nothing closed, on foot and without
+        // steps, for the two kinds.
+        return [walks.mock.calls.length, searches.mock.calls.length];
+      });
+      expect(work).toEqual([
+        [2, 4],
+        [2, 4],
+      ]);
+    },
+  );
+
+  it('is not begun before something is closed', () => {
+    const walks = vi.mocked(wayfindingWaysFromV2).mockClear();
     const made = prepareWayfindingKioskV2(closuresMap(), { ...FACING_EAST, idleSeconds: 60 });
     if (!made.ok) throw new Error(made.reason);
-    const { kiosk } = made;
-    kiosk.withClosures(kiosk.rest, {});
-    expect(doors).not.toHaveBeenCalled();
-    const first = kiosk.withClosures(kiosk.rest, { paths: ['hall'] });
-    first?.kiosk.withClosures(kiosk.rest, { paths: ['long'] });
-    kiosk.withClosures(kiosk.rest, { paths: ['back'] });
-    expect(doors).toHaveBeenCalledOnce();
-    // Finding them is most of a walk's work, so each walk is given them.
-    const found: unknown = doors.mock.results[0]?.value;
-    expect(walks.mock.calls.map(([, asked]) => asked.doors)).toEqual(Array(6).fill(found));
+    made.kiosk.withClosures(made.kiosk.rest, { paths: ['gone'] });
+    expect(walks).not.toHaveBeenCalled();
   });
 });

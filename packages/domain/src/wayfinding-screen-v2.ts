@@ -29,12 +29,14 @@ import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-gra
 import { localFrame, toMetres, type LocalFrame, type Xy } from './wayfinding-metres.ts';
 import {
   findWayfindingRouteV2,
-  wayfindingDoorsV2,
-  wayfindingReachV2,
+  wayfindingClosedV2,
+  wayfindingWaysFromV2,
   type WayfindingClosuresV2,
-  type WayfindingDoorsV2,
+  type WayfindingEndV2,
+  type WayfindingNoRouteV2,
   type WayfindingProfileV2,
   type WayfindingRouteV2,
+  type WayfindingWayV2,
 } from './wayfinding-route-v2.ts';
 
 // What a wayfinding screen shows, worked out on the screen from the map it holds (CMS-117;
@@ -191,67 +193,73 @@ function arrowOf(route: WayfindingRouteV2, frame: LocalFrame, facing: number): n
   return (Math.round(relative / 45) * 45) % 360;
 }
 
-/** What is closed on a map, and what that leaves. */
+/** What is closed on a map, as the route finder numbers it, and the ways that leaves. */
 export interface WayfindingScreenClosures {
-  /** What this map has of the references given, each once. */
-  readonly closed: WayfindingClosuresV2;
-  /** The same as the route finder numbers them, which is what a route names. */
   readonly paths: ReadonlySet<number>;
   readonly connectors: ReadonlySet<number>;
-  /** For each profile, the places that can still be reached from the screen, by their index. */
-  readonly reached: ReadonlyMap<WayfindingProfileV2['kind'], ReadonlySet<number>>;
+  /**
+   * The ways from the screen. On foot, where there is none, the one without steps: anybody can
+   * walk it, and a closure can cut a place's own door off while such a way still comes near
+   * enough to stand in for it.
+   */
+  readonly waysTo: (
+    profile: WayfindingProfileV2,
+  ) => (to: WayfindingEndV2) => WayfindingWayV2 | WayfindingNoRouteV2;
 }
 
-/**
- * The doors of each map's places, for as long as its graph is held. On a large map finding them
- * can take longer than everything else a closure changes, and no closure changes them.
- */
-const doorsOf = new WeakMap<WayfindingGraphV2, WayfindingDoorsV2 | null>();
+const sameIds = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
+  a.size === b.size && [...a].every((id) => b.has(id));
 
 /**
  * What `closed` closes on this map; undefined when that is nothing, so that every answer is the
- * one a map with no closures gives. What can be reached is found here once: a search for a place
- * that cannot be reached walks the whole network, and there may be hundreds of them. Throws, as
- * the route finder does, for what is not lists of references.
+ * one a map with no closures gives, and `was` when it is the same. The network is walked here,
+ * once for each profile: round a closed lift every place may be far, and a search for each one
+ * would walk most of the network each time. Throws, as the route finder does, for what is not
+ * lists of references.
  */
 function closuresOn(
   graph: WayfindingGraphV2,
   here: string,
-  closed: WayfindingClosuresV2 | undefined,
+  closed: WayfindingClosuresV2,
+  was?: WayfindingScreenClosures,
 ): WayfindingScreenClosures | undefined {
-  if (closed === undefined) return undefined;
-  const from = { kind: 'place', ref: here } as const;
-  // The route finder judges the lists.
-  findWayfindingRouteV2(graph, { from, to: from, profile: WALK, closed });
-  const paths = new Set([...(closed.paths ?? [])].flatMap((ref) => graph.edgeIndex(ref) ?? []));
-  const connectors = new Set(
-    [...(closed.connectors ?? [])].flatMap((ref) => graph.connectorIndex(ref) ?? []),
-  );
+  const { paths, connectors } = wayfindingClosedV2(graph, closed);
   if (paths.size + connectors.size === 0) return undefined;
-  const known = {
-    paths: [...paths].flatMap((id) => graph.edges[id]?.ref ?? []),
-    connectors: [...connectors].flatMap((id) => graph.connectors[id]?.ref ?? []),
+  if (was !== undefined && sameIds(was.paths, paths) && sameIds(was.connectors, connectors)) {
+    return was;
+  }
+  const from = { kind: 'place', ref: here } as const;
+  const walk = wayfindingWaysFromV2(graph, { from, profile: WALK, closed });
+  const stepFree = wayfindingWaysFromV2(graph, { from, profile: STEP_FREE, closed });
+  const onFoot = (to: WayfindingEndV2) => {
+    const way = walk(to);
+    if (way.kind === 'route') return way;
+    const other = stepFree(to);
+    return other.kind === 'route' ? other : way;
   };
-  if (!doorsOf.has(graph)) doorsOf.set(graph, wayfindingDoorsV2(graph));
-  const doors = doorsOf.get(graph) ?? undefined;
-  const reached = [WALK, STEP_FREE].map((profile) => {
-    const [places = new Set<number>()] = wayfindingReachV2(graph, {
-      from: [here],
-      profile,
-      closed: known,
-      doors,
-    });
-    return [profile.kind, places] as const;
-  });
-  return { closed: known, paths, connectors, reached: new Map(reached) };
+  const waysTo = ({ kind }: WayfindingProfileV2) => (kind === 'step_free' ? stepFree : onFoot);
+  return { paths, connectors, waysTo };
 }
 
-/** What a question of the nearest is asked with, round what is closed. */
-const round = (profile: WayfindingProfileV2, closures: WayfindingScreenClosures | undefined) => ({
-  profile,
-  closed: closures?.closed,
-  reached: closures?.reached.get(profile.kind),
+/** What a way goes by, as the route finder numbers paths and connectors. */
+export interface WayfindingScreenWayParts {
+  readonly paths: readonly number[];
+  readonly connectors: readonly number[];
+}
+
+export const wayfindingWayParts = (route: WayfindingRouteV2): WayfindingScreenWayParts => ({
+  paths: route.legs.flatMap(({ pieces }) => pieces.map(({ path }) => path)),
+  connectors: route.changes.map(({ connector }) => connector),
 });
+
+/** Whether anything a way goes along or through is closed. */
+export const wayfindingWayIsClosed = (
+  way: WayfindingScreenWayParts,
+  closures: WayfindingScreenClosures | undefined,
+): boolean =>
+  closures !== undefined &&
+  (way.paths.some((id) => closures.paths.has(id)) ||
+    way.connectors.some((id) => closures.connectors.has(id)));
 
 /** The way from `here` to a place round what is closed; null when there is none. */
 export function wayfindingScreenWay(
@@ -260,16 +268,14 @@ export function wayfindingScreenWay(
   ref: string,
   profile: WayfindingProfileV2,
   closures: WayfindingScreenClosures | undefined,
-): WayfindingRouteV2 | null {
-  const { closed, reached } = round(profile, closures);
-  if (reached !== undefined && !reached.has(graph.placeIndex(ref) ?? -1)) return null;
-  const route = findWayfindingRouteV2(graph, {
-    from: { kind: 'place', ref: here },
-    to: { kind: 'place', ref },
-    profile,
-    closed,
-  });
-  return route.kind === 'route' ? route : null;
+): Pick<WayfindingWayV2, 'timeS' | 'route'> | null {
+  const to = { kind: 'place', ref } as const;
+  if (closures !== undefined) {
+    const way = closures.waysTo(profile)(to);
+    return way.kind === 'route' ? way : null;
+  }
+  const route = findWayfindingRouteV2(graph, { from: { kind: 'place', ref: here }, to, profile });
+  return route.kind === 'route' ? { timeS: route.timeS, route: () => route } : null;
 }
 
 /**
@@ -277,22 +283,15 @@ export function wayfindingScreenWay(
  * nearest without steps, which may be another: null when none can be reached. A kind the map has none of is left out, and so is the kind of `here`
  * itself, from which nobody is sent away.
  */
-function nearestTo(
-  map: Map2,
-  graph: WayfindingGraphV2,
-  here: string,
-  closures?: WayfindingScreenClosures,
-): NearestPlaces {
+function nearestTo(map: Map2, graph: WayfindingGraphV2, here: string): NearestPlaces {
   const kinds = new Set(map.places.features.map(({ properties }) => properties.kind));
   const own = graph.places[graph.placeIndex(here) ?? -1]?.kind;
   const from = { kind: 'place', ref: here } as const;
   return WAYFINDING_NEAREST_KINDS.filter((kind) => kinds.has(kind) && kind !== own).map((kind) => {
-    const near = (profile: WayfindingProfileV2) =>
-      nearestWayfindingEmergency(graph, { kind, from, ...round(profile, closures) });
-    const { ref, cut = false } = near(WALK);
-    // With no way on foot there is none without steps either. Closures can cut the path at a
-    // place's door off for walkers while one without steps beside it stands in.
-    const stepFree = ref === null && closures === undefined ? null : near(STEP_FREE);
+    const { ref, cut = false } = nearestWayfindingEmergency(graph, { kind, from, profile: WALK });
+    // With no way on foot there is none without steps either.
+    const stepFree =
+      ref === null ? null : nearestWayfindingEmergency(graph, { kind, from, profile: STEP_FREE });
     return { kind, ref, stepFreeRef: stepFree?.ref ?? null, cut };
   });
 }
@@ -303,6 +302,36 @@ type NearestPlaces = readonly {
   /** None was found, and not all were asked. */
   readonly cut: boolean;
 }[];
+
+/**
+ * The same round what is closed: the ones to lead to now. The nearest with nothing closed gives
+ * its place to the quickest now only when its own way goes by something closed, or it has none
+ * left. A closure can also make another place quicker, whose door then moves to a nearer path:
+ * that says nothing of the nearest, which stays.
+ */
+function nearestNow(
+  graph: WayfindingGraphV2,
+  here: string,
+  nearest: NearestPlaces,
+  closures: WayfindingScreenClosures,
+): NearestPlaces {
+  const from = { kind: 'place', ref: here } as const;
+  return nearest.map((first) => {
+    const now = (profile: WayfindingProfileV2, ref: string | null): string | null => {
+      const own = ref === null ? null : wayfindingScreenWay(graph, here, ref, profile, undefined);
+      const holds =
+        ref !== null &&
+        own !== null &&
+        !wayfindingWayIsClosed(wayfindingWayParts(own.route()), closures) &&
+        wayfindingScreenWay(graph, here, ref, profile, closures) !== null;
+      if (holds) return ref;
+      const asked = { kind: first.kind, from, profile, wayTo: closures.waysTo(profile) };
+      return nearestWayfindingEmergency(graph, asked).ref;
+    };
+    const [ref, stepFreeRef] = [now(WALK, first.ref), now(STEP_FREE, first.stepFreeRef)];
+    return { kind: first.kind, ref, stepFreeRef, cut: false };
+  });
+}
 
 /**
  * The emergency places a screen lists: `directoryOf` puts the nearest first, and this order holds
@@ -338,7 +367,7 @@ function emergencyRowsOf<P extends { ref: string; name: string; kind: Wayfinding
   if (all.length <= max) return { listed: [...new Set([...leads, ...all])], notListed: 0 };
   const from = { kind: 'place', ref: here } as const;
   const byKind = WAYFINDING_EMERGENCY_KINDS.map((kind) => {
-    const asked = { kind, from, ...round(WALK, closures) };
+    const asked = { kind, from, profile: WALK, wayTo: closures?.waysTo(WALK) };
     const { refs } = nearestWayfindingEmergencies(graph, asked, max);
     return [...new Set([...known(refs), ...all.filter((place) => place.kind === kind)])];
   });
@@ -401,7 +430,7 @@ function directoryOf(
       level: place.level,
       walkMinutes: walk === null ? null : wayfindingMinutes(walk.timeS),
       stepFreeMinutes: stepFree === null ? null : wayfindingMinutes(stepFree.timeS),
-      arrowDegrees: walk === null ? null : arrowOf(walk, frame, settings.facingDegrees),
+      arrowDegrees: walk === null ? null : arrowOf(walk.route(), frame, settings.facingDegrees),
     };
     return { row, walkS: walk?.timeS ?? Number.MAX_VALUE };
   });
@@ -468,8 +497,8 @@ export function readyWayfindingScreen(
     const graph = buildWayfindingGraphV2(checked.checked);
     const { ref: hereRef } = here.properties;
     const nearest = nearestTo(map, graph, hereRef);
-    const closures = closuresOn(graph, hereRef, closed);
-    const now = closures === undefined ? nearest : nearestTo(map, graph, hereRef, closures);
+    const closures = closed === undefined ? undefined : closuresOn(graph, hereRef, closed);
+    const now = closures ? nearestNow(graph, hereRef, nearest, closures) : nearest;
     const view: WayfindingScreenView = {
       facingDegrees: settings.facingDegrees,
       here: {
@@ -489,23 +518,36 @@ export function readyWayfindingScreen(
   }
 }
 
+/** What closures may change of a view. */
+const rowsOf = ({
+  directory,
+  directoryNotListed,
+  emergencyNotListed,
+}: ReturnType<typeof directoryOf>): string =>
+  JSON.stringify([directory, directoryNotListed, emergencyNotListed]);
+
 /**
  * The same screen round what is closed: another directory and other nearest places, and all else
- * the same objects. `ready` is one with nothing closed, and is given back when nothing is. Throws
- * for closures that are not lists of references. Not exported from the package.
+ * the same objects. `ready` is one with nothing closed, and is given back when nothing is; `was`
+ * is the one until now, and is given back when the same is closed. A drawing tells by the view's
+ * identity that nothing changed, so the same rows are the same view. Throws for closures that are
+ * not lists of references. Not exported from the package.
  */
 export function closedWayfindingScreen(
   ready: ReadyWayfindingScreen,
+  was: ReadyWayfindingScreen,
   settings: WayfindingScreenSettingsV2,
   closed: WayfindingClosuresV2,
 ): ReadyWayfindingScreen {
   const { view, map, graph, frame, nearest } = ready;
   const { ref: here } = view.here;
-  const closures = closuresOn(graph, here, closed);
+  const closures = closuresOn(graph, here, closed, was.closures);
+  if (closures === was.closures) return was;
   if (closures === undefined) return ready;
-  const now = nearestTo(map, graph, here, closures);
+  const now = nearestNow(graph, here, nearest, closures);
   const directory = directoryOf(map, graph, frame, settings, here, nearest, now, closures);
-  return { ...ready, view: { ...view, ...directory }, nearest: now, closures };
+  const same = [view, was.view].find((each) => rowsOf(each) === rowsOf(directory));
+  return { ...ready, view: same ?? { ...view, ...directory }, nearest: now, closures };
 }
 
 /**

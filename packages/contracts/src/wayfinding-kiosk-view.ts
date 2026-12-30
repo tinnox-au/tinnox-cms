@@ -197,7 +197,8 @@ const restViewSchema = z
     /**
      * The resting view of phase 3: the map, its directory and the link's code. A session's `map` is
      * the same object in every view, so the drawing may tell by identity that the map has not
-     * changed. This one is that object too until closures change the directory.
+     * changed. This one is that object too until closures change the directory, and then another
+     * only when they change it again.
      */
     map: screenMapSchema,
     /** What a touch anywhere in the map item's box sends. */
@@ -285,14 +286,15 @@ const routeViewSchema = z
     /**
      * Something on the way that was shown has been closed, and `route` is another: "This route has
      * changed. A path on it is closed." It goes at the next touch of a control that changes the
-     * visit.
+     * visit, and when nothing on the map is closed any more.
      */
     changed: z.literal(true).optional(),
     /**
-     * The nearest of a kind was asked for, and closures have changed which one that is. With
-     * `closed`, the route leads to the next, and `closed` is the nearest with nothing closed: on
-     * foot or, with `stepFree`, without steps. Without it, none of the kind can be reached, not
-     * even by steps, and `route` is null. Never there for a place chosen by its name.
+     * The nearest of a kind was asked for, and the way to it is closed. With `closed`, the route
+     * leads to the next, and `closed` is the nearest with nothing closed. With `stepFree` it is
+     * the nearest without steps, which may not be the nearest of all: words for it must say so.
+     * Without `closed`, none of the kind can be reached, not even by steps, and `route` is null.
+     * Never there for a place chosen by its name.
      */
     nearest: z
       .object({
@@ -311,9 +313,9 @@ const routeViewSchema = z
         /** Null when `on` is false and there is no step-free route, which the screen then says. */
         action: avoidStepsSchema.nullable(),
         /**
-         * The nearest of a kind was asked for, and the nearest without steps is another place:
-         * the control goes to it, or, when `on`, `to` is it. Left out when `on` and `nearest.closed`
-         * says more.
+         * The nearest of a kind was asked for, and the nearest without steps is another place.
+         * When `on`, `to` is not the nearest there is with nothing closed; else the control goes
+         * to another place than `to`. It may stand beside `nearest.closed`.
          */
         other: z.literal(true).optional(),
         /** Both times, when avoiding steps takes at least two minutes longer; else null. */

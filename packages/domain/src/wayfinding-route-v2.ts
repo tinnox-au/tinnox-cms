@@ -37,7 +37,8 @@ import {
 // destination at the profile's pace, which no path and no connector can beat, so the first route
 // found is the quickest), over the graph's nodes plus the destination as a node of its own; the
 // start is a set of first offers. Each end is a point on a path, which it splits in two; the
-// pieces keep the path's direction rules. Costs are seconds (`WAYFINDING_V2_COSTS`).
+// pieces keep the path's direction rules. Costs are seconds (`WAYFINDING_V2_COSTS`). For many
+// destinations from one start, the same search runs once with none (`wayfindingWaysFromV2`).
 //
 // Deterministic, and blind to the order of the map's layers: nodes are numbered and their ways
 // out sorted by keys (wayfinding-graph-v2.ts), the heap breaks ties on the node, and a tie
@@ -932,6 +933,81 @@ export function findWayfindingRouteV2(
   graph: WayfindingGraphV2,
   request: WayfindingRouteRequestV2,
 ): WayfindingRouteResultV2 {
+  const from = setOut(graph, request);
+  if ('kind' in from) return from;
+  const { rules, start, offMapM } = from;
+  const end = resolveEnd(rules, request.to, 'to', offMapM);
+  if ('kind' in end) return end;
+  const { reached } = search(rules, start, end);
+  const finish = reached[graph.nodes.length] ?? null;
+  if (finish === null) return { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
+  return assemble(rules, start, end, movesBack(rules, reached, finish, start, end));
+}
+
+/** What `wayfindingWaysFromV2` is asked: `findWayfindingRouteV2`'s question, less its end. */
+export type WayfindingWaysRequestV2 = Omit<WayfindingRouteRequestV2, 'to'>;
+
+/**
+ * A way to one end: how long it takes, and the route itself. That is put together only when it
+ * is asked for: on a large map it is most of the work, and to find the nearest place the time
+ * is enough.
+ */
+export interface WayfindingWayV2 {
+  readonly kind: 'route';
+  readonly timeS: number;
+  readonly start: Pick<WayfindingRouteEndInfoV2, 'offPathM'>;
+  readonly route: () => WayfindingRouteV2;
+}
+
+/**
+ * `findWayfindingRouteV2` for many ends of one start: the network is walked once, here, and each
+ * end asked is then answered from that walk, with a way as quick or the same reason why there is
+ * none. Of ways as quick as each other the two may give different ones.
+ *
+ * What is given back keeps the walk, which is of the start alone, and nothing of what it was
+ * asked: a touch kiosk holds it from one visitor to the next, and nothing a visitor chose may
+ * stay (docs/wayfinding-kiosk-design.md 10).
+ *
+ * Throws as `findWayfindingRouteV2` does.
+ */
+export function wayfindingWaysFromV2(
+  graph: WayfindingGraphV2,
+  request: WayfindingWaysRequestV2,
+): (to: WayfindingEndV2) => WayfindingWayV2 | WayfindingNoRouteV2 {
+  const from = setOut(graph, request);
+  if ('kind' in from) return () => from;
+  const { rules, start, offMapM } = from;
+  const { cost, rides, reached } = search(rules, start, null);
+  return (to) => {
+    const end = resolveEnd(rules, to, 'to', offMapM);
+    if ('kind' in end) return end;
+    let best = { seconds: Infinity, rides: 0 };
+    let finish: Reached | null = null;
+    for (const { node, seconds, how } of entriesInto(rules, start, end)) {
+      const way =
+        node === null
+          ? { seconds, rides: 0 }
+          : { seconds: (cost[node] ?? Infinity) + seconds, rides: rides[node] ?? 0 };
+      if (isBetter(way, best)) [best, finish] = [way, how];
+    }
+    if (finish === null) return { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
+    const last = finish;
+    return {
+      kind: 'route',
+      timeS: best.seconds,
+      start: { offPathM: start.offPathM },
+      route: () => assemble(rules, start, end, movesBack(rules, reached, last, start, end)),
+    };
+  };
+}
+
+/** What every question begins with: its rules and its start on a path, or why there is none. */
+function setOut(
+  graph: WayfindingGraphV2,
+  request: WayfindingWaysRequestV2,
+):
+  | { readonly rules: Rules; readonly start: Anchor; readonly offMapM: number }
+  | WayfindingNoRouteV2 {
   if (!WayfindingGraphV2.is(graph)) {
     throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
   }
@@ -942,14 +1018,7 @@ export function findWayfindingRouteV2(
       ? Math.min(request.offMapM, WAYFINDING_V2_ROUTING.maxOffMapM)
       : WAYFINDING_V2_ROUTING.offMapM;
   const start = resolveEnd(rules, request.from, 'from', offMapM);
-  if ('kind' in start) return start;
-  const end = resolveEnd(rules, request.to, 'to', offMapM);
-  if ('kind' in end) return end;
-
-  const reached = search(rules, start, end);
-  const moves = movesBack(rules, reached, start, end);
-  if (moves === null) return { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
-  return assemble(graph, rules, request.audience === 'all' ? 'all' : 'public', start, end, moves);
+  return 'kind' in start ? start : { rules, start, offMapM };
 }
 
 /**
@@ -958,7 +1027,7 @@ export function findWayfindingRouteV2(
  */
 function rulesOf(
   graph: WayfindingGraphV2,
-  request: WayfindingRouteRequestV2,
+  request: WayfindingWaysRequestV2,
 ): Rules | WayfindingNoRouteV2 {
   const profile: unknown = request.profile;
   const kind: unknown =
@@ -973,34 +1042,93 @@ function rulesOf(
   ) {
     return { kind: 'none', reason: 'invalid_vehicle_height', end: null, nearestPathM: null };
   }
-  const closed: unknown = request.closed;
-  if (closed !== undefined && (typeof closed !== 'object' || closed === null)) {
-    throw new TypeError('closed must be an object of lists of references');
-  }
-  const listed = (what: 'paths' | 'connectors'): unknown =>
-    closed !== undefined && what in closed ? (closed as Record<string, unknown>)[what] : undefined;
+  const closed = wayfindingClosedV2(graph, request.closed === undefined ? {} : request.closed);
   return {
     profile: checkedProfile,
     publicOnly: request.audience !== 'all',
-    closedEdges: closedIds(listed('paths'), 'paths', (ref) => graph.edgeIndex(ref)),
-    closedConnectors: closedIds(listed('connectors'), 'connectors', (ref) =>
-      graph.connectorIndex(ref),
-    ),
+    closedEdges: closed.paths,
+    closedConnectors: closed.connectors,
     graph,
   };
 }
 
 /**
- * The search: for each node (the destination is the last, one past the graph's own), how it was
- * reached at its lowest cost, or null when it was not.
+ * What `closed` names on this map, by the numbers a route gives its paths and connectors. Throws
+ * a TypeError for anything but an object of lists of references.
  */
-function search(rules: Rules, start: Anchor, end: Anchor): (Reached | null)[] {
+export function wayfindingClosedV2(
+  graph: WayfindingGraphV2,
+  closed: unknown,
+): { readonly paths: ReadonlySet<number>; readonly connectors: ReadonlySet<number> } {
+  if (typeof closed !== 'object' || closed === null) {
+    throw new TypeError('closed must be an object of lists of references');
+  }
+  const listed = (what: 'paths' | 'connectors'): unknown =>
+    what in closed ? (closed as Record<string, unknown>)[what] : undefined;
+  return {
+    paths: closedIds(listed('paths'), 'paths', (ref) => graph.edgeIndex(ref)),
+    connectors: closedIds(listed('connectors'), 'connectors', (ref) => graph.connectorIndex(ref)),
+  };
+}
+
+interface Cost {
+  readonly seconds: number;
+  readonly rides: number;
+}
+
+/** A cheaper way wins; one as cheap to within `tieS` wins only with fewer rides. */
+function isBetter(way: Cost, than: Cost): boolean {
+  const tie = WAYFINDING_V2_COSTS.tieS;
+  return (
+    way.seconds < than.seconds - tie ||
+    (way.seconds <= than.seconds + tie && way.rides < than.rides)
+  );
+}
+
+/** The last piece of a way into a destination: from a node, or from the start itself (null). */
+interface Entry {
+  readonly node: number | null;
+  readonly seconds: number;
+  readonly how: Reached;
+}
+
+function entriesInto(rules: Rules, start: Anchor, end: Anchor): Entry[] {
+  const pace = paceOf(rules.profile);
+  const edge = item(rules.graph.edges, end.edge);
+  const back = pathAdmitsBackward(rules, end.edge);
+  if (end.node !== null) {
+    return [{ node: end.node, seconds: 0, how: { by: 'end-node', node: end.node } }];
+  }
+  const entries: Entry[] = [];
+  const ahead = end.alongM - start.alongM;
+  if (start.edge === end.edge && start.node === null && (ahead >= 0 || back)) {
+    entries.push({ node: null, seconds: Math.abs(ahead) / pace, how: { by: 'direct' } });
+  }
+  entries.push({
+    node: edge.from,
+    seconds: end.alongM / pace,
+    how: { by: 'end-piece', node: edge.from, forward: true },
+  });
+  if (back) {
+    entries.push({
+      node: edge.to,
+      seconds: (edge.lengthM - end.alongM) / pace,
+      how: { by: 'end-piece', node: edge.to, forward: false },
+    });
+  }
+  return entries;
+}
+
+/**
+ * The search: for each node (the destination is the last, one past the graph's own), its lowest
+ * cost, and how it was reached at that, or null when it was not. With no destination it goes on
+ * to every node there is a way to.
+ */
+function search(rules: Rules, start: Anchor, end: Anchor | null) {
   const { graph } = rules;
   const pace = paceOf(rules.profile);
   const vehicle = rules.profile.kind === 'vehicle';
-  const tie = WAYFINDING_V2_COSTS.tieS;
   const startEdge = item(graph.edges, start.edge);
-  const endEdge = item(graph.edges, end.edge);
   const count = graph.nodes.length;
   // The destination is node `count`; the start is never a node of the search, only its offers.
   const target = count;
@@ -1012,17 +1140,16 @@ function search(rules: Rules, start: Anchor, end: Anchor): (Reached | null)[] {
   // least as long as its chord and a connector costs at least its points' distance at that
   // pace, so no way is quicker; shaved by a millionth so rounding cannot make it overshoot.
   const estimate = (node: number) =>
-    node === target ? 0 : (distanceM(item(graph.nodes, node).xy, end.xy) / pace) * (1 - 1e-6);
+    end === null || node === target
+      ? 0
+      : (distanceM(item(graph.nodes, node).xy, end.xy) / pace) * (1 - 1e-6);
   const heap = new Heap();
-  // A cheaper way wins; one as cheap to within `tieS` wins only with fewer rides. A settled
-  // node keeps the way it was settled by, so the way back from the destination is never a
-  // circle.
+  // A settled node keeps the way it was settled by, so the way back from the destination is
+  // never a circle.
   const offer = (node: number, value: number, rideCount: number, how: Reached) => {
     if (settled[node] === 1) return;
-    const current = cost[node] ?? Infinity;
-    const better =
-      value < current - tie || (value <= current + tie && rideCount < (rides[node] ?? 0));
-    if (!better) return;
+    const current = { seconds: cost[node] ?? Infinity, rides: rides[node] ?? 0 };
+    if (!isBetter({ seconds: value, rides: rideCount }, current)) return;
     cost[node] = value;
     rides[node] = rideCount;
     reached[node] = how;
@@ -1040,28 +1167,9 @@ function search(rules: Rules, start: Anchor, end: Anchor): (Reached | null)[] {
       offer(startEdge.from, start.alongM / pace, 0, { by: 'start-piece', forward: false });
     }
   }
-  if (start.edge === end.edge && start.node === null && end.node === null) {
-    const ahead = end.alongM - start.alongM;
-    if (ahead >= 0 || pathAdmitsBackward(rules, start.edge)) {
-      offer(target, Math.abs(ahead) / pace, 0, { by: 'direct' });
-    }
-  }
-  // Into the destination, from the nodes that lead to it.
-  const entries = new Map<number, { seconds: number; how: Reached }[]>();
-  const entry = (node: number, seconds: number, how: Reached) => {
-    entries.set(node, [...(entries.get(node) ?? []), { seconds, how }]);
-  };
-  if (end.node !== null) entry(end.node, 0, { by: 'end-node', node: end.node });
-  else {
-    entry(endEdge.from, end.alongM / pace, { by: 'end-piece', node: endEdge.from, forward: true });
-    if (pathAdmitsBackward(rules, end.edge)) {
-      entry(endEdge.to, (endEdge.lengthM - end.alongM) / pace, {
-        by: 'end-piece',
-        node: endEdge.to,
-        forward: false,
-      });
-    }
-  }
+  // Into the destination.
+  const entries = end === null ? [] : entriesInto(rules, start, end);
+  for (const { node, seconds, how } of entries) if (node === null) offer(target, seconds, 0, how);
 
   for (let next = heap.pop(); next !== undefined; next = heap.pop()) {
     const node = next[1];
@@ -1097,22 +1205,21 @@ function search(rules: Rules, start: Anchor, end: Anchor): (Reached | null)[] {
         });
       }
     }
-    for (const { seconds, how } of entries.get(node) ?? []) {
-      offer(target, here + seconds, hereRides, how);
+    for (const entry of entries) {
+      if (entry.node === node) offer(target, here + entry.seconds, hereRides, entry.how);
     }
   }
-  return reached;
+  return { cost, rides, reached };
 }
 
-/** The moves of the route, from the start to the destination; null when the search did not reach it. */
+/** The moves of the route, from the start to the destination, which `finish` came to. */
 function movesBack(
   rules: Rules,
   reached: readonly (Reached | null)[],
+  finish: Reached,
   start: Anchor,
   end: Anchor,
-): Move[] | null {
-  const finish = reached[reached.length - 1];
-  if (finish === null || finish === undefined) return null;
+): Move[] {
   const { graph } = rules;
   const [startEdge, endEdge] = [item(graph.edges, start.edge), item(graph.edges, end.edge)];
   const moves: Move[] = [];
@@ -1177,14 +1284,12 @@ function levelInfo(rules: Rules, index: number): WayfindingRouteLevelV2 {
 
 /** The route as step 1.4 reads it: legs per level, the changes between them, and the totals. */
 function assemble(
-  graph: WayfindingGraphV2,
   rules: Rules,
-  audience: 'public' | 'all',
   start: Anchor,
   end: Anchor,
   moves: readonly Move[],
 ): WayfindingRouteV2 {
-  const { profile } = rules;
+  const { graph, profile } = rules;
   const pace = paceOf(profile);
   const vehicle = profile.kind === 'vehicle';
   const legs: WayfindingRouteLegV2[] = [];
@@ -1258,7 +1363,7 @@ function assemble(
     kind: 'route',
     profile: profile.kind,
     vehicleHeightM: profile.kind === 'vehicle' ? profile.heightM : null,
-    audience,
+    audience: rules.publicOnly ? 'public' : 'all',
     start: endInfo(start),
     end: endInfo(end),
     legs,

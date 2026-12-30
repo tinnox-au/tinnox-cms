@@ -36,8 +36,11 @@ import {
   wayfindingMinutes,
   wayfindingScreenRoute,
   wayfindingScreenWay,
+  wayfindingWayIsClosed,
+  wayfindingWayParts,
   type ReadyWayfindingScreen,
   type WayfindingScreenSettingsV2,
+  type WayfindingScreenWayParts,
 } from './wayfinding-screen-v2.ts';
 import {
   normaliseWayfindingSearch,
@@ -86,7 +89,7 @@ interface Destination {
 }
 
 /** One way to the destination, as the screen shows it. */
-interface Way {
+interface Way extends WayfindingScreenWayParts {
   readonly minutes: number;
   readonly metres: number;
   readonly line: WayfindingScreenRoute;
@@ -96,9 +99,6 @@ interface Way {
     readonly shortName: string;
     readonly steps: readonly (readonly WayfindingKioskPart[])[];
   }[];
-  /** What it goes by, as the route finder numbers paths and connectors: what may be closed. */
-  readonly paths: readonly number[];
-  readonly connectors: readonly number[];
 }
 
 /** The letters and the list of Find, kept under Route for "Back". */
@@ -173,9 +173,10 @@ export interface WayfindingKiosk {
   view(state: WayfindingKioskState): WayfindingKioskView;
   /**
    * The kiosk of the same map round what is closed now, whatever was closed before, and the state
-   * the visit goes on in: the very `state` when a visitor sees no change. This kiosk stays as it
-   * is, and takes no state of the other's. Null when it cannot be worked out, a list that is none
-   * included: the caller then keeps this kiosk. Never throws.
+   * the visit goes on in: the very `state` when a visitor sees no change, and this very kiosk when
+   * the same is closed. This kiosk stays as it is, and takes no state of the other's. Null when it
+   * cannot be worked out, a list that is none and a map that an answer lacks included: the caller
+   * then keeps this kiosk. Never throws.
    */
   withClosures(
     state: WayfindingKioskState,
@@ -380,8 +381,9 @@ function kioskOf(
     ref: string,
     profile: WayfindingProfileV2,
   ): Way | null => {
-    const route = wayfindingScreenWay(graph, screen.here.ref, ref, profile, around.closures);
-    if (route === null) return null;
+    const way = wayfindingScreenWay(graph, screen.here.ref, ref, profile, around.closures);
+    if (way === null) return null;
+    const route = way.route();
     const steps = describeWayfindingRouteV2(route, graph);
     const levels = new Map(route.legs.map(({ level }) => [level.ref, level]));
     return {
@@ -400,8 +402,7 @@ function kioskOf(
             ),
           ),
       })),
-      paths: route.legs.flatMap(({ pieces }) => pieces.map(({ path }) => path)),
-      connectors: route.changes.map(({ connector }) => connector),
+      ...wayfindingWayParts(route),
     };
   };
 
@@ -422,6 +423,10 @@ function kioskOf(
     page: 0,
   });
 
+  /** The nearest of a kind with nothing closed: what "nearest" means, whatever is closed. */
+  const firstOf = (kind: WayfindingNearestKind | null) =>
+    ready.nearest.find((each) => each.kind === kind);
+
   /**
    * The ways now to what was asked for, from their beginning. To a place chosen by its name: that
    * one. To the nearest of a kind: the nearest now, and where none can be reached the one that is
@@ -432,7 +437,7 @@ function kioskOf(
     { to: chosen, nearest: kind }: Pick<Routing, 'to' | 'nearest'>,
     avoidSteps: boolean,
   ): Routing => {
-    const first = ready.nearest.find((each) => each.kind === kind);
+    const first = firstOf(kind);
     const next = around.nearest.find((each) => each.kind === kind);
     const to = goalAt(next?.ref ?? first?.ref) ?? chosen;
     const firstStepFree = next?.ref === null ? null : first?.stepFreeRef;
@@ -568,8 +573,9 @@ function kioskOf(
 
   /**
    * The state of a visit once other paths are closed. The way shown stays, with its level and its
-   * page, while nothing on it is closed and it leads where the visitor now has to go; a better one
-   * elsewhere waits for the next press. All else on the screen is worked out again.
+   * page, while nothing on it is closed, it leads where the visitor now has to go, and there still
+   * is a way there for the next visitor; a better one elsewhere waits for the next press. All else
+   * on the screen is worked out again.
    */
   const moved = (
     around: ReadyWayfindingScreen,
@@ -579,19 +585,16 @@ function kioskOf(
     const { route: was } = state;
     const next = routing(around, was, was.avoidSteps);
     const way = shownWay(was);
-    const isClosed =
-      way !== null &&
-      (way.paths.some((id) => around.closures?.paths.has(id)) ||
-        way.connectors.some((id) => around.closures?.connectors.has(id)));
-    // A way of no length goes by nothing: it is there while the place can be reached.
+    const isClosed = way !== null && wayfindingWayIsClosed(way, around.closures);
     const stays =
       way !== null &&
       !isClosed &&
       shownGoal(was).ref === shownGoal(next).ref &&
-      (way.paths.length + way.connectors.length > 0 || shownWay(next) !== null);
+      shownWay(next) !== null;
     const kept = was.avoidSteps ? { stepFree: way } : { walk: way };
+    const changed = was.changed && around.closures !== undefined;
     const route = stays
-      ? { ...next, ...kept, level: was.level, page: was.page, changed: was.changed }
+      ? { ...next, ...kept, level: was.level, page: was.page, changed }
       : { ...next, changed: isClosed && shownWay(next) !== null };
     return JSON.stringify(shown(route)) === JSON.stringify(shown(was))
       ? state
@@ -678,8 +681,10 @@ function kioskOf(
     const { walk, stepFree, avoidSteps: on } = route;
     if (walk === null && shownWay(route) === null) return null;
     if (stepFree === null && !on) return { on, action: null, times: null };
-    // The sentence about the nearest that is closed says that this is another.
-    const other = route.stepFreeTo.ref !== route.to.ref && !(on && nearestOf(route) !== null);
+    // On, it says of the place shown that it is not the nearest, which is the one with nothing
+    // closed; off, that the control leads to another place than the one shown.
+    const beside = (on ? firstOf(route.nearest)?.ref : null) ?? route.to.ref;
+    const other = route.stepFreeTo.ref !== beside;
     return {
       on,
       action: { kind: 'avoid_steps', on: !on },
@@ -696,11 +701,9 @@ function kioskOf(
     const { nearest: kind, avoidSteps: stepFree } = route;
     if (kind === null) return null;
     if (route.walk === null && route.stepFree === null) return { kind };
-    const first = ready.nearest.find((each) => each.kind === kind);
+    const first = firstOf(kind);
     const closed = goalAt(stepFree ? first?.stepFreeRef : first?.ref);
-    if (shownWay(route) === null || closed === null || closed.ref === shownGoal(route).ref) {
-      return null;
-    }
+    if (closed === null || closed.ref === shownGoal(route).ref) return null;
     return { kind, closed: { name: closed.name, level: closed.level, stepFree } };
   };
 
@@ -721,62 +724,66 @@ function kioskOf(
     };
   };
 
-  const kioskAround = (around: ReadyWayfindingScreen): WayfindingKiosk => ({
-    screen: around.view,
-    rest: REST,
-    step: (state, event, onFault) => {
-      try {
-        return frozen(next(around, state, event));
-      } catch {
-        // What was thrown may hold a place's name: it is dropped here (section 8.8).
-        onFault?.();
-        return REST;
-      }
-    },
-    withClosures: (state, closed) => {
-      try {
-        const other = closedWayfindingScreen(ready, settings, closed);
-        return { kiosk: kioskAround(other), state: frozen(moved(other, state)) };
-      } catch {
-        return null;
-      }
-    },
-    view: (state) => {
-      if (state.screen === 'rest') {
-        return { screen: 'rest', map: around.view, open: { kind: 'open' } };
-      }
-      const { find, route } = state;
-      const shared = {
-        map: screen,
-        done: { kind: 'done' },
-        warning:
-          state.warning === null
-            ? null
-            : { secondsLeft: state.warning.secondsLeft, stay: { kind: 'stay' } as const },
-      } as const;
-      if (route !== null) {
-        return { ...shared, screen: 'route', ...shown(route), back: { kind: 'back' } };
-      }
-      const { typed, group, list, page } = find;
-      const full = typed.length >= WAYFINDING_KIOSK_MAX_TYPED;
-      return {
-        ...shared,
-        screen: 'find',
-        typed,
-        full,
-        keys: full ? KEYS_FULL : KEYS,
-        delete: typed.length > 0 ? { kind: 'delete' } : null,
-        clear: typed.length >= CLEAR_FROM ? { kind: 'clear' } : null,
-        allGroups: group !== null ? { kind: 'all_groups' } : null,
-        list,
-        listPage: pageOf(
-          page,
-          lastListPage(find),
-          { kind: 'list_next' } as const,
-          { kind: 'list_previous' } as const,
-        ),
-      };
-    },
-  });
+  const kioskAround = (around: ReadyWayfindingScreen): WayfindingKiosk => {
+    const kiosk: WayfindingKiosk = {
+      screen: around.view,
+      rest: REST,
+      step: (state, event, onFault) => {
+        try {
+          return frozen(next(around, state, event));
+        } catch {
+          // What was thrown may hold a place's name: it is dropped here (section 8.8).
+          onFault?.();
+          return REST;
+        }
+      },
+      withClosures: (state, closed) => {
+        try {
+          const other = closedWayfindingScreen(ready, around, settings, closed);
+          if (other === around) return { kiosk, state };
+          return { kiosk: kioskAround(other), state: frozen(moved(other, state)) };
+        } catch {
+          return null;
+        }
+      },
+      view: (state) => {
+        if (state.screen === 'rest') {
+          return { screen: 'rest', map: around.view, open: { kind: 'open' } };
+        }
+        const { find, route } = state;
+        const shared = {
+          map: screen,
+          done: { kind: 'done' },
+          warning:
+            state.warning === null
+              ? null
+              : { secondsLeft: state.warning.secondsLeft, stay: { kind: 'stay' } as const },
+        } as const;
+        if (route !== null) {
+          return { ...shared, screen: 'route', ...shown(route), back: { kind: 'back' } };
+        }
+        const { typed, group, list, page } = find;
+        const full = typed.length >= WAYFINDING_KIOSK_MAX_TYPED;
+        return {
+          ...shared,
+          screen: 'find',
+          typed,
+          full,
+          keys: full ? KEYS_FULL : KEYS,
+          delete: typed.length > 0 ? { kind: 'delete' } : null,
+          clear: typed.length >= CLEAR_FROM ? { kind: 'clear' } : null,
+          allGroups: group !== null ? { kind: 'all_groups' } : null,
+          list,
+          listPage: pageOf(
+            page,
+            lastListPage(find),
+            { kind: 'list_next' } as const,
+            { kind: 'list_previous' } as const,
+          ),
+        };
+      },
+    };
+    return kiosk;
+  };
   return kioskAround(ready);
 }

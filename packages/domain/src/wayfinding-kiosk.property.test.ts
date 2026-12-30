@@ -13,7 +13,14 @@ import {
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
-import { closuresMap, DESK, GYM, MIDDLE } from './wayfinding-closures.test-support.ts';
+import {
+  closuresMap,
+  DESK,
+  GYM,
+  landingMap,
+  MIDDLE,
+  studyMap,
+} from './wayfinding-closures.test-support.ts';
 import {
   prepareWayfindingKioskV2,
   WAYFINDING_KIOSK_CAP_MS,
@@ -28,7 +35,6 @@ import {
   prepareWayfindingScreenV2,
   readyWayfindingScreen,
   WAYFINDING_SCREEN_EMERGENCY_MAX,
-  wayfindingScreenRoute,
 } from './wayfinding-screen-v2.ts';
 
 // Seam S2 of docs/wayfinding-kiosk-design.md 11.4: the engine under any run of events, on maps
@@ -255,7 +261,18 @@ describe('the kiosk under any run of events', () => {
 const closedArb = fc.array(fc.record({ pick: fc.nat(), capitals: fc.boolean() }), { maxLength: 5 });
 type Picks = typeof closedArb extends fc.Arbitrary<infer C> ? C : never;
 
-function closedOf(map: WayfindingMapV2, picks: Picks): { paths: string[]; connectors: string[] } {
+interface Closed {
+  readonly paths: string[];
+  readonly connectors: string[];
+}
+const isClosed = ({ paths, connectors }: Closed) => paths.length + connectors.length > 0;
+const has = (list: readonly string[], ref: string | null) =>
+  ref !== null && list.some((each) => each.toLowerCase() === ref.toLowerCase());
+/** Times worked out in two ways may differ by what rounding makes of them. */
+const HAIR_S = 1e-5;
+const minutesOf = (timeS: number) => Math.max(1, Math.round(timeS / 60));
+
+function closedOf(map: WayfindingMapV2, picks: Picks): Closed {
   const refs = [
     ...map.paths.features.map(({ properties }) => ({ to: 'paths' as const, ref: properties.ref })),
     ...map.connectors.features.map(({ properties }) => ({
@@ -263,7 +280,7 @@ function closedOf(map: WayfindingMapV2, picks: Picks): { paths: string[]; connec
       ref: properties.ref,
     })),
   ];
-  const lists: ReturnType<typeof closedOf> = { paths: [], connectors: [] };
+  const lists: Closed = { paths: [], connectors: [] };
   for (const { pick, capitals } of picks) {
     const { to, ref } = refs[pick % refs.length] ?? {};
     if (to === undefined || ref === null || ref === undefined) continue;
@@ -287,6 +304,8 @@ const closableCaseArb = fc.record({
       ),
     },
     { weight: 3, arbitrary: fc.constant(null).map(() => closuresMap(MIDDLE, GYM, DESK)) },
+    // Few drawn maps have a door that a closure moves, or cuts off beside a way without steps.
+    { weight: 1, arbitrary: fc.constantFrom(studyMap, landingMap).map((map) => map()) },
   ),
   kinds: fc.array(fc.constantFrom('aed', 'aed', 'first_aid', 'assembly_point', 'office'), {
     minLength: 1,
@@ -321,7 +340,7 @@ function closable({
   if (!made.ok || !screen.ok) throw new Error('the map cannot be shown');
   const { ready } = screen;
   const { graph, frame } = ready;
-  const way = (ref: string, stepFree: boolean, closed?: WayfindingClosuresV2) => {
+  const search = (ref: string, stepFree: boolean, closed?: Closed) => {
     const found = findWayfindingRouteV2(graph, {
       from: { kind: 'place', ref: here },
       to: { kind: 'place', ref },
@@ -330,22 +349,39 @@ function closable({
     });
     return found.kind === 'route' ? found : null;
   };
+  /** Once something is closed, anybody may go on foot by a way without steps. */
+  const way = (ref: string, stepFree: boolean, closed?: Closed) =>
+    search(ref, stepFree, closed) ??
+    (closed !== undefined && isClosed(closed) ? search(ref, true, closed) : null);
   /** The least time to a place of a kind, asked of every one of them. */
-  const least = (kind: string, stepFree: boolean, closed?: WayfindingClosuresV2) =>
+  const least = (kind: string, stepFree: boolean, closed?: Closed) =>
     Math.min(
       ...document.places.features
         .filter(({ properties }) => properties.kind === kind && properties.ref !== here)
         .map(({ properties }) => way(properties.ref, stepFree, closed)?.timeS ?? Infinity),
     );
+  /**
+   * Whether the nearest with nothing closed keeps its place: its own way with nothing closed goes
+   * by nothing closed, and there still is one.
+   */
+  const keepsPlace = (ref: string | null | undefined, stepFree: boolean, closed: Closed) => {
+    const own = ref === null || ref === undefined ? null : search(ref, stepFree);
+    if (own === null || ref === null || ref === undefined) return false;
+    const by = [
+      ...own.legs.flatMap(({ pieces }) =>
+        pieces.map((piece) => [closed.paths, piece.ref] as const),
+      ),
+      ...own.changes.map((change) => [closed.connectors, change.ref] as const),
+    ];
+    return !by.some(([list, each]) => has(list, each)) && way(ref, stepFree, closed) !== null;
+  };
   const xy = ([lon, lat]: readonly [number, number]) => toMetres(frame, lon, lat);
 
   /** Whether a line of the screen goes along a closed path, or changes level by a closed connector. */
   const usesClosed = (
     { legs }: NonNullable<WayfindingKioskRouteView['route']>['line'],
-    closed: WayfindingClosuresV2,
+    closed: Closed,
   ): boolean => {
-    const has = (list: WayfindingClosuresV2['paths'], ref: string | null) =>
-      ref !== null && [...(list ?? [])].some((each) => each.toLowerCase() === ref.toLowerCase());
     const paths = document.paths.features.filter(({ properties }) =>
       has(closed.paths, properties.ref),
     );
@@ -378,7 +414,17 @@ function closable({
         .every(({ properties }) => has(closed.connectors, properties.ref));
     });
   };
-  return { document, settings, kiosk: made.kiosk, ready, way, least, usesClosed };
+  return {
+    document,
+    settings,
+    kiosk: made.kiosk,
+    ready,
+    search,
+    way,
+    least,
+    keepsPlace,
+    usesClosed,
+  };
 }
 
 describe('the directory round what is closed, on any map', () => {
@@ -386,7 +432,7 @@ describe('the directory round what is closed, on any map', () => {
     const seen = { closed: 0, lost: 0, longer: 0, other: 0 };
     fc.assert(
       fc.property(closableCaseArb, closedArb, (given, picks) => {
-        const { document, settings, kiosk, ready, way, least } = closable(given);
+        const { document, settings, kiosk, ready, way, least, keepsPlace } = closable(given);
         const closed = closedOf(document, picks);
         const round = kiosk.withClosures(kiosk.rest, closed);
         if (round === null) throw new Error('expected a kiosk');
@@ -395,8 +441,13 @@ describe('the directory round what is closed, on any map', () => {
           ok: true,
           view: screen,
         });
+        // The same rows are the same view, whatever was closed before.
+        const same = JSON.stringify(screen) === JSON.stringify(kiosk.screen);
+        expect(screen === kiosk.screen).toBe(same);
+        expect(round.kiosk.withClosures(kiosk.rest, {})?.kiosk.screen).toBe(kiosk.screen);
+        expect(round.kiosk.withClosures(kiosk.rest, closed)?.kiosk).toBe(round.kiosk);
         const minutes = (timeS: number | undefined) =>
-          timeS === undefined ? null : Math.max(1, Math.round(timeS / 60));
+          timeS === undefined ? null : minutesOf(timeS);
         const times = screen.directory.map((row) => {
           const [walk, stepFree] = [way(row.ref, false, closed), way(row.ref, true, closed)];
           expect(row).toMatchObject({
@@ -417,15 +468,21 @@ describe('the directory round what is closed, on any map', () => {
         expect(screen.emergencyNotListed).toBe(kiosk.screen.emergencyNotListed);
         expect(screen.directoryNotListed).toBe(kiosk.screen.directoryNotListed);
         const first = times.slice(0, now?.emergency.length);
-        expect(first).toEqual([...first].sort((a, b) => a - b));
+        first.reduce((before, time) => {
+          expect(time).toBeGreaterThanOrEqual(before - HAIR_S);
+          return time;
+        }, 0);
         for (const { kind, ref } of ready.nearest) {
           const listed = screen.directory.map((row) => row.ref);
           if (ref !== null) expect(listed).toContain(ref);
           const best = least(kind, false, closed);
           const ofKind = screen.directory.flatMap((row, n) =>
-            row.kind === kind ? [times[n]] : [],
+            row.kind === kind ? [times[n] ?? Infinity] : [],
           );
-          expect(Math.min(...ofKind.map((time) => time ?? Infinity))).toBe(best);
+          // And the one to lead to in its place, when it is another.
+          if (!keepsPlace(ref, false, closed)) {
+            expect(Math.min(...ofKind)).toBeCloseTo(best, 4);
+          }
           if (best > least(kind, false)) seen.other += 1;
         }
         if (closed.paths.length > 0) seen.closed += 1;
@@ -463,13 +520,24 @@ const visitArb = fc.array(
 
 describe('a visit while paths close and open, on any map', () => {
   it('never goes by what is closed, never faults, never ends by it, and leads to the nearest', () => {
-    const seen = { route: 0, none: 0, changed: 0, passed: 0, noneOfKind: 0, taken: 0, kept: 0 };
+    const seen = {
+      route: 0,
+      none: 0,
+      changed: 0,
+      passed: 0,
+      held: 0,
+      withoutSteps: 0,
+      noneOfKind: 0,
+      taken: 0,
+      kept: 0,
+    };
     fc.assert(
       fc.property(closableCaseArb, visitArb, (given, events) => {
-        const { document, ready, way, least, usesClosed, ...made } = closable(given);
+        const { document, ready, search, way, least, keepsPlace, usesClosed, ...made } =
+          closable(given);
         let { kiosk } = made;
         let state: WayfindingKioskState = kiosk.rest;
-        let closed: WayfindingClosuresV2 = {};
+        let closed: Closed = { paths: [], connectors: [] };
         let atMs = 0;
         /** The kind whose nearest was asked for, or null; and the place that was chosen. */
         let asked: { kind: WayfindingNearestKind | null; ref: string } | null = null;
@@ -488,6 +556,10 @@ describe('a visit while paths close and open, on any map', () => {
               expect(next.state === state).toBe(same);
             }
             if (before.screen === 'find') expect(next.state).toBe(state);
+            // An answer is no touch.
+            const clocks = (of: WayfindingKioskState) =>
+              of.screen === 'open' ? [of.touchedAtMs, of.controlAtMs] : [];
+            expect(clocks(next.state)).toEqual(clocks(state));
             expect(after.screen).toBe(before.screen);
             if (before.screen !== 'rest' && after.screen !== 'rest') {
               expect(after.map).toBe(before.map);
@@ -553,14 +625,16 @@ describe('a visit while paths close and open, on any map', () => {
             expect(view.changed).toBeUndefined();
           } else {
             seen.route += 1;
+            if (!on && search(view.to.ref, on, closed) === null) seen.withoutSteps += 1;
             expect(usesClosed(view.route.line, closed)).toBe(false);
             const kept = before.screen === 'route' && before.route?.line === view.route.line;
             if (kept && event.do === 'closed') seen.kept += 1;
-            if (fresh || !kept) {
-              expect(view.route.line).toEqual(found && wayfindingScreenRoute(found, ready.frame));
-            }
+            // The next visitor is given a way there too, and a new one is the same.
+            if (found === null) throw new Error('a way is shown to a place that has none');
+            if (fresh || !kept) expect(view.route.minutes).toBe(minutesOf(found.timeS));
           }
           if (view.changed === true) seen.changed += 1;
+          if (!isClosed(closed)) expect(view.changed).toBeUndefined();
           if (
             event.do === 'closed' &&
             before.screen === 'route' &&
@@ -577,16 +651,27 @@ describe('a visit while paths close and open, on any map', () => {
             expect(view.avoidSteps?.other).toBeUndefined();
             continue;
           }
-          // The one it leads to is as near as any; the one it speaks of was that before.
+          // It leads to the nearest with nothing closed while the way there is open, else to one as
+          // near as any, and then it says of the first that its way is closed.
           const first = ready.nearest.find((entry) => entry.kind === kind);
-          const meant = on ? first?.stepFreeRef : first?.ref;
+          const meant = (on ? first?.stepFreeRef : first?.ref) ?? null;
           if (view.route !== null) {
-            // A way that is kept may lead to a place whose own door is on a path cut off since.
-            expect(found?.timeS ?? Infinity).toBe(least(kind, on, closed));
-            const passed = meant !== null && meant !== view.to.ref;
+            const keeps = keepsPlace(meant, on, closed);
+            if (keeps) expect(view.to.ref).toBe(meant);
+            else expect(found?.timeS).toBeCloseTo(least(kind, on, closed), 4);
+            const passed = !keeps && meant !== null && meant !== view.to.ref;
             expect(view.nearest?.closed !== undefined).toBe(passed);
             if (passed) seen.passed += 1;
+            if (keeps && (found?.timeS ?? 0) > least(kind, on, closed) + 1) seen.held += 1;
             expect(view.nearest?.closed?.stepFree ?? on).toBe(on);
+            // On, `other` is said of the place shown; off, of where the control leads.
+            const { action = null, other = false } = view.avoidSteps ?? {};
+            const press = { kind: 'act', action: action ?? { kind: 'stay' }, atMs } as const;
+            const pressed = view.warning === null ? kiosk.view(kiosk.step(state, press)) : view;
+            if (on) expect(other).toBe(view.to.ref !== first?.ref);
+            else if (action !== null && pressed.screen === 'route' && pressed !== view) {
+              expect(other).toBe(pressed.to.ref !== view.to.ref);
+            }
           } else {
             const none = [false, true].every((free) => least(kind, free, closed) === Infinity);
             expect(least(kind, on, closed)).toBe(Infinity);
@@ -604,6 +689,8 @@ describe('a visit while paths close and open, on any map', () => {
     expect(seen.changed).toBeGreaterThan(30);
     expect(seen.taken).toBeGreaterThan(30);
     expect(seen.passed).toBeGreaterThan(30);
+    expect(seen.held).toBeGreaterThan(5);
+    expect(seen.withoutSteps).toBeGreaterThan(5);
     expect(seen.noneOfKind).toBeGreaterThan(60);
   }, 60_000);
 
