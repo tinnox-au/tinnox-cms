@@ -16,7 +16,11 @@ import {
 } from './wayfinding-emergency.ts';
 import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { twoLevelMap } from './wayfinding-maps.test-support.ts';
-import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
+import {
+  findWayfindingRouteV2,
+  wayfindingWaysFromV2,
+  type WayfindingEndV2,
+} from './wayfinding-route-v2.ts';
 import { wayfindingPlaceSearch } from './wayfinding-search.ts';
 import { box, levelV2, mapV2, pathV2, placeV2 } from './wayfinding-v2.test-support.ts';
 
@@ -261,6 +265,20 @@ describe('nearestWayfindingEmergency', () => {
     const far = placeV2('far', 'g', 'aed', 'Far', [395, 20]);
     expect(nearest(graphOf(...cutOff, far))).toEqual({ ref: null, offMap: false, cut: true });
     expect(nearest(graphOf(...cutOff))).toEqual({ ref: null, offMap: false });
+    // Nor is it left open when the start itself is on no path: no place can be reached.
+    const nowhere = { kind: 'position', level: 'g', lon: 0, lat: 0 } as const;
+    expect(nearest(graphOf(...cutOff, far), { from: nowhere })).toEqual({
+      ref: null,
+      offMap: true,
+    });
+    // Given the ways, it asks for as many, and searches for none: a way costs little, but the
+    // door of a place that has none is looked for at every question.
+    const graph = graphOf(...cutOff, far);
+    const wayTo = vi.fn(wayfindingWaysFromV2(graph, { from: INFO, profile: WALK }));
+    const routes = vi.mocked(findWayfindingRouteV2).mockClear();
+    expect(nearest(graph, { wayTo })).toEqual({ ref: null, offMap: false, cut: true });
+    expect(wayTo).toHaveBeenCalledTimes(WAYFINDING_NEAREST_MAX_ROUTES);
+    expect(routes).not.toHaveBeenCalled();
   });
 
   it('stops asking once no other can be nearer', () => {
@@ -271,7 +289,7 @@ describe('nearestWayfindingEmergency', () => {
     );
     const graph = graphOf(near, ...rest);
     const routes = vi.mocked(findWayfindingRouteV2).mockClear();
-    expect(nearest(graph).ref).toBe('near');
+    expect(nearest(graph)).toEqual({ ref: 'near', offMap: false });
     expect(routes).toHaveBeenCalledTimes(1);
   });
 
@@ -318,6 +336,52 @@ describe('nearestWayfindingEmergency', () => {
       // 38 m to the first: 31.7 s. The other stands 40 m from the start, more than 31.7 s by
       // the line, but 40 m off its door, and the door is 5 m along the start's own path.
       expect(nearest(yard(13, [5, -40], 'walk'), { from: START }).ref).toBe('by-path');
+    });
+
+    it('goes on asking while a given way may set off from a path that stands in for the start’s', () => {
+      // On foot 61.2 m to the first: 51 s. The other is 115.4 m off by the line. Its door is on
+      // steps that join nothing, but a ramp comes within 52.5 m of it: 60 m, 50 s, from 2.9 m
+      // beside the start.
+      const map = mapV2({
+        levels: [levelV2('yard', 0, box(-100, -100, 200, 200), { outdoor: true })],
+        places: [
+          placeV2('start', 'yard', 'information', 'Start', [0, 0]),
+          placeV2('steps', 'yard', 'aed', 'AED on the steps', [61.2, 0]),
+          placeV2('ramp', 'yard', 'aed', 'AED by the ramp', [0, 115.4]),
+        ],
+        paths: [
+          pathV2(
+            'yard',
+            [
+              [0, 0],
+              [61.2, 0],
+            ],
+            { step_free: false },
+          ),
+          pathV2('yard', [
+            [0, 2.9],
+            [0, 62.9],
+          ]),
+          pathV2(
+            'yard',
+            [
+              [50, 115.4],
+              [60, 115.4],
+            ],
+            { step_free: false },
+          ),
+        ],
+      });
+      const checked = checkWayfindingMapV2(map);
+      if (!checked.ok) throw new Error(checked.faults.map(({ message }) => message).join());
+      const graph = buildWayfindingGraphV2(checked.checked);
+      const walk = wayfindingWaysFromV2(graph, { from: START, profile: WALK });
+      const stepFree = wayfindingWaysFromV2(graph, { from: START, profile: STEP_FREE });
+      const wayTo = (to: WayfindingEndV2) => {
+        const way = walk(to);
+        return way.kind === 'route' ? way : stepFree(to);
+      };
+      expect(nearest(graph, { from: START, wayTo }).ref).toBe('ramp');
     });
 
     it('reckons the line at a vehicle’s pace for a vehicle', () => {

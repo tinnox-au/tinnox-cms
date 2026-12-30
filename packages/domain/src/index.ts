@@ -46,6 +46,7 @@ export {
   prepareWayfindingScreenV2,
   WAYFINDING_SCREEN_DIRECTORY_MAX,
   WAYFINDING_SCREEN_KIND_ORDER,
+  type WayfindingHeardClosures,
   type WayfindingScreenSettingsV2,
 } from './wayfinding-screen-v2.ts';
 export * from './wayfinding-kiosk.ts';

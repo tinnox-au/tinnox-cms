@@ -16,6 +16,7 @@ import {
   findWayfindingRouteV2,
   wayfindingDoorsV2,
   wayfindingReachV2,
+  wayfindingWaysFromV2,
   WAYFINDING_V2_COSTS,
   type WayfindingEndV2,
   type WayfindingProfileV2,
@@ -962,6 +963,56 @@ describe('findWayfindingRouteV2: properties', () => {
               ),
           ),
         );
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it('gives from one walk a way as quick as its own search, or the same reason, to every end', () => {
+    fc.assert(
+      fc.property(caseArb, (c) => {
+        const graph = buildWayfindingGraphV2(checkedForTest(mapFor(c)));
+        const closed = {
+          paths: c.closedPaths.map((n) => `p${n}`),
+          connectors: c.closedConnectors.map((n) => `c${n}`),
+        };
+        const asked = { profile: c.profile, audience: c.audience, closed };
+        const [start, finish] = [
+          requestEnd(c, c.start, 'start'),
+          requestEnd(c, c.finish, 'finish'),
+        ];
+        // The two ends, a place there is not, and a point on every path, asked twice of one walk.
+        const ends: WayfindingEndV2[] = [
+          finish,
+          start,
+          { kind: 'place', ref: 'nowhere' },
+          ...c.levels.flatMap((paths, level) =>
+            paths.map((_, path) =>
+              requestEnd(c, { ...c.finish, level, path, asPlace: false, unknown: false }, 'finish'),
+            ),
+          ),
+        ];
+        for (const from of [start, finish]) {
+          const wayTo = wayfindingWaysFromV2(graph, { ...asked, from });
+          for (const to of [...ends, ...ends]) {
+            const [way, own] = [wayTo(to), findWayfindingRouteV2(graph, { ...asked, from, to })];
+            if (way.kind === 'none' || own.kind === 'none') {
+              expect(way).toEqual(own);
+              continue;
+            }
+            const found = way.route();
+            for (const timeS of [way.timeS, found.timeS]) {
+              expect(Math.abs(timeS - own.timeS)).toBeLessThan(2 * WAYFINDING_V2_COSTS.tieS);
+            }
+            expect(way.start.offPathM).toBe(own.start.offPathM);
+            expect([found.start, found.end]).toEqual([own.start, own.end]);
+            const refs = found.legs.flatMap(({ pieces }) => pieces.map(({ ref }) => ref));
+            expect(refs.filter((ref) => closed.paths.includes(ref ?? ''))).toEqual([]);
+            const taken = found.changes.map(({ ref }) => ref);
+            expect(taken).toHaveLength(own.changes.length);
+            expect(taken.filter((ref) => closed.connectors.includes(ref))).toEqual([]);
+          }
+        }
       }),
       { numRuns: 1000 },
     );
