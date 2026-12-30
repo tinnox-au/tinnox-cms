@@ -2675,6 +2675,28 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
       }
     });
 
+    it.each(PANELS)(
+      'moves no button when "This route has changed." goes, on $name',
+      async (panel) => {
+        await page.viewport(panel.width, panel.height);
+        for (const font of Object.values(FONTS)) {
+          for (const notice of NOTICES) {
+            for (const levels of [1, 2] as const) {
+              const m = await mount([restOf()], { panel, font });
+              const line = { ...LINE };
+              m.drawing.update(way(levels, line, { changed: true })(0), notice);
+              const first = fixed(m);
+              const said = beside(m);
+              m.drawing.update(way(levels, line)(0), notice);
+              expect([fixed(m), beside(m)], `${notice}, ${String(levels)}`).toEqual([first, said]);
+              m.drawing.dispose();
+              m.host.remove();
+            }
+          }
+        }
+      },
+    );
+
     it('says in one order and in one look what goes in front of the steps', async () => {
       const m = await mount([restOf()], { panel: panelOf(15.6, 1920, 'portrait') });
       const view = way(2, { ...LINE }, { ...noFlat, changed: true });
@@ -2857,15 +2879,31 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     await page.viewport(panel.width, panel.height);
     const m = await mount([restOf()], { panel });
     const arrived = 'You have arrived at Lobby.';
-    const route = () => foundOf({ line: { ...LINE }, steps: [[{ own: arrived }]] });
     // By its name and by steps, with a name of one line and of two.
     const way = pastTheNearest(false, { ...noFlat, nearest: undefined });
     for (const to of [way.to, { ...way.to, name: LONG_NAME.name }]) {
       for (const notice of NOTICES) {
-        m.drawing.update({ ...way, to, route: route() }, notice);
-        expect(linesOf(m)[0], notice).toBe(`${arrived} #0`);
+        const line = { ...LINE };
+        const steps = [[{ own: arrived }]];
+        const stepsPage = foundOf().stepsPage;
+        const pages = read(
+          m,
+          (nth) => ({
+            ...way,
+            to,
+            route: foundOf({ line, steps, stepsPage: { ...stepsPage, page: nth } }),
+          }),
+          () => notice,
+        );
+        // On the first page, or on the one that "Show the way" leads to.
+        expect(
+          pages.findIndex((page) => page.includes(`${arrived} #0`)),
+          notice,
+        ).toBeOneOf([0, 1]);
         // Nothing gives way where that step has its line all the same.
-        if (to === way.to && notice === 'some_closed') expect(beside(m)).toContain(CLEARS);
+        if (to !== way.to || notice !== 'some_closed') continue;
+        expect(pages).toEqual([[`${arrived} #0`]]);
+        expect(beside(m)).toContain(CLEARS);
       }
     }
   });
