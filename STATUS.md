@@ -1579,5 +1579,10 @@ Merged 30 Dec: the publish dialog names every emergency place visitors would los
 ### CMS-263
 from: CMS-168
 
+### CMS-264
+
+**Notes**
+- 30 Dec: Outsourced with CMS-265 as one pull request, branch outsource/cms-264-265-unreliable-tests.
+
 ### CMS-265
 from: CMS-259
