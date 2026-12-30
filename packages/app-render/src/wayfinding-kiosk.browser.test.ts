@@ -2911,7 +2911,8 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
         let page = pages.length - 1;
         m.drawing.update(view(page), null);
         expect(beside(m)).toContain(CLEARS);
-        expect(linesOf(m).at(-1)).toMatch(/^Step/);
+        // It goes back into the last page that said something, and no further.
+        expect(pages.at(-2)).toContain(linesOf(m)[0]);
         // From there on, and from the first page on, no line is passed over.
         const steps = pages.flat().filter((each) => each.startsWith('Step'));
         const onward = () => {
