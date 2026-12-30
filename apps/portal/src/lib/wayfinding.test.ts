@@ -321,6 +321,38 @@ describe('what a publish changes for visitors: the public part next against the 
     expect(publicChange(yard(wider), null).redrawnAreas).toEqual([]);
   });
 
+  it('names a room that gets another category, which gives it another colour', () => {
+    const food = yard(set('areas', 0, { category: 'food' }));
+    const redrawn = [{ ref: 'room', label: '“Store” (Ground)' }];
+    expect(publicChange(food, yard()).redrawnAreas).toEqual(redrawn);
+    expect(publicChange(yard(), food).redrawnAreas).toEqual(redrawn);
+  });
+
+  it('says a room and a place that go to another floor of the same name, and nothing of a floor whose reference only changes its letters', () => {
+    const upstairs = (area: string, cafe: string, ground = 'G') => {
+      const map = withRoom(inventedHall(), 'Store') as unknown as Loose;
+      Object.assign(map.levels.features[1]!.properties, { name: 'Ground' });
+      Object.assign(map.areas.features[0]!.properties, { level: area });
+      Object.assign(map.places.features[1]!.properties, { level: cafe });
+      return checkStoredDocument(JSON.parse(JSON.stringify(map).replaceAll('"G"', `"${ground}"`)))
+        .preview;
+    };
+    const now = upstairs('G', 'G');
+    const { renamed, renamedAreas } = publicChange(upstairs('1', '1'), now);
+    expect(renamedAreas).toEqual([
+      {
+        ref: 'room',
+        from: '“Store” (Ground)',
+        to: '“Store” (Ground), on another floor of that name',
+      },
+    ]);
+    expect(renamed).toEqual([
+      { ref: 'cafe', from: 'Cafe (Ground)', to: 'Cafe (Ground), on another floor of that name' },
+    ]);
+    const letters = publicChange(upstairs('G', 'G', 'g'), now);
+    expect([letters.renamed, letters.renamedAreas]).toEqual([[], []]);
+  });
+
   it('names a place, and a room, that visitors do not see now, and counts a path', () => {
     const now = yard(
       both(set('areas', 0, { audience: 'hidden' }), set('places', 1, { audience: 'hidden' })),

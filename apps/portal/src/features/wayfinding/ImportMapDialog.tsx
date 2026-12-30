@@ -20,7 +20,7 @@ import {
   type MapFinding,
   type PublicPreview,
 } from '../../lib/wayfinding.ts';
-import { pathsNotOffered } from '../../lib/wayfindingClosures.ts';
+import { pathsWithoutReference } from '../../lib/wayfindingClosures.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Banner, Button, cx, Dialog, Field, useToast, WriteErrorNotice } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
@@ -257,7 +257,7 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
                 Visitors would see {previewLine(check.preview)}.
                 {hiddenLines(check.preview).length > 0 && ' Some features are hidden from them.'}
               </p>
-              {unnamedPaths > 0 && <p>{pathsNotOffered(unnamedPaths)}</p>}
+              {unnamedPaths > 0 && <p>{pathsWithoutReference(unnamedPaths)}</p>}
             </Banner>
           )}
         </div>

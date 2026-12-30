@@ -240,11 +240,16 @@ describe('closures a publish would open again', () => {
     // The confirmation was of what stood there before: it is taken back with the new reading.
     const confirm = screen.getByTestId('wayfinding-publish-confirm');
     await expect.element(confirm).not.toBeChecked();
+    await expect.element(walked(screen)).not.toBeChecked();
     await accept(screen, 2).click();
     await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
     await submit(screen).click({ force: true });
     expect(api.publishWayfindingMap).toHaveBeenCalledTimes(1);
+    // Each is given anew: one of them does not bring the other back.
+    await walked(screen).click();
+    await expect.element(confirm).not.toBeChecked();
     await confirm.click();
+    await expect.element(walked(screen)).toBeChecked();
     await submit(screen).click();
     await expect.poll(() => api.publishWayfindingMap.mock.calls.length).toBe(2);
     expect(api.publishWayfindingMap.mock.calls[1]?.[1]).toMatchObject({
@@ -271,6 +276,9 @@ describe('closures a publish would open again', () => {
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.element(screen.getByTestId('wayfinding-publish-kept')).toBeVisible();
     await expect.element(confirm).not.toBeChecked();
+    await expect.element(walked(screen)).not.toBeChecked();
+    await confirm.click();
+    await expect.element(walked(screen)).not.toBeChecked();
     await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
     await submit(screen).click({ force: true });
     expect(api.publishWayfindingMap).not.toHaveBeenCalled();

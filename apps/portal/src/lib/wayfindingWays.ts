@@ -27,12 +27,16 @@ const CONNECTOR_WORDS: { readonly [K in WayfindingConnectorKind]: string } = {
 export const listed = (words: readonly string[]): string =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`;
 
-/** The key of a way: its reference, or its level and line where it has none, as a path may. */
+/**
+ * The key of a way in both layers, whose references may be equal: its reference, or where it has
+ * none, as a path may, its level and line, from whichever end that is drawn.
+ */
 export function wayKey({ geometry, properties }: Path | Connector): string {
-  const level = 'level' in properties ? properties.level : null;
-  return properties.ref === null
-    ? `line ${JSON.stringify([level, geometry.coordinates])}`
-    : `ref ${wayfindingRefKey(properties.ref)}`;
+  if (!('level' in properties)) return `connector:${wayfindingRefKey(properties.ref)}`;
+  if (properties.ref !== null) return `path:${wayfindingRefKey(properties.ref)}`;
+  const line = geometry.coordinates;
+  const [ahead, back] = [JSON.stringify(line), JSON.stringify([...line].reverse())];
+  return `path:${JSON.stringify(properties.level)} ${ahead < back ? ahead : back}`;
 }
 
 /** How far other points are from `at`, squared and in degrees: only to compare with each other. */
@@ -40,6 +44,8 @@ const from = (at: Point) => {
   const east = Math.cos((at[1] * Math.PI) / 180);
   return (other: Point): number => ((other[0] - at[0]) * east) ** 2 + (other[1] - at[1]) ** 2;
 };
+/** Two distances of `from` that differ by less than this (a tenth of a metre) are one. */
+const SAME_DISTANCE = 1e-6;
 const ends = (line: readonly Point[]) => [line[0] ?? [0, 0], line.at(-1) ?? [0, 0]] as const;
 
 /** How the ways of `map` are called: by their own name, and by the places nearest to their ends. */
@@ -92,11 +98,17 @@ export function wayNames(map: WayMap) {
   const pathLeads = ({ geometry, properties: { level, oneway } }: Path): string => {
     if (oneway === 'no') return 'both ways';
     const [start, end] = ends(geometry.coordinates);
-    const place = nearestPlace(level, end);
+    const [place, other] = [nearestPlace(level, end), nearestPlace(level, start)];
     const away = from(place?.at ?? end);
-    // The place nearest to the far end may be the one the walk leaves.
+    const [toEnd, toStart] = [Math.sqrt(away(end)), Math.sqrt(away(start))];
+    // The place nearest to the far end may be the one the walk leaves. One that is as near to
+    // both ends, or has another of its name at the start, does not say which way it is.
     const where =
-      place === null ? '' : `, ${away(end) < away(start) ? 'towards' : 'away from'} ${place.name}`;
+      place === null ||
+      Math.abs(toEnd - toStart) <= SAME_DISTANCE ||
+      (other !== place && other?.name === place.name)
+        ? ''
+        : `, ${toEnd < toStart ? 'towards' : 'away from'} ${place.name}`;
     return `one way${oneway === 'vehicles' ? ' for vehicles' : ''}${where}`;
   };
   const connectorLeads = ({ geometry, properties }: Connector): string => {
@@ -123,8 +135,11 @@ export interface WaysChange {
   readonly added: readonly WayLine[];
   /** What they see now and the version lacks, as they know it. */
   readonly gone: readonly WayLine[];
-  /** What is on both and not the same: its line, direction, steps, users, clearance or name. */
-  readonly changed: readonly WayLine[];
+  /**
+   * What is on both and not the same: its line, direction, steps, users, clearance or name.
+   * `onSite` is false where only a name changes, its own or a floor's: nobody has to walk that.
+   */
+  readonly changed: readonly (WayLine & { readonly onSite: boolean })[];
 }
 
 const MODES = {
@@ -151,25 +166,40 @@ const alike = (next: (Path | Connector)['properties'], was: (Path | Connector)['
       ]),
 ];
 
+/** A connector with its floors, and the point on each, in the order of their references. */
+function byFloor(connector: Connector): Connector {
+  const { geometry, properties } = connector;
+  const stops = properties.levels
+    .map((level, n) => ({ level, at: geometry.coordinates[n] ?? [0, 0] }))
+    .sort((a, b) => (a.level < b.level ? -1 : 1));
+  return {
+    ...connector,
+    geometry: { ...geometry, coordinates: stops.map(({ at }) => at) },
+    properties: { ...properties, levels: stops.map(({ level }) => level) },
+  };
+}
+
 /** The ways of one layer: those of `next`, those of `now`, and how each side says them. */
 interface Layer<W> {
   readonly ways: readonly [readonly W[], readonly W[]];
   readonly name: readonly [(way: W) => string, (way: W) => string];
   readonly leads: readonly [(way: W) => string, (way: W) => string];
-  /** The references whose line is the same on both. */
+  /** The keys (`wayKey`) of those with a reference whose line is the same on both. */
   readonly unmoved: readonly string[];
   readonly turned: (way: W, was: W) => boolean;
   readonly says: (way: W, was: W) => readonly string[];
+  /** Whether `says` has a line for a floor that may only have another name. */
+  readonly floorRenamed: (way: W, was: W) => boolean;
 }
 
 function layerChange<W extends Path | Connector>(layer: Layer<W>): WaysChange {
-  const { ways, name, leads, unmoved, turned, says } = layer;
+  const { ways, name, leads, unmoved, turned, says, floorRenamed } = layer;
   // No two paths follow one line on one level: the checker refuses that map.
   const [after, was] = ways.map((list) => new Map(list.map((way) => [wayKey(way), way]))) as [
     Map<string, W>,
     Map<string, W>,
   ];
-  const still = new Set(unmoved.map((ref) => `ref ${ref}`));
+  const still = new Set(unmoved);
   const whole = (way: W, side: 0 | 1): string => {
     const leading = leads[side](way);
     const facts = [
@@ -192,10 +222,18 @@ function layerChange<W extends Path | Connector>(layer: Layer<W>): WaysChange {
         ...(moved ? ['drawn differently'] : []),
         ...says(way, old),
         // Of a one-way line drawn anew it is always said: which end was which cannot be told.
-        ...(turned(way, old) || (moved && leading !== 'both ways') ? [`now ${leading}`] : []),
+        ...(turned(way, old) && leading === leads[1](old)
+          ? ['now the other way round']
+          : turned(way, old) || (moved && leading !== 'both ways')
+            ? [`now ${leading}`]
+            : []),
         ...alike(way.properties, old.properties),
       ];
-      return said.length === 0 ? [] : [{ key, label: `${name[1](old)}: ${said.join(', ')}` }];
+      const names = [way.properties.name !== old.properties.name, floorRenamed(way, old)];
+      const onSite = said.length > names.filter(Boolean).length;
+      return said.length === 0
+        ? []
+        : [{ key, label: `${name[1](old)}: ${said.join(', ')}`, onSite }];
     }),
   };
 }
@@ -207,41 +245,50 @@ function layerChange<W extends Path | Connector>(layer: Layer<W>): WaysChange {
  */
 export function waysChange(next: WayMap, now: WayMap): WaysChange {
   const [names, before] = [wayNames(next), wayNames(now)];
-  const same = wayfindingSameWays(next, now);
+  // A file may list the floors of a connector in either order where they have one ordinal.
+  const inOrder = (map: WayMap) => ({
+    paths: map.paths,
+    connectors: { ...map.connectors, features: map.connectors.features.map(byFloor) },
+  });
+  const same = wayfindingSameWays(inOrder(next), inOrder(now));
   /** The level a one-way connector leads to, or null when it goes both ways. */
   const leadsTo = ({ properties: { direction, levels } }: Connector) =>
     direction === 'both'
       ? null
       : wayfindingRefKey(levels.at(direction === 'forward' ? -1 : 0) ?? '');
-  /** The floors a connector joins: another floor, or another name for one that it joins now. */
-  const floors = ({ properties }: Connector, { byLevel, levelName }: typeof names) =>
-    listed([...properties.levels].sort(byLevel).map(levelName));
-  const joins = ({ properties }: Connector) =>
-    JSON.stringify(properties.levels.map(wayfindingRefKey).sort());
+  /** The names of the floors a connector joins, by the floor. */
+  const floors = ({ properties }: Connector, { levelName }: typeof names) =>
+    new Map(properties.levels.map((level) => [wayfindingRefKey(level), levelName(level)]));
+  /** Whether it joins the floors it joins now, each under the name it has now. */
+  const sameFloors = (way: Connector, was: Connector) => {
+    const [after, old] = [floors(way, names), floors(was, before)];
+    return after.size === old.size && [...after].every(([level, name]) => old.get(level) === name);
+  };
 
   const connectors = layerChange<Connector>({
     ways: [next.connectors.features, now.connectors.features],
     name: [names.connector, before.connector],
     leads: [names.connectorLeads, before.connectorLeads],
-    unmoved: same.connectors,
+    unmoved: same.connectors.map((ref) => `connector:${ref}`),
     turned: (way, was) => leadsTo(way) !== leadsTo(was),
     says: (way, was) => {
       const word = CONNECTOR_WORDS[way.properties.kind].toLowerCase();
+      const now = listed([...way.properties.levels].sort(names.byLevel).map(names.levelName));
       return [
         ...(way.properties.kind === was.properties.kind
           ? []
           : [`now ${word === 'stairs' ? '' : word === 'escalator' ? 'an ' : 'a '}${word}`]),
-        ...(joins(way) === joins(was) && floors(way, names) === floors(was, before)
-          ? []
-          : [`now between ${floors(way, names)}`]),
+        ...(sameFloors(way, was) ? [] : [`now between ${now}`]),
       ];
     },
+    // Where it is another floor and not another name, "drawn differently" is said as well.
+    floorRenamed: (way, was) => !sameFloors(way, was),
   });
   const paths = layerChange<Path>({
     ways: [next.paths.features, now.paths.features],
     name: [names.path, before.path],
     leads: [names.pathLeads, before.pathLeads],
-    unmoved: same.paths,
+    unmoved: same.paths.map((ref) => `path:${ref}`),
     turned: ({ geometry, properties: { oneway } }, was) => {
       if (oneway !== was.properties.oneway) return true;
       const [start, end] = ends(was.geometry.coordinates);
@@ -252,6 +299,7 @@ export function waysChange(next: WayMap, now: WayMap): WaysChange {
       wayfindingRefKey(level) === wayfindingRefKey(was.properties.level)
         ? []
         : [`now on ${names.levelName(level)}`],
+    floorRenamed: () => false,
   });
   return {
     added: [...connectors.added, ...paths.added],

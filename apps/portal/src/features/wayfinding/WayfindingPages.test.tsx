@@ -1289,6 +1289,103 @@ describe('import and publish', () => {
     await expect.element(comes.getByTestId('wayfinding-publish-walked')).toBeEnabled();
   });
 
+  /** The publish window of a change against the invented hall. */
+  const publishOf = async (change: (map: HallMap) => void) => {
+    const next = inventedHall() as unknown as HallMap;
+    change(next);
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? next : inventedHall()),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    await expect.element(screen.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+    return screen;
+  };
+  type HallMap = Record<
+    'levels' | 'areas' | 'paths' | 'connectors',
+    { features: { properties: Record<string, unknown> }[] }
+  >;
+
+  it('does not ask who walked a way when only names change, and asks it in words that fit a way that only goes', async () => {
+    const renamed = await publishOf(({ paths, levels }) => {
+      paths.features[1]!.properties['name'] = 'Main hall';
+      levels.features[1]!.properties['name'] = 'Upper';
+    });
+    await shows(
+      renamed.getByTestId('wayfinding-publish-changed-ways'),
+      'Long hall, between Main entrance and Cafe (Ground): now called “Main hall”',
+    );
+    expect(renamed.getByTestId('wayfinding-publish-walked').query()).toBeNull();
+    await renamed.unmount();
+
+    const gone = await publishOf(({ connectors }) => connectors.features.splice(0, 1));
+    await expect.element(gone.getByTestId('wayfinding-publish-gone-ways')).toBeVisible();
+    await expect
+      .element(gone.getByRole('checkbox', { name: /has walked the ways this publish changes/ }))
+      .toBeEnabled();
+  });
+
+  it('is a warning also when a way only goes or a room only goes or is redrawn', async () => {
+    const isWarning = (screen: Awaited<ReturnType<typeof openMap>>, list: string) =>
+      screen
+        .getByTestId(list)
+        .element()
+        .closest('.tx-banner')
+        ?.classList.contains('tx-banner--warn');
+    const lift = await publishOf(({ connectors }) => connectors.features.splice(0, 1));
+    expect(isWarning(lift, 'wayfinding-publish-gone-ways')).toBe(true);
+    await lift.unmount();
+    const turned = await publishOf(
+      ({ paths }) => (paths.features[1]!.properties['oneway'] = 'all'),
+    );
+    expect(isWarning(turned, 'wayfinding-publish-changed-ways')).toBe(true);
+    await turned.unmount();
+
+    for (const [change, list] of [
+      [(room: Record<string, unknown>) => (room['audience'] = 'hidden'), 'gone-areas'],
+      [(room: Record<string, unknown>) => (room['kind'] = 'shop'), 'redrawn-areas'],
+    ] as const) {
+      const next = withRoom(inventedMap(), 'Store') as unknown as HallMap;
+      change(next.areas.features[0]!.properties);
+      serve();
+      api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+        Promise.resolve(id === DRAFT.id ? next : withRoom(inventedMap(), 'Store')),
+      );
+      const screen = await openMap('admin');
+      await screen.getByTestId('wayfinding-version-publish').click();
+      await expect.element(screen.getByTestId(`wayfinding-publish-${list}`)).toBeVisible();
+      expect(isWarning(screen, `wayfinding-publish-${list}`)).toBe(true);
+      await screen.unmount();
+    }
+  });
+
+  it('takes both ticks back when what visitors see now is read again and fails again', async () => {
+    serve();
+    const next = inventedHall();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === DRAFT.id ? Promise.resolve(next) : Promise.reject(new Error('No answer.')),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const walked = screen.getByTestId('wayfinding-publish-walked');
+    const confirm = screen.getByTestId('wayfinding-publish-confirm');
+    await walked.click();
+    await confirm.click();
+    await expect.element(confirm).toBeChecked();
+    let fail: (reason: Error) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockImplementation(
+      () => new Promise((_resolve, reject) => (fail = reject)),
+    );
+    await screen.getByRole('button', { name: 'Try again' }).first().click();
+    // Nothing to answer yet: the window is still reading.
+    await expect.element(walked).toBeDisabled();
+    fail(new Error('No answer.'));
+    await expect.element(walked).toBeEnabled();
+    await expect.element(walked).not.toBeChecked();
+    await expect.element(confirm).not.toBeChecked();
+  });
+
   it('warns of a draft older than what visitors see, and of no other version', async () => {
     const OLDER = 'This draft is older than the version visitors see now';
     const newer = { ...PUBLISHED, importedAt: '2026-12-20T01:00:00.000Z' };
@@ -1296,6 +1393,13 @@ describe('import and publish', () => {
     const screen = await openMap('admin');
     await screen.getByTestId('wayfinding-version-publish').click();
     await expect.element(screen.getByText(OLDER)).toBeVisible();
+    // After the heading that takes the focus: whoever reads on from there comes to it.
+    const heading = screen.getByRole('heading', { name: 'What visitors will see' });
+    await expect.element(heading).toHaveFocus();
+    expect(
+      heading.element().compareDocumentPosition(screen.getByText(OLDER).element()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
     await screen.unmount();
     serve();
     const usual = await openMap('admin');
@@ -1320,8 +1424,11 @@ describe('import and publish', () => {
     await userEvent.upload(field, mapFile(inventedMap()));
     await shows(
       dialog.getByTestId('wayfinding-import-result'),
-      '2 paths of this map have no reference in the map file',
+      '2 paths in this file have no reference (“ref”). After the import they cannot be closed, and a later version cannot say that they are the same paths. Give each a “ref” in the file and choose it again, or import it as it is.',
     );
+    await expect
+      .element(dialog.getByTestId('wayfinding-import-result'))
+      .not.toMatchTextContent('here');
     const named = inventedHall() as unknown as {
       paths: { features: { properties: Record<string, unknown> }[] };
     };
@@ -1329,7 +1436,7 @@ describe('import and publish', () => {
     await userEvent.upload(field, mapFile(named, 'hall.json'));
     await shows(dialog.getByTestId('wayfinding-import-files'), 'hall.json');
     await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
-    expect(dialog.getByText(/no reference in the map file/).query()).toBeNull();
+    expect(dialog.getByText(/have no reference/).query()).toBeNull();
   });
 
   it('T24: says a public room that gets another name', async () => {

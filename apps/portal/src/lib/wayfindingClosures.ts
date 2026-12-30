@@ -72,6 +72,10 @@ export const CLOSURES_WHILE_READ_ONLY =
 export const pathsNotOffered = (count: number): string =>
   `${countLabel(count, 'path')} of this map ${count === 1 ? 'has' : 'have'} no reference in the map file, so ${count === 1 ? 'it' : 'they'} cannot be closed here. Give the paths a “ref” in the file and import it again.`;
 
+/** At an import, for paths the file gives no reference: what that costs later. */
+export const pathsWithoutReference = (count: number): string =>
+  `${countLabel(count, 'path')} in this file ${count === 1 ? 'has' : 'have'} no reference (“ref”). After the import ${count === 1 ? 'it' : 'they'} cannot be closed, and a later version cannot say that ${count === 1 ? 'it is the same path. Give it' : 'they are the same paths. Give each'} a “ref” in the file and choose it again, or import it as it is.`;
+
 /** "A; B; C and 2 more": the first `named` of what a closure closes, and how many more. */
 export const closureLinesNamed = (lines: readonly string[], named: number): string =>
   `${lines.slice(0, named).join('; ')}${lines.length > named ? ` and ${String(lines.length - named)} more` : ''}`;

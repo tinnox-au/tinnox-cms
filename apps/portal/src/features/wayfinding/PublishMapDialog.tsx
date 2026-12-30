@@ -96,7 +96,7 @@ interface ConfirmDraft {
   readonly reopens: readonly string[];
   /** The reading of what visitors see now that the member confirmed on: no other one is. */
   readonly against: string;
-  /** The reading of the closures the confirmation was given on, by its count: no other one is. */
+  /** The reading of the closures both ticks were given on, by its count: no other one is. */
   readonly closuresRead: number;
 }
 
@@ -251,13 +251,15 @@ export function PublishMapDialog({
   const now = useCheckedVersion(map.id, version === null ? null : replaces, null, subject);
   // A comparison read again after a failure is another one: the member confirms it anew, and
   // accepts anew the closures that change, whose words come from the comparison.
-  const against = now.status;
+  const [nowRead, setNowRead] = useState(0);
+  const against = `${String(nowRead)} ${now.status}`;
   const draft = form.draft.against === against ? form.draft : START;
   const { reopens } = draft;
   // Closures read again, after a refusal or a reading that had failed, may say what was not there
-  // when the member confirmed: the confirmation is of what they were shown, so it is given anew.
+  // when the member confirmed: both ticks are of what they were shown, so they are given anew.
   // What they accepted of single closures stays: a closure names the same ways as before.
-  const confirmed = draft.confirmed && draft.closuresRead === closuresRead;
+  const asShown = draft.closuresRead === closuresRead;
+  const [confirmed, walked] = [draft.confirmed && asShown, draft.walked && asShown];
   const compared = now.status !== 'loading';
   const known = now.status === 'ready' ? now.data : null;
   // What visitors see now could not be read: nothing can be called new, or said to stay.
@@ -296,13 +298,14 @@ export function PublishMapDialog({
   const ways = waysOf(change.paths, change.connectors);
   const stepped = waysOf(change.steppedPaths, change.steppedConnectors);
   const restCount = areas.length + emptyLevels.length + change.paths + change.connectors;
-  // Another way, or a door that is new or elsewhere: somebody has to walk it. Not known counts
-  // as changed.
+  // Another way, or a door that is new or elsewhere: somebody has to walk it. Not one that only
+  // gets another name. Not known counts as changed.
   const { added: newWays, gone: goneWays, changed: otherWays } = changedWays;
   const asksWalked =
     known === null ||
     change.otherDoors ||
-    [newWays, goneWays, otherWays, change.places, moved].some((list) => list.length > 0);
+    otherWays.some(({ onSite }) => onSite) ||
+    [newWays, goneWays, change.places, moved].some((list) => list.length > 0);
   // What visitors see now and get otherwise: other words, another use, another position, a step.
   const alteredCount =
     goneAreas.length +
@@ -376,7 +379,7 @@ export function PublishMapDialog({
 
   const read =
     checked !== null && compared && apps.status !== 'loading' && closures.status !== 'loading';
-  const ready = read && reopenIds.every((id) => accepted.has(id)) && (!asksWalked || draft.walked);
+  const ready = read && reopenIds.every((id) => accepted.has(id)) && (!asksWalked || walked);
 
   // The answer of the publish was lost and the page has read the map again (SCR-11). When that
   // shows this version as what visitors see, published at another time than the member saw, the
@@ -516,17 +519,6 @@ export function PublishMapDialog({
         <div ref={problem}>
           <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
         </div>
-        {version !== null &&
-          seenAt === null &&
-          nowImportedAt !== null &&
-          version.importedAt < nowImportedAt && (
-            <Banner tone="warn" title="This draft is older than the version visitors see now">
-              <p>
-                What was changed in the map after this draft is not in it. Publishing the draft
-                takes that away again.
-              </p>
-            </Banner>
-          )}
         <section className="tx-wf-preview" aria-labelledby={`${formId}-preview`}>
           {/* The dialog opens here, not at the confirmation under the list: focus on the first
               control would scroll a long list of places out of view before it was read. */}
@@ -554,6 +546,17 @@ export function PublishMapDialog({
               </Fact>
             )}
           </Facts>
+          {version !== null &&
+            seenAt === null &&
+            nowImportedAt !== null &&
+            version.importedAt < nowImportedAt && (
+              <Banner tone="warn" title="This draft is older than the version visitors see now">
+                <p>
+                  What was changed in the map after this draft is not in it. Publishing the draft
+                  takes that away again.
+                </p>
+              </Banner>
+            )}
           {emergencyLost.length > 0 && (
             <Banner
               tone="warn"
@@ -596,7 +599,14 @@ export function PublishMapDialog({
               }
               actions={
                 now.status === 'error' ? (
-                  <Button size="sm" icon={RefreshCw} onClick={now.retry}>
+                  <Button
+                    size="sm"
+                    icon={RefreshCw}
+                    onClick={() => {
+                      setNowRead((n) => n + 1);
+                      now.retry();
+                    }}
+                  >
                     Try again
                   </Button>
                 ) : undefined
@@ -675,7 +685,7 @@ export function PublishMapDialog({
               />
               <ChangeList
                 items={redrawnAreas}
-                lead="Rooms or other areas that get another outline or use:"
+                lead="Rooms or other areas that get another outline, use or category:"
                 testId="wayfinding-publish-redrawn-areas"
               />
               {renamed.length > 0 && (
@@ -848,13 +858,13 @@ export function PublishMapDialog({
         />
         {asksWalked && (
           <Checkbox
-            checked={draft.walked}
+            checked={walked}
             disabled={form.locked || !read}
-            label="Someone who knows this site has walked the new and changed ways, up to each new or moved place."
+            label="Someone who knows this site has walked the ways this publish changes, up to each new or moved place."
             hint="Check that every door is open to visitors, that a step-free way has no steps, and the last few metres to each place. This answer is not recorded. If nobody has walked them, keep the draft."
             data-testid="wayfinding-publish-walked"
-            onChange={(walked) => {
-              form.edit({ ...draft, walked, against });
+            onChange={(next) => {
+              form.edit({ ...draft, confirmed, walked: next, against, closuresRead });
             }}
           />
         )}
@@ -865,7 +875,7 @@ export function PublishMapDialog({
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"
           onChange={(next) => {
-            form.edit({ ...draft, confirmed: next, against, closuresRead });
+            form.edit({ ...draft, confirmed: next, walked, against, closuresRead });
           }}
         />
       </form>

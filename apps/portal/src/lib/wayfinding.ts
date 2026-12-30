@@ -247,7 +247,7 @@ export interface PublicChange {
   readonly renamedAreas: readonly Relabelled[];
   /** The rooms and other areas they see now and would no longer, as they know them. */
   readonly goneAreas: readonly { readonly ref: string; readonly label: string }[];
-  /** The rooms and other areas they see now that get another outline or use. */
+  /** The rooms and other areas they see now that get another outline, use or category. */
   readonly redrawnAreas: readonly { readonly ref: string; readonly label: string }[];
   /**
    * The levels that they do not see now with no place and no room on them: no list above says
@@ -261,6 +261,12 @@ export interface PublicChange {
   readonly steppedPaths: number;
   readonly steppedConnectors: number;
 }
+
+/** After a label that stays the same though its floor does not: two floors may have one name. */
+const otherFloor = (from: string, to: string, was: string, level: string): string =>
+  from === to && wayfindingRefKey(was) !== wayfindingRefKey(level)
+    ? ', on another floor of that name'
+    : '';
 
 /** A place is said to move from this far: a map stores a position to the centimetre. */
 const PLACE_MOVED_M = 1;
@@ -291,7 +297,9 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     );
     return part.areas.features.map(({ geometry, properties }) => ({
       ref: properties.ref,
-      drawn: JSON.stringify([properties.kind, geometry.coordinates]),
+      level: wayfindingRefKey(properties.level),
+      // The category is the colour visitors see.
+      drawn: JSON.stringify([properties.kind, properties.category ?? null, geometry.coordinates]),
       label: `${properties.name === null ? `${AREA_WORDS[properties.kind] ?? 'An area'} with no name` : `“${properties.name}”`} (${levels.get(properties.level) ?? properties.level})`,
     }));
   };
@@ -355,9 +363,10 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
       const was = seenPlaces.get(wayfindingRefKey(place.ref));
       if (was === undefined) return [];
       const [from, to] = [placeLabel(was), placeLabel(place)];
-      return from === to && was.levelRef === place.levelRef
+      const floor = otherFloor(from, to, was.levelRef, place.levelRef);
+      return from === to && floor === ''
         ? []
-        : [{ ref: place.ref, from, to: `${to}${emergencyMark(place.kind)}` }];
+        : [{ ref: place.ref, from, to: `${to}${floor}${emergencyMark(place.kind)}` }];
     }),
     reused: kept.flatMap(({ ref, label, from, to }) =>
       from === to ? [] : [{ ref, label, from, to }],
@@ -366,9 +375,13 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
       metres < PLACE_MOVED_M ? [] : [{ ref, label: `${label}${mark}: ${metres.toFixed(0)} m` }],
     ),
     areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))).map(named),
-    renamedAreas: areas.flatMap(({ ref, label }) => {
-      const from = seenAreas.get(wayfindingRefKey(ref))?.label;
-      return from === undefined || from === label ? [] : [{ ref, from, to: label }];
+    renamedAreas: areas.flatMap(({ ref, label, level }) => {
+      const was = seenAreas.get(wayfindingRefKey(ref));
+      if (was === undefined) return [];
+      const floor = otherFloor(was.label, label, was.level, level);
+      return was.label === label && floor === ''
+        ? []
+        : [{ ref, from: was.label, to: `${label}${floor}` }];
     }),
     goneAreas: [...seenAreas].flatMap(([key, area]) => (shownAreas.has(key) ? [] : [named(area)])),
     redrawnAreas: areas
