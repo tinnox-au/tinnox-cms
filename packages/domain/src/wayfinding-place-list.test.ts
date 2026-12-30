@@ -731,7 +731,10 @@ describe('adding places from a list', () => {
     );
     expect(rows[0]?.outcome === 'unmatched' && rows[0].message).toMatch(/more than one level/);
     for (const row of [rows[0], rows[2]]) {
-      expect(row).toHaveProperty('message', expect.stringMatching(/level’s own reference/));
+      expect(row).toHaveProperty(
+        'message',
+        expect.stringMatching(/add the place with Edit places/i),
+      );
       expect(row).not.toHaveProperty('message', expect.stringMatching(/[Uu]se the reference/));
     }
     expect(rows[1]).toMatchObject({ outcome: 'add', to: { level: 'l1' } });
@@ -857,17 +860,16 @@ describe('adding places from a list', () => {
     }
   });
 
-  it('compares a new place with the name the same list gives a place that is there', () => {
-    const here = location(10, 3);
-    expect(
-      additions('reception,,,,Lobby,,,', `,,GF,,Lobby,room,${here}`).map(({ outcome }) => outcome),
-    ).toEqual(['change', 'refused']);
-    // The old name is free: the next upload finds the new place there.
-    expect(
-      additions('reception,,,,Lobby,,,', `,,GF,,Reception,room,${here}`).map(
-        ({ outcome }) => outcome,
-      ),
-    ).toEqual(['change', 'add']);
+  it('compares a new place with the names on the map and with those the same list gives', () => {
+    // Either: a member may take the rename out and keep the new place.
+    for (const [name, reason] of [
+      ['Lobby', /Another row gives this name/],
+      ['Reception', /already on the map/],
+    ] as const) {
+      const rows = additions('reception,,,,Lobby,,,', `,,GF,,${name},room,${location(10, 3)}`);
+      expect(rows[0]?.outcome).toBe('change');
+      expect(rows[1]?.outcome === 'refused' && rows[1].message).toMatch(reason);
+    }
   });
 
   it('names an unknown room code when a row has no coordinates, whatever the columns', () => {

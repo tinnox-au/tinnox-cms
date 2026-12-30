@@ -423,7 +423,7 @@ function indexOf(map: Map2) {
 function levelOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Level | string {
   // A new place has no reference to use.
   const isNew = Boolean(cells.latitude && cells.longitude);
-  const instead = 'Write the level’s own reference under Level, or add the place with Edit places.';
+  const instead = 'Add the place with Edit places.';
   const alike = shortened(cells.level, index.levelsOf);
   if (alike !== null) {
     return `A spreadsheet may have shortened the level ${quote(cells.level)}: the map has ${alike}. ${isNew ? instead : 'Use the reference.'}`;
@@ -439,7 +439,7 @@ function levelOfRow(index: ReturnType<typeof indexOf>, cells: Cells): Level | st
   if (others.length === 0) return first;
   if (cells.level === '') return 'The row does not say which level the place is on.';
   return cells.building === ''
-    ? `The map has more than one level ${level}. ${isNew ? `Fill in the building. ${instead}` : 'Fill in the building, or use the reference.'}`
+    ? `The map has more than one level ${level}. ${isNew ? 'Fill in the building, or add the place with Edit places.' : 'Fill in the building, or use the reference.'}`
     : `${building} has more than one level ${level}. ${isNew ? instead : 'Use the reference.'}`;
 }
 
@@ -613,7 +613,7 @@ function withoutDuplicates(
     // Keep even refused rows in the comparison. A third row can match the second alone.
     grid.addPoint(point, i);
   }
-  // The name the list leaves the place with, or the same list adds one more the next time.
+  // The name on the map, and the name this list gives: a member may leave the rename out.
   const renamed = new Map<string, string>();
   for (const match of matches) {
     if (match.outcome === 'change' && match.change.name !== undefined) {
@@ -621,18 +621,22 @@ function withoutDuplicates(
     }
   }
   for (const { geometry, properties } of map.places.features) {
-    const name = renamed.get(properties.ref) ?? properties.name;
-    const grid = byName.get(levelKey(properties.level, name));
-    if (grid === undefined) continue;
     const point = toMetres(frame, ...geometry.coordinates);
-    grid.near(point, 1, (n) => {
-      if (distanceM(point, item(points, n)) <= 1) {
-        refused.set(
-          item(added, n).row,
-          'This place is already on the map. A place with this name is within 1 m on this level.',
-        );
-      }
-    });
+    for (const [name, message] of [
+      [
+        renamed.get(properties.ref),
+        'Another row gives this name to a place within 1 m on this level. Check both rows.',
+      ],
+      [
+        properties.name,
+        'This place is already on the map. A place with this name is within 1 m on this level.',
+      ],
+    ] as const) {
+      const grid = name === undefined ? undefined : byName.get(levelKey(properties.level, name));
+      grid?.near(point, 1, (n) => {
+        if (distanceM(point, item(points, n)) <= 1) refused.set(item(added, n).row, message);
+      });
+    }
   }
   return matches.map((match) => {
     const message = refused.get(match.row);

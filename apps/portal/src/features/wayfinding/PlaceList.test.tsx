@@ -908,7 +908,7 @@ describe('adding places from a CSV list', () => {
     await expect
       .element(dialog.getByTestId('wayfinding-place-list-summary'))
       .toHaveTextContent(
-        '1 new place. 1 place changes. 1 change makes a place a defibrillator, a first aid room or an assembly point, or stops it being one. Check it under Changes. 1 row holds something a list does not change.',
+        '1 new place. 1 place changes. Row 3 makes a place a defibrillator, a first aid room or an assembly point, or stops it being one. Check it under Changes. 1 row holds something a list does not change.',
       );
   });
 

@@ -248,14 +248,16 @@ export function placeListSummary(
         : `${n.toLocaleString('en-AU')} of ${count(changes, 'change', 'changes')} chosen.`,
     );
   } else if (adds === 0) summary.push('No row changes a place.');
-  const emergency = matches.filter(
-    (match) => changesEmergency(match) && kept.has(placeRowId(match)),
-  ).length;
-  if (emergency > 0) {
+  const emergency = matches
+    .filter((match) => changesEmergency(match) && kept.has(placeRowId(match)))
+    .map(placeRowId);
+  if (emergency.length > 0) {
+    const more = emergency.length - 5;
+    const rows = `${emergency.slice(0, 5).join(', ')}${more > 0 ? ` and ${more.toLocaleString('en-AU')} more` : ''}`;
     summary.push(
-      emergency === 1
-        ? '1 change makes a place a defibrillator, a first aid room or an assembly point, or stops it being one. Check it under Changes.'
-        : `${emergency.toLocaleString('en-AU')} changes make places a defibrillator, a first aid room or an assembly point, or stop them being one. Check them under Changes.`,
+      emergency.length === 1
+        ? `Row ${rows} makes a place a defibrillator, a first aid room or an assembly point, or stops it being one. Check it under Changes.`
+        : `Rows ${rows} make places a defibrillator, a first aid room or an assembly point, or stop them being one. Check them under Changes.`,
     );
   }
   return [

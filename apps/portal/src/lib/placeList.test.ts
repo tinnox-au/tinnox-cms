@@ -298,10 +298,10 @@ describe('new places in a list', () => {
     );
     expect(list.map(changesEmergency)).toEqual([true, true]);
     expect(placeListSummary(list, all).join(' ')).toContain(
-      '2 changes make places a defibrillator',
+      'Rows 2, 3 make places a defibrillator',
     );
     expect(placeListSummary(list, new Set(['3'])).join(' ')).toContain(
-      '1 change makes a place a defibrillator',
+      'Row 3 makes a place a defibrillator',
     );
     expect(placeListSummary(list, new Set()).join(' ')).not.toContain('defibrillator');
     expect(read().some(changesEmergency)).toBe(false);
