@@ -110,10 +110,15 @@ describe('what a screen is told', () => {
     expect(PlayerClosuresResponseSchema.safeParse({ maps: [], count: 1 }).success).toBe(false);
   });
 
-  it('has room for every closure a map may have open', () => {
+  it('has room for every closure a map may have open, and every map a screen can be given', () => {
     const all = refs(50 * 200);
-    expect(PlayerClosuresResponseSchema.safeParse({ maps: [{ ...map, paths: all }] }).success).toBe(
-      true,
-    );
+    // A push holds up to 50 maps, and the maps of three publications are sent.
+    const maps = [
+      { ...map, paths: all },
+      { ...map, connectors: all },
+      ...Array.from({ length: 148 }, () => map),
+    ];
+    expect(maps).toHaveLength(150);
+    expect(PlayerClosuresResponseSchema.safeParse({ maps }).success).toBe(true);
   });
 });

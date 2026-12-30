@@ -27,11 +27,12 @@ const CLOSURE_REFS = `wayfinding_closure c
 /**
  * The closure `c` of the map `m` is in force, by the database's clock, as for a phone
  * (routes/map.ts). Nobody can end a closure of a deleted map, so one that had not started at the
- * deletion never starts.
+ * deletion never starts. `deleted_at` is when the deletion began: it may then have waited for the
+ * map while a member closed something from now, and that one had started when it was made.
  */
 const IN_FORCE = `c.map_id = m.id AND c.org_id = app_org_id()
   AND c.cleared_at IS NULL AND c.starts_at <= now() AND now() < c.ends_at
-  AND (m.deleted_at IS NULL OR c.starts_at <= m.deleted_at)`;
+  AND (m.deleted_at IS NULL OR c.starts_at <= greatest(m.deleted_at, c.created_at))`;
 
 /**
  * The map versions of three publications of the screen, each once, in the order they are given

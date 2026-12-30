@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { PlayerClosuresResponseSchema, ROUTES } from '@tinnox/contracts';
 import { withOrg } from '@tinnox/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   appItem,
   asMigratorIn,
@@ -18,6 +18,7 @@ import {
   createWayfindingApp,
   createWayfindingMap,
   expectError,
+  faultHarness,
   importWayfindingVersion,
   pairPlayer,
   signIn,
@@ -35,15 +36,19 @@ const MAP_ORIGIN = 'https://map.tinnox.example';
 const HOUR = 60 * 60 * 1000;
 const inMs = (ms: number): string => new Date(Date.now() + ms).toISOString();
 
+const faults = faultHarness();
 let t: TestApp;
 let org: TestOrg;
 let alice: Operator;
 
 beforeAll(async () => {
-  t = await startTestApp({ MAP_ORIGIN });
+  t = await startTestApp({ MAP_ORIGIN }, 1000, { wrapPool: faults.wrapPool });
   org = await createOrg('Closures on screens');
   await switchWayfinding(org, true);
   alice = await signIn(t, org);
+});
+afterEach(() => {
+  faults.disarmAll();
 });
 afterAll(async () => {
   await t.close();
@@ -215,16 +220,21 @@ const move = (id: string, column: 'starts_at' | 'ends_at', seconds: number) =>
     ),
   );
 
-/** Closures as rows, one for each list of paths, whether the map has such paths or not. */
-const fill = ({ mapId }: PublishedMap, closures: readonly string[][]) =>
+interface Refs {
+  readonly paths?: readonly string[];
+  readonly connectors?: readonly string[];
+}
+
+/** Closures as rows, whether the map has what they name or not. */
+const fill = ({ mapId }: PublishedMap, closures: readonly Refs[]) =>
   asMigratorIn(org.orgId, async (client) => {
-    for (const refs of closures) {
+    for (const { paths = [], connectors = [] } of closures) {
       await client.query(
         `INSERT INTO wayfinding_closure
            (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
-         VALUES ($1, $2, $3, '{}', 'works', now() - interval '1 hour',
-                 now() + interval '1 day', $4)`,
-        [org.orgId, mapId, refs, org.membershipId],
+         VALUES ($1, $2, $3, $4, 'works', now() - interval '1 hour',
+                 now() + interval '1 day', $5)`,
+        [org.orgId, mapId, paths, connectors, org.membershipId],
       );
     }
   });
@@ -296,11 +306,30 @@ describe('GET /player/closures', () => {
     await close(map, { pathRefs: ['Bridge'] });
     expect(await text()).toBe(both);
     // A version before this one wrote it in capitals: the same path (wayfindingRefKey).
-    await fill(map, [['BRIDGE']]);
+    await fill(map, [{ paths: ['BRIDGE'] }]);
     expect((await closed(screen))[0]?.paths.map((ref) => ref.toLowerCase())).toEqual([
       'bridge',
       'corridor',
     ]);
+
+    // Enough references that they would not come in one order by chance, closed again the other
+    // way round.
+    const many = Array.from({ length: 200 }, (_, n) => `ref-${String(n)}`);
+    const again = async (refs: readonly string[]) => {
+      await asMigratorIn(org.orgId, (client) =>
+        client.query(
+          `UPDATE wayfinding_closure SET ends_at = now()
+           WHERE map_id = $1 AND cleared_at IS NULL`,
+          [map.mapId],
+        ),
+      );
+      await fill(map, [{ paths: refs }, { connectors: refs }]);
+      return text();
+    };
+    const first = await again(many);
+    const [all] = PlayerClosuresResponseSchema.parse(JSON.parse(first)).maps;
+    expect([all?.paths.length, all?.connectors.length]).toEqual([200, 200]);
+    expect(await again(many.toReversed())).toBe(first);
   });
 
   it('[B28.7] tells each screen of its own maps only, in one organisation and in two', async () => {
@@ -363,6 +392,17 @@ describe('GET /player/closures', () => {
       expect((await again(other)).status).toBe(200);
     } finally {
       await limited.close();
+    }
+  });
+
+  it('[B28.7] answers no HEAD, which would be counted apart from the questions', async () => {
+    const screen = await pairedScreen();
+    for (const path of [ROUTES.playerClosures, '/player/no-such-route']) {
+      const answer = await fetch(`${t.url}${path}`, {
+        method: 'HEAD',
+        headers: screen.player.headers,
+      });
+      expect(answer.status, path).toBe(404);
     }
   });
 
@@ -472,10 +512,45 @@ describe('GET /player/closures', () => {
       expect(await closed(screen)).toMatchObject(left);
       await move(planned, 'starts_at', 0);
       expect(await closed(screen)).toMatchObject(left);
+      // To the microsecond: one that starts as the map is deleted had started, one after it not.
+      const startAtDeletionPlus = (microseconds: number) =>
+        asMigratorIn(org.orgId, (client) =>
+          client.query(
+            `UPDATE wayfinding_closure c SET starts_at = m.deleted_at + $2 * interval '1 microsecond'
+             FROM wayfinding_map m WHERE c.id = $1 AND m.id = c.map_id`,
+            [planned, microseconds],
+          ),
+        );
+      await startAtDeletionPlus(0);
+      expect(await closed(screen)).toMatchObject([{ paths: ['corridor'] }]);
+      await startAtDeletionPlus(1);
+      expect(await closed(screen)).toMatchObject(left);
       await move(running, 'starts_at', -HOUR / 1000);
       expect(await closed(screen)).toMatchObject(left);
       await move(running, 'ends_at', 0);
       expect(await closed(screen)).toMatchObject([{ kept: false, paths: [], connectors: [] }]);
+    });
+
+    it('[B28.7] not once the map is deleted: what was closed while the deletion waited for the map stays closed too', async () => {
+      const screen = await pairedScreen();
+      const map = await publishedMap();
+      await give(screen, [map]);
+      const lock = faults.hold((sql) => /FROM wayfinding_map\s.*FOR UPDATE/s.test(sql));
+      const deleting = alice.fetch(ROUTES.wayfindingMap(map.mapId), { method: 'DELETE' });
+      await lock.reached;
+      await close(map);
+      const planned = await close(map, {
+        pathRefs: ['corridor'],
+        connectorRefs: [],
+        startsAt: inMs(HOUR),
+        endsAt: inMs(2 * HOUR),
+      });
+      lock.release();
+      expect((await deleting).status).toBe(204);
+      const left = [{ kept: false, paths: [], connectors: ['Lift-A'] }];
+      expect(await closed(screen)).toMatchObject(left);
+      await move(planned, 'starts_at', 0);
+      expect(await closed(screen)).toMatchObject(left);
     });
   });
 
@@ -484,8 +559,14 @@ describe('GET /player/closures', () => {
     const longRefs = (from: number, count: number): string[] =>
       Array.from({ length: count }, (_, n) => String(from + n).padEnd(64, 'x'));
 
-    /** 50 closures of 200 references, none twice: about 670 KB. */
-    const full = Array.from({ length: 50 }, (_, n) => longRefs(1000 + n * 200, 200));
+    /**
+     * 50 closures of 200 references, half of them connectors, and half of those named as a path
+     * is, which is another reference: about 670 KB.
+     */
+    const full = Array.from({ length: 50 }, (_, n) => ({
+      paths: longRefs(1000 + n * 200, 100),
+      connectors: longRefs(1050 + n * 200, 100),
+    }));
     const fullMap = async (): Promise<PublishedMap> => {
       const map = await publishedMap();
       await fill(map, full);
@@ -509,7 +590,7 @@ describe('GET /player/closures', () => {
       // As many closures as a full map has, all of the same paths: 13 KB in the answer.
       await fill(
         small,
-        full.map(() => longRefs(1000, 200)),
+        full.map(() => ({ paths: longRefs(1000, 200) })),
       );
       const playing = await give(screen, [a]);
       await report(screen, playing, playing);
@@ -518,7 +599,11 @@ describe('GET /player/closures', () => {
       const pushed = await give(screen, [c, small]);
       const before = await sent(screen);
       expect(before.ids).toEqual([a.versionId, b.versionId, small.versionId]);
-      expect(before.maps.map(({ paths }) => paths.length)).toEqual([10_000, 10_000, 200]);
+      expect(before.maps.map((map) => [map.paths.length, map.connectors.length])).toEqual([
+        [5_000, 5_000],
+        [5_000, 5_000],
+        [200, 0],
+      ]);
       expect(before.bytes).toBeLessThanOrEqual(1_500_000);
 
       await report(screen, pushed, pushed);
@@ -530,21 +615,21 @@ describe('GET /player/closures', () => {
     it('[B28.7] fills it to the last reference that fits', async () => {
       const screen = await pairedScreen();
       const [a, b, last] = [await fullMap(), await fullMap(), await publishedMap()];
-      await fill(last, [longRefs(1000, 1)]);
+      await fill(last, [{ paths: longRefs(1000, 1) }]);
       await give(screen, [a, b, last]);
       const { bytes, ids } = await sent(screen);
       expect(ids).toHaveLength(3);
       // One more reference is 67 bytes: 64 letters, two quotes and a comma.
       const more = Math.floor((1_500_000 - bytes) / 67);
       const refs = longRefs(2000, more);
-      const closures = Array.from({ length: Math.ceil(more / 200) }, (_, n) =>
-        refs.slice(n * 200, (n + 1) * 200),
-      );
+      const closures = Array.from({ length: Math.ceil(more / 200) }, (_, n) => ({
+        paths: refs.slice(n * 200, (n + 1) * 200),
+      }));
       await fill(last, closures);
       const filled = await sent(screen);
       expect(filled.ids).toHaveLength(3);
       expect(filled.bytes).toBe(bytes + more * 67);
-      await fill(last, [longRefs(9000, 1)]);
+      await fill(last, [{ paths: longRefs(9000, 1) }]);
       expect((await sent(screen)).ids).toEqual([a.versionId, b.versionId]);
     }, 60_000);
   });

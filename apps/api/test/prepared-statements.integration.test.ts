@@ -230,7 +230,7 @@ describe('the statements of a player', () => {
       );
       await db.query(
         `ANALYZE public.display, public.publication, public.licence_grant,
-                 public.wayfinding_closure`,
+                 public.wayfinding_map, public.wayfinding_map_version, public.wayfinding_closure`,
       );
     });
     await round();

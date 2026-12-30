@@ -1255,10 +1255,11 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
   /* ------------------------------------------------------------ closures */
 
   // What is closed now on the maps of this screen (CMS-168; docs/player-protocol-v1.md section
-  // 14). The question names nothing: the screen is the credential's.
+  // 14). The question names nothing: the screen is the credential's. No HEAD: it would do the
+  // whole read, under a count of its own.
   app.get(
     local(ROUTES.playerClosures),
-    { config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) },
+    { exposeHeadRoute: false, config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) },
     async (request): Promise<PlayerClosuresResponse> => {
       const device = await authenticate(request);
       return readOrg(db, device.orgId, (tx) => readClosuresFor(tx, device.displayId));
