@@ -1359,11 +1359,11 @@ from: CMS-206
 
 **Notes**
 - 28 Dec: The design note (423) is merged: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
-- 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
-- 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or hidden on purpose.
-- 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each; with more, one tick covers the floor. Taking the last way not closed now to an emergency place is allowed after a warning with its own confirmation, which the server checks.
-- 30 Dec: The design with all answers (454, DEC-63) is merged. Next is step 2b: the server refuses unsafe publishes. Its remaining risks go to Michael before it is merged.
-- 31 Dec: Step 2b (462): the server's check is built and reviewed twice; its last corrections are being reviewed. It is merged only after Michael answers its remaining risks. Step 3 is being built beside it.
+- 30 Dec: Michael accepted all seven recommendations ('Accept all'; DEC-63, 454), so building may start: a split of a corridor closed now waits as a draft; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
+- 30 Dec: Also accepted: publishing names every emergency place whose way changes, each with its own confirmation, and is refused if one loses every way on foot.
+- 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
+- 31 Dec: Step 2b (462), the server's check, passed its last review. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
+- 31 Dec: Next: merge 462 after one last small push and green checks. Step 3 (463) is under review.
 
 ### CMS-225
 from: CMS-206
