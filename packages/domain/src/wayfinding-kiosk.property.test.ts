@@ -104,7 +104,7 @@ function offered(value: unknown): WayfindingKioskAction[] {
 }
 
 /** The one form a code's address may have, and its parts. */
-function expectAddress(view: WayfindingKioskView, here: string): void {
+function expectAddress(view: WayfindingKioskView, here: string, mayBeStepFree = false): void {
   if (view.screen !== 'route' || view.code === null) return;
   expect(view.code.length).toBeLessThanOrEqual(1024);
   expect(view.code.startsWith(`${LINK}&`)).toBe(true);
@@ -114,7 +114,9 @@ function expectAddress(view: WayfindingKioskView, here: string): void {
   expect(from).toBe(here);
   expect(to).toBe(view.to.ref);
   expect(WayfindingRefSchema.safeParse(to).success).toBe(true);
-  expect(stepFree !== undefined).toBe(view.avoidSteps?.on === true);
+  // On foot too, once the way shown is one without steps: a phone must be asked the same.
+  if (view.avoidSteps?.on === true) expect(stepFree).toBeDefined();
+  else if (!mayBeStepFree) expect(stepFree).toBeUndefined();
 }
 
 /** Few drawn maps have a route from one level to the other: the building made by hand has. */
@@ -349,10 +351,13 @@ function closable({
     });
     return found.kind === 'route' ? found : null;
   };
-  /** Once something is closed, anybody may go on foot by a way without steps. */
-  const way = (ref: string, stepFree: boolean, closed?: Closed) =>
-    search(ref, stepFree, closed) ??
-    (closed !== undefined && isClosed(closed) ? search(ref, true, closed) : null);
+  /** Once something is closed, anybody may go on foot by a way without steps, if it is quicker. */
+  const way = (ref: string, stepFree: boolean, closed?: Closed) => {
+    const own = search(ref, stepFree, closed);
+    if (stepFree || closed === undefined || !isClosed(closed)) return own;
+    const other = search(ref, true, closed);
+    return (other?.timeS ?? Infinity) < (own?.timeS ?? Infinity) - HAIR_S ? other : own;
+  };
   /** The least time to a place of a kind, asked of every one of them. */
   const least = (kind: string, stepFree: boolean, closed?: Closed) =>
     Math.min(
@@ -538,6 +543,7 @@ describe('a visit while paths close and open, on any map', () => {
         let { kiosk } = made;
         let state: WayfindingKioskState = kiosk.rest;
         let closed: Closed = { paths: [], connectors: [] };
+        let wasClosed = false;
         let atMs = 0;
         /** The kind whose nearest was asked for, or null; and the place that was chosen. */
         let asked: { kind: WayfindingNearestKind | null; ref: string } | null = null;
@@ -553,7 +559,9 @@ describe('a visit while paths close and open, on any map', () => {
             // The very state that came in, exactly when the visitor sees no change.
             if (before.screen !== 'rest') {
               const same = JSON.stringify(after) === JSON.stringify(before);
-              expect(next.state === state).toBe(same);
+              // But for a way that is closed and looks like the new one: two lifts on one spot.
+              const twin = same && before.screen === 'route' && before.changed === true;
+              if (!twin) expect(next.state === state).toBe(same);
             }
             if (before.screen === 'find') expect(next.state).toBe(state);
             // An answer is no touch.
@@ -610,7 +618,9 @@ describe('a visit while paths close and open, on any map', () => {
           const view = kiosk.view(state);
           const fits = WayfindingKioskViewSchema.safeParse(view);
           if (!fits.success) throw new Error(fits.error.message);
-          expectAddress(view, made.settings.hereRef);
+          // A way chosen round a closure stays when that ends, and so does what a phone is asked.
+          wasClosed ||= isClosed(closed);
+          expectAddress(view, made.settings.hereRef, wasClosed);
           expect(kiosk.step(state, { kind: 'act', action: { kind: 'done' }, atMs })).toBe(
             kiosk.rest,
           );
@@ -625,13 +635,18 @@ describe('a visit while paths close and open, on any map', () => {
             expect(view.changed).toBeUndefined();
           } else {
             seen.route += 1;
-            if (!on && search(view.to.ref, on, closed) === null) seen.withoutSteps += 1;
+            if (!on && found?.profile === 'step_free') seen.withoutSteps += 1;
             expect(usesClosed(view.route.line, closed)).toBe(false);
             const kept = before.screen === 'route' && before.route?.line === view.route.line;
             if (kept && event.do === 'closed') seen.kept += 1;
             // The next visitor is given a way there too, and a new one is the same.
             if (found === null) throw new Error('a way is shown to a place that has none');
-            if (fresh || !kept) expect(view.route.minutes).toBe(minutesOf(found.timeS));
+            if (fresh || !kept) {
+              expect(view.route.minutes).toBe(minutesOf(found.timeS));
+              // A phone that asks what the code says finds a way too, as quick.
+              const phone = search(view.to.ref, view.code?.endsWith('&step-free=1') ?? on, closed);
+              expect(phone?.timeS).toBeCloseTo(found.timeS, 4);
+            }
           }
           if (view.changed === true) seen.changed += 1;
           if (!isClosed(closed)) expect(view.changed).toBeUndefined();

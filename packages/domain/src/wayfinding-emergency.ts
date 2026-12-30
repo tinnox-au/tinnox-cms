@@ -135,8 +135,8 @@ export interface WayfindingNearestRequest {
   readonly profile: WayfindingProfileV2;
   readonly closed?: WayfindingClosuresV2 | undefined;
   /**
-   * Gives the way to a place from `from`, as `wayfindingWaysFromV2` does: each then costs so
-   * little that all are asked for, and none is searched for by `profile` and `closed`.
+   * Gives the way to a place from `from`, as `wayfindingWaysFromV2` does: none is then searched
+   * for by `profile` and `closed`.
    */
   readonly wayTo?: ((to: WayfindingEndV2) => WayfindingWayV2 | WayfindingNoRouteV2) | undefined;
 }
@@ -180,7 +180,7 @@ export function nearestWayfindingEmergencies(
     .sort((a, b) => a.straightM - b.straightM);
   const pace =
     profile.kind === 'vehicle' ? WAYFINDING_V2_COSTS.vehicleMps : WAYFINDING_V2_COSTS.walkMps;
-  const asked = wayTo === undefined ? all.slice(0, WAYFINDING_NEAREST_MAX_ROUTES) : all;
+  const asked = all.slice(0, WAYFINDING_NEAREST_MAX_ROUTES);
   // Of the ways given, one without steps may set off from a path that stands in for the start's.
   const aside = wayTo === undefined ? 0 : WAYFINDING_PLACE_STAND_IN_M;
   const best: { ref: string; timeS: number; offPathM: number }[] = [];

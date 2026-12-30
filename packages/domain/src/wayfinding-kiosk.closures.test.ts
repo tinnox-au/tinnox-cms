@@ -22,7 +22,7 @@ import {
 import { prepareWayfindingKioskV2, type WayfindingKioskSettingsV2 } from './wayfinding-kiosk.ts';
 import type { WayfindingClosuresV2 } from './wayfinding-route-v2.ts';
 import { prepareWayfindingScreenV2 } from './wayfinding-screen-v2.ts';
-import { pathV2, placeV2, type Metres } from './wayfinding-v2.test-support.ts';
+import { connectorV2, pathV2, placeV2, type Metres } from './wayfinding-v2.test-support.ts';
 
 const LINK = `https://maps.example.com/#t=${'A'.repeat(43)}`;
 const SETTINGS: WayfindingKioskSettingsV2 = {
@@ -251,15 +251,21 @@ describe('a place chosen by its name', () => {
   });
 });
 
-describe('only a way without steps is left', () => {
-  it('is the way on foot too: anybody can walk it', () => {
-    const at = visitor(landingMap()).act(OPEN, place('landing')).closed('up', 'on');
+describe('a way without steps is the quickest that is left', () => {
+  it.each([
+    ['no other', ['up', 'on']],
+    ['a long one by steps', ['up']],
+  ])('is the way on foot too, for anybody can walk it: beside %s', (_, paths) => {
+    const at = visitor(landingMap())
+      .act(OPEN, place('landing'))
+      .closed(...paths);
     expect(at.route).toMatchObject({
       to: { ref: 'landing' },
       route: { minutes: 1, metres: 30 },
       changed: true,
       avoidSteps: { on: false, action: avoid(true), times: null },
-      code: `${LINK}&from=kiosk&to=landing`,
+      // A phone that is asked for a way with steps finds none, or the long one.
+      code: `${LINK}&from=kiosk&to=landing&step-free=1`,
     });
     expect(at.route).not.toHaveProperty('nearest');
     // "Avoid steps" goes the same way, and goes off again.
@@ -269,6 +275,27 @@ describe('only a way without steps is left', () => {
       route: { line },
       avoidSteps: { on: false, action: avoid(true) },
     });
+  });
+});
+
+describe('a way that looks like the closed one', () => {
+  it('takes its place in the visit, so that the next answer does not call it closed again', () => {
+    // A second lift on the spot of the first, and no stairs: on the glass both ways are one.
+    const map = closuresMap();
+    map.connectors.features = ['lift', 'twin'].map((ref) =>
+      connectorV2(ref, 'lift', [
+        ['g', [216, 0]],
+        ['l1', [216, 0]],
+      ]),
+    );
+    const at = visitor(map).choose('office').closed('hall');
+    at.hears({ paths: ['hall'], connectors: ['lift'] });
+    expect(at.route.changed).toBe(true);
+    at.act({ kind: 'steps_next' });
+    expect(at.route).not.toHaveProperty('changed');
+    const { state } = at;
+    // Nobody goes by 'west'.
+    expect(at.hears({ paths: ['hall', 'west'], connectors: ['lift'] }).state).toBe(state);
   });
 });
 
@@ -407,6 +434,50 @@ describe('the nearest of a kind, asked for as that', () => {
       route: { minutes: 4 },
       nearest: { closed: { name: { map: 'Head' }, stepFree: false } },
     });
+  });
+
+  it('is not left for another while a way without steps gets there soon', () => {
+    const at = visitor(landingMap(GYM)).act(OPEN, place('landing')).closed('up');
+    // Round by the top it is 340 s, and the Gym 120 s off. Up the ramp it is 26 s.
+    expect(at.route).toMatchObject({ to: { ref: 'landing' }, route: { minutes: 1 } });
+    expect(at.route).not.toHaveProperty('nearest');
+  });
+
+  it('gives way without steps when its way without steps is closed, though its steps are open', () => {
+    // The Annex is 404 s off by a path of its own. The Desk is 180 s off by the hall's steps, and
+    // without steps 360 s by 'long' and 480 s by 'back'.
+    const map = closuresMap(DESK, placeV2('annex', 'g', 'aed', 'Annex', [-22, -60]));
+    const yard = [
+      [0, 0],
+      [-150, -40],
+      [-150, -150],
+      [-20, -150],
+      [-20, -60],
+    ] as const;
+    map.paths.features.push(pathV2('g', yard, { ref: 'yard' }));
+    const at = nearestTo(map, 'desk').act(avoid(true));
+    expect(at.route).toMatchObject({ to: { ref: 'desk' }, route: { minutes: 6 } });
+    expect(at.closed('long').route).toMatchObject({
+      to: { ref: 'annex' },
+      route: { minutes: 7 },
+      nearest: { closed: { name: { map: 'Desk' }, stepFree: true } },
+    });
+  });
+
+  it('is not said to be out of reach when not every one was asked for', () => {
+    // 120 in the hall, as many as one question asks for, and the Desk behind them.
+    const hall = Array.from({ length: 120 }, (_, n) =>
+      placeV2(`hall-${String(n)}`, 'g', 'aed', `Hall ${String(n)}`, [20 + n * 0.8, 2]),
+    );
+    const none = { to: { ref: 'hall-0' }, route: null, avoidSteps: null, code: null };
+    const more = nearestTo(closuresMap(...hall, DESK), 'hall-0').closed('hall');
+    expect(more.route).toMatchObject(none);
+    expect(more.route.nearest).toEqual({ kind: 'aed', unsure: true });
+    // By its name it is found.
+    expect(more.act(DONE).choose('desk').route.route?.minutes).toBe(6);
+    const all = nearestTo(closuresMap(...hall), 'hall-0').closed('hall');
+    expect(all.route).toMatchObject(none);
+    expect(all.route.nearest).toEqual({ kind: 'aed' });
   });
 
   it('is judged without steps while the visitor avoids them, and is still said to be another', () => {

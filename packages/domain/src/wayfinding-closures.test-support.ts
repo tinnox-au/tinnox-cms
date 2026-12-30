@@ -131,13 +131,23 @@ const floor = (places: Place[], paths: readonly Line[]): WayfindingMapV2 =>
   });
 
 /**
- * A stair in three parts with a ramp beside it, 4 m to the north. The Landing's door is on the
- * middle part, and the ramp is 2.5 m from it: with 'up' closed only the ramp gets there, in 26 s.
+ * A stair in three parts with a ramp beside it, 4 m to the north, that joins its top by a loop of
+ * 300 m. The Landing's door is on the middle part, 25 s up the stair, and the ramp passes 2.5 m
+ * from it, 26 s off. With 'up' closed the way to its own door goes round by the top: 340 s. The
+ * Gym, where a test adds it, is 120 s off by 'west'.
  */
-export const landingMap = (): WayfindingMapV2 =>
+export const landingMap = (...places: Place[]): WayfindingMapV2 =>
   floor(
-    [placeV2('landing', 'g', 'aed', 'Landing', [30, 1.5])],
+    [placeV2('landing', 'g', 'aed', 'Landing', [30, 1.5]), ...places],
     [
+      [
+        'west',
+        true,
+        [
+          [0, 0],
+          [-144, 0],
+        ],
+      ],
       [
         'up',
         false,
@@ -169,6 +179,10 @@ export const landingMap = (): WayfindingMapV2 =>
           [0, 0],
           [4, 4],
           [56, 4],
+          [60, 4],
+          [60, 150],
+          [70, 150],
+          [70, 0],
           [60, 0],
         ],
       ],

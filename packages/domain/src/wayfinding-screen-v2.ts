@@ -24,6 +24,7 @@ import {
   nearestWayfindingEmergencies,
   nearestWayfindingEmergency,
   wayfindingEmergencyPlaces,
+  type WayfindingNearest,
 } from './wayfinding-emergency.ts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { localFrame, toMetres, type LocalFrame, type Xy } from './wayfinding-metres.ts';
@@ -31,6 +32,7 @@ import {
   findWayfindingRouteV2,
   wayfindingClosedV2,
   wayfindingWaysFromV2,
+  WAYFINDING_V2_COSTS,
   type WayfindingClosuresV2,
   type WayfindingEndV2,
   type WayfindingNoRouteV2,
@@ -198,9 +200,9 @@ export interface WayfindingScreenClosures {
   readonly paths: ReadonlySet<number>;
   readonly connectors: ReadonlySet<number>;
   /**
-   * The ways from the screen. On foot, where there is none, the one without steps: anybody can
-   * walk it, and a closure can cut a place's own door off while such a way still comes near
-   * enough to stand in for it.
+   * The ways from the screen. On foot, the one without steps where that is quicker: anybody can
+   * walk it. It is when a closure leaves a place's own door a long way round, or none, while a way
+   * without steps still comes near enough to stand in for it.
    */
   readonly waysTo: (
     profile: WayfindingProfileV2,
@@ -232,10 +234,9 @@ function closuresOn(
   const walk = wayfindingWaysFromV2(graph, { from, profile: WALK, closed });
   const stepFree = wayfindingWaysFromV2(graph, { from, profile: STEP_FREE, closed });
   const onFoot = (to: WayfindingEndV2) => {
-    const way = walk(to);
-    if (way.kind === 'route') return way;
-    const other = stepFree(to);
-    return other.kind === 'route' ? other : way;
+    const [way, other] = [walk(to), stepFree(to)];
+    if (other.kind === 'none') return way;
+    return way.kind === 'none' || other.timeS < way.timeS - WAYFINDING_V2_COSTS.tieS ? other : way;
   };
   const waysTo = ({ kind }: WayfindingProfileV2) => (kind === 'step_free' ? stepFree : onFoot);
   return { paths, connectors, waysTo };
@@ -317,19 +318,22 @@ function nearestNow(
 ): NearestPlaces {
   const from = { kind: 'place', ref: here } as const;
   return nearest.map((first) => {
-    const now = (profile: WayfindingProfileV2, ref: string | null): string | null => {
+    const now = (
+      profile: WayfindingProfileV2,
+      ref: string | null,
+    ): Pick<WayfindingNearest, 'ref' | 'cut'> => {
       const own = ref === null ? null : wayfindingScreenWay(graph, here, ref, profile, undefined);
       const holds =
         ref !== null &&
         own !== null &&
         !wayfindingWayIsClosed(wayfindingWayParts(own.route()), closures) &&
         wayfindingScreenWay(graph, here, ref, profile, closures) !== null;
-      if (holds) return ref;
+      if (holds) return { ref };
       const asked = { kind: first.kind, from, profile, wayTo: closures.waysTo(profile) };
-      return nearestWayfindingEmergency(graph, asked).ref;
+      return nearestWayfindingEmergency(graph, asked);
     };
-    const [ref, stepFreeRef] = [now(WALK, first.ref), now(STEP_FREE, first.stepFreeRef)];
-    return { kind: first.kind, ref, stepFreeRef, cut: false };
+    const { ref, cut = false } = now(WALK, first.ref);
+    return { kind: first.kind, ref, stepFreeRef: now(STEP_FREE, first.stepFreeRef).ref, cut };
   });
 }
 
@@ -518,14 +522,6 @@ export function readyWayfindingScreen(
   }
 }
 
-/** What closures may change of a view. */
-const rowsOf = ({
-  directory,
-  directoryNotListed,
-  emergencyNotListed,
-}: ReturnType<typeof directoryOf>): string =>
-  JSON.stringify([directory, directoryNotListed, emergencyNotListed]);
-
 /**
  * The same screen round what is closed: another directory and other nearest places, and all else
  * the same objects. `ready` is one with nothing closed, and is given back when nothing is; `was`
@@ -546,7 +542,9 @@ export function closedWayfindingScreen(
   if (closures === undefined) return ready;
   const now = nearestNow(graph, here, nearest, closures);
   const directory = directoryOf(map, graph, frame, settings, here, nearest, now, closures);
-  const same = [view, was.view].find((each) => rowsOf(each) === rowsOf(directory));
+  // How many rows there are, and how many are not listed, no closure changes.
+  const rows = JSON.stringify(directory.directory);
+  const same = [view, was.view].find((each) => JSON.stringify(each.directory) === rows);
   return { ...ready, view: same ?? { ...view, ...directory }, nearest: now, closures };
 }
 

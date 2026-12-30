@@ -291,9 +291,11 @@ const routeViewSchema = z
     changed: z.literal(true).optional(),
     /**
      * The nearest of a kind was asked for, and the way to it is closed. With `closed`, the route
-     * leads to the next, and `closed` is the nearest with nothing closed. With `stepFree` it is
-     * the nearest without steps, which may not be the nearest of all: words for it must say so.
-     * Without `closed`, none of the kind can be reached, not even by steps, and `route` is null.
+     * leads to another, and `closed` is the nearest with nothing closed. With `stepFree` it is
+     * only the nearest without steps: another may be nearer by steps, and `to` may even be that
+     * one. So words for it must call neither `closed` the nearest of all nor `to` the next one.
+     * Without `closed`, `route` is null: none of the kind can be reached, not even by steps, or
+     * with `unsure`, none was found among the many that were asked for.
      * Never there for a place chosen by its name.
      */
     nearest: z
@@ -303,6 +305,7 @@ const routeViewSchema = z
           .object({ name: mapTextSchema, level: mapTextSchema, stepFree: z.boolean() })
           .strict()
           .optional(),
+        unsure: z.literal(true).optional(),
       })
       .strict()
       .optional(),
@@ -313,9 +316,10 @@ const routeViewSchema = z
         /** Null when `on` is false and there is no step-free route, which the screen then says. */
         action: avoidStepsSchema.nullable(),
         /**
-         * The nearest of a kind was asked for, and the nearest without steps is another place.
-         * When `on`, `to` is not the nearest there is with nothing closed; else the control goes
-         * to another place than `to`. It may stand beside `nearest.closed`.
+         * The nearest of a kind was asked for. When `on`, `to` is not the nearest there is with
+         * nothing closed; else the control goes to another place than `to`. Beside
+         * `nearest.closed` when `on`, `to` need not be the nearest without steps either: only the
+         * words of `nearest` are then said.
          */
         other: z.literal(true).optional(),
         /** Both times, when avoiding steps takes at least two minutes longer; else null. */

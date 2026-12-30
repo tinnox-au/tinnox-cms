@@ -1009,6 +1009,7 @@ describe('findWayfindingRouteV2: properties', () => {
             const refs = found.legs.flatMap(({ pieces }) => pieces.map(({ ref }) => ref));
             expect(refs.filter((ref) => closed.paths.includes(ref ?? ''))).toEqual([]);
             const taken = found.changes.map(({ ref }) => ref);
+            expect(taken).toHaveLength(own.changes.length);
             expect(taken.filter((ref) => closed.connectors.includes(ref))).toEqual([]);
           }
         }

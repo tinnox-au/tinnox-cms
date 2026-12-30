@@ -265,11 +265,13 @@ describe('nearestWayfindingEmergency', () => {
     const far = placeV2('far', 'g', 'aed', 'Far', [395, 20]);
     expect(nearest(graphOf(...cutOff, far))).toEqual({ ref: null, offMap: false, cut: true });
     expect(nearest(graphOf(...cutOff))).toEqual({ ref: null, offMap: false });
-    // Given the ways, it weighs them all, and searches for none.
+    // Given the ways, it asks for as many, and searches for none: a way costs little, but the
+    // door of a place that has none is looked for at every question.
     const graph = graphOf(...cutOff, far);
-    const wayTo = wayfindingWaysFromV2(graph, { from: INFO, profile: WALK });
+    const wayTo = vi.fn(wayfindingWaysFromV2(graph, { from: INFO, profile: WALK }));
     const routes = vi.mocked(findWayfindingRouteV2).mockClear();
-    expect(nearest(graph, { wayTo })).toEqual({ ref: 'far', offMap: false });
+    expect(nearest(graph, { wayTo })).toEqual({ ref: null, offMap: false, cut: true });
+    expect(wayTo).toHaveBeenCalledTimes(WAYFINDING_NEAREST_MAX_ROUTES);
     expect(routes).not.toHaveBeenCalled();
   });
 

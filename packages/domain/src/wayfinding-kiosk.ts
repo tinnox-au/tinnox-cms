@@ -90,6 +90,8 @@ interface Destination {
 
 /** One way to the destination, as the screen shows it. */
 interface Way extends WayfindingScreenWayParts {
+  /** Found without steps, on foot too: a phone must be asked the same (`code`). */
+  readonly stepFree: boolean;
   readonly minutes: number;
   readonly metres: number;
   readonly line: WayfindingScreenRoute;
@@ -119,6 +121,8 @@ interface Routing {
   readonly avoidSteps: boolean;
   /** The kind whose nearest was asked for; null for a place chosen by its name. */
   readonly nearest: WayfindingNearestKind | null;
+  /** None of that kind was found, and not every one was asked for. */
+  readonly unsure: boolean;
   /** Something on the way shown before was closed, and this one took its place. */
   readonly changed: boolean;
   readonly level: string;
@@ -173,8 +177,8 @@ export interface WayfindingKiosk {
   view(state: WayfindingKioskState): WayfindingKioskView;
   /**
    * The kiosk of the same map round what is closed now, whatever was closed before, and the state
-   * the visit goes on in: the very `state` when a visitor sees no change, and this very kiosk when
-   * the same is closed. This kiosk stays as it is, and takes no state of the other's. Null when it
+   * the visit goes on in: the very `state` when a visitor sees no change (but for a closed way that
+   * looks like the new one), and this very kiosk when the same is closed. This kiosk stays as it is, and takes no state of the other's. Null when it
    * cannot be worked out, a list that is none and a map that an answer lacks included: the caller
    * then keeps this kiosk. Never throws.
    */
@@ -387,6 +391,7 @@ function kioskOf(
     const steps = describeWayfindingRouteV2(route, graph);
     const levels = new Map(route.legs.map(({ level }) => [level.ref, level]));
     return {
+      stepFree: route.profile === 'step_free',
       minutes: wayfindingMinutes(route.timeS),
       metres: wayfindingSpokenDistanceV2(route.lengthM).metres,
       line: wayfindingScreenRoute(route, frame),
@@ -449,6 +454,7 @@ function kioskOf(
       stepFree: wayTo(around, stepFreeTo.ref, STEP_FREE),
       avoidSteps,
       nearest: kind,
+      unsure: next?.cut === true,
       changed: false,
     });
   };
@@ -596,7 +602,9 @@ function kioskOf(
     const route = stays
       ? { ...next, ...kept, level: was.level, page: was.page, changed }
       : { ...next, changed: isClosed && shownWay(next) !== null };
-    return JSON.stringify(shown(route)) === JSON.stringify(shown(was))
+    // The closed way goes even where the new one looks the same, as by the lift beside it: it would
+    // be called closed again at the next answer.
+    return !isClosed && JSON.stringify(shown(route)) === JSON.stringify(shown(was))
       ? state
       : { ...state, route };
   };
@@ -700,7 +708,9 @@ function kioskOf(
   const nearestOf = (route: Routing): NonNullable<WayfindingKioskRouteView['nearest']> | null => {
     const { nearest: kind, avoidSteps: stepFree } = route;
     if (kind === null) return null;
-    if (route.walk === null && route.stepFree === null) return { kind };
+    if (route.walk === null && route.stepFree === null) {
+      return { kind, ...(route.unsure ? { unsure: true as const } : {}) };
+    }
     const first = firstOf(kind);
     const closed = goalAt(stepFree ? first?.stepFreeRef : first?.ref);
     if (closed === null || closed.ref === shownGoal(route).ref) return null;
@@ -711,6 +721,7 @@ function kioskOf(
   const shown = (route: Routing) => {
     const to = shownGoal(route);
     const nearest = nearestOf(route);
+    const way = shownWay(route);
     return {
       to,
       route: routeOf(route),
@@ -718,9 +729,9 @@ function kioskOf(
       ...(nearest === null ? {} : { nearest }),
       avoidSteps: avoidStepsOf(route),
       code:
-        shownWay(route) === null
+        way === null
           ? null
-          : wayfindingRouteAddress(settings.code, settings.hereRef, to.ref, route.avoidSteps),
+          : wayfindingRouteAddress(settings.code, settings.hereRef, to.ref, way.stepFree),
     };
   };
 

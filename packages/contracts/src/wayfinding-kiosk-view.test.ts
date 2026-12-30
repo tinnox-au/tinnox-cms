@@ -135,6 +135,7 @@ describe('the kiosk’s view', () => {
       { ...route, changed: true },
       { ...route, changed: true, nearest: { kind: 'aed', closed } },
       { ...route, route: null, avoidSteps: null, nearest: { kind: 'first_aid' } },
+      { ...route, route: null, avoidSteps: null, nearest: { kind: 'aed', unsure: true } },
       // "Avoid steps" stays on, and can be switched off, with no step-free way left.
       {
         ...route,
@@ -147,6 +148,7 @@ describe('the kiosk’s view', () => {
     for (const bad of [
       { ...route, changed: false },
       { ...route, nearest: { kind: 'assembly_point' } },
+      { ...route, nearest: { kind: 'aed', unsure: false } },
       { ...route, nearest: { kind: 'aed', closed: { ...closed, name: 'Gym' } } },
       { ...route, nearest: { kind: 'aed', closed: { ...closed, ref: 'gym' } } },
       { ...find, changed: true },

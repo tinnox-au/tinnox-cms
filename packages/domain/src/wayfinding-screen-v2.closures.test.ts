@@ -60,10 +60,13 @@ describe('the directory round what is closed', () => {
     ]);
   });
 
-  it('gives on foot the way without steps where there is no other', () => {
+  it.each([
+    ['there is no other', ['up', 'on']],
+    ['it is quicker than the one left by steps', ['up']],
+  ])('gives on foot the way without steps where %s', (_, paths) => {
     expect(rows(viewOf(landingMap()))).toEqual([['landing', 1, 1, 0]]);
     // North-east, along the ramp.
-    expect(rows(viewOf(landingMap(), { paths: ['up', 'on'] }))).toEqual([['landing', 1, 1, 315]]);
+    expect(rows(viewOf(landingMap(), { paths }))).toEqual([['landing', 1, 1, 315]]);
   });
 });
 
