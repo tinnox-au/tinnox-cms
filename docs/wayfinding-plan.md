@@ -1769,7 +1769,7 @@ IMDF asks for a venue's category and address, which a map does not hold, so the 
 
 **Limits to know.**
 
-- *Paths without a reference.* A map converted from format 1 or IMDF has none on its paths, so only its lifts, stairs, escalators and doors can be closed. The dialog says so and what to do.
+- *Paths without a reference.* A map file may leave them out (no customer map is known to, and a map TINNOX prepares gives every walk one: DEC-63). On such a map only the lifts, stairs, escalators and doors can be closed. The dialog says so and what to do.
 - *A page that is already open.* A closure added, or ended early, after a phone opened the map is unknown to that page until it is opened again; the same for one that was still to come. The portal says so. To ask again whenever the page becomes visible was considered and not built: the only public route is the open itself, which sends the whole map and counts as a visitor's open, so it would need a second public route.
 - *The confirmation is a yes, not a list.* When another member adds a closure between the check and the save, the request that already confirmed is judged with both and may cut off more than was read. The audit row has the true counts.
 - *A reference used again for another path* closes that path and opens the first. The server refuses such a publish until the member accepts that closure, as it does for any other line or level; with nothing published it cannot compare, and asks for every closure. Accepted, the closure closes the other path until it ends or is ended.
