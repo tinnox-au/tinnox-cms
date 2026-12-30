@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 267
+next_id: 268
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -65,6 +65,7 @@ None.
 | CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | proposed | - | 30 Dec |
 | CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | proposed | - | 30 Dec |
 | CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | proposed | - | 30 Dec |
+| CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | proposed | - | 30 Dec |
 
 ## To do
 
