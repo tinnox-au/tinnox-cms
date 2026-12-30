@@ -1364,6 +1364,7 @@ from: CMS-206
 - 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or hidden on purpose.
 - 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each; with more, one tick covers the floor. Taking the last way not closed now to an emergency place is allowed after a warning with its own confirmation, which the server checks.
 - 30 Dec: The design with all answers (454, DEC-63) is merged. Next is step 2b: the server refuses unsafe publishes. Its remaining risks go to Michael before it is merged.
+- 31 Dec: Step 2b (462): the server's check is built and reviewed twice; its last corrections are being reviewed. It is merged only after Michael answers its remaining risks. Step 3 is being built beside it.
 
 ### CMS-225
 from: CMS-206
