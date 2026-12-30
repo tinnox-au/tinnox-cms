@@ -516,7 +516,7 @@ export function roomsFollowing(
           return `${here} stays hidden: adding “${its}” does not show the room it stands in.`;
         case 'hidden_before':
           if (removing) {
-            return `${here} stays on the visitors’ map${whenRemoved}. Visitors could already see the room without the place.`;
+            return `${here} stays on the visitors’ map${whenRemoved}. In the version you started from, the ${word} is public although the place is hidden.`;
           }
           return `${leftPublic('hidden', name, level, its, 'stays')} The place was hidden before, so its room is not changed now.`;
       }
@@ -637,6 +637,36 @@ export const placeLabel = (place: PublicPlace): string =>
 export const emergencyMark = (kind: WayfindingPlaceKindV2): string =>
   isWayfindingEmergencyKind(kind) ? `, ${WAYFINDING_EMERGENCY_NAMES[kind]}` : '';
 
+/** Whether a change of use makes a place an emergency one, or stops it being the one it is. */
+export const changesEmergencyKind = (
+  from: WayfindingPlaceKindV2,
+  to: WayfindingPlaceKindV2,
+): boolean => from !== to && (isWayfindingEmergencyKind(from) || isWayfindingEmergencyKind(to));
+
+/** An emergency place that visitors see now and would no longer find as one. */
+export interface EmergencyPlaceLost {
+  /** The place as visitors see it now. */
+  readonly place: PublicPlace;
+  /** What it is on the version, or null where visitors would not see it at all. */
+  readonly now: WayfindingPlaceKindV2 | null;
+}
+
+/**
+ * The emergency places of what visitors see now (`published`) that a version takes away, hides or
+ * gives another use, whatever saves led to it: a room removed from a draft may be a defibrillator
+ * on the visitors’ map.
+ */
+export function emergencyPlacesLost(
+  places: readonly PublicPlace[],
+  published: readonly PublicPlace[],
+): EmergencyPlaceLost[] {
+  const kinds = new Map(places.map(({ ref, kind }) => [wayfindingRefKey(ref), kind]));
+  return published.flatMap((place) => {
+    const now = kinds.get(wayfindingRefKey(place.ref)) ?? null;
+    return isWayfindingEmergencyKind(place.kind) && now !== place.kind ? [{ place, now }] : [];
+  });
+}
+
 /** `placeLabel`, with the reference too where another of `places` would read the same. */
 export function placeLabeller(places: readonly PublicPlace[]): (place: PublicPlace) => string {
   const count = new Map<string, number>();
@@ -647,10 +677,31 @@ export function placeLabeller(places: readonly PublicPlace[]): (place: PublicPla
   };
 }
 
+/**
+ * `placeLabeller` for a place that goes: told apart from what visitors see now, and from what comes
+ * or is called otherwise on the version.
+ */
+export function lostPlaceLabeller(
+  places: readonly PublicPlace[],
+  published: readonly PublicPlace[],
+): (place: PublicPlace) => string {
+  const known = new Map(published.map((place) => [wayfindingRefKey(place.ref), placeLabel(place)]));
+  return placeLabeller([
+    ...published,
+    ...places.filter((place) => known.get(wayfindingRefKey(place.ref)) !== placeLabel(place)),
+  ]);
+}
+
+/** The one kiosk among the places visitors see: where the phone page starts when nothing says. */
+export function onlyKiosk<P extends Pick<PublicPlace, 'kind'>>(places: readonly P[]): P | null {
+  const [kiosk, another] = places.filter((place) => place.kind === 'kiosk');
+  return another === undefined ? (kiosk ?? null) : null;
+}
+
 /** What a link with no starting place does: the phone page starts at the map's one kiosk, or asks. */
 export function noStartLabel(places: readonly PublicPlace[]): string {
-  const [kiosk, another] = places.filter((place) => place.kind === 'kiosk');
-  return kiosk === undefined || another !== undefined
+  const kiosk = onlyKiosk(places);
+  return kiosk === null
     ? 'None: visitors choose where they are'
     : `None: visitors start at the kiosk, ${placeLabel(kiosk)}`;
 }

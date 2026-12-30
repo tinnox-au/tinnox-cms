@@ -1,6 +1,10 @@
-import type { WayfindingAppDto, WayfindingLinkDto } from '@tinnox/contracts';
+import {
+  isWayfindingEmergencyKind,
+  type WayfindingAppDto,
+  type WayfindingLinkDto,
+} from '@tinnox/contracts';
 import type { LoadState } from '../../hooks/useLoad.ts';
-import { placeLabel, type PublicPlace } from '../../lib/wayfinding.ts';
+import { emergencyMark, lostPlaceLabeller, type PublicPlace } from '../../lib/wayfinding.ts';
 import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { publishEffects } from '../../lib/wayfindingHistory.ts';
 import { useSession } from '../../session/AuthenticatedSession.tsx';
@@ -8,7 +12,7 @@ import { Banner } from '../../ui/index.ts';
 import type { CheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
 
-/** How many places the version lacks are named; the rest are counted. */
+/** How many places the version lacks are named, after every emergency place; the rest are counted. */
 const PLACES_NAMED = 10;
 
 export interface PublishEffectsProps {
@@ -39,6 +43,12 @@ export function PublishEffects({ mapId, places, now, links, apps }: PublishEffec
     apps: apps.status === 'ready' ? apps.data : [],
   });
   const lost = effects.lostPlaces;
+  const emergency = lost.filter(({ kind }) => isWayfindingEmergencyKind(kind));
+  const labelOf = lostPlaceLabeller(
+    places,
+    (now.status === 'ready' ? now.data?.preview.places : null) ?? [],
+  );
+  const others = lost.filter(({ kind }) => !isWayfindingEmergencyKind(kind));
   return (
     <section
       className="tx-wf-preview"
@@ -85,22 +95,25 @@ export function PublishEffects({ mapId, places, now, links, apps }: PublishEffec
       {now.status === 'error' && (
         <p>
           The places visitors see now are not read, so this does not say which of them this version
-          lacks.
+          lacks, nor which emergency places go or get another use.
         </p>
       )}
       {lost.length > 0 && (
-        <div data-testid="wayfinding-publish-effect-places">
+        <div className="tx-wf-preview__lost" data-testid="wayfinding-publish-effect-places">
           <p>
             Visitors can find {lost.length === 1 ? 'this place' : 'these places'} now, and not on
-            this version. A shared address that names {lost.length === 1 ? 'it' : 'one of them'}{' '}
+            this version. A shared address that leads to {lost.length === 1 ? 'it' : 'one of them'}{' '}
             opens the map with no place chosen.
           </p>
           <ul>
-            {lost.slice(0, PLACES_NAMED).map((place) => (
-              <li key={place.ref}>{placeLabel(place)}</li>
+            {[...emergency, ...others.slice(0, PLACES_NAMED)].map((place) => (
+              <li key={place.ref}>
+                {labelOf(place)}
+                {emergencyMark(place.kind)}
+              </li>
             ))}
           </ul>
-          {lost.length > PLACES_NAMED && <p>and {String(lost.length - PLACES_NAMED)} more</p>}
+          {others.length > PLACES_NAMED && <p>and {String(others.length - PLACES_NAMED)} more</p>}
         </div>
       )}
       <p>{screensKeepNote(held)}</p>

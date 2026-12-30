@@ -15,7 +15,9 @@ import {
   findingsFromApi,
   hiddenLines,
   emergencyMark,
+  emergencyPlacesLost,
   placeLabel,
+  lostPlaceLabeller,
   placeNames,
   placesByLevel,
   previewLine,
@@ -254,6 +256,14 @@ export function PublishMapDialog({
     moved.length +
     change.steppedPaths +
     change.steppedConnectors;
+  const emergencyLost =
+    checked === null || known === null
+      ? []
+      : emergencyPlacesLost(checked.preview.places, known.preview.places);
+  const emergencyLabel = lostPlaceLabeller(
+    checked?.preview.places ?? [],
+    known?.preview.places ?? [],
+  );
   const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
   // What the publish means for the Wayfinding apps is said before the confirmation, or that it
@@ -474,6 +484,30 @@ export function PublishMapDialog({
               </Fact>
             )}
           </Facts>
+          {emergencyLost.length > 0 && (
+            <Banner
+              tone="warn"
+              title={
+                emergencyLost.length === 1
+                  ? 'An emergency place that visitors see now goes or gets another use'
+                  : `${String(emergencyLost.length)} emergency places that visitors see now go or get another use`
+              }
+            >
+              <p>
+                People look for {emergencyLost.length === 1 ? 'it' : 'them'} in an emergency.
+                Publish only if this is right.
+              </p>
+              <ul data-testid="wayfinding-publish-emergency-lost">
+                {emergencyLost.map(({ place, now: use }) => (
+                  <li key={place.ref}>
+                    {emergencyLabel(place)}
+                    {emergencyMark(place.kind)}: visitors will{' '}
+                    {use === null ? 'not see it' : `see it as ${PLACE_KIND_LABELS[use]}`}
+                  </li>
+                ))}
+              </ul>
+            </Banner>
+          )}
           {checked !== null && compared && (
             <Banner
               tone={

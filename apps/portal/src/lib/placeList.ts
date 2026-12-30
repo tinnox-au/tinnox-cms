@@ -6,12 +6,7 @@
  *
  * Nothing here logs: a list may hold the names of hidden places.
  */
-import {
-  isWayfindingEmergencyKind,
-  wayfindingRefKey,
-  type ApiErrorDetail,
-  type WayfindingPlaceEdit,
-} from '@tinnox/contracts';
+import { wayfindingRefKey, type ApiErrorDetail, type WayfindingPlaceEdit } from '@tinnox/contracts';
 import {
   matchWayfindingPlaceList,
   newWayfindingPlace,
@@ -22,7 +17,13 @@ import {
   type WayfindingPlaceListMatch,
   type WayfindingPlaceListPlace,
 } from '@tinnox/domain';
-import { findingsFromApi, roomsFollowing, type MapFinding, type RoomLine } from './wayfinding.ts';
+import {
+  changesEmergencyKind,
+  findingsFromApi,
+  roomsFollowing,
+  type MapFinding,
+  type RoomLine,
+} from './wayfinding.ts';
 import { newPlaceRef } from './wayfindingPlaces.ts';
 
 export const PLACE_LIST_ACCEPT = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain';
@@ -215,7 +216,7 @@ const count = (n: number, one: string, many: string): string =>
 export const changesEmergency = (match: WayfindingPlaceListMatch): boolean =>
   match.outcome === 'change' &&
   match.change.kind !== undefined &&
-  (isWayfindingEmergencyKind(match.place.kind) || isWayfindingEmergencyKind(match.change.kind));
+  changesEmergencyKind(match.place.kind, match.change.kind);
 
 /** What a list does, counted: one sentence for each thing that is so. */
 export function placeListSummary(

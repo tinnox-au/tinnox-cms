@@ -155,6 +155,11 @@
   padding-inline-start: var(--s-5);
 }
 
+/* The places a version lacks: a long name wraps, or the kind after it runs out of the dialog. */
+.tx-wf-preview__lost {
+  overflow-wrap: anywhere;
+}
+
 /* Every public place, by level. */
 .tx-wf-preview__places {
   display: grid;
