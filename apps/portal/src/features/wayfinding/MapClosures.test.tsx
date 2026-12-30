@@ -357,6 +357,35 @@ describe('the list', () => {
     }
   });
 
+  it('says nothing of the hold where nothing is said of a screen', async () => {
+    const PHONES_NOT = 'No version of this map is published, so phones are not affected.';
+    const later = { startsAt: `${YEAR}-02-05T00:00:00.000Z`, state: 'coming' } as const;
+    const said = async (map: WayfindingMapDto, button: string, dialog: string) => {
+      const screen = await underLicence('editor', HELD_LICENCE, map);
+      await screen.getByTestId(button).first().click();
+      const shown = screen.getByTestId(dialog);
+      await expect.element(shown).toBeVisible();
+      const text = shown.query()?.textContent ?? '';
+      await screen.unmount();
+      return text;
+    };
+    const both = (first: WayfindingClosureDto) => {
+      api.listWayfindingClosures.mockResolvedValue({
+        items: [first, wayfindingClosure(2)],
+        startRefs: [],
+      });
+    };
+    const END = ['wayfinding-closure-end', 'wayfinding-end-closure-dialog'] as const;
+    both(wayfindingClosure(1));
+    expect(
+      await said(MAP, 'wayfinding-closures-end-all', 'wayfinding-end-all-closures-dialog'),
+    ).not.toContain('on hold');
+    const bare = { ...MAP, publishedVersionId: null };
+    expect(await said(bare, ...END)).toContain(`${PHONES_NOT} Nothing opens yet`);
+    both(wayfindingClosure(1, later));
+    expect(await said(bare, ...END)).toContain(`${PHONES_NOT} This one will not start.`);
+  });
+
   it('says nothing of the hold where ending one is about phones, on a published map', async () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
     const screen = await underLicence('editor', HELD_LICENCE);
@@ -1154,6 +1183,57 @@ describe('ending all of them', () => {
       const dialog = screen.getByTestId('wayfinding-end-all-closures-dialog');
       await expect.element(dialog.getByText(`${words} ${PLANNED}`, { exact: true })).toBeVisible();
       await screen.unmount();
+    }
+  });
+
+  it('does not say that ways open again when nothing is closed yet', async () => {
+    const planned = { state: 'coming', startsAt: `${YEAR}-02-05T00:00:00.000Z` } as const;
+    const started = { state: 'coming', startsAt: '2026-01-05T00:00:00.000Z' } as const;
+    const show2 = async (
+      first: Partial<WayfindingClosureDto>,
+      publishedVersionId: string | null,
+    ) => {
+      api.listWayfindingClosures.mockResolvedValue({
+        items: [
+          wayfindingClosure(1, first),
+          wayfindingClosure(2, { ...planned, connectorRefs: ['stairs'] }),
+        ],
+        startRefs: [],
+      });
+      const screen = await show('editor', true, { ...MAP, publishedVersionId });
+      await screen.getByTestId('wayfinding-closures-end-all').click();
+      return screen;
+    };
+    for (const [version, words] of [
+      [
+        MAP.publishedVersionId,
+        'None of these will be closed: visitors go on being sent all of these ways.',
+      ],
+      [
+        null,
+        'No version of this map is published, so phones are not affected. None of these will be closed: a screen that still shows this map goes on sending people all of these ways.',
+      ],
+    ] as const) {
+      const screen = await show2(planned, version);
+      await expect.element(screen.getByText(words, { exact: true })).toBeVisible();
+      await screen.unmount();
+    }
+    // One whose start has passed since the list was read is closed, whatever the list says.
+    const AGAIN = 'are sent all of these ways again at once';
+    const screen = await show2(started, MAP.publishedVersionId);
+    const dialog = screen.getByTestId('wayfinding-end-all-closures-dialog');
+    await expect.element(dialog).toMatchTextContent(AGAIN);
+    await screen.unmount();
+    // Also one that starts while the window is open.
+    const soon = new Date(Date.now() + 3_600_000).toISOString();
+    await show2({ ...planned, startsAt: soon }, MAP.publishedVersionId);
+    await expect.element(dialog).toMatchTextContent('None of these will be closed');
+    const wall = Date.now.bind(Date);
+    const later = vi.spyOn(Date, 'now').mockImplementation(() => wall() + 7_200_000);
+    try {
+      await expect.element(dialog).toMatchTextContent(AGAIN);
+    } finally {
+      later.mockRestore();
     }
   });
 

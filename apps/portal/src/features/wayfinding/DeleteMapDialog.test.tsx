@@ -100,6 +100,9 @@ describe('deleting a map while something on it is closed', () => {
     closed(wayfindingClosure(4, { state: 'ended' }));
     const screen = await render(page(true));
     await expect.element(confirm(screen)).toBeEnabled();
+    await expect
+      .element(said(screen))
+      .toHaveTextContent('Everything this window shows has been read.');
     expect(warning(screen).query()).toBeNull();
     expect(api.getWayfindingMapScreens).not.toHaveBeenCalled();
   });
@@ -138,7 +141,9 @@ describe('deleting a map while something on it is closed', () => {
     await expect.element(confirm(screen)).toBeEnabled();
     await expect
       .element(said(screen))
-      .toHaveTextContent('Everything this window shows has been read.');
+      .toHaveTextContent(
+        'Everything this window shows has been read. It has a warning about closures on this map.',
+      );
     expect(screen.getByRole('status').elements()).toEqual([said(screen).element()]);
   });
 

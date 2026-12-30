@@ -19,6 +19,7 @@ import {
 import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { Button, Dialog, useToast } from '../../ui/index.ts';
 import { BulkFailures } from '../shared/BulkFailures.tsx';
+import { useNow } from '../shared/useNow.ts';
 import './wayfinding.css';
 
 /** How much of what one closure closes is named; the rest is counted. */
@@ -65,6 +66,8 @@ export function EndAllClosuresDialog({
   const { held } = useSession().licence;
   const open = closures !== null;
   const subject = useOpening(open);
+  // A planned one can start while the window is open: as in EndClosureDialog, by the wall clock.
+  useNow(open);
   const form = useDraftSave({
     name: null,
     saved: useAtOpening(subject, closures ?? []),
@@ -162,10 +165,11 @@ export function EndAllClosuresDialog({
               ))}
             </ul>
             <p>
-              {published
-                ? 'Visitors who open the map are sent all of these ways again at once'
-                : `No version of this map is published, so phones are not affected. ${beforeScreens(held)}A screen that still shows this map may send people all of these ways again`}
-              , and what was to be closed later is not. End them only when every way can be used.
+              {!published && 'No version of this map is published, so phones are not affected. '}
+              {!published && beforeScreens(held)}
+              {items.every(({ startsAt }) => Date.parse(startsAt) > Date.now())
+                ? `None of these will be closed: ${published ? 'visitors go on being sent' : 'a screen that still shows this map goes on sending people'} all of these ways.`
+                : `${published ? 'Visitors who open the map are sent all of these ways again at once' : 'A screen that still shows this map may send people all of these ways again'}, and what was to be closed later is not. End them only when every way can be used.`}
             </p>
           </>
         )}

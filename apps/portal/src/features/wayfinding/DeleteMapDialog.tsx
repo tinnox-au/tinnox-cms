@@ -74,7 +74,7 @@ export function DeleteMapDialog({
   // there, as in the publish dialog.
   const readSaid = {
     loading: '',
-    ready: 'Everything this window shows has been read.',
+    ready: `Everything this window shows has been read.${closed.length === 0 ? '' : ' It has a warning about closures on this map.'}`,
     error: 'Not everything this window shows could be read.',
   }[standing.status];
 
