@@ -357,6 +357,15 @@ describe('the list', () => {
     }
   });
 
+  it('says nothing of the hold where ending one is about phones, on a published map', async () => {
+    api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
+    const screen = await underLicence('editor', HELD_LICENCE);
+    await screen.getByTestId('wayfinding-closure-end').click();
+    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+    await expect.element(dialog).toMatchTextContent('Visitors who open the map are sent this way');
+    await expect.element(dialog).not.toMatchTextContent('on hold');
+  });
+
   it('says nothing of a hold while the organisation is locked and not held yet', async () => {
     for (const licence of [LOCKED_LICENCE, WARNED_LICENCE]) {
       const screen = await underLicence('editor', licence);
