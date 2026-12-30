@@ -1,6 +1,6 @@
 # AGENTS.md
 
-TINNOX CMS: a digital signage CMS in an npm-workspaces TypeScript monorepo (Fastify API in `apps/api`, React portal in `apps/portal`, Chrome player in `apps/player-web`, media worker in `apps/media-worker`, shared code in `packages/*`, SQL migrations in `db/migrations`, PostgreSQL 17 with row-level security). Architecture and decisions are in `docs/prototype-m0.md`, `docs/decisions-2026-11.md` and `docs/security/`. Repo-local agent skills are in `.agents/skills/`.
+TINNOX CMS: digital signage in an npm-workspaces TypeScript monorepo (Fastify API in `apps/api`, React portal in `apps/portal`, Chrome player in `apps/player-web`, media worker in `apps/media-worker`, shared code in `packages/*`, SQL migrations in `db/migrations`, PostgreSQL 17 with row-level security). Architecture and decisions: `docs/prototype-m0.md`, `docs/decisions-2026-11.md`, `docs/security/`. Agent skills: `.agents/skills/`. Work board: `docs/board.md`.
 
 ## Code Review Rules
 
