@@ -2927,13 +2927,18 @@ Step 2b of `docs/wayfinding-map-drawing-design.md`; the rules are there, under "
 
 **Choices the design left open.** Without a public entrance or gate the largest group of places that reach one another on foot counts as the start, and all of them where two are the same size. A place that stops being an emergency one is judged once more. Ways that begin at a place which itself moved count as changed. Where a map has so many step-free lines that comparing them would take too long, they are all asked about.
 
-**One sentence differs from the design.** For a place cut off by closures the window says "every way there is closed" where the design says "the only way left is closed": with two ways that are both closed, the design's words are not true.
+**One sentence differs from the design.** For a place cut off by closures the window says "every way there is closed" where the design says "the only way left is closed": with two ways that are both closed, the design's words are not true. For people who cannot use steps it says "every way there without steps is closed": a way with steps may still be open.
 
 **Limits.**
 
-- The window works the list out on the page itself, and again each time the closures are read. On the largest map that is about ten seconds, during which the page does not answer (measured on a busy Mac outside a browser).
-- Every way to an emergency place is compared up to a counted amount of work. On an invented grid, 552 places with 1,104 walks were compared; 870 places with 1,740 walks were not. From about that size, each publish that changes a way names every emergency place with "We could not check whether its way changed".
-- The whole check of the largest map took about 12 seconds in the server's worker on a busy Mac, of the 20 it may take. The production server was not measured. If it takes longer there, the publish answers 503 and nothing is published.
+- The window works the list out on the page itself, and again each time the closures are read. On the slowest maps tried that is about seven seconds, during which the page does not answer (measured on a busy Mac outside a browser).
+- Every way to an emergency place is compared up to a counted amount of work. On an invented grid, 626 places with 1,200 walks were compared; 730 places with 1,404 walks were not. **On a larger map any changed way, however far off, names every emergency place with "We could not check whether its way changed"**, so the member confirms each of them at every such publish.
+- The slowest maps are not the largest. Tried in the server's worker on a busy Mac, of the 20 seconds a check may take: a hall in 1,500 pieces of 60 points with 50 closures about 10, 5,000 places along one hall about 9, the largest map the format takes 5 to 8, 9,000 one-way walks with no entrance about 3. The production server was not measured. If it takes longer than 20 there, the publish answers 503 and nothing is published.
+- A map with very many places that each have hundreds of walks at the door (tried: 900 shops inside a ring of 1,600 short walks) is refused at once: "We could not check whether people can walk to" its emergency places. No tick helps; taking out some of the walks or places does. Whether people can walk to such a place is never assumed.
+- With two ways of exactly the same length the check can compare the other one than visitors are led. In a random test with floors drawn over each other that was 3 of 90,913 pairs of places.
+- A floor's new name is said for its lifts and stairs, and not for the emergency places on it.
+- Which version visitors saw last is read from the audit rows of the publishes. When the retention of audit rows is decided, this has to be looked at: without them each version counts from its first publish, so a withdrawn map whose earlier version was published again can be compared with the wrong one.
+- When the API is put back to an older version while pages of the new portal are open, it refuses their publishes, because it does not know `confirms`, until those pages are loaded again.
 
 **Not in the design's table of proposed residual risks, and put to Michael beside it.**
 

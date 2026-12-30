@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import {
+  wayfindingNoticeRefuses,
   wayfindingPublishReview,
   wayfindingReviewRefs,
   type WayfindingReviewClosure,
@@ -24,11 +25,14 @@ import {
   checkedForTest,
   connectorV2,
   levelV2,
+  mapV2,
   pathV2,
   placeV2,
+  type Metres,
 } from './wayfinding-v2.test-support.ts';
 import { WORKED_TEST_TIMEOUT_MS, workedMs } from './worked-ms.test-support.ts';
 
+const NO_WORK = { ways: 0, closures: 0, lines: 0 };
 const NOW = Date.parse('2027-01-01T00:00:00Z');
 const day = (n: number) => NOW + n * 86_400_000;
 const closing = (from: number, until: number, ...pathRefs: Line[]): WayfindingReviewClosure => ({
@@ -134,7 +138,7 @@ describe('what a publish makes newly free of steps', () => {
         ],
       });
     expect(review(bent(0.01), hall()).walks).toEqual([]);
-    expect(review(bent(0.04), hall()).walks).toEqual(['direct']);
+    expect(review(bent(0.03), hall()).walks).toEqual(['direct']);
   });
 
   it('asks of a mark just set, of a walk newly shown and of one without a reference', () => {
@@ -507,10 +511,7 @@ describe('a review that would take too long', () => {
   it('names every emergency place, with what it could not tell, and still finds one without a way', () => {
     const before = checkedForTest(hall());
     const next = checkedForTest(hall({ without: ['round'] }));
-    const asked = wayfindingPublishReview(next, before, [closing(-1, 8, 'round')], NOW, {
-      ways: 0,
-      closures: 0,
-    });
+    const asked = wayfindingPublishReview(next, before, [closing(-1, 8, 'round')], NOW, NO_WORK);
     // What the closures do could not be told: it is confirmed as one that may be cut off.
     expect(wayfindingReviewRefs(next, asked)).toMatchObject({ emergency: [], closedOff: ['pool'] });
     expect(asked.emergency).toEqual([
@@ -532,9 +533,118 @@ describe('a review that would take too long', () => {
         ],
       }),
     );
-    expect(
-      wayfindingPublishReview(cut, before, [], NOW, { ways: 0, closures: 0 }).emergency[0]?.noWay,
-    ).toBe('lost');
+    expect(wayfindingPublishReview(cut, before, [], NOW, NO_WORK).emergency[0]?.noWay).toBe('lost');
+  });
+
+  it('asks about each walk whose line it could not look at, and still knows one left as it was', () => {
+    const next = hall();
+    path(next, 'direct').geometry.coordinates.splice(1, 0, [
+      ...path(next, 'round').geometry.coordinates[0]!,
+    ]);
+    const [now, before] = [checkedForTest(next), checkedForTest(hall())];
+    expect(wayfindingPublishReview(now, before, [], NOW).walks).toEqual([]);
+    const { walks } = wayfindingPublishReview(now, before, [], NOW, NO_WORK);
+    expect(walks.map((n) => next.paths.features[n]?.properties.ref)).toEqual(['direct']);
+  });
+
+  // Maps a member may import on which the ways took minutes: none is among the largest.
+  const site = (places: number, entrance: boolean, at: (n: number) => Metres, paths: Paths) =>
+    mapV2({
+      levels: [levelV2('g', 0, box(-9950, -9950, 9950, 9950), { outdoor: true })],
+      places: Array.from({ length: places }, (_, n) =>
+        placeV2(
+          `p${String(n)}`,
+          'g',
+          n === 0 && entrance ? 'entrance' : n >= places - 20 ? 'aed' : 'shop',
+          'Place',
+          at(n),
+        ),
+      ),
+      paths,
+    });
+  const line = (points: number, from: number, to: number, bend = 0) =>
+    Array.from({ length: points }, (_, n): Metres => {
+      const inside = n > 0 && n < points - 1;
+      return [from + ((to - from) * n) / (points - 1), inside ? 0.2 * (n % 2) + bend : 0];
+    });
+  type Paths = WayfindingMapV2['paths']['features'];
+  const SLOW: Record<string, (bend: number) => WayfindingMapV2> = {
+    'a hall in 1,500 pieces of 60 points, listed from the entrance on': (bend) =>
+      site(
+        1_500,
+        true,
+        (n) => [n * 3 + 1.5, 3],
+        Array.from({ length: 1_500 }, (_, n) => [
+          pathV2('g', line(60, n * 3, n * 3 + 3, n === 7 ? bend : 0), { ref: `h${String(n)}` }),
+          pathV2('g', [
+            [n * 3, 0],
+            [n * 3 + 1.5, 2.5],
+          ]),
+        ]).flat(),
+      ),
+    '9,900 one-way walks in a row, and no entrance': (bend) =>
+      site(
+        9_900,
+        false,
+        (n) => [n * 1.9 - 9_400, 1],
+        Array.from({ length: 9_900 }, (_, n) =>
+          pathV2('g', line(3, n * 1.9 - 9_401, n * 1.9 - 9_399.1, n === 7 ? bend : 0), {
+            ref: `w${String(n)}`,
+            oneway: 'all',
+          }),
+        ),
+      ),
+    'one walk of 80,000 points beside 9,000 places': (bend) =>
+      site(9_000, true, (n) => [n * 2 - 9_000, 3], [
+        pathV2('g', line(80_000, -9_100, 9_100, bend), { ref: 'long' }),
+      ]),
+  };
+  it.each(Object.entries(SLOW))(
+    'ends in time on %s, and finds a way to every place',
+    (_, map) => {
+      const [one, two] = [checkedForTest(map(0.5)), checkedForTest(map(0))];
+      const started = workedMs();
+      const { emergency } = wayfindingPublishReview(one, two, [], NOW);
+      expect(workedMs() - started).toBeLessThan(10_000);
+      expect(emergency.map(({ noWay }) => noWay)).toEqual(Array(20).fill(null));
+    },
+    WORKED_TEST_TIMEOUT_MS,
+  );
+
+  it('on a map with too many walks beside one another says at once that it cannot tell', () => {
+    const crowded = (walks: number) =>
+      checkedForTest(
+        site(
+          1_100,
+          true,
+          (n) => [(n % 100) / 100, 1 + n / 1_100],
+          Array.from({ length: walks }, (_, n) =>
+            pathV2('g', [
+              [-5, n / 1_000],
+              [5, n / 1_000],
+            ]),
+          ),
+        ),
+      );
+    const [many, few] = [crowded(1_000), crowded(1)];
+    for (const before of [null, few]) {
+      const { emergency } = wayfindingPublishReview(many, before, [closing(-1, 8)], NOW);
+      expect(emergency.map(({ noWay }) => noWay)).toEqual(Array(20).fill('unsure'));
+      expect(emergency.every(wayfindingNoticeRefuses)).toBe(true);
+    }
+    // Such a map before: a place with a way is compared with nothing, one without has lost it.
+    const cut = structuredClone(few.map) as WayfindingMapV2;
+    const [last, apart] = [cut.places.features.at(-1)!, pathV2('g', line(2, 500, 510))];
+    last.geometry.coordinates = apart.geometry.coordinates[0]!;
+    cut.paths.features.push(apart);
+    const after = wayfindingPublishReview(
+      checkedForTest(cut),
+      many,
+      [closing(-1, 8)],
+      NOW,
+    ).emergency;
+    expect(after.map(({ unsure }) => unsure)).toEqual(Array(20).fill('too_large'));
+    expect(after.map(({ noWay }) => noWay)).toEqual([...Array(19).fill(null), 'lost']);
   });
 
   // The whole check in the API's worker may take 20 seconds; the rest of it takes about 3.
@@ -575,8 +685,7 @@ describe('a review that would take too long', () => {
     const [next, before] = [hall(), checkedForTest(hall())];
     path(next, 'hall').properties.name = 'Main hall';
     expect(
-      wayfindingPublishReview(checkedForTest(next), before, [], NOW, { ways: 0, closures: 0 })
-        .emergency,
+      wayfindingPublishReview(checkedForTest(next), before, [], NOW, NO_WORK).emergency,
     ).toEqual([]);
   });
 });

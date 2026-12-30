@@ -9644,6 +9644,23 @@
       "digest": "09a166dae8c2c1b8cc608363877f8a70552424ca457a478d9a7a8c0f96140815"
     },
     {
+      "id": "publish-walk-count-not-compared",
+      "change": "A publish goes through with two walks without a reference newly free of steps, where the request counts one",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "asks.walksWithoutRef > (confirms?.walksWithoutRef ?? 0);",
+          "replace": "asks.walksWithoutRef > 0 && (confirms?.walksWithoutRef ?? 0) === 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] refuses a count of walks without a reference that is short of them all"
+        }
+      ]
+    },
+    {
       "id": "publish-connectors-not-asked",
       "change": "A publish goes through with a lift newly free of steps that the request does not name",
       "edits": [
@@ -9687,8 +9704,8 @@
       "edits": [
         {
           "file": "apps/api/src/wayfinding-publish.ts",
-          "find": "noWay === 'lost' || noWay === 'never');",
-          "replace": "noWay === null);"
+          "find": "emergency.filter(wayfindingNoticeRefuses)",
+          "replace": "emergency.filter(({ noWay }) => noWay === null && wayfindingNoticeRefuses({ noWay }))"
         }
       ],
       "tests": [
@@ -9696,9 +9713,24 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] refuses one nobody can walk to whatever was confirmed: its way lost, or never drawn"
         }
+      ]
+    },
+    {
+      "id": "publish-no-way-unknown-let-through",
+      "change": "A publish goes through though nobody could work out whether people can walk to a defibrillator",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-publish-review.ts",
+          "find": "noWay !== null && noWay !== 'before';",
+          "replace": "noWay === 'lost' || noWay === 'never';"
+        }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "19fe717ff50c36047d22307fad39402386e1041cf4251816971f4b5f216de706"
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] refuses at once one whose ways nobody can work out, on a map as crowded as the checker lets through"
+        }
+      ]
     },
     {
       "id": "publish-closed-off-not-asked",

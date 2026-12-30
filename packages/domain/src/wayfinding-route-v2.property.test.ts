@@ -995,10 +995,6 @@ describe('findWayfindingRouteV2: properties', () => {
         expect(found).toHaveLength(largest.size);
         const none = { ...asked, counts: () => false };
         expect(wayfindingLargestGroupV2(graph, none)).toEqual([]);
-        const walks = { left: 1 };
-        expect(wayfindingLargestGroupV2(graph, { ...asked, counts: () => true, walks })).toEqual(
-          graph.places.some(({ audience }) => audience === 'public') ? null : [],
-        );
       }),
       { numRuns: 500 },
     );

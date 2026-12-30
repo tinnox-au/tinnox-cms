@@ -467,6 +467,17 @@ export function PublishMapDialog({
     reopenIds.every((id) => accepted.has(id)) &&
     (!asksWalked || walked);
 
+  // The boxes still empty, for the button at the end of a long form: it says why it waits.
+  const boxes = !read
+    ? []
+    : [
+        ...asks.ticks.map((key) => isNamed.has(key)),
+        ...reopenIds.map((id) => accepted.has(id)),
+        ...(asksWalked ? [walked] : []),
+        confirmed,
+      ];
+  const empty = boxes.filter((ticked) => !ticked).length;
+
   // The answer of the publish was lost and the page has read the map again (SCR-11). When that
   // shows this version as what visitors see, published at another time than the member saw, the
   // publish is done: a second one would be refused as `already_published`. The words claim no more
@@ -589,6 +600,13 @@ export function PublishMapDialog({
       description="Check what visitors will see, and what else changes."
       drafts={[form]}
       testId="wayfinding-publish-dialog"
+      footerStart={
+        empty === 0 ? undefined : (
+          <span id={`${formId}-empty`} data-testid="wayfinding-publish-empty">
+            {empty} of {countLabel(boxes.length, 'box', 'boxes')} not ticked
+          </span>
+        )
+      }
       footer={
         <>
           <Button onClick={onClose} aria-disabled={form.pending || undefined}>
@@ -600,6 +618,7 @@ export function PublishMapDialog({
             form={formId}
             busy={form.pending}
             aria-disabled={!confirmed || !ready || undefined}
+            aria-describedby={empty === 0 ? undefined : `${formId}-empty`}
             data-testid="wayfinding-publish-submit"
           >
             Publish map
@@ -767,7 +786,7 @@ export function PublishMapDialog({
                 items={otherNewWays}
                 lead={
                   otherNewWays.length < newWays.length
-                    ? 'Those newly free of steps are below, to be confirmed. The others:'
+                    ? 'Those free of steps are below, to be confirmed. The others:'
                     : undefined
                 }
                 testId="wayfinding-publish-new-ways"

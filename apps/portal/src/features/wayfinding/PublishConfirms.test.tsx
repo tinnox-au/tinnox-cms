@@ -6,6 +6,7 @@
  */
 import type { WayfindingMapDto } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import type * as Confirms from '../../lib/wayfindingConfirms.ts';
@@ -283,6 +284,31 @@ it('holds a publish that asks more than one request may name, and says what to d
     else expect(said.query()).toBeNull();
     await screen.unmount();
   }
+});
+
+it('says at the button how many boxes are empty', async () => {
+  serve(hallWithPool(), hallWithPool({ stubs: 2 }));
+  const screen = await show();
+  const says = (text: string) => expect.element(submit(screen)).toHaveAccessibleDescription(text);
+  await says('4 of 4 boxes not ticked');
+  await tick(screen, /^1\. /).click();
+  await confirm(screen);
+  await says('1 of 4 boxes not ticked');
+  await tick(screen, /^2\. /).click();
+  await expect.element(submit(screen)).not.toHaveAttribute('aria-describedby');
+  expect(screen.getByTestId('wayfinding-publish-empty').query()).toBeNull();
+});
+
+it('draws numbers that can be read on a phone', async () => {
+  const [width, height] = [innerWidth, innerHeight];
+  await page.viewport(320, 700);
+  serve(hallWithPool(), hallWithPool({ stubs: 2 }));
+  const screen = await show();
+  await expect.element(tick(screen, /^1\. /)).toBeVisible();
+  const svg = section(screen).element().querySelector<SVGSVGElement>('.tx-wf-closure-picture')!;
+  const size = parseFloat(getComputedStyle(svg.querySelector('text')!).fontSize);
+  expect(size * svg.getScreenCTM()!.a).toBeGreaterThan(11);
+  await page.viewport(width, height);
 });
 
 it('lists what a refusal names', async () => {

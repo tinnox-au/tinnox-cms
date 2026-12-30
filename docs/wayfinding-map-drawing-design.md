@@ -291,7 +291,7 @@ Answers 6 and 7 must hold for every publish: a draft from the editor, a file TIN
 
 Each line also says from how many public places there is no way to it, on foot and without steps. One-way walks can cut people inside off from an assembly point that an entrance still reaches.
 
-**No way on foot.** No public entrance or gate has a way on foot to the place. On a map that shows no entrance: the largest group of places that reach one another on foot has none. Another emergency place never counts as a start. This is one walk of the network and is always worked out, on the largest map too. If it cannot be finished, nothing is published.
+**No way on foot.** No public entrance or gate has a way on foot to the place. On a map that shows no entrance: the largest group of places that reach one another on foot has none. Another emergency place never counts as a start. It is worked out on the largest map too. If it cannot be finished, or the map is too crowded for it (plan section 14.81), nothing is published.
 
 **The last way without steps** (point A). It is judged from the same starts as “No way on foot”. A place that visitors saw with an ordinary use and that becomes an emergency place counts as new. The sentence names the place and says that people who cannot use steps can no longer get there. It adds the likely cause: “A walk that was drawn again is not free of steps until someone marks it.” And: “If the way is shut only for a time, close it. Do not change the map.” When no place of its kind has a way without steps any more, it says that first: “No defibrillator on this map can be reached without steps any more.” A place that is new to visitors and has a way on foot but none without steps gets the same sentence, with “cannot be reached” in place of “can no longer be reached”.
 
@@ -344,10 +344,11 @@ Point D. A defibrillator has two ways. One is closed until 9 January. A publish 
 | Somebody who starts inside, at a kiosk or in a shop, can be cut off from an emergency place that the entrance still reaches. A one-way walk or a closure can do that | Both rules judge from the entrances. The line of a named place counts the public places without a way, with closures left out |
 | One tick for a floor can pass over a single wrong walk | Point C |
 | A line can move by up to 2 cm in each publish without a question, 1 m at most over 50 versions | The rounding of a stored position |
-| On a map too large to compare, the member confirms “We could not check” | The refusal itself is always worked out |
+| On a very large map (more than about 600 places in one invented grid) any changed way, however far off, names every emergency place with “We could not check”. The member confirms them all without learning which way changed | Comparing every way there takes too long. Whether people can walk to the place is still worked out, or the publish is refused |
 | Any client can confirm everything without showing it to anybody, and what only the portal asks can be left out altogether | The server sees references, not a person |
 | Afterwards nobody can show which questions were asked and answered | Answer 5: the record stays as it is |
 | Somebody who is not signed in can make the API read 1.6 MB instead of 256 KB | Ten times a minute for each address |
+| Somebody on the same network can hold up a publish for a minute at a time | The ten publishes a minute count for everybody behind one address, signed in or not. Withdrawing a map is not affected |
 
 An old browser tab knows nothing of `confirms`. Its publish is refused only when there is something to confirm, and the message says to load the page again.
 

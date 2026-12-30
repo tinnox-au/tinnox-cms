@@ -83,3 +83,35 @@ export const hall = ({ without = [], steps = [], places, also = [] }: Hall = {})
       ]),
     ],
   });
+
+/**
+ * The hall with a ring of closely meshed walks round 900 shops, each with some 1,500 walks at its
+ * door: the checker lets it through, and the ways on it are too many to work out.
+ */
+export function crowdedHall(): WayfindingMapV2 {
+  const [step, south] = [0.6, -60];
+  const inRing = (x: number, y: number) => {
+    const away = Math.hypot(x, y) * step;
+    return away >= 14 && away <= 17;
+  };
+  const at = (x: number, y: number): [number, number] => [x * step, south + y * step];
+  const across = Array.from({ length: 59 }, (_, n) => n - 29);
+  const also = across
+    .flatMap((x) => across.map((y) => [x, y] as const))
+    .filter(([x, y]) => inRing(x, y))
+    .flatMap(([x, y]) =>
+      (
+        [
+          [x + 1, y],
+          [x, y + 1],
+        ] as const
+      )
+        .filter(([east, north]) => inRing(east, north))
+        .map((to) => pathV2('g', [at(x, y), at(...to)], { step_free: false })),
+    );
+  also.push(pathV2('g', [[0, 0], at(0, 28)], { step_free: false }));
+  const shops = Array.from({ length: 900 }, (_, n) =>
+    placeV2(`s${String(n)}`, 'g', 'shop', `Shop ${String(n)}`, [(n % 30) / 100, south + n / 3_000]),
+  );
+  return hall({ places: [FRONT, SHOP, LIBRARY, POOL, ...shops], also });
+}

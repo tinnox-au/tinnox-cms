@@ -16,7 +16,16 @@ import {
   type WayfindingPublishConfirms,
 } from '@tinnox/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { FRONT, hall, LIBRARY, pathV2, placeV2, POOL, SHOP } from '@tinnox/domain/testing';
+import {
+  crowdedHall,
+  FRONT,
+  hall,
+  LIBRARY,
+  pathV2,
+  placeV2,
+  POOL,
+  SHOP,
+} from '@tinnox/domain/testing';
 import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import {
   asMigratorIn,
@@ -173,6 +182,22 @@ describe('ways newly free of steps', () => {
     const lists = { walksWithoutRef: 1, connectors: ['lift'] };
     await refusedFor(await send(versionId, first, await confirms(lists)), 'emergency_unconfirmed');
     const both = await confirms({ ...lists, emergency: ['pool'] });
+    expect((await send(versionId, first, both)).status).toBe(200);
+  });
+
+  it('[B27.10] refuses a count of walks without a reference that is short of them all', async () => {
+    const [one, two] = [0, 40].map((east) =>
+      pathV2('g', [
+        [east, 0],
+        [east, -20],
+      ]),
+    );
+    const { versionId, answer } = await next(
+      hall({ also: [one!, two!] }),
+      await confirms({ walksWithoutRef: 1 }),
+    );
+    expect((await refusedFor(answer, 'step_free_unconfirmed')).message).toMatch(/^2 ways are/);
+    const both = await confirms({ walksWithoutRef: 2 });
     expect((await send(versionId, first, both)).status).toBe(200);
   });
 
@@ -459,6 +484,21 @@ describe('what the list was worked out against', () => {
   }
 });
 
+it('[B27.10] refuses at once one whose ways nobody can work out, on a map as crowded as the checker lets through', async () => {
+  const { answer } = await next(crowdedHall(), await confirms({ emergency: ['pool'] }));
+  const { message, details } = await refusedFor(answer, 'emergency_no_way');
+  expect(message).toBe(
+    'We could not check whether people can walk to 1 emergency place of this version.',
+  );
+  expect(details).toEqual([
+    {
+      path: 'emergency',
+      message:
+        '"Pool": This map has too many walks and places close together. Take out some of them.',
+    },
+  ]);
+});
+
 describe('[B27.10] an emergency place whose every way is closed', () => {
   const oneWay = hall({ without: ['direct'] });
   const close = async (changes: object = {}): Promise<string> => {
@@ -488,6 +528,15 @@ describe('[B27.10] an emergency place whose every way is closed', () => {
     ]);
     const named = { closuresSeen, ...(await confirms({ closedOff: ['pool'] })) };
     expect((await send(versionId, first, named)).status).toBe(200);
+  });
+
+  it('asks to accept the closure again while the map is withdrawn, though the version is the same', async () => {
+    const id = await close();
+    await withdraw(first);
+    const same = await importOf(hall());
+    const seenIt = { closuresSeen: [id], ...(await confirms()) };
+    await refusedFor(await send(same, null, seenIt), 'closure_reopened');
+    expect((await send(same, null, { ...seenIt, reopensClosures: [id] })).status).toBe(200);
   });
 
   it('refuses an earlier version published again until then as well', async () => {

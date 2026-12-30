@@ -5,6 +5,7 @@ import {
   wayfindingReviewRefs,
   type WayfindingEmergencyNotice,
 } from '@tinnox/domain';
+import { crowdedHall } from '@tinnox/domain/testing';
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { hallWithPool, wayfindingClosure } from '../features/wayfinding/wayfinding.test-support.ts';
@@ -53,6 +54,10 @@ describe('what is said of an emergency place', () => {
       ...cause,
       'A way to it changes.',
     ]);
+    // Visitors never had one of its new kind.
+    expect(words({ ...COUNTED, noSteps: 'lost', lastOfKind: true, kind: 'first_aid' })[0]).toBe(
+      'No first aid point on this map can be reached without steps.',
+    );
     expect(
       words({ ...COUNTED, noSteps: 'never', kind: 'assembly_point', lastOfKind: true }),
     ).toEqual([
@@ -67,7 +72,7 @@ describe('what is said of an emergency place', () => {
       'Visitors see it as Defibrillator now, and will see it as Room.',
       'It moves.',
       'It changes to another level.',
-      'Nobody can walk to it, as on the map visitors see now.',
+      'Nobody can walk to it from an entrance, as on the map visitors see now.',
     ]);
     expect(words({ ...COUNTED, changes: ['new'] })).toEqual(['Visitors do not see it now.']);
     expect(words({ changes: ['gone'] })).toEqual(['Visitors will not see it any more.']);
@@ -82,7 +87,7 @@ describe('what is said of an emergency place', () => {
   it('says it of what visitors saw last while the map is withdrawn, or that it was not read', () => {
     expect(words({ ...COUNTED, changes: ['use'], noWay: 'before' }, 'last')).toEqual([
       'Visitors saw it as Defibrillator, and will see it as Room.',
-      'Nobody can walk to it, as on the map visitors saw last.',
+      'Nobody can walk to it from an entrance, as on the map visitors saw last.',
     ]);
     expect(words({ ...COUNTED, changes: ['new'] }, 'last')).toEqual([
       'It was not on the map visitors saw last.',
@@ -110,6 +115,14 @@ describe('what is said of an emergency place', () => {
     expect(words({ without: { walk: 0, stepFree: 0, of: 3 } })).toEqual([
       'Every other public place has a way to it, also without steps.',
     ]);
+    // Beside a tick that says every way is closed.
+    expect(words({ without: { walk: 0, stepFree: 0, of: 3 }, closed: 'unsure' })).toEqual([
+      'When nothing is closed: every other public place has a way to it, also without steps.',
+    ]);
+    const closed = [{ profile: 'walk' as const, from: null, until: 1 }];
+    expect(words({ without: { walk: 2, stepFree: 5, of: 40 }, closed })[0]).toMatch(
+      /^When nothing is closed: other public places with no way to it on foot: 2 of 40\./,
+    );
   });
 
   it('says from when until when every way is closed, in the zone of the site', () => {
@@ -126,7 +139,7 @@ describe('what is said of an emergency place', () => {
     ).map((line) => line.replace(/\s/g, ' '));
     expect(said).toEqual([
       'From this publish until at least 9 Jan 2027, 11:00 am AEDT nobody can walk to the defibrillator “Pool”: every way there is closed.',
-      'From 5 Jan 2027, 11:00 am AEDT until at least 9 Jan 2027, 11:00 am AEDT people who cannot use steps cannot get to the defibrillator “Pool”: every way there is closed.',
+      'From 5 Jan 2027, 11:00 am AEDT until at least 9 Jan 2027, 11:00 am AEDT people who cannot use steps cannot get to the defibrillator “Pool”: every way there without steps is closed.',
     ]);
     expect(closedOffWords({ ...NOTICE, closed: 'unsure' }, ZONE)).toEqual([
       'We could not check whether closures cut it off.',
@@ -160,6 +173,40 @@ describe('what a publish asks', () => {
     // Six references: as many as one request may hold, and with one more too many.
     expect(asks.tooMany).toBe(false);
     expect(publishAsks(preview({ stubs: 1 }), null, [], ZONE).tooMany).toBe(true);
+  });
+
+  it('has no tick for a place on a map too crowded to ask, and says what helps', () => {
+    const asks = publishAsks(checkStoredDocument(crowdedHall()).preview, null, [], ZONE);
+    expect(asks.wayUnknown).toBe(true);
+    expect(asks.noWay).toEqual([
+      expect.objectContaining({
+        says: ['This map has too many walks and places close together. Take out some of them.'],
+      }),
+    ]);
+    expect([asks.emergency, asks.closed]).toEqual([[], []]);
+  });
+
+  it('says which way a way goes, and tells apart walks that would read the same', () => {
+    const map = hallWithPool({ stubs: 3 });
+    const { paths, connectors } = map as unknown as {
+      paths: { features: { properties: Record<string, unknown> }[] };
+      connectors: { features: { properties: Record<string, unknown> }[] };
+    };
+    paths.features.find(({ properties }) => properties['ref'] === 'upper')!.properties['oneway'] =
+      'all';
+    connectors.features.find(({ properties }) => properties['ref'] === 'lift')!.properties[
+      'direction'
+    ] = 'forward';
+    const asks = publishAsks(checkStoredDocument(map).preview, null, [], ZONE);
+    expect(asks.connectors.map(({ label }) => label)).toEqual([
+      'North lift (lift, Ground and Level 1): one way, to Level 1',
+    ]);
+    const labels = asks.levels.flatMap(({ walks }) => walks.map(({ label }) => label));
+    expect(labels.filter((label) => label.includes(': one way'))).toHaveLength(1);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(
+      labels.filter((label) => / m long, its middle [\d.]+ m [a-z-]+ of /.test(label)),
+    ).toHaveLength(5);
   });
 
   it('takes what is closed now from the server, whatever the clock of this computer says', () => {

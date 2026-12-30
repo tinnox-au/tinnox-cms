@@ -11,7 +11,11 @@ import {
   type WayfindingPublishRequest,
 } from '@tinnox/contracts';
 import type { OrgReadTx, OrgTx } from '@tinnox/db';
-import type { WayfindingReviewClosure, WayfindingSameWays } from '@tinnox/domain';
+import {
+  wayfindingNoticeRefuses,
+  type WayfindingReviewClosure,
+  type WayfindingSameWays,
+} from '@tinnox/domain';
 import { createHash } from 'node:crypto';
 import { licenceRequired } from './auth/permissions.ts';
 import type { AppContext } from './context.ts';
@@ -413,17 +417,20 @@ function confirmed(
         { details: details.slice(0, NAMED) },
       ),
     );
-  const cut = emergency.filter(({ noWay }) => noWay === 'lost' || noWay === 'never');
+  const cut = emergency.filter(wayfindingNoticeRefuses);
   if (cut.length > 0) {
+    const unsure = cut.some(({ noWay }) => noWay === 'unsure');
     return refuse(
       'emergency_no_way',
-      `Nobody could walk to ${cut.length === 1 ? '1 emergency place' : `${String(cut.length)} emergency places`} of this version.`,
+      `${unsure ? 'We could not check whether people can walk to' : 'Nobody could walk to'} ${cut.length === 1 ? '1 emergency place' : `${String(cut.length)} emergency places`} of this version.`,
       cut.map(({ name, noWay }) => ({
         path: 'emergency',
         message: `"${name}": ${
-          noWay === 'lost'
-            ? 'Draw the way again, or hide this place.'
-            : 'No walk leads to this place yet. Draw one, or keep the place hidden.'
+          noWay === 'unsure'
+            ? 'This map has too many walks and places close together. Take out some of them.'
+            : noWay === 'lost'
+              ? 'Draw the way again, or hide this place.'
+              : 'No walk leads to this place yet. Draw one, or keep the place hidden.'
         }`,
       })),
     );

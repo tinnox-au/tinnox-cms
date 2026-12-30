@@ -74,7 +74,7 @@ function WalksPicture({ map, level }: { map: PublishAsks['map']; level: ConfirmL
  * an emergency place nobody could walk to, which stands here without a tick.
  */
 export function PublishConfirms({ asks, named, locked, onToggle }: PublishConfirmsProps) {
-  const { map, levels, connectors, emergency, closed, noWay, tooMany } = asks;
+  const { map, levels, connectors, emergency, closed, noWay, wayUnknown, tooMany } = asks;
   const tick = (key: string, label: string, hint?: string) => (
     <Checkbox
       key={key}
@@ -110,7 +110,7 @@ export function PublishConfirms({ asks, named, locked, onToggle }: PublishConfir
       {noWay.length > 0 && (
         <Banner
           tone="danger"
-          title={`Nobody could walk to ${countLabel(noWay.length, 'emergency place', 'emergency places')}: this version cannot be published`}
+          title={`${wayUnknown ? 'We could not check the ways to' : 'Nobody could walk to'} ${countLabel(noWay.length, 'emergency place', 'emergency places')}: this version cannot be published`}
         >
           <ul data-testid="wayfinding-publish-no-way">
             {noWay.map(({ key, label, says }) => (
@@ -132,7 +132,7 @@ export function PublishConfirms({ asks, named, locked, onToggle }: PublishConfir
         </Banner>
       )}
       {ways > 0 && (
-        <Banner tone="warn" title="Newly free of steps">
+        <Banner tone="warn" title="Ways free of steps that are new or changed">
           <div className="tx-stack">
             <p>
               People who cannot use steps will be sent these ways. Tick one only if it has no step

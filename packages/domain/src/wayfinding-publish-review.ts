@@ -39,11 +39,14 @@ const MOVED_M = 0.02;
 /**
  * How much may be compared, in paths and places looked at: well inside the time a check may take
  * (apps/api/src/wayfinding-check.ts). Past it the answer is that nobody could tell, never that
- * nothing changed.
+ * nothing changed: past `lines`, each walk left is asked about.
  */
-export const WAYFINDING_REVIEW_WORK = { ways: 4_000_000, closures: 30_000_000 } as const;
-/** The same for the lines of walks newly free of steps: past it each walk left is asked about. */
-const LINE_WORK = 30_000_000;
+export const WAYFINDING_REVIEW_WORK = {
+  ways: 6_000_000,
+  closures: 30_000_000,
+  lines: 30_000_000,
+} as const;
+export type WayfindingReviewWork = { readonly [K in keyof typeof WAYFINDING_REVIEW_WORK]: number };
 
 export type WayfindingReviewClosure = WayfindingTimedClosure;
 
@@ -68,9 +71,10 @@ export interface WayfindingEmergencyNotice {
   readonly unsure: 'entrances' | 'too_large' | null;
   /**
    * No way on foot: `lost` with this publish, `never` there for a place that is new or newly an
-   * emergency one, or `before` where visitors see it so already. The first two are never published.
+   * emergency one, or `before` where visitors see it so already. `unsure` on a map with so many
+   * walks beside one another that nobody can say. All but `before` are never published.
    */
-  readonly noWay: 'lost' | 'never' | 'before' | null;
+  readonly noWay: 'lost' | 'never' | 'before' | 'unsure' | null;
   /** A way on foot and none without steps, where it had one (`lost`) or is new (`never`). */
   readonly noSteps: 'lost' | 'never' | null;
   /** With `noSteps`: no place of its kind has a way without steps. */
@@ -99,6 +103,11 @@ export const wayfindingNoticeChanges = (notice: WayfindingEmergencyNotice): bool
   notice.unsure !== null ||
   notice.noWay !== null ||
   notice.noSteps !== null;
+
+/** Whether a version with this on it is never published, whatever the member confirms. */
+export const wayfindingNoticeRefuses = ({
+  noWay,
+}: Pick<WayfindingEmergencyNotice, 'noWay'>): boolean => noWay !== null && noWay !== 'before';
 
 /** The lists a publish has to confirm: what the server asks and what the portal answers. */
 export type WayfindingReviewRefs = Omit<WayfindingPublishConfirms, 'compared'>;
@@ -129,8 +138,8 @@ interface Work {
 /** One of the two maps, as the questions below need it. */
 interface Side {
   readonly graph: WayfindingGraphV2;
-  /** Undefined on a map too crowded for them: its doors are then looked for each time. */
-  readonly doors: WayfindingDoorsV2 | undefined;
+  /** Null on a map too crowded for them: nothing is asked of its network then. */
+  readonly doors: WayfindingDoorsV2 | null;
   /** The index of each place, by the key of its reference. */
   readonly places: ReadonlyMap<string, number>;
   readonly entrances: readonly string[];
@@ -140,7 +149,7 @@ function sideOf(checked: CheckedWayfindingMap): Side {
   const graph = buildWayfindingGraphV2(checked);
   return {
     graph,
-    doors: wayfindingDoorsV2(graph) ?? undefined,
+    doors: wayfindingDoorsV2(graph),
     places: new Map(graph.places.map(({ ref }, index) => [wayfindingRefKey(ref), index])),
     entrances: graph.places.flatMap(({ ref, kind }) =>
       WAYFINDING_ENTRANCE_KINDS.includes(kind) ? [ref] : [],
@@ -158,12 +167,12 @@ export function wayfindingPublishReview(
   before: CheckedWayfindingMap | null,
   closures: readonly WayfindingReviewClosure[],
   now: number,
-  work: { readonly ways: number; readonly closures: number } = WAYFINDING_REVIEW_WORK,
+  work: WayfindingReviewWork = WAYFINDING_REVIEW_WORK,
 ): WayfindingPublishReview {
   const frame = localFrame(wayfindingMapCentre(next.map));
   const metres: ToMetres = ([lon, lat]) => toMetres(frame, lon, lat);
   return {
-    walks: walksNewlyStepFree(next, before, metres),
+    walks: walksNewlyStepFree(next, before, metres, { left: work.lines }),
     connectors: connectorsNewlyStepFree(next, before, metres),
     emergency: emergencyNotices(next, before, closures, now, work, metres),
   };
@@ -257,6 +266,7 @@ function walksNewlyStepFree(
   next: CheckedWayfindingMap,
   before: CheckedWayfindingMap | null,
   metres: ToMetres,
+  work: Work,
 ): number[] {
   const had = new Map<string, { line: Points; xy: Xy[]; box: ReturnType<typeof boxOf> }[]>();
   const whole = new Set<string>();
@@ -270,7 +280,6 @@ function walksNewlyStepFree(
     had.set(level, on);
     whole.add(key(level, line)).add(key(level, [...line].reverse()));
   }
-  const work: Work = { left: LINE_WORK };
   return next.map.paths.features.flatMap(({ geometry, properties }, index) => {
     if (!takesNoSteps(properties)) return [];
     const [level, line] = [wayfindingRefKey(properties.level), geometry.coordinates];
@@ -342,14 +351,9 @@ interface Served {
 
 /**
  * From the public entrances and gates, or on a map that shows none from the largest group of
- * places that reach one another on foot; never from an emergency place. Null when that takes more
- * than `walks` of the network.
+ * places that reach one another on foot; never from an emergency place.
  */
-function served(
-  { graph, doors, entrances }: Side,
-  closed?: WayfindingClosuresV2,
-  walks?: Work,
-): Served | null {
+function served({ graph, doors, entrances }: Known, closed?: WayfindingClosuresV2): Served {
   const starts =
     entrances.length > 0
       ? entrances
@@ -358,9 +362,7 @@ function served(
           closed,
           doors,
           counts: ({ kind }) => !isWayfindingEmergencyKind(kind),
-          walks,
         });
-  if (starts === null) return null;
   const reached = (kind: 'walk' | 'step_free') =>
     item(wayfindingReachV2(graph, { from: [starts], profile: { kind }, closed, doors }), 0);
   return { walk: reached('walk'), step_free: reached('step_free') };
@@ -369,18 +371,28 @@ function served(
 const NOTHING: Served = { walk: new Set(), step_free: new Set() };
 const PROFILES = ['walk', 'step_free'] as const;
 
+/** A side with its doors: what a walk of its network needs, and what each then costs. */
+type Known = Side & { readonly doors: WayfindingDoorsV2 };
+const isKnown = (side: Side): side is Known => side.doors !== null;
+
 /** What one walk of the network costs of the counted work. */
-const walkCost = ({ graph, doors }: Side): number =>
-  graph.edges.length + graph.places.length + (doors?.kept ?? 0);
+const walkCost = ({ graph, doors }: Known): number =>
+  graph.edges.length + graph.places.length + doors.kept;
 
 function emergencyNotices(
   nextMap: CheckedWayfindingMap,
   beforeMap: CheckedWayfindingMap | null,
   closures: readonly WayfindingReviewClosure[],
   now: number,
-  work: { readonly ways: number; readonly closures: number },
+  work: WayfindingReviewWork,
   metres: ToMetres,
 ): WayfindingEmergencyNotice[] {
+  const none = [nextMap, beforeMap].every(
+    (one) =>
+      one === null ||
+      !one.map.places.features.some(({ properties }) => isWayfindingEmergencyKind(properties.kind)),
+  );
+  if (none) return [];
   const next = sideOf(nextMap);
   const before = beforeMap === null ? null : sideOf(beforeMap);
   const isEmergency = (place: Place | null): place is Place =>
@@ -399,11 +411,25 @@ function emergencyNotices(
       wasAt: before?.places.get(key) ?? -1,
     }))
     .filter(({ place, was }) => isEmergency(place) || isEmergency(was));
-  if (asked.length === 0) return [];
+  const known = (side: Side, { ref, name, level, kind }: Place) => ({
+    ref,
+    name,
+    level: item(side.graph.levels, level).ref,
+    kind,
+  });
+  const only = { changes: [], unsure: null, noSteps: null, lastOfKind: false, without: null };
+  if (!isKnown(next)) {
+    return asked.flatMap(({ place }) =>
+      isEmergency(place) ? [{ ...known(next, place), ...only, noWay: 'unsure', closed: [] }] : [],
+    );
+  }
 
-  // Always worked out, on the largest map too: it decides what is never published.
-  const serves = served(next) ?? NOTHING;
-  const served0 = before === null ? NOTHING : (served(before) ?? NOTHING);
+  // Always worked out, on the largest map too: it decides what is never published. Of a map before
+  // that is too crowded to ask, every place counts as one people got to.
+  const serves = served(next);
+  const all = new Set(before?.places.values());
+  const served0 =
+    before === null ? NOTHING : isKnown(before) ? served(before) : { walk: all, step_free: all };
   const stepFreeKinds = new Set(
     [...serves.step_free].map((index) => item(next.graph.places, index).kind),
   );
@@ -416,13 +442,15 @@ function emergencyNotices(
   if (before !== null && !sameNetwork(nextMap, beforeMap)) {
     if (startsDiffer(next, before)) unsure = 'entrances';
     else {
-      const found = waysChanged(
-        next,
-        before,
-        both.map(({ key }) => key),
-        metres,
-        left,
-      );
+      const found = !isKnown(before)
+        ? null
+        : waysChanged(
+            next,
+            before,
+            both.map(({ key }) => key),
+            metres,
+            left,
+          );
       if (found === null) unsure = 'too_large';
       else otherWay = found;
     }
@@ -430,32 +458,12 @@ function emergencyNotices(
   const cutOff = closedTimes(next, before, serves, closures, now, work.closures);
 
   return asked.flatMap(({ key, place, was, at, wasAt }): WayfindingEmergencyNotice[] => {
-    const shown = place ?? was;
-    if (shown === null) return [];
-    const wasEmergency = isEmergency(was);
-    const { ref, name, level } = shown;
-    const said = place !== null && (isEmergency(place) || was === null) ? place : (was ?? shown);
-    const side = place === null ? before : next;
-    const known = {
-      ref,
-      name,
-      level: side === null ? '' : item(side.graph.levels, level).ref,
-      kind: said.kind,
-    };
     if (place === null) {
-      return [
-        {
-          ...known,
-          changes: ['gone'],
-          unsure: null,
-          noWay: null,
-          noSteps: null,
-          lastOfKind: false,
-          without: null,
-          closed: [],
-        },
-      ];
+      if (was === null || before === null) return [];
+      return [{ ...known(before, was), ...only, changes: ['gone'], noWay: null, closed: [] }];
     }
+    const wasEmergency = isEmergency(was);
+    const said = isEmergency(place) || was === null ? place : was;
     const levelRef = (on: Side | null, index: number) =>
       on === null ? null : wayfindingRefKey(item(on.graph.levels, index).ref);
     const changes: WayfindingEmergencyNotice['changes'][number][] =
@@ -489,7 +497,8 @@ function emergencyNotices(
           : 'never';
     const cut = cutOff === null ? 'unsure' : cutOff(at, wasEmergency ? wasAt : null);
     const notice: WayfindingEmergencyNotice = {
-      ...known,
+      ...known(next, place),
+      kind: said.kind,
       changes,
       unsure: was === null ? null : unsure,
       noWay,
@@ -504,7 +513,11 @@ function emergencyNotices(
 }
 
 /** From how many of the other places there is no way to `place`; null once the work is spent. */
-function placesWithout(side: Side, place: Place, left: Work): WayfindingEmergencyNotice['without'] {
+function placesWithout(
+  side: Known,
+  place: Place,
+  left: Work,
+): WayfindingEmergencyNotice['without'] {
   left.left -= 2 * walkCost(side);
   if (left.left < 0) return null;
   const { graph, doors } = side;
@@ -578,8 +591,8 @@ function startsDiffer(next: Side, before: Side): boolean {
  * the work is spent.
  */
 function waysChanged(
-  next: Side,
-  before: Side,
+  next: Known,
+  before: Known,
   asked: readonly string[],
   metres: ToMetres,
   left: Work,
@@ -590,9 +603,11 @@ function waysChanged(
     for (const kind of PROFILES) {
       const open = asked.filter((key) => key !== from && !changed.has(key));
       if (open.length === 0) break;
-      // One walk of either map, and a look for the door of each place asked about.
-      for (const { graph } of [next, before]) {
+      // One walk of either map, and a look for the door of each place asked about, among all
+      // paths and then among those beside it.
+      for (const { graph, doors, places } of [next, before]) {
         left.left -= graph.places.length + graph.edges.length * (1 + open.length / 20);
+        for (const key of open) left.left -= doors.paths[places.get(key) ?? -1]?.length ?? 0;
       }
       if (left.left < 0) return null;
       const waysOn = ({ graph }: Side, ref: string) =>
@@ -643,7 +658,7 @@ function sameWay(
  * A way that is gone for good is not closed. Null when that takes too much work.
  */
 function closedTimes(
-  next: Side,
+  next: Known,
   before: Side | null,
   serves: Served,
   closures: readonly WayfindingReviewClosure[],
@@ -652,15 +667,12 @@ function closedTimes(
 ): ((at: number, wasAt: number | null) => WayfindingCutOff[]) | null {
   const periods = wayfindingClosedPeriods(closures, now);
   if (periods.length === 0) return () => [];
-  if (next.doors === undefined || (before !== null && before.doors === undefined)) return null;
+  if (before !== null && !isKnown(before)) return null;
   const left: Work = { left: work };
-  const during = (side: Side, closed: WayfindingClosuresV2): Served | null => {
-    const cost = walkCost(side);
-    const walks: Work = { left: Math.floor(left.left / cost) - 2 };
-    if (walks.left < 0) return null;
-    const found = served(side, closed, walks);
-    left.left = walks.left * cost;
-    return found;
+  const during = (side: Known, closed: WayfindingClosuresV2): Served | null => {
+    // On foot and without steps, and as much again to find the largest group.
+    left.left -= (side.entrances.length > 0 ? 2 : 4) * walkCost(side);
+    return left.left < 0 ? null : served(side, closed);
   };
   const times: { from: number; until: number; now: Served; was: Served }[] = [];
   for (const { from, until, closed } of periods) {

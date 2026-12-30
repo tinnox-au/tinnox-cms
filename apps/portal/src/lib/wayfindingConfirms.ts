@@ -8,11 +8,14 @@ import {
   WAYFINDING_PUBLISH_MAX_CONFIRMS,
   wayfindingRefKey,
   type WayfindingClosureDto,
+  type WayfindingCoordinate,
   type WayfindingEmergencyKind,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
 import {
+  wayfindingMapMetres,
   wayfindingNoticeChanges,
+  wayfindingNoticeRefuses,
   wayfindingPublishReview,
   wayfindingReviewRefs,
   type CheckedWayfindingMap,
@@ -21,7 +24,7 @@ import {
 } from '@tinnox/domain';
 import { emergencyMark, lostPlaceLabeller, passedCheck, type PublicPreview } from './wayfinding.ts';
 import { zoneTime } from './wayfindingClosures.ts';
-import { PLACE_KIND_LABELS } from './wayfindingPlaces.ts';
+import { awayFrom, PLACE_KIND_LABELS } from './wayfindingPlaces.ts';
 import { wayKey, wayNames } from './wayfindingWays.ts';
 
 /** Up to this many walks of one level are ticked one by one; more get one tick for the level. */
@@ -59,6 +62,8 @@ export interface PublishAsks {
   readonly closed: readonly EmergencyLine[];
   /** Those nobody could walk to: nothing can be published while there is one. */
   readonly noWay: readonly EmergencyLine[];
+  /** Whether those stand there because nobody can say, on a map too crowded to ask. */
+  readonly wayUnknown: boolean;
   /** Every tick the publish needs. */
   readonly ticks: readonly string[];
   /** What the request says once each is ticked. */
@@ -83,7 +88,7 @@ export type ComparedWith = 'now' | 'last' | 'unread';
 
 /** What happens to one emergency place, sentence by sentence. `was` and `will`: its use on each map. */
 export function emergencyWords(
-  { kind, changes, unsure, noWay, noSteps, lastOfKind, without }: WayfindingEmergencyNotice,
+  { kind, changes, unsure, noWay, noSteps, lastOfKind, without, closed }: WayfindingEmergencyNotice,
   was: WayfindingPlaceKindV2 | null,
   will: WayfindingPlaceKindV2 | null,
   against: ComparedWith = 'now',
@@ -94,7 +99,9 @@ export function emergencyWords(
   const theirMap = `the map visitors ${last ? 'saw last' : 'see now'}`;
   return [
     ...(noSteps !== null && lastOfKind
-      ? [`No ${wordOf(kind)} on this map can be reached without steps${lost ? ' any more' : ''}.`]
+      ? [
+          `No ${wordOf(kind)} on this map can be reached without steps${lost && was === kind ? ' any more' : ''}.`,
+        ]
       : []),
     ...(noSteps === null
       ? []
@@ -129,7 +136,7 @@ export function emergencyWords(
     ...(has('moved') ? ['It moves.'] : []),
     ...(has('level') ? ['It changes to another level.'] : []),
     ...(has('way') ? ['A way to it changes.'] : []),
-    ...(noWay === 'before' ? [`Nobody can walk to it, as on ${theirMap}.`] : []),
+    ...(noWay === 'before' ? [`Nobody can walk to it from an entrance, as on ${theirMap}.`] : []),
     ...(unsure === null
       ? []
       : [
@@ -145,9 +152,11 @@ export function emergencyWords(
     ...(without === null || without.of === 0
       ? []
       : [
-          without.walk + without.stepFree === 0
-            ? 'Every other public place has a way to it, also without steps.'
-            : `Other public places with no way to it on foot: ${String(without.walk)} of ${String(without.of)}. With no way without steps: ${String(without.stepFree)} of ${String(without.of)}.`,
+          // Two ticks may stand here for one place: this one leaves out what is closed.
+          (closed.length === 0 ? '' : 'When nothing is closed: ') +
+            (without.walk + without.stepFree === 0
+              ? `${closed.length === 0 ? 'Every' : 'every'} other public place has a way to it, also without steps.`
+              : `${closed.length === 0 ? 'Other' : 'other'} public places with no way to it on foot: ${String(without.walk)} of ${String(without.of)}. With no way without steps: ${String(without.stepFree)} of ${String(without.of)}.`),
         ]),
   ];
 }
@@ -163,8 +172,54 @@ export function closedOffWords(
     ({ profile, from, until }) =>
       `From ${from === null ? 'this publish' : at(from)} until at least ${at(until)} ${
         profile === 'walk' ? 'nobody can walk to' : 'people who cannot use steps cannot get to'
-      } the ${wordOf(kind)} “${name}”: every way there is closed.`,
+      } the ${wordOf(kind)} “${name}”: every way there${
+        profile === 'walk' ? '' : ' without steps'
+      } is closed.`,
   );
+}
+
+type Path = CheckedWayfindingMap['map']['paths']['features'][number];
+
+/**
+ * Each of `walks`, all of one level, in words: with the way it goes where that is one way, and
+ * where several would read the same, how long each is and where from the place beside it.
+ */
+function walkLabels(
+  walks: readonly Path[],
+  names: ReturnType<typeof wayNames>,
+  { pointOf }: ReturnType<typeof wayfindingMapMetres>,
+): string[] {
+  const whole = (path: Path, facts: readonly string[] = []) => {
+    const leads = names.pathLeads(path);
+    const all = [...(leads === 'both ways' ? [] : [leads]), ...facts];
+    return `${names.path(path)}${all.length === 0 ? '' : `: ${all.join(', ')}`}`;
+  };
+  const labels = walks.map((path) => whole(path));
+  const said = new Map<string, number>();
+  for (const label of labels) said.set(label, (said.get(label) ?? 0) + 1);
+  return walks.map((path, index) => {
+    const label = labels[index] ?? '';
+    if (said.get(label) === 1) return label;
+    const at = path.geometry.coordinates;
+    const line = at.map(pointOf);
+    const long = line.reduce((sum, { eastM, northM }, n) => {
+      const before = line[n - 1];
+      return before === undefined
+        ? 0
+        : sum + Math.hypot(eastM - before.eastM, northM - before.northM);
+    }, 0);
+    // Half way along the middle piece, where the picture has its number.
+    const [a, b] = [at[(at.length >> 1) - 1], at[at.length >> 1]];
+    if (a === undefined || b === undefined) return label;
+    const middle: WayfindingCoordinate = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const beside = names.nearestPlace(path.properties.level, middle);
+    return whole(path, [
+      `${long.toFixed(1)} m long`,
+      ...(beside === null
+        ? []
+        : [`its middle ${awayFrom(pointOf(beside.at), pointOf(middle))} of ${beside.name}`]),
+    ]);
+  });
 }
 
 /**
@@ -205,18 +260,27 @@ export function publishAsks(
     countedFrom(open),
   );
   const { map } = checked;
-  const names = wayNames(map);
+  const [names, metres] = [wayNames(map), wayfindingMapMetres(map)];
   const asked = new Set(review.walks);
   const levels = names.levels.flatMap(({ ref, name }): ConfirmLevel[] => {
-    const walks = map.paths.features
-      .flatMap((path, index) => (asked.has(index) && path.properties.level === ref ? [path] : []))
-      .map((path, index) => ({ key: wayKey(path), n: index + 1, label: names.path(path) }));
+    const paths = map.paths.features.filter(
+      ({ properties }, index) => asked.has(index) && properties.level === ref,
+    );
+    const labels = walkLabels(paths, names, metres);
+    const walks = paths.map((path, index) => ({
+      key: wayKey(path),
+      n: index + 1,
+      label: labels[index] ?? '',
+    }));
     if (walks.length === 0) return [];
     return [{ ref, name, walks, tick: walks.length > WALKS_TICKED_EACH ? `level:${ref}` : null }];
   });
   const connectors = review.connectors.flatMap((index) => {
     const one = map.connectors.features[index];
-    return one === undefined ? [] : [{ key: wayKey(one), label: names.connector(one) }];
+    if (one === undefined) return [];
+    const leads = names.connectorLeads(one);
+    const label = `${names.connector(one)}${leads === 'both ways' ? '' : `: ${leads}`}`;
+    return [{ key: wayKey(one), label }];
   });
 
   const byRef = (places: PublicPreview['places']) =>
@@ -234,24 +298,25 @@ export function publishAsks(
       says: emergencyWords(notice, was?.kind ?? null, will?.kind ?? null, against),
     };
   });
-  const isGone = ({ noWay }: WayfindingEmergencyNotice) => noWay === 'lost' || noWay === 'never';
   const noWay = lines
-    .filter(({ notice }) => isGone(notice))
+    .filter(({ notice }) => wayfindingNoticeRefuses(notice))
     .map(({ ref, label, notice }) => ({
       key: `no-way:${ref}`,
       label,
       says: [
-        notice.noWay === 'lost'
-          ? 'Draw the way again, or hide this place.'
-          : `No walk leads to this place yet. Draw one, or keep the place hidden.${
-              against === 'unread'
-                ? ' Or read again what visitors see: it may have been so before.'
-                : ''
-            }`,
+        notice.noWay === 'unsure'
+          ? 'This map has too many walks and places close together. Take out some of them.'
+          : notice.noWay === 'lost'
+            ? 'Draw the way again, or hide this place.'
+            : `No walk leads to this place yet. Draw one, or keep the place hidden.${
+                against === 'unread'
+                  ? ' Or read again what visitors see: it may have been so before.'
+                  : ''
+              }`,
       ],
     }));
   const emergency = lines
-    .filter(({ notice }) => !isGone(notice) && wayfindingNoticeChanges(notice))
+    .filter(({ notice }) => !wayfindingNoticeRefuses(notice) && wayfindingNoticeChanges(notice))
     .map(({ ref, label, says }) => ({ key: `emergency:${ref}`, label, says }));
   const closed = lines.flatMap(({ ref, label, notice }) => {
     const says = closedOffWords(notice, zone);
@@ -266,6 +331,7 @@ export function publishAsks(
     emergency,
     closed,
     noWay,
+    wayUnknown: review.emergency.some(({ noWay }) => noWay === 'unsure'),
     ticks: [
       ...levels.flatMap(({ tick, walks }) =>
         tick === null ? walks.map(({ key }) => key) : [tick],

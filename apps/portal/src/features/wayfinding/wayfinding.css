@@ -584,6 +584,14 @@
   font-weight: 600;
 }
 
+/* On a phone the picture, drawn 600 wide, is shown at half of that or less, and its text too. */
+@media (max-width: 559px) {
+  .tx-wf-closure-picture__number {
+    stroke-width: 8;
+    font-size: 28px;
+  }
+}
+
 /* A wide invisible stroke over each line, so a finger or a mouse can hit it. */
 .tx-wf-closure-picture__reach {
   stroke: transparent;
