@@ -3,8 +3,10 @@
 import type { WayfindingMapV2, WayfindingScreenView } from '@tinnox/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { closuresMap, DESK, GYM, MIDDLE } from './wayfinding-closures.test-support.ts';
+import { prepareWayfindingKioskV2 } from './wayfinding-kiosk.ts';
 import {
   findWayfindingRouteV2,
+  wayfindingDoorsV2,
   wayfindingReachV2,
   type WayfindingClosuresV2,
 } from './wayfinding-route-v2.ts';
@@ -173,5 +175,22 @@ describe('the work', () => {
       ({ type, value }) => type === 'return' && value.kind === 'none' && value.end === null,
     );
     expect([walks.mock.calls.length, inVain.length]).toEqual([2, 0]);
+  });
+
+  it('looks for the places’ doors once for a map, and not before something is closed', () => {
+    const doors = vi.mocked(wayfindingDoorsV2).mockClear();
+    const walks = vi.mocked(wayfindingReachV2).mockClear();
+    const made = prepareWayfindingKioskV2(closuresMap(), { ...FACING_EAST, idleSeconds: 60 });
+    if (!made.ok) throw new Error(made.reason);
+    const { kiosk } = made;
+    kiosk.withClosures(kiosk.rest, {});
+    expect(doors).not.toHaveBeenCalled();
+    const first = kiosk.withClosures(kiosk.rest, { paths: ['hall'] });
+    first?.kiosk.withClosures(kiosk.rest, { paths: ['long'] });
+    kiosk.withClosures(kiosk.rest, { paths: ['back'] });
+    expect(doors).toHaveBeenCalledOnce();
+    // Finding them is most of a walk's work, so each walk is given them.
+    const found: unknown = doors.mock.results[0]?.value;
+    expect(walks.mock.calls.map(([, asked]) => asked.doors)).toEqual(Array(6).fill(found));
   });
 });

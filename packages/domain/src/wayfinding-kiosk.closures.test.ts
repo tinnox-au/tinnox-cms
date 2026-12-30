@@ -1,0 +1,532 @@
+// What closures do to a visit at a touch kiosk (CMS-168): the rows of section 6 of
+// docs/wayfinding-kiosk-closures-design.md, by the engine's interface. The times are worked out by
+// hand in the header of wayfinding-closures.test-support.ts.
+import {
+  WayfindingKioskViewSchema,
+  type WayfindingKioskAction,
+  type WayfindingKioskFindView,
+  type WayfindingKioskRouteView,
+  type WayfindingKioskView,
+  type WayfindingMapV2,
+} from '@tinnox/contracts';
+import { describe, expect, it } from 'vitest';
+import { closuresMap, DESK, GYM, ISLAND, MIDDLE } from './wayfinding-closures.test-support.ts';
+import { prepareWayfindingKioskV2, type WayfindingKioskSettingsV2 } from './wayfinding-kiosk.ts';
+import type { WayfindingClosuresV2 } from './wayfinding-route-v2.ts';
+import { prepareWayfindingScreenV2 } from './wayfinding-screen-v2.ts';
+import { pathV2, placeV2, type Metres } from './wayfinding-v2.test-support.ts';
+
+const LINK = `https://maps.example.com/#t=${'A'.repeat(43)}`;
+const SETTINGS: WayfindingKioskSettingsV2 = {
+  hereRef: 'kiosk',
+  facingDegrees: 90,
+  categories: [],
+  code: LINK,
+  idleSeconds: 60,
+};
+const OPEN = { kind: 'open' } as const;
+const BACK = { kind: 'back' } as const;
+const DONE = { kind: 'done' } as const;
+const place = (ref: string) => ({ kind: 'place', ref }) as const;
+const avoid = (on: boolean) => ({ kind: 'avoid_steps', on }) as const;
+const level = (ref: string) => ({ kind: 'level', ref }) as const;
+
+/** A visitor at a kiosk whose player hears what is closed. */
+function visitor(map: WayfindingMapV2 = closuresMap(), hereRef = SETTINGS.hereRef) {
+  const made = prepareWayfindingKioskV2(map, { ...SETTINGS, hereRef });
+  if (!made.ok) throw new Error(made.reason);
+  let { kiosk } = made;
+  let state = kiosk.rest;
+  const self = {
+    atMs: 1_000_000,
+    get kiosk() {
+      return kiosk;
+    },
+    get state() {
+      return state;
+    },
+    get view(): WayfindingKioskView {
+      const view = kiosk.view(state);
+      WayfindingKioskViewSchema.parse(view);
+      return view;
+    },
+    act(...actions: WayfindingKioskAction[]) {
+      for (const action of actions) {
+        state = kiosk.step(state, { kind: 'act', action, atMs: self.atMs });
+      }
+      return self;
+    },
+    /** A place chosen by the letters of its name. */
+    choose(ref: string) {
+      const keys = Array.from(ref.toUpperCase(), (key) => ({ kind: 'key', key }));
+      return self.act(OPEN, ...(keys as WayfindingKioskAction[]), place(ref));
+    },
+    wait(seconds: number) {
+      for (let n = 0; n < seconds; n += 1) {
+        self.atMs += 1000;
+        state = kiosk.step(state, { kind: 'tick', atMs: self.atMs });
+      }
+      return self;
+    },
+    /** The player hears that this, and nothing else, is closed. */
+    closed(...paths: string[]) {
+      return self.hears({ paths });
+    },
+    hears(closed: WayfindingClosuresV2) {
+      const next = kiosk.withClosures(state, closed);
+      if (next === null) throw new Error('expected a kiosk');
+      ({ kiosk, state } = next);
+      return self;
+    },
+    get find(): WayfindingKioskFindView {
+      const view = self.view;
+      if (view.screen !== 'find') throw new Error(`expected Find, got ${view.screen}`);
+      return view;
+    },
+    get route(): WayfindingKioskRouteView {
+      const view = self.view;
+      if (view.screen !== 'route') throw new Error(`expected Route, got ${view.screen}`);
+      return view;
+    },
+  };
+  return self;
+}
+
+describe('"Avoid steps" is on, and the step-free way is closed', () => {
+  it('goes by another without steps, and says that the route has changed', () => {
+    const at = visitor().choose('shop').act(avoid(true));
+    expect(at.route.route?.minutes).toBe(6);
+    expect(at.closed('long').route).toMatchObject({
+      route: { minutes: 8, stepsPage: { page: 0 } },
+      avoidSteps: { on: true, action: avoid(false) },
+      changed: true,
+      code: `${LINK}&from=kiosk&to=shop&step-free=1`,
+    });
+  });
+
+  it('stays on when none is left, with no way shown, and never goes by steps by itself', () => {
+    const at = visitor().choose('shop').act(avoid(true)).closed('long', 'back');
+    expect(at.route).toMatchObject({
+      to: { ref: 'shop' },
+      route: null,
+      avoidSteps: { on: true, action: avoid(false), times: null },
+      code: null,
+    });
+    expect(at.route).not.toHaveProperty('changed');
+    // The visitor may choose the steps.
+    expect(at.act(avoid(false)).route).toMatchObject({
+      route: { minutes: 3 },
+      avoidSteps: { on: false, action: null, times: null },
+      code: `${LINK}&from=kiosk&to=shop`,
+    });
+  });
+
+  it('is drawn again when a step-free way comes back', () => {
+    const at = visitor().choose('shop').act(avoid(true));
+    const before = at.route;
+    expect(at.closed('long', 'back').closed('back').route).toEqual(before);
+  });
+});
+
+describe('a place chosen by its name', () => {
+  it('has no way left: no line, no code, no control, and nothing of a change', () => {
+    const at = visitor().choose('shop').closed('shop');
+    expect(at.route).toMatchObject({
+      to: { ref: 'shop' },
+      route: null,
+      avoidSteps: null,
+      code: null,
+    });
+    expect(at.route).not.toHaveProperty('changed');
+    // And one again: from its first step, with nothing to say.
+    at.closed();
+    expect(at.route).toEqual(visitor().choose('shop').route);
+  });
+
+  it('keeps the way on foot, its level and its page when only the ways without steps are closed', () => {
+    const at = visitor().choose('office').act(level('l1'), { kind: 'steps_next' });
+    const before = at.route;
+    expect(before).toMatchObject({
+      route: { minutes: 4, stepsPage: { page: 1 } },
+      avoidSteps: { times: { walkMinutes: 4, stepFreeMinutes: 8 } },
+    });
+    expect(at.closed('long', 'back').route).toEqual({
+      ...before,
+      avoidSteps: { on: false, action: null, times: null },
+    });
+    expect(at.route.route?.line).toBe(before.route?.line);
+  });
+
+  it('is given the new time without steps beside the way that is shown', () => {
+    const at = visitor().choose('shop');
+    const { line } = at.route.route ?? {};
+    expect(at.route.avoidSteps?.times).toEqual({ walkMinutes: 3, stepFreeMinutes: 6 });
+    expect(at.closed('long').route.avoidSteps?.times).toEqual({
+      walkMinutes: 3,
+      stepFreeMinutes: 8,
+    });
+    expect(at.route.route?.line).toBe(line);
+    expect(at.route).not.toHaveProperty('changed');
+    // The control goes by what is closed now.
+    expect(at.act(avoid(true)).route.route?.minutes).toBe(8);
+  });
+
+  it('is shown another way from its first step when something on the way is closed', () => {
+    const at = visitor().choose('office').act(level('l1'), { kind: 'steps_next' });
+    // By the stairs' reference in other letters: 180 s + 36 s + 60 s by the lift.
+    expect(at.hears({ connectors: ['STAIRS'] }).route).toMatchObject({
+      route: {
+        minutes: 5,
+        levels: [{ ref: 'g', showing: true }, { ref: 'l1' }],
+        stepsPage: { page: 0 },
+      },
+      changed: true,
+    });
+  });
+
+  it('is shown another way when a path it goes only a part of is closed', () => {
+    const at = visitor(closuresMap(MIDDLE), 'middle').choose('shop');
+    expect(at.route.route?.minutes).toBe(2);
+    expect(at.closed('hall').route).toMatchObject({ route: null, avoidSteps: null });
+  });
+
+  it('leaves the visit as it is when nothing on the screen changes', () => {
+    const at = visitor().choose('shop');
+    const { state } = at;
+    // Neither way goes by these.
+    expect(at.closed('west', 'back', 'upper').state).toBe(state);
+    expect(at.closed().state).toBe(state);
+  });
+
+  it('keeps its way when a better one opens, until the visitor chooses again', () => {
+    const at = visitor().closed('hall').choose('shop');
+    expect(at.route).toMatchObject({ route: { minutes: 6 }, avoidSteps: { times: null } });
+    const { state } = at;
+    expect(at.closed().state).toBe(state);
+    expect(at.act(avoid(true)).route).toMatchObject({
+      route: { minutes: 6 },
+      avoidSteps: { times: { walkMinutes: 3, stepFreeMinutes: 6 } },
+    });
+    expect(at.act(avoid(false)).route.route?.minutes).toBe(3);
+  });
+
+  it('loses a way of no length when the path under the kiosk is closed', () => {
+    const at = visitor(closuresMap(DESK), 'shop').choose('desk');
+    expect(at.route.route?.minutes).toBe(1);
+    expect(at.closed('west').route.route?.minutes).toBe(1);
+    expect(at.closed('shop').route.route).toBeNull();
+  });
+});
+
+describe('"This route has changed"', () => {
+  const changed = () => visitor().choose('office').closed('hall');
+
+  it.each([
+    ['another level', level('l1')],
+    ['more steps', { kind: 'steps_next' }],
+    ['"Avoid steps"', avoid(true)],
+  ] as const)('goes at %s', (_, action) => {
+    const at = changed();
+    expect(at.route.changed).toBe(true);
+    expect(at.act(action).route).not.toHaveProperty('changed');
+  });
+
+  it('stays while the visitor chooses nothing, and while other paths are closed', () => {
+    const at = changed();
+    at.act(place('shop'), level('gone'), { kind: 'key', key: 'A' }).wait(10);
+    expect(at.route.changed).toBe(true);
+    expect(at.closed('hall', 'west').route.changed).toBe(true);
+    expect(at.closed().route.changed).toBe(true);
+  });
+});
+
+describe('the kiosk itself is cut off', () => {
+  it('has no way to any place, and says so of the nearest too', () => {
+    const at = visitor(closuresMap(MIDDLE, GYM)).closed('hall', 'long', 'back', 'west');
+    expect(at.kiosk.screen.directory.map(({ walkMinutes }) => walkMinutes)).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+    for (const ref of ['shop', 'office', 'gym']) {
+      expect(at.choose(ref).route, ref).toMatchObject({
+        to: { ref },
+        route: null,
+        avoidSteps: null,
+        code: null,
+      });
+      at.act(DONE);
+    }
+  });
+});
+
+describe('the way to the nearest defibrillator is closed', () => {
+  it('leads to the next when the nearest was asked for, and says which one is closed', () => {
+    const at = visitor(closuresMap(GYM, DESK)).act(OPEN, place('gym'));
+    expect(at.route).toMatchObject({ to: { ref: 'gym' }, route: { minutes: 2 } });
+    expect(at.closed('west').route).toMatchObject({
+      to: { ref: 'desk', name: { map: 'Desk' } },
+      route: { minutes: 3 },
+      nearest: {
+        kind: 'aed',
+        closed: { name: { map: 'Gym' }, level: { map: 'Ground' }, stepFree: false },
+      },
+      changed: true,
+      code: `${LINK}&from=kiosk&to=desk`,
+    });
+  });
+
+  it('keeps to the one that was chosen by its name', () => {
+    const at = visitor(closuresMap(GYM, DESK)).choose('gym');
+    expect(at.route).toMatchObject({ to: { ref: 'gym' }, route: { minutes: 2 } });
+    at.closed('west');
+    expect(at.route).toMatchObject({
+      to: { ref: 'gym' },
+      route: null,
+      avoidSteps: null,
+      code: null,
+    });
+    expect(at.route).not.toHaveProperty('nearest');
+    expect(at.route).not.toHaveProperty('changed');
+  });
+});
+
+describe('the nearest of a kind, asked for as that', () => {
+  const aeds = () => closuresMap(MIDDLE, GYM, DESK);
+  const nearestTo = (map: WayfindingMapV2, ref = 'middle') => visitor(map).act(OPEN, place(ref));
+
+  it('is found before the visit too, and nothing has changed for this visitor', () => {
+    const at = visitor(closuresMap(GYM, DESK)).closed('west').act(OPEN);
+    // The row still means the nearest with nothing closed.
+    expect(at.find.list).toMatchObject({ nearest: [{ kind: 'aed', action: place('gym') }] });
+    at.act(place('gym'));
+    expect(at.route).toMatchObject({
+      to: { ref: 'desk' },
+      nearest: { closed: { name: { map: 'Gym' }, stepFree: false } },
+    });
+    expect(at.route).not.toHaveProperty('changed');
+  });
+
+  it('is gone to again when its way is open again, with nothing of a change', () => {
+    const at = nearestTo(closuresMap(GYM, DESK), 'gym');
+    const before = at.route;
+    expect(at.closed('west').route.to.ref).toBe('desk');
+    expect(at.closed().route).toEqual(before);
+  });
+
+  it('is judged without steps while the visitor avoids them, in place of the other sentence', () => {
+    const at = nearestTo(aeds());
+    expect(at.route).toMatchObject({ to: { ref: 'middle' }, avoidSteps: { other: true } });
+    expect(at.act(avoid(true)).route).toMatchObject({
+      to: { ref: 'gym' },
+      route: { minutes: 2 },
+      avoidSteps: { on: true, other: true },
+    });
+    expect(at.route).not.toHaveProperty('nearest');
+    expect(at.closed('west').route).toMatchObject({
+      to: { ref: 'desk' },
+      route: { minutes: 6 },
+      changed: true,
+      nearest: {
+        kind: 'aed',
+        closed: { name: { map: 'Gym' }, level: { map: 'Ground' }, stepFree: true },
+      },
+      avoidSteps: { on: true, action: avoid(false) },
+      code: `${LINK}&from=kiosk&to=desk&step-free=1`,
+    });
+    expect(at.route.avoidSteps).not.toHaveProperty('other');
+    // On foot the nearest is as open as it was.
+    expect(at.act(avoid(false)).route).toMatchObject({
+      to: { ref: 'middle' },
+      route: { minutes: 1 },
+      avoidSteps: { on: false, other: true },
+    });
+    expect(at.route).not.toHaveProperty('nearest');
+  });
+
+  it('says on foot that it is closed, and still that "Avoid steps" goes to another', () => {
+    const map = aeds();
+    map.places.features.push(placeV2('attic', 'g', 'aed', 'Attic', [-60, 62]));
+    // Up steps of their own, 85 m from the kiosk: 71 s.
+    const steps = [
+      [0, 0],
+      [-60, 60],
+    ] as const;
+    map.paths.features.push(pathV2('g', steps, { step_free: false }));
+    expect(nearestTo(map).closed('hall').route).toMatchObject({
+      to: { ref: 'attic' },
+      route: { minutes: 1 },
+      nearest: { closed: { name: { map: 'Middle' }, stepFree: false } },
+      avoidSteps: { on: false, other: true, times: null },
+    });
+  });
+
+  it('keeps the way without steps to one that cannot be reached on foot any more', () => {
+    // The Booth's door is on a lane with steps, 1 m nearer than 'west', which stands in for it.
+    const map = closuresMap(MIDDLE, placeV2('booth', 'g', 'aed', 'Booth', [-72, 2.5]));
+    const lane = (ref: string, from: Metres, to: Metres) =>
+      map.paths.features.push(pathV2('g', [from, to], { ref, step_free: false }));
+    lane('ramp', [0, 0], [-4, 4]);
+    lane('lane', [-4, 4], [-100, 4]);
+    const at = nearestTo(map).act(avoid(true));
+    const before = at.route;
+    expect(before).toMatchObject({ to: { ref: 'booth' }, route: { minutes: 1 } });
+    // Nobody can get to the lane, and nobody to the Middle: on foot there is no way to either.
+    const { route } = at.closed('hall', 'ramp');
+    expect(route).toMatchObject({ to: { ref: 'booth' }, avoidSteps: { on: true, times: null } });
+    expect(route.route).toEqual(before.route);
+    expect(route).not.toHaveProperty('nearest');
+  });
+
+  it('has no way at all: its name is said, and that none of its kind can be reached', () => {
+    const at = nearestTo(aeds()).act(avoid(true));
+    at.closed('hall', 'long', 'back', 'west');
+    expect(at.route).toMatchObject({
+      to: { ref: 'middle' },
+      route: null,
+      nearest: { kind: 'aed' },
+      avoidSteps: null,
+      code: null,
+    });
+    expect(at.route.nearest).not.toHaveProperty('closed');
+    expect(at.route).not.toHaveProperty('changed');
+    // The visitor still avoids steps when there is a way again.
+    expect(at.closed('west').route).toMatchObject({
+      to: { ref: 'desk' },
+      route: { minutes: 6 },
+      avoidSteps: { on: true },
+    });
+  });
+
+  it('keeps the way on foot when none can be reached without steps', () => {
+    const at = nearestTo(closuresMap(MIDDLE, GYM));
+    const before = at.route;
+    expect(at.closed('west').route).toEqual({
+      ...before,
+      avoidSteps: { on: false, action: null, times: null },
+    });
+  });
+
+  it('shows no way when none can be reached without steps and the visitor avoids them', () => {
+    const at = nearestTo(closuresMap(MIDDLE, GYM)).act(avoid(true)).closed('west');
+    expect(at.route).toMatchObject({
+      to: { ref: 'gym' },
+      route: null,
+      avoidSteps: { on: true, action: avoid(false), times: null },
+      code: null,
+    });
+    expect(at.route.avoidSteps).not.toHaveProperty('other');
+    // One can be reached by steps.
+    expect(at.route).not.toHaveProperty('nearest');
+    expect(at.act(avoid(false)).route).toMatchObject({
+      to: { ref: 'middle' },
+      route: { minutes: 1 },
+    });
+  });
+
+  it('is the nearest first aid as well', () => {
+    const aid = placeV2('aid', 'g', 'first_aid', 'Aid room', [-144, 2]);
+    const next = placeV2('nurse', 'l1', 'first_aid', 'Nurse', [288, -2]);
+    const at = visitor(closuresMap(aid, next)).act(OPEN, place('aid')).closed('west');
+    expect(at.route).toMatchObject({
+      to: { ref: 'nurse' },
+      nearest: { kind: 'first_aid', closed: { name: { map: 'Aid room' } } },
+    });
+  });
+});
+
+describe('what a closure leaves as it is', () => {
+  it('leaves Find: the letters, the group, the rows, the page', () => {
+    const at = visitor(closuresMap(GYM, DESK));
+    const finds = [
+      [OPEN],
+      [OPEN, { kind: 'list_next' }],
+      [OPEN, { kind: 'key', key: 'S' }],
+      [OPEN, { kind: 'group', group: { by: 'emergency' } }],
+    ] as const;
+    for (const actions of finds) {
+      const { state } = at.act(...actions);
+      expect(at.closed('west').state).toBe(state);
+      const [view, open] = [at.find, at.closed().find];
+      expect(view).toEqual(open);
+      expect(view.list.rows).toBe(open.list.rows);
+      at.act(DONE);
+    }
+  });
+
+  it('leaves the row of a kind that nothing reaches with nothing closed', () => {
+    const at = visitor(closuresMap(ISLAND)).act(OPEN);
+    const nearest = [{ kind: 'aed', action: null }];
+    expect(at.find.list).toMatchObject({ nearest });
+    expect(at.closed('west').find.list).toMatchObject({ nearest });
+  });
+
+  it('goes back to the list a route was chosen from, and to a place of it', () => {
+    const at = visitor().act(OPEN, { kind: 'key', key: 'S' });
+    const { list } = at.find;
+    at.act(place('shop')).closed('hall').act(BACK);
+    expect(at.find.list).toBe(list);
+    expect(at.act(place('shop')).route.route?.minutes).toBe(6);
+  });
+
+  it('gives a session the same map object, and the resting view the new directory', () => {
+    const at = visitor();
+    const open = at.view.map;
+    at.closed('hall');
+    const { map } = at.view;
+    expect(map).not.toBe(open);
+    expect(map.directory.map(({ ref, walkMinutes }) => [ref, walkMinutes])).toEqual([
+      ['office', 7],
+      ['shop', 6],
+    ]);
+    expect(map.levels).toBe(open.levels);
+    expect(map.here).toBe(open.here);
+    const round = prepareWayfindingScreenV2(closuresMap(), SETTINGS, { paths: ['hall'] });
+    expect(round).toEqual({ ok: true, view: map });
+    expect(at.kiosk.screen).toBe(map);
+    expect(at.choose('shop').view.map).toBe(open);
+    expect(at.closed('long').view.map).toBe(open);
+    expect(at.closed().act(DONE).view.map).toBe(open);
+  });
+
+  it('moves no clock, and ends no visit', () => {
+    const at = visitor().choose('shop').wait(65);
+    expect(at.route.warning?.secondsLeft).toBe(15);
+    expect(at.closed('hall').route).toMatchObject({ changed: true, warning: { secondsLeft: 15 } });
+    expect(at.wait(14).route.warning?.secondsLeft).toBe(1);
+    expect(at.wait(1).state).toBe(at.kiosk.rest);
+    expect(at.closed('long').state).toBe(at.kiosk.rest);
+  });
+
+  it('leaves the kiosk it was asked of as it was', () => {
+    const at = visitor();
+    const { kiosk } = at;
+    at.closed('hall');
+    const open = kiosk.step(kiosk.rest, { kind: 'act', action: OPEN, atMs: 0 });
+    const key = { kind: 'key', key: 'S' } as const;
+    const found = kiosk.step(open, { kind: 'act', action: key, atMs: 0 });
+    const view = kiosk.view(kiosk.step(found, { kind: 'act', action: place('shop'), atMs: 0 }));
+    expect(view).toMatchObject({ route: { minutes: 3 } });
+  });
+
+  it('holds what was closed, whatever becomes of the lists', () => {
+    const paths = ['hall'];
+    const at = visitor().hears({ paths });
+    paths.pop();
+    expect(at.choose('shop').route.route?.minutes).toBe(6);
+  });
+});
+
+describe('closures that cannot be worked out', () => {
+  it.each([
+    ['a word', { paths: 'hall' }],
+    ['a list of numbers', { connectors: [7] }],
+    ['no object', null],
+  ])('give no kiosk, and leave this one to be used: %s', (_, closed) => {
+    const at = visitor().closed('hall').choose('shop');
+    const { kiosk, state } = at;
+    expect(kiosk.withClosures(state, closed as unknown as WayfindingClosuresV2)).toBeNull();
+    expect(at.act(BACK, place('shop')).route.route?.minutes).toBe(6);
+  });
+});

@@ -6,10 +6,14 @@ import {
   WayfindingKioskViewSchema,
   WayfindingRefSchema,
   type WayfindingKioskAction,
+  type WayfindingKioskRouteView,
   type WayfindingKioskView,
+  type WayfindingMapV2,
+  type WayfindingNearestKind,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
+import { closuresMap, DESK, GYM, MIDDLE } from './wayfinding-closures.test-support.ts';
 import {
   prepareWayfindingKioskV2,
   WAYFINDING_KIOSK_CAP_MS,
@@ -17,7 +21,15 @@ import {
   type WayfindingKioskState,
 } from './wayfinding-kiosk.ts';
 import { buildMap, tidyArb, twoLevelMap } from './wayfinding-maps.test-support.ts';
+import { nearestOnSegment, toMetres, type Xy } from './wayfinding-metres.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
+import { findWayfindingRouteV2, type WayfindingClosuresV2 } from './wayfinding-route-v2.ts';
+import {
+  prepareWayfindingScreenV2,
+  readyWayfindingScreen,
+  WAYFINDING_SCREEN_EMERGENCY_MAX,
+  wayfindingScreenRoute,
+} from './wayfinding-screen-v2.ts';
 
 // Seam S2 of docs/wayfinding-kiosk-design.md 11.4: the engine under any run of events, on maps
 // drawn by the rules with names from outside. Every run draws a fresh seed (D11).
@@ -237,4 +249,407 @@ describe('the kiosk under any run of events', () => {
     );
     expect(compared).toBeGreaterThan(60);
   });
+});
+
+/** What is closed, by picks among the map's paths and connectors, some in other letters. */
+const closedArb = fc.array(fc.record({ pick: fc.nat(), capitals: fc.boolean() }), { maxLength: 5 });
+type Picks = typeof closedArb extends fc.Arbitrary<infer C> ? C : never;
+
+function closedOf(map: WayfindingMapV2, picks: Picks): { paths: string[]; connectors: string[] } {
+  const refs = [
+    ...map.paths.features.map(({ properties }) => ({ to: 'paths' as const, ref: properties.ref })),
+    ...map.connectors.features.map(({ properties }) => ({
+      to: 'connectors' as const,
+      ref: properties.ref,
+    })),
+  ];
+  const lists: ReturnType<typeof closedOf> = { paths: [], connectors: [] };
+  for (const { pick, capitals } of picks) {
+    const { to, ref } = refs[pick % refs.length] ?? {};
+    if (to === undefined || ref === null || ref === undefined) continue;
+    lists[to].push(capitals ? ref.toUpperCase() : ref);
+  }
+  return lists;
+}
+
+const closableCaseArb = fc.record({
+  // As drawn, few places can be walked to: most maps here have every street open to walkers.
+  map: fc.oneof(
+    { weight: 2, arbitrary: tidyArb.map(buildMap) },
+    {
+      weight: 6,
+      arbitrary: tidyArb.map(({ paths, places, ...rest }) =>
+        buildMap({
+          ...rest,
+          paths: paths.map((path) => ({ ...path, modes: 'both' as const, hidden: false })),
+          places: places.map((place) => ({ ...place, hidden: false })),
+        }),
+      ),
+    },
+    { weight: 3, arbitrary: fc.constant(null).map(() => closuresMap(MIDDLE, GYM, DESK)) },
+  ),
+  kinds: fc.array(fc.constantFrom('aed', 'aed', 'first_aid', 'assembly_point', 'office'), {
+    minLength: 1,
+    maxLength: 8,
+  }),
+});
+
+/** The map as a screen gets it, with a reference for every path but some; its first place is `here`. */
+function closable({
+  map,
+  kinds,
+}: typeof closableCaseArb extends fc.Arbitrary<infer C> ? C : never) {
+  map.paths.features.forEach(({ properties }, n) => {
+    if (n % 7 !== 6) properties.ref ??= `path-${String(n)}`;
+  });
+  map.places.features.forEach(({ properties }, n) => {
+    if (n > 0 && properties.kind === 'office') properties.kind = kinds[n % kinds.length] ?? 'aed';
+  });
+  const checked = checkWayfindingMapV2(map);
+  if (!checked.ok) throw new Error(checked.faults.map(({ message }) => message).join(' | '));
+  const document = deriveWayfindingPublicMap(checked.checked);
+  const here = document.places.features[0]?.properties.ref ?? '';
+  const settings = {
+    hereRef: here,
+    facingDegrees: 0,
+    categories: [],
+    code: LINK,
+    idleSeconds: 60,
+  };
+  const made = prepareWayfindingKioskV2(document, settings);
+  const screen = readyWayfindingScreen(document, settings);
+  if (!made.ok || !screen.ok) throw new Error('the map cannot be shown');
+  const { ready } = screen;
+  const { graph, frame } = ready;
+  const way = (ref: string, stepFree: boolean, closed?: WayfindingClosuresV2) => {
+    const found = findWayfindingRouteV2(graph, {
+      from: { kind: 'place', ref: here },
+      to: { kind: 'place', ref },
+      profile: { kind: stepFree ? 'step_free' : 'walk' },
+      closed,
+    });
+    return found.kind === 'route' ? found : null;
+  };
+  /** The least time to a place of a kind, asked of every one of them. */
+  const least = (kind: string, stepFree: boolean, closed?: WayfindingClosuresV2) =>
+    Math.min(
+      ...document.places.features
+        .filter(({ properties }) => properties.kind === kind && properties.ref !== here)
+        .map(({ properties }) => way(properties.ref, stepFree, closed)?.timeS ?? Infinity),
+    );
+  const xy = ([lon, lat]: readonly [number, number]) => toMetres(frame, lon, lat);
+
+  /** Whether a line of the screen goes along a closed path, or changes level by a closed connector. */
+  const usesClosed = (
+    { legs }: NonNullable<WayfindingKioskRouteView['route']>['line'],
+    closed: WayfindingClosuresV2,
+  ): boolean => {
+    const has = (list: WayfindingClosuresV2['paths'], ref: string | null) =>
+      ref !== null && [...(list ?? [])].some((each) => each.toLowerCase() === ref.toLowerCase());
+    const paths = document.paths.features.filter(({ properties }) =>
+      has(closed.paths, properties.ref),
+    );
+    const near = (a: Xy, b: Xy) => Math.hypot(a.x - b.x, a.y - b.y) < 0.05;
+    return legs.some(({ level, points }, n) => {
+      const at = points.map(([x, y]) => ({ x, y }));
+      const along = at.slice(1).some((b, i) => {
+        const a = at[i] ?? b;
+        if (near(a, b)) return false;
+        const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        return paths.some(
+          ({ properties, geometry }) =>
+            properties.level === level &&
+            geometry.coordinates.slice(1).some((to, j) => {
+              const from = geometry.coordinates[j] ?? to;
+              return nearestOnSegment(middle, xy(from), xy(to)).distance < 0.05;
+            }),
+        );
+      });
+      const [end, next] = [at[at.length - 1], legs[n + 1]];
+      if (along || end === undefined || next === undefined) return along;
+      // The lift and the stairs may stand on one spot: then the line does not say which it was.
+      return document.connectors.features
+        .filter(({ properties, geometry }) =>
+          [level, next.level].every((ref) => {
+            const point = geometry.coordinates[properties.levels.indexOf(ref)];
+            return point !== undefined && near(xy(point), end);
+          }),
+        )
+        .every(({ properties }) => has(closed.connectors, properties.ref));
+    });
+  };
+  return { document, settings, kiosk: made.kiosk, ready, way, least, usesClosed };
+}
+
+describe('the directory round what is closed, on any map', () => {
+  it('has the route finder’s times, both nearest, and all else as it was', () => {
+    const seen = { closed: 0, lost: 0, longer: 0, other: 0 };
+    fc.assert(
+      fc.property(closableCaseArb, closedArb, (given, picks) => {
+        const { document, settings, kiosk, ready, way, least } = closable(given);
+        const closed = closedOf(document, picks);
+        const round = kiosk.withClosures(kiosk.rest, closed);
+        if (round === null) throw new Error('expected a kiosk');
+        const { screen } = round.kiosk;
+        expect(prepareWayfindingScreenV2(document, settings, closed)).toEqual({
+          ok: true,
+          view: screen,
+        });
+        const minutes = (timeS: number | undefined) =>
+          timeS === undefined ? null : Math.max(1, Math.round(timeS / 60));
+        const times = screen.directory.map((row) => {
+          const [walk, stepFree] = [way(row.ref, false, closed), way(row.ref, true, closed)];
+          expect(row).toMatchObject({
+            walkMinutes: minutes(walk?.timeS),
+            stepFreeMinutes: minutes(stepFree?.timeS),
+          });
+          return walk?.timeS ?? Infinity;
+        });
+        const isEmergency = ({ kind }: { kind: string }) =>
+          ['aed', 'first_aid', 'assembly_point'].includes(kind);
+        const [now, before] = [screen, kiosk.screen].map(({ directory }) => ({
+          emergency: directory.filter(isEmergency),
+          rest: directory.filter((row) => !isEmergency(row)).map(({ ref }) => ref),
+        }));
+        expect(now?.rest).toEqual(before?.rest);
+        expect(now?.emergency.length).toBe(before?.emergency.length);
+        expect(now?.emergency.length).toBeLessThanOrEqual(WAYFINDING_SCREEN_EMERGENCY_MAX);
+        expect(screen.emergencyNotListed).toBe(kiosk.screen.emergencyNotListed);
+        expect(screen.directoryNotListed).toBe(kiosk.screen.directoryNotListed);
+        const first = times.slice(0, now?.emergency.length);
+        expect(first).toEqual([...first].sort((a, b) => a - b));
+        for (const { kind, ref } of ready.nearest) {
+          const listed = screen.directory.map((row) => row.ref);
+          if (ref !== null) expect(listed).toContain(ref);
+          const best = least(kind, false, closed);
+          const ofKind = screen.directory.flatMap((row, n) =>
+            row.kind === kind ? [times[n]] : [],
+          );
+          expect(Math.min(...ofKind.map((time) => time ?? Infinity))).toBe(best);
+          if (best > least(kind, false)) seen.other += 1;
+        }
+        if (closed.paths.length > 0) seen.closed += 1;
+        kiosk.screen.directory.forEach(({ ref, walkMinutes }) => {
+          const row = screen.directory.find((each) => each.ref === ref);
+          if (walkMinutes === null || row === undefined) return;
+          if (row.walkMinutes === null) seen.lost += 1;
+          else if (row.walkMinutes > walkMinutes) seen.longer += 1;
+        });
+      }),
+      { numRuns: 400 },
+    );
+    expect(seen.closed).toBeGreaterThan(200);
+    expect(seen.lost).toBeGreaterThan(100);
+    expect(seen.longer).toBeGreaterThan(20);
+    expect(seen.other).toBeGreaterThan(30);
+  }, 30_000);
+});
+
+/** What a visitor does, and what the player hears is closed. */
+const visitArb = fc.array(
+  fc.oneof(
+    { weight: 6, arbitrary: eventArb },
+    { weight: 3, arbitrary: fc.record({ do: fc.constant('closed' as const), picks: closedArb }) },
+    {
+      weight: 1,
+      arbitrary: fc.constant({
+        do: 'any' as const,
+        action: { kind: 'avoid_steps', on: true } as const,
+      }),
+    },
+  ),
+  { minLength: 20, maxLength: 50 },
+);
+
+describe('a visit while paths close and open, on any map', () => {
+  it('never goes by what is closed, never faults, never ends by it, and leads to the nearest', () => {
+    const seen = { route: 0, none: 0, changed: 0, passed: 0, noneOfKind: 0, taken: 0, kept: 0 };
+    fc.assert(
+      fc.property(closableCaseArb, visitArb, (given, events) => {
+        const { document, ready, way, least, usesClosed, ...made } = closable(given);
+        let { kiosk } = made;
+        let state: WayfindingKioskState = kiosk.rest;
+        let closed: WayfindingClosuresV2 = {};
+        let atMs = 0;
+        /** The kind whose nearest was asked for, or null; and the place that was chosen. */
+        let asked: { kind: WayfindingNearestKind | null; ref: string } | null = null;
+        for (const event of events) {
+          atMs += 150;
+          const before = kiosk.view(state);
+          let fresh = false;
+          if (event.do === 'closed') {
+            closed = closedOf(document, event.picks);
+            const next = kiosk.withClosures(state, closed);
+            if (next === null) throw new Error('expected a kiosk');
+            const after = next.kiosk.view(next.state);
+            // The very state that came in, exactly when the visitor sees no change.
+            if (before.screen !== 'rest') {
+              const same = JSON.stringify(after) === JSON.stringify(before);
+              expect(next.state === state).toBe(same);
+            }
+            if (before.screen === 'find') expect(next.state).toBe(state);
+            expect(after.screen).toBe(before.screen);
+            if (before.screen !== 'rest' && after.screen !== 'rest') {
+              expect(after.map).toBe(before.map);
+              expect(after.warning).toEqual(before.warning);
+            }
+            ({ kiosk, state } = next);
+          } else {
+            const offers = offered(before);
+            const action: WayfindingKioskAction | undefined =
+              event.do === 'offered'
+                ? offers[event.pick % offers.length]
+                : event.do === 'any'
+                  ? event.action
+                  : event.do === 'key'
+                    ? { kind: 'key', key: event.key }
+                    : undefined;
+            if (event.do === 'wait') atMs += event.ms;
+            state = kiosk.step(
+              state,
+              event.do === 'end'
+                ? { kind: 'end' }
+                : event.do === 'touch'
+                  ? { kind: 'touch', atMs }
+                  : action === undefined
+                    ? { kind: 'tick', atMs }
+                    : { kind: 'act', action, atMs },
+              () => {
+                throw new Error('the engine reported a fault');
+              },
+            );
+            const after = kiosk.view(state);
+            if (action?.kind === 'place' && before.screen === 'find' && after.screen === 'route') {
+              const { list } = before;
+              const nearest = list.of === 'groups' ? list.nearest : undefined;
+              asked = {
+                kind: nearest?.find((row) => row.action?.ref === action.ref)?.kind ?? null,
+                ref: action.ref,
+              };
+              fresh = true;
+            }
+            if (
+              before.screen === 'route' &&
+              after.screen === 'route' &&
+              before.avoidSteps?.on !== after.avoidSteps?.on
+            )
+              fresh = true;
+          }
+          const view = kiosk.view(state);
+          const fits = WayfindingKioskViewSchema.safeParse(view);
+          if (!fits.success) throw new Error(fits.error.message);
+          expectAddress(view, made.settings.hereRef);
+          expect(kiosk.step(state, { kind: 'act', action: { kind: 'done' }, atMs })).toBe(
+            kiosk.rest,
+          );
+          if (view.screen !== 'route' || asked === null) continue;
+
+          const on = view.avoidSteps?.on === true;
+          const found = way(view.to.ref, on, closed);
+          expect(view.code === null).toBe(view.route === null);
+          if (view.route === null) {
+            seen.none += 1;
+            expect(found).toBeNull();
+            expect(view.changed).toBeUndefined();
+          } else {
+            seen.route += 1;
+            expect(usesClosed(view.route.line, closed)).toBe(false);
+            const kept = before.screen === 'route' && before.route?.line === view.route.line;
+            if (kept && event.do === 'closed') seen.kept += 1;
+            if (fresh || !kept) {
+              expect(view.route.line).toEqual(found && wayfindingScreenRoute(found, ready.frame));
+            }
+          }
+          if (view.changed === true) seen.changed += 1;
+          if (
+            event.do === 'closed' &&
+            before.screen === 'route' &&
+            before.route !== null &&
+            usesClosed(before.route.line, closed)
+          ) {
+            seen.taken += 1;
+            expect(view.changed === true).toBe(view.route !== null);
+          }
+          const { kind } = asked;
+          if (kind === null) {
+            expect(view.to.ref).toBe(asked.ref);
+            expect(view.nearest).toBeUndefined();
+            expect(view.avoidSteps?.other).toBeUndefined();
+            continue;
+          }
+          // The one it leads to is as near as any; the one it speaks of was that before.
+          const first = ready.nearest.find((entry) => entry.kind === kind);
+          const meant = on ? first?.stepFreeRef : first?.ref;
+          if (view.route !== null) {
+            // A way that is kept may lead to a place whose own door is on a path cut off since.
+            expect(found?.timeS ?? Infinity).toBe(least(kind, on, closed));
+            const passed = meant !== null && meant !== view.to.ref;
+            expect(view.nearest?.closed !== undefined).toBe(passed);
+            if (passed) seen.passed += 1;
+            expect(view.nearest?.closed?.stepFree ?? on).toBe(on);
+          } else {
+            const none = [false, true].every((free) => least(kind, free, closed) === Infinity);
+            expect(least(kind, on, closed)).toBe(Infinity);
+            expect(view.nearest).toEqual(none ? { kind } : undefined);
+            if (none) seen.noneOfKind += 1;
+            if (none) expect(view.to.ref).toBe(first?.ref);
+          }
+        }
+      }),
+      { numRuns: 600 },
+    );
+    expect(seen.route).toBeGreaterThan(1500);
+    expect(seen.none).toBeGreaterThan(600);
+    expect(seen.kept).toBeGreaterThan(200);
+    expect(seen.changed).toBeGreaterThan(30);
+    expect(seen.taken).toBeGreaterThan(30);
+    expect(seen.passed).toBeGreaterThan(30);
+    expect(seen.noneOfKind).toBeGreaterThan(60);
+  }, 60_000);
+
+  it('is what it is today when nothing on the map is closed', () => {
+    const NOTHING: WayfindingClosuresV2[] = [
+      {},
+      { paths: [], connectors: [] },
+      { paths: ['gone'], connectors: new Set(['gone']) },
+    ];
+    fc.assert(
+      fc.property(
+        closableCaseArb,
+        fc.array(fc.tuple(eventArb, fc.nat(6)), { minLength: 20, maxLength: 50 }),
+        (given, events) => {
+          const { kiosk: plain } = closable(given);
+          let kiosk = plain;
+          let [state, other] = [plain.rest, plain.rest];
+          let atMs = 0;
+          for (const [event, hears] of events) {
+            atMs += event.do === 'wait' ? event.ms : 150;
+            const offers = offered(plain.view(state));
+            const action =
+              event.do === 'offered'
+                ? offers[event.pick % offers.length]
+                : event.do === 'any'
+                  ? event.action
+                  : ({ kind: 'open' } as const);
+            const next =
+              action === undefined
+                ? ({ kind: 'tick', atMs } as const)
+                : ({ kind: 'act', action, atMs } as const);
+            state = plain.step(state, next);
+            other = kiosk.step(other, next);
+            const closed = NOTHING[hears];
+            if (closed !== undefined) {
+              const round = kiosk.withClosures(other, closed);
+              expect(round?.state).toBe(other);
+              kiosk = round?.kiosk ?? kiosk;
+              expect(kiosk.screen).toBe(plain.screen);
+            }
+            expect(other).toEqual(state);
+            expect(kiosk.view(other)).toEqual(plain.view(state));
+          }
+        },
+      ),
+      { numRuns: 200 },
+    );
+  }, 30_000);
 });
