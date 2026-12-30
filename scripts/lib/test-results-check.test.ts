@@ -15,6 +15,7 @@ import {
   classify,
   e2eVerdict,
   filteredRun,
+  flakyErrors,
   jobSummary,
   mergedRunFindings,
   PLAYWRIGHT_SUITES,
@@ -592,6 +593,7 @@ describe('vitestFindings', () => {
     mode: 'run',
     hookFailed: false,
     flaky: false,
+    errors: [],
   };
 
   it('names a test skipped or todo at run time, and one that never started', () => {
@@ -626,6 +628,7 @@ describe('vitestFlakyVerdict (the quarantine)', () => {
     mode: 'run',
     hookFailed: false,
     flaky: true,
+    errors: [],
     ...overrides,
   });
   const ID = '[unit] scripts/lib/a.test.ts > group > case';
@@ -710,6 +713,45 @@ describe('vitestFlakyVerdict (the quarantine)', () => {
 
   it('leaves the Playwright entries to the e2e gate', () => {
     expect(vitestFlakyVerdict([], [entry()], TODAY, UNIT)).toEqual({ blocking: [], allowed: [] });
+  });
+});
+
+describe('flakyErrors', () => {
+  const test = (overrides: Partial<VitestCase>): VitestCase => ({
+    project: 'unit',
+    file: 'scripts/lib/a.test.ts',
+    name: 'case',
+    state: 'passed',
+    mode: 'run',
+    hookFailed: false,
+    flaky: true,
+    errors: [],
+    ...overrides,
+  });
+
+  it('gives each failed try of a flaky test with its diff and cause, without colour codes', () => {
+    expect(
+      flakyErrors([
+        test({
+          errors: [
+            { name: 'AssertionError', message: '\u001b[31mexpected 1\u001b[39m', diff: '- 2\n+ 1' },
+            { message: 'late', cause: { name: 'TypeError', message: 'gone' } },
+          ],
+        }),
+      ]),
+    ).toEqual([
+      '[unit] scripts/lib/a.test.ts > case failed before it passed:\nerror 1 of 2: AssertionError: expected 1\n- 2\n+ 1\nerror 2 of 2: Error: late\nCaused by TypeError: gone',
+    ]);
+  });
+
+  it('leaves out a test that failed every try, whose error Vitest prints, and cuts a long text', () => {
+    const [text, ...more] = flakyErrors([
+      test({ flaky: false, state: 'failed', errors: [{ message: 'printed already' }] }),
+      test({ errors: [{ message: 'x'.repeat(10_000) }] }),
+    ]);
+    expect(more).toEqual([]);
+    expect(text).toMatch(/x\n\(cut here\)$/);
+    expect(text?.length).toBeLessThan(4_200);
   });
 });
 
@@ -956,8 +998,14 @@ describe('the Vitest results reporter', { timeout: 30_000 }, () => {
   const RETRIED = { name: 'unit', retry: 2 };
   const FLAKY_ID = '[unit] flaky.test.js > flakes once';
 
-  it('fails a test that passed only on a retry, which Vitest itself passes', async () => {
-    const found = await findingsOf(FLAKES_ONCE, new Map([['unit', 2]]), [], RETRIED);
+  it('fails a test that passed only on a retry, which Vitest itself passes, and says why it failed first', async () => {
+    const errors: string[] = [];
+    const found = await findingsOf(FLAKES_ONCE, new Map([['unit', 2]]), [], RETRIED, {
+      flakyErrors: (texts) => errors.push(...texts),
+    });
+    expect(errors).toEqual([
+      `${FLAKY_ID} failed before it passed:\nerror 1 of 1: Error: first try`,
+    ]);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(
       new RegExp(`^\\[unit\\] flaky\\.test\\.js > flakes once failed, then passed on a retry`),
@@ -966,12 +1014,15 @@ describe('the Vitest results reporter', { timeout: 30_000 }, () => {
 
   it('passes it when tests/skip-allowlist.json quarantines it, and lists it as quarantined', async () => {
     const quarantined: string[] = [];
+    const errors: string[] = [];
     const found = await findingsOf(FLAKES_ONCE, new Map([['unit', 2]]), [], RETRIED, {
       allowlist: [entry({ test: FLAKY_ID, result: 'flaky', reason: 'a timer' })],
       today: TODAY,
       quarantined: (lines) => quarantined.push(...lines),
+      flakyErrors: (texts) => errors.push(...texts),
     });
     expect(found).toEqual([]);
+    expect(errors).toHaveLength(1);
     expect(quarantined).toEqual([
       `${FLAKY_ID}: flaky, allowed until 2026-12-20, owner Michael Fu: a timer`,
     ]);

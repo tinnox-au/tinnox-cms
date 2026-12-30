@@ -436,6 +436,16 @@ export interface VitestCase {
   hookFailed: boolean;
   /** It failed and then passed on a retry: TestCase.diagnostic().flaky. */
   flaky: boolean;
+  /** Why its failed tries failed: TestCase.result().errors, which Vitest keeps after a pass. */
+  errors: readonly VitestError[];
+}
+
+/** The parts of a Vitest TestError that say what went wrong. */
+export interface VitestError {
+  name?: string;
+  message: string;
+  diff?: string;
+  cause?: VitestError;
 }
 
 /** "[project] file > describe titles > title": how the findings and the allow-list name a test. */
@@ -579,6 +589,35 @@ function flakyMessage(test: VitestCase): string {
     ? ' A property test draws a new seed on every try (D11), so its first try may have found a failing case: the seed and the shrunk case are in the output above. Replay that seed before calling it flaky.'
     : '';
   return `${id} failed, then passed on a retry: a flaky test is a red run (U-15). Fix the race or the wait.${property} If it cannot be fixed in this change, quarantine it instead of running the job again: add ${entry} to the "entries" of ${ALLOW_FILE}.`;
+}
+
+/** The longest text printed of one error: an element that is not found prints its whole page. */
+const MAX_ERROR_LENGTH = 4_000;
+
+function errorText(error: VitestError): string {
+  const parts = [`${error.name ?? 'Error'}: ${error.message}`];
+  if (error.diff !== undefined) parts.push(error.diff);
+  if (error.cause !== undefined) parts.push(`Caused by ${errorText(error.cause)}`);
+  return parts.join('\n');
+}
+
+/**
+ * Why each flaky test failed before it passed, one text per test. Vitest prints the errors of a
+ * test only when its last try failed, so without this a flaky test's log never says what went
+ * wrong, nor a property test's the seed that found it.
+ */
+export function flakyErrors(cases: readonly VitestCase[]): string[] {
+  return cases
+    .filter((test) => test.flaky)
+    .map((test) => {
+      const texts = test.errors.map((error, n) => {
+        const text = stripVTControlCharacters(errorText(error));
+        const shown =
+          text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH)}\n(cut here)` : text;
+        return `error ${String(n + 1)} of ${String(test.errors.length)}: ${shown}`;
+      });
+      return [`${vitestId(test)} failed before it passed:`, ...texts].join('\n');
+    });
 }
 
 /**
