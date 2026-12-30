@@ -272,15 +272,15 @@ describe('what the map gives for the line', () => {
 
   it('is drawn again for each size of the box, also for one it had before', async () => {
     const { host, written } = await mount(viewOf(SHOPS), 1000, 1000);
-    const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
     const before = written();
     for (const [width, isSame] of [
       [700, false],
       [1000, true],
     ] as const) {
       host.style.setProperty('width', `${String(width)}px`);
-      await settled();
-      expect(written() === before, String(width)).toBe(isSame);
+      await vi.waitFor(() => {
+        expect(written() === before, String(width)).toBe(isSame);
+      });
     }
   });
 });
