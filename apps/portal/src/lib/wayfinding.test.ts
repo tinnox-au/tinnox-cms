@@ -262,6 +262,7 @@ describe('what a publish changes for visitors: the public part next against the 
     moved: [],
     areas: [],
     renamedAreas: [],
+    otherDoors: false,
     goneAreas: [],
     redrawnAreas: [],
     emptyLevels: [],
@@ -276,6 +277,26 @@ describe('what a publish changes for visitors: the public part next against the 
     // A place that a version hides is said elsewhere, as what it takes away.
     const hidden = set('places', 1, { audience: 'hidden' });
     expect(publicChange(yard(hidden), yard())).toEqual(NOTHING);
+  });
+
+  it('says that a known name leads to another door: another floor, or the name of another place', () => {
+    const doors = (
+      change: (cafe: Record<string, unknown>, library: Record<string, unknown>) => void,
+    ) => {
+      const map = inventedHall() as unknown as {
+        places: { features: { properties: Record<string, unknown> }[] };
+      };
+      change(map.places.features[1]!.properties, map.places.features[2]!.properties);
+      return publicChange(
+        checkStoredDocument(map).preview,
+        checkStoredDocument(inventedHall()).preview,
+      ).otherDoors;
+    };
+    expect(doors((cafe) => (cafe['name'] = 'Tea room'))).toBe(false);
+    expect(doors((cafe) => (cafe['level'] = '1'))).toBe(true);
+    expect(
+      doors((cafe, library) => ([cafe['name'], library['name']] = [library['name'], cafe['name']])),
+    ).toBe(true);
   });
 
   it('names a room that visitors no longer see, by the name they know, hidden or removed', () => {

@@ -27,11 +27,20 @@ const CONNECTOR_WORDS: { readonly [K in WayfindingConnectorKind]: string } = {
 export const listed = (words: readonly string[]): string =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`;
 
-/** How far apart two points are, squared and in degrees of latitude: only to compare with another. */
-const apart = (a: Point | undefined, b: Point | undefined): number =>
-  a === undefined || b === undefined
-    ? Infinity
-    : ((a[0] - b[0]) * Math.cos((a[1] * Math.PI) / 180)) ** 2 + (a[1] - b[1]) ** 2;
+/** The key of a way: its reference, or its level and line where it has none, as a path may. */
+export function wayKey({ geometry, properties }: Path | Connector): string {
+  const level = 'level' in properties ? properties.level : null;
+  return properties.ref === null
+    ? `line ${JSON.stringify([level, geometry.coordinates])}`
+    : `ref ${wayfindingRefKey(properties.ref)}`;
+}
+
+/** How far other points are from `at`, squared and in degrees: only to compare with each other. */
+const from = (at: Point) => {
+  const east = Math.cos((at[1] * Math.PI) / 180);
+  return (other: Point): number => ((other[0] - at[0]) * east) ** 2 + (other[1] - at[1]) ** 2;
+};
+const ends = (line: readonly Point[]) => [line[0] ?? [0, 0], line.at(-1) ?? [0, 0]] as const;
 
 /** How the ways of `map` are called: by their own name, and by the places nearest to their ends. */
 export function wayNames(map: WayMap) {
@@ -50,23 +59,18 @@ export function wayNames(map: WayMap) {
     placesOn.set(properties.level, list);
   }
   /** The place of the level nearest to a point, or null where the level has none. */
-  const nearestPlace = (level: string, at: Point | undefined) => {
+  const nearestPlace = (level: string, at: Point) => {
+    const away = from(at);
     let best: { name: string; at: Point } | null = null;
     let least = Infinity;
     for (const place of placesOn.get(level) ?? []) {
-      const away = apart(place.at, at);
-      if (away < least) [best, least] = [place, away];
+      const distance = away(place.at);
+      if (distance < least) [best, least] = [place, distance];
     }
     return best;
   };
-  const nearest = (level: string, at: Point | undefined) => nearestPlace(level, at)?.name ?? null;
-  /** Where a line leads: ", towards Cafe", or ", away from Cafe" when it only leaves that place. */
-  const leads = (level: string, line: readonly Point[]): string => {
-    const place = nearestPlace(level, line.at(-1));
-    if (place === null) return '';
-    const nearer = apart(place.at, line.at(-1)) < apart(place.at, line[0]);
-    return `, ${nearer ? 'towards' : 'away from'} ${place.name}`;
-  };
+  const nearest = (level: string, at: Point | undefined) =>
+    at === undefined ? null : (nearestPlace(level, at)?.name ?? null);
   const connector = ({ geometry, properties }: Connector): string => {
     const word = CONNECTOR_WORDS[properties.kind];
     const where = listed([...properties.levels].sort(byLevel).map(levelName));
@@ -85,7 +89,27 @@ export function wayNames(map: WayMap) {
           : `between ${from} and ${to}`;
     return `${name ?? 'Path'}${between === '' ? '' : `${name === null ? '' : ','} ${between}`} (${levelName(level)})`;
   };
-  return { levels, byLevel, levelName, leads, connector, path };
+  const pathLeads = ({ geometry, properties: { level, oneway } }: Path): string => {
+    if (oneway === 'no') return 'both ways';
+    const [start, end] = ends(geometry.coordinates);
+    const place = nearestPlace(level, end);
+    const away = from(place?.at ?? end);
+    // The place nearest to the far end may be the one the walk leaves.
+    const where =
+      place === null ? '' : `, ${away(end) < away(start) ? 'towards' : 'away from'} ${place.name}`;
+    return `one way${oneway === 'vehicles' ? ' for vehicles' : ''}${where}`;
+  };
+  const connectorLeads = ({ geometry, properties }: Connector): string => {
+    if (properties.direction === 'both') return 'both ways';
+    const at = properties.direction === 'forward' ? -1 : 0;
+    const level = properties.levels.at(at) ?? '';
+    const name = levelName(level);
+    // Two buildings may each have a "Ground".
+    const alike = properties.levels.filter((one) => levelName(one) === name).length > 1;
+    const near = alike ? nearest(level, geometry.coordinates.at(at)) : null;
+    return `one way, to ${name}${near === null ? '' : ` near ${near}`}`;
+  };
+  return { levels, byLevel, levelName, connector, path, pathLeads, connectorLeads };
 }
 
 /** One way in a list, by a key that no other way of the list has. */
@@ -110,10 +134,7 @@ const MODES = {
 };
 
 /** What every way has that can change, for a walk and for a connector alike. */
-const alike = (
-  next: Path['properties'] | Connector['properties'],
-  was: Path['properties'] | Connector['properties'],
-): string[] => [
+const alike = (next: (Path | Connector)['properties'], was: (Path | Connector)['properties']) => [
   ...(next.step_free === was.step_free
     ? []
     : [next.step_free ? 'now step-free' : 'no longer step-free']),
@@ -130,106 +151,108 @@ const alike = (
       ]),
 ];
 
+/** The ways of one layer: those of `next`, those of `now`, and how each side says them. */
+interface Layer<W> {
+  readonly ways: readonly [readonly W[], readonly W[]];
+  readonly name: readonly [(way: W) => string, (way: W) => string];
+  readonly leads: readonly [(way: W) => string, (way: W) => string];
+  /** The references whose line is the same on both. */
+  readonly unmoved: readonly string[];
+  readonly turned: (way: W, was: W) => boolean;
+  readonly says: (way: W, was: W) => readonly string[];
+}
+
+function layerChange<W extends Path | Connector>(layer: Layer<W>): WaysChange {
+  const { ways, name, leads, unmoved, turned, says } = layer;
+  // No two paths follow one line on one level: the checker refuses that map.
+  const [after, was] = ways.map((list) => new Map(list.map((way) => [wayKey(way), way]))) as [
+    Map<string, W>,
+    Map<string, W>,
+  ];
+  const still = new Set(unmoved.map((ref) => `ref ${ref}`));
+  const whole = (way: W, side: 0 | 1): string => {
+    const leading = leads[side](way);
+    const facts = [
+      ...(leading === 'both ways' ? [] : [leading]),
+      ...(way.properties.step_free ? [] : ['not step-free']),
+    ];
+    return `${name[side](way)}${facts.length === 0 ? '' : `: ${facts.join(', ')}`}`;
+  };
+  return {
+    added: [...after].flatMap(([key, way]) =>
+      was.has(key) ? [] : [{ key, label: whole(way, 0) }],
+    ),
+    gone: [...was].flatMap(([key, way]) => (after.has(key) ? [] : [{ key, label: whole(way, 1) }])),
+    changed: [...after].flatMap(([key, way]) => {
+      const old = was.get(key);
+      if (old === undefined) return [];
+      const moved = way.properties.ref !== null && !still.has(key);
+      const leading = leads[0](way);
+      const said = [
+        ...(moved ? ['drawn differently'] : []),
+        ...says(way, old),
+        // Of a one-way line drawn anew it is always said: which end was which cannot be told.
+        ...(turned(way, old) || (moved && leading !== 'both ways') ? [`now ${leading}`] : []),
+        ...alike(way.properties, old.properties),
+      ];
+      return said.length === 0 ? [] : [{ key, label: `${name[1](old)}: ${said.join(', ')}` }];
+    }),
+  };
+}
+
 /**
  * What of the public part `now` a publish of `next` changes, connectors first. A way is the same
- * one by its reference; a path without one by its level and line, as `publicChange` counts it.
- * A line within the comparison's tolerance (`wayfindingSameWays`) is drawn the same.
+ * one by its key. A line within the comparison's tolerance (`wayfindingSameWays`) is drawn the
+ * same.
  */
 export function waysChange(next: WayMap, now: WayMap): WaysChange {
   const [names, before] = [wayNames(next), wayNames(now)];
   const same = wayfindingSameWays(next, now);
-  const lines = <W extends Path | Connector>(
-    layer: 'path' | 'connector',
-    [ways, seen]: readonly [readonly W[], readonly W[]],
-    [name, wasName]: readonly [(way: W) => string, (way: W) => string],
-    unmoved: readonly string[],
-    says: (way: W, was: W) => string[],
-  ): WaysChange => {
-    // No two paths follow one line on one level: the checker refuses that map.
-    const keyed = (list: readonly W[]) =>
-      new Map(
-        list.map((way) => {
-          const { ref } = way.properties;
-          const on = 'level' in way.properties ? way.properties.level : null;
-          return [
-            ref === null
-              ? `${layer} line ${JSON.stringify([on, way.geometry.coordinates])}`
-              : `${layer} ref ${wayfindingRefKey(ref)}`,
-            way,
-          ] as const;
-        }),
-      );
-    const [after, was] = [keyed(ways), keyed(seen)];
-    const still = new Set(unmoved);
-    return {
-      added: [...after].flatMap(([key, way]) => (was.has(key) ? [] : [{ key, label: name(way) }])),
-      gone: [...was].flatMap(([key, way]) =>
-        after.has(key) ? [] : [{ key, label: wasName(way) }],
-      ),
-      changed: [...after].flatMap(([key, way]) => {
-        const old = was.get(key);
-        if (old === undefined) return [];
-        const { ref } = way.properties;
-        const moved = ref !== null && !still.has(wayfindingRefKey(ref));
-        const said = [
-          ...(moved ? ['drawn differently'] : []),
-          ...says(way, old),
-          ...alike(way.properties, old.properties),
-        ];
-        return said.length === 0 ? [] : [{ key, label: `${wasName(old)}: ${said.join(', ')}` }];
-      }),
-    };
-  };
-
-  const pathSays = ({ geometry, properties }: Path, was: Path) => {
-    const { oneway, level } = properties;
-    const line = geometry.coordinates;
-    const old = was.geometry.coordinates;
-    const turned = apart(line[0], old[0]) > apart(line[0], old.at(-1));
-    const floor = level === was.properties.level ? [] : [`now on ${names.levelName(level)}`];
-    if (oneway === was.properties.oneway && (oneway === 'no' || !turned)) return floor;
-    if (oneway === 'no') return [...floor, 'now both ways'];
-    return [
-      ...floor,
-      `now one way${oneway === 'vehicles' ? ' for vehicles' : ''}${names.leads(level, line)}`,
-    ];
-  };
   /** The level a one-way connector leads to, or null when it goes both ways. */
-  const leadsTo = ({ direction, levels }: Connector['properties']) =>
-    direction === 'both' ? null : (levels.at(direction === 'forward' ? -1 : 0) ?? null);
-  const connectorSays = ({ properties }: Connector, was: Connector) => {
-    const to = leadsTo(properties);
-    const serves = (levels: readonly string[]) => JSON.stringify([...levels].sort());
-    const word = CONNECTOR_WORDS[properties.kind].toLowerCase();
-    return [
-      ...(properties.kind === was.properties.kind
-        ? []
-        : [`now ${word === 'stairs' ? '' : word === 'escalator' ? 'an ' : 'a '}${word}`]),
-      ...(serves(properties.levels) === serves(was.properties.levels)
-        ? []
-        : [
-            `now between ${listed([...properties.levels].sort(names.byLevel).map(names.levelName))}`,
-          ]),
-      ...(to === leadsTo(was.properties)
-        ? []
-        : [to === null ? 'now both ways' : `now one way, to ${names.levelName(to)}`]),
-    ];
-  };
+  const leadsTo = ({ properties: { direction, levels } }: Connector) =>
+    direction === 'both'
+      ? null
+      : wayfindingRefKey(levels.at(direction === 'forward' ? -1 : 0) ?? '');
+  /** The floors a connector joins: another floor, or another name for one that it joins now. */
+  const floors = ({ properties }: Connector, { byLevel, levelName }: typeof names) =>
+    listed([...properties.levels].sort(byLevel).map(levelName));
+  const joins = ({ properties }: Connector) =>
+    JSON.stringify(properties.levels.map(wayfindingRefKey).sort());
 
-  const connectors = lines(
-    'connector',
-    [next.connectors.features, now.connectors.features],
-    [names.connector, before.connector],
-    same.connectors,
-    connectorSays,
-  );
-  const paths = lines(
-    'path',
-    [next.paths.features, now.paths.features],
-    [names.path, before.path],
-    same.paths,
-    pathSays,
-  );
+  const connectors = layerChange<Connector>({
+    ways: [next.connectors.features, now.connectors.features],
+    name: [names.connector, before.connector],
+    leads: [names.connectorLeads, before.connectorLeads],
+    unmoved: same.connectors,
+    turned: (way, was) => leadsTo(way) !== leadsTo(was),
+    says: (way, was) => {
+      const word = CONNECTOR_WORDS[way.properties.kind].toLowerCase();
+      return [
+        ...(way.properties.kind === was.properties.kind
+          ? []
+          : [`now ${word === 'stairs' ? '' : word === 'escalator' ? 'an ' : 'a '}${word}`]),
+        ...(joins(way) === joins(was) && floors(way, names) === floors(was, before)
+          ? []
+          : [`now between ${floors(way, names)}`]),
+      ];
+    },
+  });
+  const paths = layerChange<Path>({
+    ways: [next.paths.features, now.paths.features],
+    name: [names.path, before.path],
+    leads: [names.pathLeads, before.pathLeads],
+    unmoved: same.paths,
+    turned: ({ geometry, properties: { oneway } }, was) => {
+      if (oneway !== was.properties.oneway) return true;
+      const [start, end] = ends(was.geometry.coordinates);
+      const away = from(ends(geometry.coordinates)[0]);
+      return oneway !== 'no' && away(start) > away(end);
+    },
+    says: ({ properties: { level } }, was) =>
+      wayfindingRefKey(level) === wayfindingRefKey(was.properties.level)
+        ? []
+        : [`now on ${names.levelName(level)}`],
+  });
   return {
     added: [...connectors.added, ...paths.added],
     gone: [...connectors.gone, ...paths.gone],

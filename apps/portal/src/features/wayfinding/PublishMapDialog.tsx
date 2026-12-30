@@ -103,6 +103,7 @@ interface ConfirmDraft {
 const NO_CHANGE: PublicChange = {
   places: [],
   renamed: [],
+  otherDoors: false,
   reused: [],
   moved: [],
   areas: [],
@@ -151,11 +152,9 @@ function ChangeList({
   lead,
   testId,
 }: {
-  readonly items: readonly {
-    readonly key?: string;
-    readonly ref?: string;
-    readonly label: string;
-  }[];
+  readonly items: readonly ({ readonly label: string } & (
+    { readonly key: string } | { readonly ref: string }
+  ))[];
   readonly lead?: string;
   readonly testId: string;
 }) {
@@ -164,8 +163,8 @@ function ChangeList({
     <>
       {lead !== undefined && <p>{lead}</p>}
       <ul data-testid={testId}>
-        {items.map(({ key, ref, label }) => (
-          <li key={key ?? ref}>{label}</li>
+        {items.map((item) => (
+          <li key={'key' in item ? item.key : item.ref}>{item.label}</li>
         ))}
       </ul>
     </>
@@ -302,6 +301,7 @@ export function PublishMapDialog({
   const { added: newWays, gone: goneWays, changed: otherWays } = changedWays;
   const asksWalked =
     known === null ||
+    change.otherDoors ||
     [newWays, goneWays, otherWays, change.places, moved].some((list) => list.length > 0);
   // What visitors see now and get otherwise: other words, another use, another position, a step.
   const alteredCount =

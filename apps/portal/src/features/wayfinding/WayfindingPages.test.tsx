@@ -1230,7 +1230,7 @@ describe('import and publish', () => {
     await expect.element(unread.getByTestId('wayfinding-publish-walked')).not.toBeChecked();
   });
 
-  it('does not ask whether ways were walked when none changes, and does for a new place', async () => {
+  it('asks whether ways were walked for one that comes and a place that comes or moves, not when none does', async () => {
     serve();
     const screen = await openMap('admin');
     await screen.getByTestId('wayfinding-version-publish').click();
@@ -1248,6 +1248,45 @@ describe('import and publish', () => {
     await more.getByTestId('wayfinding-version-publish').click();
     await expect.element(more.getByTestId('wayfinding-publish-walked')).toBeEnabled();
     expect(more.getByTestId('wayfinding-publish-new-ways').query()).toBeNull();
+    await more.unmount();
+
+    // Nor to where a place stands now that is moved, by 50 m here.
+    type Placed = { places: { features: { geometry: { coordinates: number[] } }[] } };
+    const moved = inventedMap() as unknown as Placed;
+    moved.places.features[0]!.geometry.coordinates[1]! += 0.00045;
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? inventedMap() : moved),
+    );
+    const other = await openMap('admin');
+    await other.getByTestId('wayfinding-version-publish').click();
+    await expect.element(other.getByTestId('wayfinding-publish-moved')).toBeVisible();
+    await expect.element(other.getByTestId('wayfinding-publish-walked')).toBeEnabled();
+    await other.unmount();
+
+    // Nor to another floor, though the place stays at the same spot of the plan.
+    const upstairs = inventedHall() as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+    };
+    upstairs.places.features[1]!.properties['level'] = '1';
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? upstairs : inventedHall()),
+    );
+    const floor = await openMap('admin');
+    await floor.getByTestId('wayfinding-version-publish').click();
+    await expect.element(floor.getByTestId('wayfinding-publish-walked')).toBeEnabled();
+    expect(floor.getByTestId('wayfinding-publish-moved').query()).toBeNull();
+    await floor.unmount();
+
+    // A way that only comes is named, and asked about.
+    const fewer = inventedHall() as unknown as { paths: { features: unknown[] } };
+    fewer.paths.features.splice(2, 1);
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? inventedHall() : fewer),
+    );
+    const comes = await openMap('admin');
+    await comes.getByTestId('wayfinding-version-publish').click();
+    await shows(comes.getByTestId('wayfinding-publish-new-ways'), 'Path near Cafe (Ground)');
+    await expect.element(comes.getByTestId('wayfinding-publish-walked')).toBeEnabled();
   });
 
   it('warns of a draft older than what visitors see, and of no other version', async () => {
@@ -1263,6 +1302,13 @@ describe('import and publish', () => {
     await usual.getByTestId('wayfinding-version-publish').click();
     await expect.element(usual.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
     expect(usual.getByText(OLDER).query()).toBeNull();
+    await usual.unmount();
+    // An earlier version that is published again is older on purpose, and its title says so.
+    serve(MAP, [newer, { ...DRAFT, status: 'earlier', publishedAt: '2026-12-10T01:00:00.000Z' }]);
+    const again = await openMap('admin');
+    await again.getByTestId('wayfinding-version-publish-again').click();
+    await expect.element(again.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+    expect(again.getByText(OLDER).query()).toBeNull();
   });
 
   it('says at an import how many paths have no reference, hidden ones too, and nothing when all have one', async () => {

@@ -46,6 +46,7 @@ import {
 } from '@tinnox/domain';
 import { countLabel } from './listView.ts';
 import { fromGeojson, isMapGeojson, LAYER_MEMBER_BYTES } from './wayfindingGeojson.ts';
+import { wayKey } from './wayfindingWays.ts';
 import type { z } from 'zod';
 
 // ------------------------------------------------------------------------------------ words
@@ -229,6 +230,8 @@ export interface PublicChange {
   readonly places: readonly PublicPlace[];
   /** The places they see now that get another name, code or level. */
   readonly renamed: readonly Relabelled[];
+  /** Whether a name they know leads to another door: on another level, or that of another place. */
+  readonly otherDoors: boolean;
   /** The places they see now that get another use: a kiosk that becomes a defibrillator. */
   readonly reused: readonly {
     readonly ref: string;
@@ -273,21 +276,14 @@ const PLACE_MOVED_M = 1;
  * known by its level and its line.
  */
 export function publicChange(next: PublicPreview, now: PublicPreview | null): PublicChange {
-  type Feature = {
-    readonly geometry: { readonly coordinates: unknown };
-    readonly properties: { readonly ref: string | null; readonly step_free: boolean };
+  type Way = Parameters<typeof wayKey>[0];
+  const fresh = (layer: readonly Way[], seen: readonly Way[] = []): number => {
+    const shown = new Set(seen.map(wayKey));
+    return layer.filter((one) => !shown.has(wayKey(one))).length;
   };
-  const keyOf = ({ geometry, properties }: Feature): string =>
-    properties.ref === null
-      ? `line ${JSON.stringify(['level' in properties ? properties.level : null, geometry.coordinates])}`
-      : `ref ${wayfindingRefKey(properties.ref)}`;
-  const fresh = (layer: readonly Feature[], seen: readonly Feature[] = []): number => {
-    const shown = new Set(seen.map(keyOf));
-    return layer.filter((one) => !shown.has(keyOf(one))).length;
-  };
-  const stepped = (layer: readonly Feature[], seen: readonly Feature[] = []): number => {
-    const stepFree = new Set(seen.filter((one) => one.properties.step_free).map(keyOf));
-    return layer.filter((one) => !one.properties.step_free && stepFree.has(keyOf(one))).length;
+  const stepped = (layer: readonly Way[], seen: readonly Way[] = []): number => {
+    const stepFree = new Set(seen.filter((one) => one.properties.step_free).map(wayKey));
+    return layer.filter((one) => !one.properties.step_free && stepFree.has(wayKey(one))).length;
   };
   const areaLabels = (part: PublicPreview['part']) => {
     const levels = new Map(
@@ -344,7 +340,16 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
       ({ properties }) => properties.level,
     ),
   );
+  const seenNames = new Set((now?.places ?? []).map(({ name }) => name));
   return {
+    otherDoors: next.places.some(({ ref, name, levelRef }) => {
+      const was = seenPlaces.get(wayfindingRefKey(ref));
+      return (
+        was !== undefined &&
+        (wayfindingRefKey(was.levelRef) !== wayfindingRefKey(levelRef) ||
+          (was.name !== name && seenNames.has(name)))
+      );
+    }),
     places: next.places.filter((place) => !seenPlaces.has(wayfindingRefKey(place.ref))),
     renamed: next.places.flatMap((place) => {
       const was = seenPlaces.get(wayfindingRefKey(place.ref));
