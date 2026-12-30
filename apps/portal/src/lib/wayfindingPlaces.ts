@@ -599,18 +599,13 @@ const showsPlace = (edit: WayfindingPlaceEdit) => edit.edit === 'audience' && ed
 export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): RoomsShown {
   const { checked } = opened.check;
   // Only a place that is shown again brings its room back: most drafts are not worked out here.
-  const shows = new Set(edits.filter(showsPlace).map(({ ref }) => wayfindingRefKey(ref)));
-  if (shows.size === 0) return new Map();
+  if (!edits.some(showsPlace)) return new Map();
   const result = applyWayfindingPlaceEdits(checked, pendingEdits(placeRows(checked.map), edits));
   const refused = new Set(
     result.ok ? [] : result.refusals.map(({ ref }) => wayfindingRefKey(ref ?? '')),
   );
-  const kept = [...accepted].filter(([, { place }]) => {
-    const key = wayfindingRefKey(place);
-    return refused.has(key) && shows.has(key);
-  });
   const rows = editedRows(checked.map, edits);
-  const found = result.rooms.flatMap((one): [string, RoomShown][] => {
+  const rooms = result.rooms.flatMap((one): [string, RoomShown][] => {
     const { ref, name: its } = one.place.properties;
     if (one.does !== 'shown') return [];
     const { properties, geometry } = one.room;
@@ -644,7 +639,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
       ],
     ];
   });
-  return new Map([...kept, ...found]);
+  return new Map(rooms);
 }
 
 /**
