@@ -1381,6 +1381,7 @@ from: CMS-206
 
 **Notes**
 - 30 Dec: Outsourced, branch outsource/cms-230-read-aloud. Only on a press, only voices the browser says are on the phone, no voice for Vehicle, no change of the privacy text.
+- 30 Dec: Michael: 'Yes, Android too'. The page cannot tell whether an Android voice uses the internet, so the privacy text gets one new line saying it may. This replaces 'no change of the privacy text' in the note before. A lawyer still has to read that text.
 
 ### CMS-231
 from: CMS-206
