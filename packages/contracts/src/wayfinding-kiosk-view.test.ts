@@ -129,6 +129,32 @@ describe('the kiosk’s view', () => {
     }
   });
 
+  it('says what closures changed: the route, or which place is the nearest of a kind', () => {
+    const closed = { name: { map: 'Gym' }, level: { map: 'Ground' }, stepFree: false };
+    for (const view of [
+      { ...route, changed: true },
+      { ...route, changed: true, nearest: { kind: 'aed', closed } },
+      { ...route, route: null, avoidSteps: null, nearest: { kind: 'first_aid' } },
+      // "Avoid steps" stays on, and can be switched off, with no step-free way left.
+      {
+        ...route,
+        route: null,
+        avoidSteps: { on: true, action: { kind: 'avoid_steps', on: false }, times: null },
+      },
+    ]) {
+      expect(WayfindingKioskViewSchema.parse(view)).toEqual(view);
+    }
+    for (const bad of [
+      { ...route, changed: false },
+      { ...route, nearest: { kind: 'assembly_point' } },
+      { ...route, nearest: { kind: 'aed', closed: { ...closed, name: 'Gym' } } },
+      { ...route, nearest: { kind: 'aed', closed: { ...closed, ref: 'gym' } } },
+      { ...find, changed: true },
+    ]) {
+      expect(WayfindingKioskViewSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it('takes no bare string where the map’s text goes, and no field it does not name', () => {
     const { list } = find;
     if (list.of !== 'places') throw new Error('the example lists places');

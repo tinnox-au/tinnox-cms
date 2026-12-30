@@ -195,8 +195,9 @@ const restViewSchema = z
   .object({
     screen: z.literal('rest'),
     /**
-     * The resting view of phase 3: the map, its directory and the link's code. The same object in
-     * every view of one kiosk, so the drawing may tell by identity that the map has not changed.
+     * The resting view of phase 3: the map, its directory and the link's code. A session's `map` is
+     * the same object in every view, so the drawing may tell by identity that the map has not
+     * changed. This one is that object too until closures change the directory.
      */
     map: screenMapSchema,
     /** What a touch anywhere in the map item's box sends. */
@@ -276,17 +277,43 @@ const routeViewSchema = z
         levelRef: WayfindingRefSchema,
       })
       .strict(),
-    /** Null when no route reaches it: "There is no route to this place from here." */
+    /**
+     * Null when no route reaches it: "There is no route to this place from here." With
+     * `avoidSteps.on`, only no step-free route: the visitor may switch that off.
+     */
     route: routeSchema.nullable(),
+    /**
+     * Something on the way that was shown has been closed, and `route` is another: "This route has
+     * changed. A path on it is closed." It goes at the next touch of a control that changes the
+     * visit.
+     */
+    changed: z.literal(true).optional(),
+    /**
+     * The nearest of a kind was asked for, and closures have changed which one that is. With
+     * `closed`, the route leads to the next, and `closed` is the nearest with nothing closed: on
+     * foot or, with `stepFree`, without steps. Without it, none of the kind can be reached, not
+     * even by steps, and `route` is null. Never there for a place chosen by its name.
+     */
+    nearest: z
+      .object({
+        kind: z.enum(WAYFINDING_NEAREST_KINDS),
+        closed: z
+          .object({ name: mapTextSchema, level: mapTextSchema, stepFree: z.boolean() })
+          .strict()
+          .optional(),
+      })
+      .strict()
+      .optional(),
     /** Null with no route at all: the control is then left out. */
     avoidSteps: z
       .object({
         on: z.boolean(),
-        /** Null when there is no step-free route, which the screen then says; `on` is false. */
+        /** Null when `on` is false and there is no step-free route, which the screen then says. */
         action: avoidStepsSchema.nullable(),
         /**
          * The nearest of a kind was asked for, and the nearest without steps is another place:
-         * the control goes to it, or, when `on`, `to` is it.
+         * the control goes to it, or, when `on`, `to` is it. Left out when `on` and `nearest.closed`
+         * says more.
          */
         other: z.literal(true).optional(),
         /** Both times, when avoiding steps takes at least two minutes longer; else null. */
