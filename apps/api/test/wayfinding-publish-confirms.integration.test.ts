@@ -19,10 +19,11 @@ import {
   FRONT,
   hall,
   LIBRARY,
+  pathV2,
+  placeV2,
   POOL,
   SHOP,
-} from '../../../packages/domain/src/wayfinding-publish-review.test-support.ts';
-import { pathV2, placeV2 } from '../../../packages/domain/src/wayfinding-v2.test-support.ts';
+} from '@tinnox/domain/testing';
 import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import {
   asMigratorIn,

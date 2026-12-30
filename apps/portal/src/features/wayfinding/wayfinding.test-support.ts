@@ -198,6 +198,66 @@ export function inventedHall(): { format: 2; [layer: string]: unknown } {
   };
 }
 
+interface PoolHall {
+  /** Its paths to leave out, or to have with steps. */
+  readonly without?: readonly string[];
+  readonly steps?: readonly string[];
+  /** So many short walks more on the ground, each with a reference. */
+  readonly stubs?: number;
+}
+
+/**
+ * The hall with a defibrillator, "Pool", past the cafe, and a second and longer way, west-b,
+ * beside the first part of the way there.
+ */
+export function hallWithPool({ without = [], steps = [], stubs = 0 }: PoolHall = {}) {
+  const map = inventedHall();
+  const places = map['places'] as { features: Record<string, unknown>[] };
+  const paths = map['paths'] as {
+    features: { geometry: unknown; properties: Record<string, unknown> }[];
+  };
+  places.features.push({
+    ...places.features[0],
+    geometry: { type: 'Point', coordinates: [135.0005, -30.00001] },
+    properties: {
+      ref: 'pool',
+      level: 'G',
+      kind: 'aed',
+      name: 'Pool',
+      code: null,
+      audience: 'public',
+    },
+  });
+  const [west] = paths.features;
+  if (west === undefined) throw new Error('the hall has a path');
+  const line = (ref: string, coordinates: number[][]) => ({
+    ...west,
+    geometry: { type: 'LineString', coordinates },
+    properties: { ...west.properties, ref },
+  });
+  paths.features.push(
+    line('west-b', [
+      [135, -30],
+      [135.0001, -29.9999],
+      [135.0002, -30],
+    ]),
+    ...Array.from({ length: stubs }, (_, n) =>
+      line(`stub-${String(n)}`, [
+        [135.0007, -30.0001 - n * 0.00003],
+        [135.0009, -30.0001 - n * 0.00003],
+      ]),
+    ),
+  );
+  paths.features = paths.features
+    .filter(({ properties }) => !without.includes(String(properties['ref'])))
+    .map((path) =>
+      steps.includes(String(path.properties['ref']))
+        ? { ...path, properties: { ...path.properties, step_free: false } }
+        : path,
+    );
+  return map;
+}
+
 export function wayfindingClosure(
   n: number,
   overrides: Partial<WayfindingClosureDto> = {},

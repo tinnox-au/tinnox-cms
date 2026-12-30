@@ -29,7 +29,7 @@ import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import { cspViolations, watchCspViolations } from './support/portal.ts';
 import { API_URL, MAP_URL, PORTAL_URL } from './support/stack.ts';
 import { FIRST_ORG_ID } from './support/web-fixtures.ts';
-import { inventedMap } from './support/wayfinding.ts';
+import { inventedMap, tickNamed } from './support/wayfinding.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -122,6 +122,7 @@ test('an Admin publishes the draft after seeing what visitors will see and confi
   await expect(dialog.getByText(PUBLIC_TITLE)).toBeVisible();
   const submit = dialog.getByTestId('wayfinding-publish-submit');
   await expect(submit).toHaveAttribute('aria-disabled', 'true');
+  await tickNamed(dialog);
   await dialog.getByTestId('wayfinding-publish-walked').click();
   await dialog.getByText(CONFIRMATION).click();
   await submit.click();

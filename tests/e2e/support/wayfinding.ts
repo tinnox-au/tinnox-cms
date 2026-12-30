@@ -4,7 +4,7 @@
  * specs that only need one to exist.
  */
 import { wayfindingConfirms } from '../../support/wayfinding-confirms.ts';
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import type { OperatorApi } from './operator.ts';
 
 /** An invented format 2 map: two public places on a public path, a hidden room on a hidden one. */
@@ -73,6 +73,13 @@ export function inventedMap(): unknown {
     paths: fc([path(135, 135.0003, 'public'), path(135.0003, 135.0006, 'hidden')]),
     connectors: fc([]),
   };
+}
+
+/** Ticks all that a first publish asks by name (DEC-63): every walk and lift free of steps. */
+export async function tickNamed(dialog: Locator): Promise<void> {
+  const named = dialog.getByTestId('wayfinding-publish-confirms');
+  await expect(named).toBeVisible();
+  for (const box of await named.getByRole('checkbox').all()) await box.check();
 }
 
 /**

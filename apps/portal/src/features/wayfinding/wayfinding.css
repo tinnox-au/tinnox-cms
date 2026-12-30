@@ -569,6 +569,21 @@
   stroke-width: 6;
 }
 
+/* A walk to confirm at a publish: thicker, with a number that is also in the list. */
+.tx-wf-closure-picture__path--asked {
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+
+.tx-wf-closure-picture__number {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 4;
+  paint-order: stroke;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* A wide invisible stroke over each line, so a finger or a mouse can hit it. */
 .tx-wf-closure-picture__reach {
   stroke: transparent;

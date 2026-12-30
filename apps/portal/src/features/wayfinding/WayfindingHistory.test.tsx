@@ -272,6 +272,14 @@ describe('publishing an earlier version again', () => {
       replacesVersionId: NOW.id,
       confirmation: 'public_and_safe_1',
       again: { publishedAt: FIRST.publishedAt },
+      confirms: {
+        compared: { versionId: NOW.id, publishedAt: NOW.publishedAt },
+        walks: [],
+        walksWithoutRef: 0,
+        connectors: [],
+        emergency: [],
+        closedOff: [],
+      },
     });
   });
 
@@ -421,6 +429,7 @@ describe('publishing an earlier version again', () => {
           <PublishMapDialog
             map={{ ...MAP, publishedVersionId }}
             nowPublishedAt={NOW.publishedAt}
+            lastSeen={{ versionId: NOW.id, publishedAt: NOW.publishedAt }}
             target={TARGET}
             links={[]}
             zone="Australia/Sydney"
@@ -527,6 +536,7 @@ describe('publishing an earlier version again', () => {
             <PublishMapDialog
               map={{ ...MAP, publishedVersionId: FIRST.id }}
               nowPublishedAt={nowPublishedAt}
+              lastSeen={null}
               target={TARGET}
               links={[]}
               zone="Australia/Sydney"

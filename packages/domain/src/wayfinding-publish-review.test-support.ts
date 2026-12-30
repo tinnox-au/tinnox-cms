@@ -11,6 +11,8 @@ import {
   type Metres,
 } from './wayfinding-v2.test-support.ts';
 
+export { pathV2, placeV2 };
+
 // An invented hall. From the front door a hall runs east to a fork; two ways go on from there to
 // the pool, 'direct' and 'round', and a lift and stairs at the fork go up to the library.
 //
