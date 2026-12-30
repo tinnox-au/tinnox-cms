@@ -90,7 +90,7 @@ interface Destination {
 
 /** One way to the destination, as the screen shows it. */
 interface Way extends WayfindingScreenWayParts {
-  /** Found without steps, on foot too: a phone must be asked for one (`code`). */
+  /** A phone must be asked for a way without steps (`code`), on foot too: `moved` renews it. */
   readonly stepFree: boolean;
   readonly minutes: number;
   readonly metres: number;

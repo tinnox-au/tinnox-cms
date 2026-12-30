@@ -114,7 +114,7 @@ function expectAddress(view: WayfindingKioskView, here: string, mayBeStepFree = 
   expect(from).toBe(here);
   expect(to).toBe(view.to.ref);
   expect(WayfindingRefSchema.safeParse(to).success).toBe(true);
-  // On foot too, once the way shown is one without steps: a phone must be asked the same.
+  // On foot too while something is closed, where the way without steps is the quicker one.
   if (view.avoidSteps?.on === true) expect(stepFree).toBeDefined();
   else if (!mayBeStepFree) expect(stepFree).toBeUndefined();
 }
@@ -543,7 +543,6 @@ describe('a visit while paths close and open, on any map', () => {
         let { kiosk } = made;
         let state: WayfindingKioskState = kiosk.rest;
         let closed: Closed = { paths: [], connectors: [] };
-        let wasClosed = false;
         let atMs = 0;
         /** The kind whose nearest was asked for, or null; and the place that was chosen. */
         let asked: { kind: WayfindingNearestKind | null; ref: string } | null = null;
@@ -618,9 +617,7 @@ describe('a visit while paths close and open, on any map', () => {
           const view = kiosk.view(state);
           const fits = WayfindingKioskViewSchema.safeParse(view);
           if (!fits.success) throw new Error(fits.error.message);
-          // A way chosen round a closure stays when that ends, and so does what a phone is asked.
-          wasClosed ||= isClosed(closed);
-          expectAddress(view, made.settings.hereRef, wasClosed);
+          expectAddress(view, made.settings.hereRef, isClosed(closed));
           expect(kiosk.step(state, { kind: 'act', action: { kind: 'done' }, atMs })).toBe(
             kiosk.rest,
           );

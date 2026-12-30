@@ -296,8 +296,10 @@ describe('the code of a way on foot', () => {
     at.closed('up', 'on');
     expect(at.route.route?.line).toBe(line);
     expect(at.route.code).toBe(`${LINK}&from=kiosk&to=landing&step-free=1`);
-    expect(at.closed('landing').route.code).toBe(`${LINK}&from=kiosk&to=landing`);
-    expect(at.route.route?.line).toBe(line);
+    for (const paths of [['landing'], []]) {
+      expect(at.closed(...paths).route.code).toBe(`${LINK}&from=kiosk&to=landing`);
+      expect(at.route.route?.line).toBe(line);
+    }
   });
 });
 

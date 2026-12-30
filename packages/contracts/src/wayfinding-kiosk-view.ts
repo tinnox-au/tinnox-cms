@@ -313,7 +313,10 @@ const routeViewSchema = z
     avoidSteps: z
       .object({
         on: z.boolean(),
-        /** Null when `on` is false and there is no step-free route, which the screen then says. */
+        /**
+         * Null when `on` is false and there is no step-free route, which the screen then says, but
+         * for `unsure`.
+         */
         action: avoidStepsSchema.nullable(),
         /**
          * The nearest of a kind was asked for, and no step-free route was found among the many
