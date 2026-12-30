@@ -465,19 +465,26 @@ function fitSteps(
   if (pages.length > 1) {
     page = Math.min(asked, pages.length - 1);
     const { previous, next } = found.stepsPage;
-    paging.replaceWith(
-      ui.pagingRow(
-        // Not back to pages whose sentences have all gone: they would show this one again.
-        previous === null || !pages.slice(0, page).some((each) => each.some(isShown))
-          ? null
-          : control('steps-previous', previous, { flex: 'none' }, ['Previous steps']),
-        '',
-        next === null || page === pages.length - 1
-          ? null
-          : control('steps-next', next, { flex: 'none' }, ['More steps']),
-        sizes.control,
-      ),
+    const more =
+      next === null || page === pages.length - 1
+        ? null
+        : control('steps-next', next, { flex: 'none' }, ['More steps']);
+    const row = ui.pagingRow(
+      // Not back to pages whose sentences have all gone: they would show this one again.
+      previous === null || !pages.slice(0, page).some((each) => each.some(isShown))
+        ? null
+        : control('steps-previous', previous, { flex: 'none' }, ['Previous steps']),
+      '',
+      more,
+      sizes.control,
     );
+    // Only sentences so far, which could be read as all there is. Beside "Previous steps" there
+    // may be no room for the longer words.
+    if (more !== null && !pages.slice(0, page + 1).some((each) => each.some(isStep))) {
+      more.textContent = 'Show the way';
+      ui.fitted(more, row, 'More steps');
+    }
+    paging.replaceWith(row);
   }
   cuts.set(found.line, { pages, told, given });
   steps.replaceChildren(

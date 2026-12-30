@@ -2426,6 +2426,66 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     }
   });
 
+  it.each(PANELS)(
+    'says "Show the way" where no step has shown yet, and "More steps" after, on $name',
+    async (panel) => {
+      await page.viewport(panel.width, panel.height);
+      for (const [face, font] of Object.entries(FONTS)) {
+        const m = await mount([restOf()], { panel, font });
+        const shown = new Set<string>();
+        for (const [name, view] of SAID) {
+          for (const notice of [...NOTICES, null]) {
+            const line = { ...LINE };
+            let begun = false;
+            for (let at = 0; at === 0 || has(m, 'steps-next'); at += 1) {
+              m.drawing.update({ ...view, ...onPage(at, line) }, notice);
+              begun ||= linesOf(m).some((each) => each.startsWith('Step'));
+              if (!has(m, 'steps-next')) continue;
+              const next = get(m, 'steps-next');
+              const row = next.parentElement!;
+              const isWhole = () => row.scrollWidth <= row.clientWidth;
+              expect(isWhole(), name).toBe(true);
+              const words = next.textContent;
+              shown.add(words);
+              if (!begun && words === 'More steps') {
+                // Only the wider face, and only where the longer words have no room.
+                expect([face, has(m, 'steps-previous')], name).toEqual(['DejaVu', true]);
+                next.textContent = 'Show the way';
+                expect(isWhole(), name).toBe(false);
+                continue;
+              }
+              expect(words, `${name}, ${String(notice)}, page ${String(at + 1)}`).toBe(
+                begun ? 'More steps' : 'Show the way',
+              );
+            }
+          }
+        }
+        expect(shown).toContain('More steps');
+        if (isLow(panel)) expect(shown).toContain('Show the way');
+        m.drawing.dispose();
+        m.host.remove();
+      }
+    },
+  );
+
+  it('keeps the place of a keyboard when "Show the way" becomes "More steps"', async () => {
+    const m = await mount([restOf()], { panel: panelOf(15.6, 1920, 'portrait') });
+    const line = { ...LINE };
+    const view = (at: number) => ({
+      ...pastTheNearest(false, { changed: true }),
+      ...onPage(at, line),
+    });
+    m.drawing.update(view(0), 'some_closed');
+    const next = get(m, 'steps-next');
+    expect(next.textContent).toBe('Show the way');
+    next.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(m.sent.at(-1)).toEqual(foundOf().stepsPage.next);
+    m.drawing.update(view(1), 'some_closed');
+    expect(document.activeElement).toBe(get(m, 'steps-next'));
+    expect(document.activeElement?.textContent).toBe('More steps');
+  });
+
   describe('on a way to a defibrillator, when the way to the nearest is closed', () => {
     /** As the engine writes them: the first of a way takes three or four lines of a low panel. */
     const REAL = [
