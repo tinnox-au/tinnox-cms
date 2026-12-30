@@ -1,7 +1,13 @@
-import type { WayfindingEmergencyNotice } from '@tinnox/domain';
+import {
+  deriveWayfindingPublicMap,
+  wayfindingPublishReview,
+  wayfindingReviewRefs,
+  type WayfindingEmergencyNotice,
+} from '@tinnox/domain';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { hallWithPool, wayfindingClosure } from '../features/wayfinding/wayfinding.test-support.ts';
-import { checkStoredDocument } from './wayfinding.ts';
+import { checkStoredDocument, passedCheck } from './wayfinding.ts';
 import { closedOffWords, emergencyWords, publishAsks } from './wayfindingConfirms.ts';
 
 const ZONE = 'Australia/Sydney';
@@ -126,4 +132,69 @@ describe('what a publish asks', () => {
     expect(asked('coming')[0]?.says[0]).toMatch(/^From 1 Jan 2020/);
     expect(asked('ended')).toEqual([]);
   });
+
+  // The server's own steps (apps/api/src/wayfinding-documents.ts and wayfinding-publish.ts), with
+  // its clock: what the window sends is what the server asks for, reference by reference.
+  it('is what the server asks for, on any two halls and with any closures', () => {
+    // Not 'upper': the checker refuses a level with no path.
+    const PATHS = ['west', 'west-b', 'east'];
+    const halls = fc.record({
+      without: fc.subarray(PATHS, { maxLength: 2 }),
+      steps: fc.subarray(PATHS),
+      stubs: fc.nat({ max: 2 }),
+    });
+    const closures = fc.array(
+      fc.record({
+        refs: fc.subarray(PATHS, { minLength: 1 }),
+        from: fc.integer({ min: -5, max: 5 }),
+        length: fc.integer({ min: 1, max: 6 }),
+      }),
+      { maxLength: 4 },
+    );
+    const publicPart = (hall: Parameters<typeof hallWithPool>[0]) =>
+      passedCheck(deriveWayfindingPublicMap(passedCheck(hallWithPool(hall)).checked)).checked;
+    const now = Date.parse('2027-01-01T00:00:00.000Z') + 1;
+    const day = (n: number) => now - 1 + n * 86_400_000;
+    let asked = 0;
+    let closedOff = 0;
+    fc.assert(
+      fc.property(halls, fc.option(halls), closures, (one, two, drawn) => {
+        const items = drawn.map(({ refs, from, length }, n) => ({
+          ...wayfindingClosure(n, { connectorRefs: [], pathRefs: refs }),
+          startsAt: new Date(day(from)).toISOString(),
+          endsAt: new Date(day(from + length)).toISOString(),
+          state:
+            day(from + length) <= now
+              ? ('ended' as const)
+              : day(from) <= now
+                ? ('current' as const)
+                : ('coming' as const),
+        }));
+        const next = publicPart(one);
+        const server = wayfindingReviewRefs(
+          next,
+          wayfindingPublishReview(
+            next,
+            two === null ? null : publicPart(two),
+            items
+              .filter(({ state }) => state !== 'ended')
+              .map(({ startsAt, endsAt, pathRefs, connectorRefs }) => ({
+                startsAt: Date.parse(startsAt),
+                endsAt: Date.parse(endsAt),
+                pathRefs,
+                connectorRefs,
+              })),
+            now,
+          ),
+        );
+        const portal = publishAsks(preview(one), two === null ? null : preview(two), items, ZONE);
+        expect(portal.refs).toEqual(server);
+        asked += server.walks.length + server.emergency.length;
+        closedOff += server.closedOff.length;
+      }),
+      { numRuns: 150 },
+    );
+    expect(asked).toBeGreaterThan(50);
+    expect(closedOff).toBeGreaterThan(10);
+  }, 60_000);
 });

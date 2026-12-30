@@ -12,18 +12,11 @@ import {
   WAYFINDING_PUBLISHES_PER_MINUTE,
   WayfindingVersionListResponseSchema,
   type WayfindingMapV2,
+  type WayfindingPlaceKindV2,
   type WayfindingPublishConfirms,
 } from '@tinnox/contracts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import {
-  FRONT,
-  hall,
-  LIBRARY,
-  pathV2,
-  placeV2,
-  POOL,
-  SHOP,
-} from '@tinnox/domain/testing';
+import { FRONT, hall, LIBRARY, pathV2, placeV2, POOL, SHOP } from '@tinnox/domain/testing';
 import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import {
   asMigratorIn,
@@ -254,6 +247,110 @@ describe('emergency places', () => {
     const versionId = await importOf(map);
     await refusedFor(await send(versionId, null), 'step_free_unconfirmed');
     expect((await send(versionId, null, { confirms: wayfindingConfirms(map) })).status).toBe(200);
+  });
+});
+
+describe('each row of the design’s table, over the map visitors see', () => {
+  const pool = (kind: WayfindingPlaceKindV2, more = {}) =>
+    placeV2('pool', 'g', kind, 'Pool', [90, 1], more);
+  const others = [FRONT, SHOP, LIBRARY];
+  const stub = pathV2(
+    'g',
+    [
+      [85, 0],
+      [90, 0],
+    ],
+    { ref: 'stub', step_free: false },
+  );
+  const renamed = () => {
+    // A copy: the halls share their places.
+    const map = structuredClone(hall());
+    for (const { features } of [map.places, map.paths, map.connectors]) {
+      for (const { properties } of features) properties.ref = `new-${String(properties.ref)}`;
+    }
+    return map;
+  };
+  it.each<[string, WayfindingMapV2, string | null]>([
+    [
+      'a walk only cut in two asks nothing',
+      hall({
+        without: ['round'],
+        also: [
+          pathV2(
+            'g',
+            [
+              [40, 0],
+              [40, 20],
+              [60, 20],
+            ],
+            { ref: 'round' },
+          ),
+          pathV2(
+            'g',
+            [
+              [60, 20],
+              [80, 20],
+              [80, 0],
+            ],
+            { ref: 'round-2' },
+          ),
+        ],
+      }),
+      null,
+    ],
+    [
+      'a line moved under its old reference is confirmed',
+      hall({
+        without: ['round'],
+        also: [
+          pathV2(
+            'g',
+            [
+              [40, 0],
+              [40, 25],
+              [80, 25],
+              [80, 0],
+            ],
+            { ref: 'round' },
+          ),
+        ],
+      }),
+      'step_free_unconfirmed',
+    ],
+    ['a way with steps now is confirmed', hall({ steps: ['end'] }), 'emergency_unconfirmed'],
+    [
+      'one hidden on purpose is confirmed',
+      hall({ places: [...others, pool('aed', { audience: 'hidden' })] }),
+      'emergency_unconfirmed',
+    ],
+    [
+      'one with another use is confirmed',
+      hall({ places: [...others, pool('shop')] }),
+      'emergency_unconfirmed',
+    ],
+    [
+      'one moved across its corridor is confirmed',
+      hall({ places: [...others, placeV2('pool', 'g', 'aed', 'Pool', [90, -1])] }),
+      'emergency_unconfirmed',
+    ],
+    ['a file with new references is not silent', renamed(), 'emergency_unconfirmed'],
+    [
+      'one that loses its way and its use at once is refused whatever is confirmed',
+      hall({ without: ['end'], also: [stub], places: [...others, pool('shop')] }),
+      'emergency_no_way',
+    ],
+  ])('%s', async (_what, map, reason) => {
+    const versionId = await importOf(map);
+    const plain = await send(versionId, first);
+    if (reason === null) {
+      expect(plain.status).toBe(200);
+      return;
+    }
+    await refusedFor(plain, reason);
+    const all = wayfindingConfirms(map, { document: hall(), compared: await seen(first) });
+    const named = await send(versionId, first, { confirms: all });
+    if (reason === 'emergency_no_way') await refusedFor(named, reason);
+    else expect(named.status, await named.clone().text()).toBe(200);
   });
 });
 
