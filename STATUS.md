@@ -934,6 +934,7 @@ from: CMS-155
 - 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
 - 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
 - 30 Dec: Step 4, the portal's sentences (452), is merged with all checks green. Steps 1, 2 and 4 are in; step 3 is being built. Nothing is released.
+- 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
 
 ### CMS-169
 
