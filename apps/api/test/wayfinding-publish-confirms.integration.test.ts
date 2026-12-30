@@ -507,7 +507,8 @@ it('[B27.10] asks for an emergency place that goes on such a map too, also over 
   const { versionId, answer } = await next(without, await confirms());
   const gone = [expect.objectContaining({ path: 'confirms.emergency' })];
   expect((await refusedFor(answer, 'emergency_unconfirmed')).details).toEqual(gone);
-  const shop = crowdedHall();
+  // The hall's places are shared by every test: a copy is changed.
+  const shop = structuredClone(crowdedHall());
   shop.places.features.find(({ properties }) => properties.ref === 'pool')!.properties.kind =
     'shop';
   const named = await confirms({ emergency: ['pool'] });
