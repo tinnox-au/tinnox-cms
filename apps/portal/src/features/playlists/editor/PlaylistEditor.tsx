@@ -47,12 +47,13 @@ import {
 } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { usePush } from '../../push/PushContext.tsx';
+import { useAssignToScreens } from '../../shared/useAssignToScreens.ts';
 import { DetailsCard } from './DetailsCard.tsx';
 import type { DragSource } from './dragSource.ts';
 import { LibraryCard } from './LibraryCard.tsx';
 import { PlaylistPreviewDialog } from './PlaylistPreviewDialog.tsx';
 import { ProblemSummary } from './ProblemSummary.tsx';
-import { PushCard, usePushCardAssign } from './PushCard.tsx';
+import { PushCard } from './PushCard.tsx';
 import { SequenceCard } from './SequenceCard.tsx';
 import { useLibrary } from './useLibrary.ts';
 import './playlistEditor.css';
@@ -120,7 +121,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const { draft, dirty } = form;
   const saving = form.pending;
   // The push card's "Assign to screens", kept here: the card is inside the page (FCX-03).
-  const assign = usePushCardAssign(saved);
+  const assign = useAssignToScreens('playlist', saved.id);
   const [preview, setPreview] = useState<readonly DraftItem[] | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });

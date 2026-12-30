@@ -22,6 +22,7 @@ import { Button, cx, Field, Icon, TextInput, Truncate } from '../../ui/index.ts'
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import { useEdgeText } from './useEdgeText.ts';
+import type { TypedEdgeOffer } from './useLayoutEdits.ts';
 import './layouts.css';
 
 const SIDE_LABELS: Readonly<Record<Side, string>> = {
@@ -48,6 +49,8 @@ export interface LayoutZoneFieldsProps {
   readonly overlap: string | null;
   /** Under 16 px on the chosen shape, and not only on the way to a typed value (`useAfterTyping`). */
   readonly tooSmall: boolean;
+  /** To move the zones that touched an edge typed here to it; null for none. */
+  readonly offer: Pick<TypedEdgeOffer, 'text' | 'take'> | null;
   readonly playlists: readonly PlaylistSummaryDto[];
   readonly knownNames: ReadonlyMap<string, string>;
   /** Media or apps were chosen for the zone, and Save has not made a playlist of them yet. */
@@ -138,6 +141,7 @@ export function LayoutZoneFields({
   sizeLine,
   overlap,
   tooSmall,
+  offer,
   playlists,
   knownNames,
   unsaved,
@@ -278,9 +282,25 @@ export function LayoutZoneFields({
           {/* Always there for an editor: on a phone the next zone's fields are under it, and a
               press on one of them may make this zone overlap. */}
           {(!readOnly || overlap !== null || tooSmall) && (
-            <div className="tx-layout-zone__checks">
+            <div className={cx(!readOnly && 'tx-layout-zone__checks')}>
               {overlap !== null && !saidOnEdge && <ZoneWarning>{overlap}</ZoneWarning>}
               {tooSmall && <ZoneWarning>Too small on this shape.</ZoneWarning>}
+              {/* Always there for an editor: the button is announced when the typing brings it. */}
+              {!readOnly && (
+                <div role="status">
+                  {offer !== null && (
+                    <Button
+                      size="sm"
+                      className="tx-layout-zone__offer"
+                      aria-disabled={disabled || undefined}
+                      data-testid={`${testId}-offer`}
+                      onClick={offer.take}
+                    >
+                      {offer.text}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

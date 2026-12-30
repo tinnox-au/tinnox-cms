@@ -17,6 +17,8 @@ export interface LayoutShape {
   readonly shapes: readonly PreviewShapeOption[];
   readonly option: PreviewShapeOption | undefined;
   readonly choose: (value: string) => void;
+  /** Reads the screens again. */
+  readonly rereadDisplays: () => void;
   /** No gesture leaves a zone under 16 px on the chosen shape or on a screen that uses the layout. */
   readonly least: ReturnType<typeof leastSize>;
 }
@@ -25,7 +27,7 @@ export interface LayoutShape {
 export function useLayoutShape(layoutId: string): LayoutShape {
   // Null: automatic, the first screen that uses the layout.
   const [value, setValue] = useState<string | null>(null);
-  const { state } = useLoad(loadDisplays);
+  const { state, reload } = useLoad(loadDisplays);
   const displays = state.status === 'ready' ? state.data : [];
   const shapes = previewShapes(displays);
   const shown = value ?? defaultShapeValue(displays, layoutId);
@@ -45,5 +47,5 @@ export function useLayoutShape(layoutId: string): LayoutShape {
     state.status === 'ready'
       ? displays.filter((display) => display.assignedLayout?.id === layoutId)
       : null;
-  return { displays, screens, shapes, option, choose: setValue, least };
+  return { displays, screens, shapes, option, choose: setValue, rereadDisplays: reload, least };
 }

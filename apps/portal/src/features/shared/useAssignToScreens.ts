@@ -1,0 +1,121 @@
+import type { DisplayDto } from '@tinnox/contracts';
+import { api } from '../../api/index.ts';
+import { useDraftSave, type DraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { assignmentPatch, type AssignableKind } from '../../lib/assignedContent.ts';
+import {
+  bulkFailureTitle,
+  runInSequence,
+  type BulkFailure,
+  type BulkOutcome,
+} from '../../lib/bulkOutcome.ts';
+import { sendChanges } from '../../lib/patchOf.ts';
+import { assignedMessage } from '../../lib/playlistEditor.ts';
+import { bulkWords, isWriteUnconfirmed, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { useToast } from '../../ui/index.ts';
+import { usePush } from '../push/PushContext.tsx';
+
+/** The screens of one run that were not assigned, as the page lists them. */
+interface AssignFailures {
+  readonly words: WriteErrorWords;
+  readonly note: string | undefined;
+  readonly failed: readonly BulkFailure<DisplayDto>[];
+}
+
+/** An editor's "Assign to screens": whether the picker is open, and what the last run left. */
+export interface AssignDraft {
+  readonly picking: boolean;
+  readonly failures: AssignFailures | null;
+}
+
+/** "Assign to screens" of an editor and its save, from `useAssignToScreens`. */
+export type AssignForm = DraftSave<AssignDraft, readonly DisplayDto[]>;
+
+/** What a run answers: each screen succeeded or failed by itself, so it never rejects. */
+type AssignAnswer = BulkOutcome<DisplayDto, DisplayDto>;
+
+const CLOSED: AssignDraft = { picking: false, failures: null };
+const closed = (): AssignDraft => CLOSED;
+const nothingUnsaved = () => false;
+
+/**
+ * "Assign to screens" of the playlist editor and of the layout editor, which call this above
+ * their `EditorPage` and give the result to `drafts` (adoption plan step 41): the button sits
+ * inside the page, so it cannot keep a save of its own. A run is one save, a PATCH per chosen
+ * screen one after another; a screen that failed is part of the answer, not a rejection.
+ * `onAssigned` is for a page that shows its screens from reads of its own: a run has assigned the
+ * screens counted, or may have assigned one.
+ */
+export function useAssignToScreens(
+  kind: AssignableKind,
+  id: string,
+  onAssigned?: (assigned: number) => void,
+): AssignForm {
+  const push = usePush();
+  const toast = useToast();
+  const assign = useDraftSave({
+    name: null,
+    saved: CLOSED,
+    draftOf: closed,
+    isDirty: nothingUnsaved,
+    // Choosing screens again costs nothing: leaving asks only while they are being assigned.
+    guard: 'pending',
+    save: ({ value }: Submitted<AssignDraft, AssignDraft, readonly DisplayDto[]>) =>
+      runInSequence(value, (display) =>
+        sendChanges(
+          assignmentPatch(display, { kind, id }),
+          (patch) => api.patchDisplay(display.id, patch),
+          display,
+        ),
+      ),
+    // The picker closes; screens that were not assigned are listed on the page.
+    draftAfterSave: (outcome: AssignAnswer, { value }) => ({
+      picking: false,
+      failures:
+        outcome.failed.length === 0
+          ? null
+          : {
+              words: bulkWords(
+                bulkFailureTitle(outcome.failed.length, value.length, 'screen', 'assigned'),
+                `screens with this ${kind}`,
+              ),
+              note:
+                outcome.done.length > 0
+                  ? `${assignedMessage(
+                      kind,
+                      outcome.done.map(({ item }) => item.name),
+                    )}.`
+                  : undefined,
+              failed: outcome.failed,
+            },
+    }),
+    // What is waiting to be pushed has changed, also when the page was left.
+    // An answer that was lost may have assigned it too (SCR-11): the list is read again then.
+    onSavedAnywhere: (outcome) => {
+      if (mayHaveAssigned(outcome)) push.refresh();
+    },
+    onSaved: (outcome) => {
+      if (mayHaveAssigned(outcome)) onAssigned?.(outcome.done.length);
+      if (outcome.done.length === 0) return;
+      toast.success(
+        assignedMessage(
+          kind,
+          outcome.done.map(({ item }) => item.name),
+        ),
+        {
+          detail: 'Nothing changes on a screen until you push.',
+        },
+      );
+    },
+    // Each screen's failure is part of the answer; this is for a run that could not finish.
+    reread: () => {
+      push.refresh();
+      onAssigned?.(0);
+    },
+  });
+  return assign;
+}
+
+/** Whether a run assigned a screen, or may have: an answer was lost. */
+function mayHaveAssigned({ done, failed }: AssignAnswer): boolean {
+  return done.length > 0 || failed.some((failure) => isWriteUnconfirmed(failure.error));
+}

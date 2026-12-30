@@ -9,6 +9,7 @@ import {
   type WebPageDto,
   type DisplayDto,
   type FitMode,
+  type LayoutDto,
   type MediaDto,
   type MediaKind,
   type PlaylistItemKind,
@@ -17,6 +18,7 @@ import {
   type WorkingHours,
   type PlaylistDto,
 } from '@tinnox/contracts';
+import type { PortalPlaylistSummary } from '../api/playlistSummary.ts';
 import { documentItemLengthMs } from './documentItem.ts';
 import { playlistSummaryLabel } from './mediaName.ts';
 import { patchOf } from './patchOf.ts';
@@ -556,23 +558,42 @@ export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): Ass
   };
 }
 
-/** One successful read of the assigned playlist, tagged with the id it was read for. */
-export interface AssignedRead {
-  readonly playlistId: string;
-  readonly playlist: PlaylistDto;
+/** What the page needs of an assigned layout beside its main zone's playlist. */
+export interface AssignedLayoutRead {
+  readonly zones: LayoutDto['zones'];
+  /** Every playlist's summary: each zone's first picture and its fit are in its own. */
+  readonly playlists: readonly PortalPlaylistSummary[];
 }
 
 /**
- * A failed read of the assigned playlist, tagged with the id it was read for, so a failure
+ * What a read is for: the playlist, with the layout when it is a layout's main zone, since one of
+ * the two can change without the other.
+ */
+export function assignmentKey(playlistId: string | null, layoutId: string | null): string | null {
+  return playlistId === null || layoutId === null ? playlistId : `${layoutId}/${playlistId}`;
+}
+
+/** One successful read of the assigned playlist, tagged with what it was read for. */
+export interface AssignedRead {
+  /** `assignmentKey`. */
+  readonly key: string;
+  readonly playlist: PlaylistDto;
+  /** Null for a playlist and for a schedule. */
+  readonly layout: AssignedLayoutRead | null;
+}
+
+/**
+ * A failed read of the assigned playlist, tagged with what it was read for, so a failure
  * is never shown against another assignment (or hidden behind an earlier one's answer).
  */
 export class AssignedReadError extends Error {
-  readonly playlistId: string;
+  /** `assignmentKey`. */
+  readonly key: string;
 
-  constructor(playlistId: string, cause: unknown) {
+  constructor(key: string, cause: unknown) {
     super('The assigned playlist could not be read', { cause });
     this.name = 'AssignedReadError';
-    this.playlistId = playlistId;
+    this.key = key;
   }
 }
 
@@ -594,38 +615,39 @@ export type AssignedPlaylistState =
       readonly status: 'ready';
       readonly playlist: PlaylistDto;
       readonly content: AssignedContent;
+      /** The assigned layout's zones; null for a playlist and for a schedule. */
+      readonly layout: AssignedLayoutRead | null;
       /** Set when a later read failed; `playlist` is then the last good answer. */
       readonly refreshError: unknown;
     };
 
-/** The failure behind `error` when it belongs to `playlistId`; `undefined` when it does not. */
-function failureFor(error: unknown, playlistId: string): unknown {
+/** The failure behind `error` when it belongs to `key`; `undefined` when it does not. */
+function failureFor(error: unknown, key: string): unknown {
   if (error instanceof AssignedReadError) {
-    return error.playlistId === playlistId ? (error.cause ?? null) : undefined;
+    return error.key === key ? (error.cause ?? null) : undefined;
   }
   return error;
 }
 
 /**
- * What the screen page shows of the assignment. The load keeps an earlier assignment's answer
- * while a new one is read; that answer means "loading" for the new one, but a failure of the
- * new read is an error with its retry, never an endless skeleton.
+ * What the screen page shows of the assignment `key` (`assignmentKey`). The load keeps an earlier
+ * assignment's answer while a new one is read; that answer means "loading" for the new one, but a
+ * failure of the new read is an error with its retry, never an endless skeleton.
  */
 export function assignedPlaylistStateOf(
-  playlistId: string | null,
+  key: string | null,
   load: AssignedLoadState,
   defaultFit: FitMode,
 ): AssignedPlaylistState {
-  if (playlistId === null) return { status: 'none' };
+  if (key === null) return { status: 'none' };
   if (load.status === 'loading') return { status: 'loading' };
   if (load.status === 'error') {
-    const failure = failureFor(load.error, playlistId);
+    const failure = failureFor(load.error, key);
     return failure === undefined ? { status: 'loading' } : { status: 'error', error: failure };
   }
   const read = load.data;
-  const failure =
-    load.refreshError === null ? undefined : failureFor(load.refreshError, playlistId);
-  if (read === null || read.playlistId !== playlistId) {
+  const failure = load.refreshError === null ? undefined : failureFor(load.refreshError, key);
+  if (read === null || read.key !== key) {
     // An earlier assignment's answer: the new one is still being read, or its read failed.
     return failure === undefined ? { status: 'loading' } : { status: 'error', error: failure };
   }
@@ -633,6 +655,7 @@ export function assignedPlaylistStateOf(
     status: 'ready',
     playlist: read.playlist,
     content: assignedContent(read.playlist, defaultFit),
+    layout: read.layout,
     refreshError: failure ?? null,
   };
 }
@@ -663,10 +686,9 @@ export function previewStateOf(
 
 /**
  * One sentence under the preview frame that says what is, or is not, drawn in it. With a
- * schedule assigned the playlist is the schedule's default playlist, and with a layout the
- * main zone's playlist; the sentences after it say so: the preview never shows what an event or
- * another zone would play, and a layout's main zone is drawn over the whole frame, because a
- * screen's `assignedLayout` carries no boxes.
+ * schedule assigned the playlist is the schedule's default playlist, and the sentence after it
+ * says so: the preview never shows what an event would play. With a layout every zone is drawn,
+ * whatever its main zone's playlist holds.
  */
 export function previewCaption(
   state: PreviewState,
@@ -677,13 +699,19 @@ export function previewCaption(
 ): string {
   const caption = playlistCaption(state, playlistName, firstItemName);
   if (state === 'nothing_assigned') return caption;
+  if (layoutName !== null) return layoutCaption(state, `the layout “${layoutName}”`);
   if (scheduleName !== null) {
     return `${caption} This is the default playlist of the schedule “${scheduleName}”. Events may show other playlists.`;
   }
-  if (layoutName !== null) {
-    return `${caption} This is the main zone of the layout “${layoutName}”, not the whole screen. The other zones are not drawn here; the layout’s page shows them all.`;
-  }
   return caption;
+}
+
+function layoutCaption(state: PreviewState, layout: string): string {
+  if (state === 'loading') return `Loading the zones of ${layout}.`;
+  if (state === 'unavailable') {
+    return `${capitalise(layout)} could not be loaded, so there is no preview.`;
+  }
+  return `The first picture of each zone of ${layout}. A zone without a picture shows only its name; a zone too small for its name shows its number or only its outline.`;
 }
 
 function playlistCaption(
@@ -723,6 +751,10 @@ export const PREVIEW_DISCLAIMER =
 /** The disclaimer when the first item is an app: there is no library file. */
 export const APP_PREVIEW_DISCLAIMER =
   'A mock-up drawn by the code the player uses for apps. It is not a picture of the physical screen.';
+
+/** The disclaimer for a layout, whose zones show a file each. */
+export const LAYOUT_PREVIEW_DISCLAIMER =
+  'A mock-up drawn from the library files. It is not a picture of the physical screen.';
 
 export const STATUS_DISCLAIMER =
   'Player status is reported by player software. It is not proof of what a physical screen shows.';

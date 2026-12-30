@@ -264,8 +264,14 @@ export const PlaylistSummaryDtoSchema = z
      * it (an API from before it) reads as null.
      */
     previewFit: FitModeSchema.nullable().default(null),
-    /** How many displays have this playlist assigned. */
+    /** How many displays have this playlist itself assigned: they refuse its delete. */
     assignedDisplayCount: z.number().int().nonnegative(),
+    /**
+     * How many displays have this playlist, each once: assigned itself, or in the schedule assigned
+     * (its default, an event, or a layout an event shows) or in the layout assigned (CMS-257).
+     * Not there: an API from before it.
+     */
+    displayCount: z.number().int().nonnegative().optional(),
     createdAt: UtcTimestampSchema,
     updatedAt: UtcTimestampSchema,
   })

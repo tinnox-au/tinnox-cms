@@ -33,6 +33,7 @@ import {
   percentText,
   pixelsOf,
   splitBox,
+  takenAlong,
   unitsFromPercentText,
   unitsFromPixels,
   type leastSize,
@@ -103,6 +104,15 @@ export function zoneLabel(index: number, preset: boolean): string {
 export function zoneTitle(label: string, name: string): string {
   const trimmed = name.trim();
   return trimmed === '' ? label : `${label} · ${trimmed}`;
+}
+
+/**
+ * What a zone says on the preview, "Zone 2 · Ticker: Menu", in the parts that leave from the end
+ * where the zone has no room for them, so that no name is cut and the zone's own stays.
+ */
+export function zoneLabelParts(label: string, name: string, playlist: string): readonly string[] {
+  const named = zoneTitle(label, name).slice(label.length);
+  return [label, ...(named === '' ? [] : [named]), `: ${playlist}`];
 }
 
 // ---------------------------------------------------------------------------
@@ -437,6 +447,49 @@ function zoneLabels(draft: LayoutDraft): readonly string[] {
 export function zoneInSentence(label: string): string {
   const lower = label.toLowerCase();
   return lower === 'main zone' || lower === 'band' ? `the ${lower}` : lower;
+}
+
+const NAME_LIST = new Intl.ListFormat('en-AU', { style: 'long', type: 'conjunction' });
+
+/** "zone 2", "zones 2 and 3", "the main zone and zone 3": zones named together in a sentence. */
+function zonesInSentence(labels: readonly string[]): string {
+  const names = labels.map(zoneInSentence);
+  return names.length > 1 && names.every((name) => name.startsWith('zone '))
+    ? `zones ${NAME_LIST.format(names.map((name) => name.slice('zone '.length)))}`
+    : NAME_LIST.format(names);
+}
+
+/** What the editor offers after an edge was typed away from the zones that touched it. */
+export interface EdgeOffer {
+  /** "Move zones 2 and 3 with it" */
+  readonly text: string;
+  /** "Zones 2 and 3 moved with the right edge of the main zone": the Undo step, and what is said. */
+  readonly done: string;
+  readonly boxes: readonly LayoutBox[];
+}
+
+/**
+ * To take along the zones that touched edge `side` of zone `index` in `start`, the boxes before
+ * it was typed (`takenAlong`). Null while the edge does not read, and when a drag could not leave
+ * it exactly where it was typed.
+ */
+export function edgeOffer(
+  start: readonly LayoutBox[],
+  draft: LayoutDraft,
+  index: number,
+  side: Side,
+  limits: { readonly area: NamedArea['area']; readonly min: PerAxis },
+): EdgeOffer | null {
+  const to = unitsFromPercentText(draft.zones[index]?.[side] ?? '');
+  const taken = to === null ? null : takenAlong(start, index, side, to, limits);
+  if (taken === null) return null;
+  const labels = zoneLabels(draft);
+  const zones = zonesInSentence(taken.zones.map((at) => labels[at] ?? ''));
+  return {
+    text: `Move ${zones} with it`,
+    done: `${zones.charAt(0).toUpperCase()}${zones.slice(1)} moved with the ${side} edge of ${zoneInSentence(labels[index] ?? '')}`,
+    boxes: taken.boxes,
+  };
 }
 
 export const OVERLAPS = 'Overlaps ';
@@ -874,6 +927,36 @@ export function zoneAnnouncement(label: string, box: LayoutBox): string {
   return `${label}: left ${percentText(box.x)} %, right ${percentText(box.x + box.width)} %, top ${percentText(box.y)} %, bottom ${percentText(box.y + box.height)} %.`;
 }
 
+/** One zone of a stored layout, for `LayoutZone` to draw. */
+export interface DrawnZone<P> {
+  /** In canvas pixels, as a push would resolve it. */
+  readonly rect: Rect;
+  /** `zoneLabelParts`. */
+  readonly words: readonly string[];
+  /** The summary that has its picture; undefined when `playlists` does not hold it. */
+  readonly playlist: P | undefined;
+}
+
+/** The zones of a stored layout on the shape, named as the editor names them. */
+export function drawnZones<P extends Pick<PlaylistSummaryDto, 'id'>>(
+  shape: CanvasPreviewShape,
+  zones: LayoutDto['zones'],
+  playlists: readonly P[],
+): readonly DrawnZone<P>[] {
+  const area = contentArea(shape);
+  const preset = bandPercentOf(zones) !== null;
+  return zones.map((zone, index) => ({
+    rect: zoneRect(area, zone),
+    words: zoneLabelParts(zoneLabel(index, preset), zone.name ?? '', zone.playlist.name),
+    playlist: playlists.find(({ id }) => id === zone.playlist.id),
+  }));
+}
+
+/** "Main zone: Menu. Zone 2 · Ticker: Notices.", for who does not see the picture. */
+export function drawnZonesSentence(zones: readonly Pick<DrawnZone<unknown>, 'words'>[]): string {
+  return zones.map(({ words }) => `${words.join('')}.`).join(' ');
+}
+
 type ScreenOfLayout = Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'assignedLayout'>;
 
 /** The screens that use this layout, in order, each with its shape. */
@@ -941,18 +1024,16 @@ export function defaultShapeValue(
 // ---------------------------------------------------------------------------
 // The list
 
-/** "15%" for the preset, otherwise "Custom". */
-export function bandLabel(layout: Pick<LayoutDto, 'zones'>): string {
-  const percent = bandPercentOf(layout.zones);
-  return percent === null ? 'Custom' : `${String(percent)}%`;
+/** The list's Main zone and Zones columns in words: "Main zone: Menu", "3 zones". */
+export function layoutSummaryParts({ zones }: Pick<LayoutDto, 'zones'>): readonly [string, string] {
+  return [`Main zone: ${zones[0]?.playlist.name ?? ''}`, countLabel(zones.length, 'zone')];
 }
 
 /** The second line of a layout in a picker: "Main zone: Menu · Band 15%" or "Main zone: Menu · 3 zones". */
 export function layoutSummaryLabel(layout: Pick<LayoutDto, 'zones'>): string {
   const percent = bandPercentOf(layout.zones);
-  const shape =
-    percent === null ? `${String(layout.zones.length)} zones` : `Band ${String(percent)}%`;
-  return `Main zone: ${layout.zones[0]?.playlist.name ?? ''} · ${shape}`;
+  const [main, zones] = layoutSummaryParts(layout);
+  return `${main} · ${percent === null ? zones : `Band ${String(percent)}%`}`;
 }
 
 /** "Used by 2 schedules", beside what is said of the screens; null for none. */
@@ -978,8 +1059,7 @@ export function layoutScheduleNote(
 export const LAYOUT_SORT_ACCESSORS: SortAccessors<LayoutDto> = {
   name: (layout) => layout.name,
   playlist: (layout) => layout.zones[0]?.playlist.name,
-  // A custom layout has no band height; it sorts with the missing values.
-  band: (layout) => bandPercentOf(layout.zones),
+  zones: (layout) => layout.zones.length,
   screens: (layout) => layout.assignedDisplayCount,
   updated: (layout) => new Date(layout.updatedAt),
 };

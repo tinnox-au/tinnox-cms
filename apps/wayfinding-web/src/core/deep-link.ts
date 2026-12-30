@@ -35,7 +35,7 @@ export function deepLinkEvents(
     events.push({ type: 'destination_chosen', ref: to.ref });
   }
   if (link.stepFree === true && site.walkable) {
-    events.push({ type: 'mode_chosen', mode: 'step_free' });
+    events.push({ type: 'mode_chosen', mode: 'step_free', byLink: true });
   }
   const level = link.level === null ? undefined : site.levelByKey.get(wayfindingRefKey(link.level));
   if (level !== undefined) events.push({ type: 'level_shown', ref: level.ref });

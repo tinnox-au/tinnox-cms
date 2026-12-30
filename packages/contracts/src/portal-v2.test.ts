@@ -601,6 +601,14 @@ describe('playlists', () => {
     expect(ok(PlaylistSummaryDtoSchema, summary({ previewFit: 'stretch' }))).toBe(false);
   });
 
+  it('gives the count of every screen that has the playlist, which an older API leaves out (CMS-257)', () => {
+    const countOf = (o: Record<string, unknown> = {}) =>
+      PlaylistSummaryDtoSchema.parse(summary(o)).displayCount;
+    expect(countOf({ displayCount: 3 })).toBe(3);
+    expect(countOf()).toBeUndefined();
+    expect(ok(PlaylistSummaryDtoSchema, summary({ displayCount: -1 }))).toBe(false);
+  });
+
   it('carries the description in the full playlist', () => {
     const dto = {
       id: U(40),

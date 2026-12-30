@@ -1,6 +1,6 @@
 /**
- * A list's summary line (NameCell's `summary`, `.tx-list-summary`) on Playlists and Schedules,
- * which the page scans (pages.a11y.test.tsx) open but do not measure. Once the table has dropped
+ * A list's summary line (NameCell's `summary`, `.tx-list-summary`) on Playlists, Schedules and
+ * Layouts, which the page scans (pages.a11y.test.tsx) open but do not measure. Once the table has dropped
  * the columns the line repeats, a phone shows every fact of it whole, wrapping between them
  * rather than cutting the last one (whether any screen uses the item); while those columns show,
  * the line is not drawn, so nothing is said twice.
@@ -112,12 +112,13 @@ afterEach(async () => {
 
 describe("a list's summary line on a phone", () => {
   for (const { path, row, facts } of [
-    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · No direct screens' },
+    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · No screens' },
     {
       path: '/schedules',
       row: 'Schedule 1',
       facts: 'Default: Lobby loop · No events · Not assigned',
     },
+    { path: '/layouts', row: 'Layout 1', facts: 'Main zone: Menu · 2 zones' },
   ]) {
     it(`${path}: every fact shows whole on a phone, and the line leaves once its columns show`, async () => {
       await setPageWidth(PHONE_WIDTHS[0]);

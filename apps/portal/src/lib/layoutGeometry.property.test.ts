@@ -19,6 +19,7 @@ import {
   nudged,
   pixelsOf,
   splitBox,
+  takenAlong,
   unitsFromPixels,
   type Handle,
 } from './layoutGeometry.ts';
@@ -361,6 +362,53 @@ describe('dragged: properties', () => {
           start.map(({ width, height }) => ({ width, height })),
         );
       }),
+    );
+  });
+});
+
+describe('takenAlong: properties', () => {
+  it('leaves what a drag of the edge to exactly that place leaves, or nothing', () => {
+    // So large that half a pixel of it is under 1 bp: edges touch on the line only.
+    const area = { width: 16_384, height: 16_384 };
+    const handles = { left: 'w', right: 'e', top: 'n', bottom: 's' } as const;
+    fc.assert(
+      fc.property(
+        fc.oneof(tilingArb, crossArb, insetArb, retypedArb),
+        fc.nat(),
+        fc.constantFrom('left' as const, 'right' as const, 'top' as const, 'bottom' as const),
+        fc.integer({ min: 0, max: LAYOUT_UNITS }),
+        optionsArb,
+        (start, zone, side, to, { min }) => {
+          const n = zone % start.length;
+          const at = (box: LayoutBox) =>
+            ({
+              left: box.x,
+              right: box.x + box.width,
+              top: box.y,
+              bottom: box.y + box.height,
+            })[side];
+          const from = at(start[n]!);
+          const across = side === 'left' || side === 'right';
+          const tolerance = { x: 0, y: 0 };
+          const drag = dragged(
+            start,
+            n,
+            handles[side],
+            across ? to - from : 0,
+            across ? 0 : to - from,
+            { tolerance, min, grid: 1 },
+          );
+          const others = joinedEdges(start, n, side, tolerance).length - 1;
+          const inside = from > 0 && from < LAYOUT_UNITS && from !== to;
+          const taken = takenAlong(start, n, side, to, { area, min });
+          if (inside && others > 0 && at(drag[n]!) === to) {
+            expect(taken?.boxes).toEqual(drag);
+            expect(taken?.zones).toHaveLength(others);
+            expect(overlapping(start)).toEqual(expect.arrayContaining(overlapping(drag)));
+          } else expect(taken).toBeNull();
+        },
+      ),
+      { numRuns: 1000 },
     );
   });
 });

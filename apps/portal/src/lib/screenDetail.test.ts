@@ -18,6 +18,8 @@ import {
   pairingStateText,
   pairingTtlMinutes,
   APP_PREVIEW_DISCLAIMER,
+  assignmentKey,
+  LAYOUT_PREVIEW_DISCLAIMER,
   PREVIEW_DISCLAIMER,
   previewCaption,
   previewStateOf,
@@ -397,6 +399,7 @@ describe('assigned content', () => {
       ...states.map((s) => previewCaption(s, 'Loop', 'a.png', null, 'Band')),
       PREVIEW_DISCLAIMER,
       APP_PREVIEW_DISCLAIMER,
+      LAYOUT_PREVIEW_DISCLAIMER,
       STATUS_DISCLAIMER,
       REPORTED_FACTS_NOTE,
       pairingStateText(null),
@@ -433,12 +436,20 @@ describe('assigned content', () => {
     );
   });
 
-  it('says that the preview of a layout shows its main zone', () => {
-    expect(previewCaption('ready', 'Loop', 'a.png', null, 'Foyer band')).toBe(
-      '“a.png”, the first item of “Loop”. This is the main zone of the layout “Foyer band”, not the whole screen. The other zones are not drawn here; the layout’s page shows them all.',
+  it('says that the preview of a layout shows every zone, whatever its main zone holds', () => {
+    for (const state of ['ready', 'empty_playlist', 'processing', 'failed'] as const) {
+      expect(previewCaption(state, 'Loop', 'a.png', null, 'Foyer band')).toBe(
+        'The first picture of each zone of the layout “Foyer band”. A zone without a picture shows only its name; a zone too small for its name shows its number or only its outline.',
+      );
+    }
+    expect(previewCaption('loading', 'Loop', null, null, 'Foyer band')).toBe(
+      'Loading the zones of the layout “Foyer band”.',
+    );
+    expect(previewCaption('unavailable', 'Loop', null, null, 'Foyer band')).toBe(
+      'The layout “Foyer band” could not be loaded, so there is no preview.',
     );
     expect(previewCaption('nothing_assigned', null, null, null, 'Foyer band')).not.toMatch(
-      /main zone/,
+      /Foyer band/,
     );
   });
 });
@@ -446,7 +457,7 @@ describe('assigned content', () => {
 describe('assigned playlist state', () => {
   const PA = playlist([item(1, M1, 'image')]);
   const PB_ID = '20000000-0000-4000-8000-000000000002';
-  const readA = { playlistId: PA.id, playlist: PA };
+  const readA = { key: PA.id, playlist: PA, layout: null };
   const boom = new Error('503');
 
   it('says nothing is assigned without a playlist, and loading while the first read runs', () => {
@@ -508,6 +519,26 @@ describe('assigned playlist state', () => {
       'contain',
     );
     expect(state.status === 'ready' && state.refreshError).toBe(boom);
+  });
+
+  it('tells a layout from its main zone’s playlist, and from itself with another main zone', () => {
+    const LAYOUT_ID = '40000000-0000-4000-8000-000000000001';
+    expect(assignmentKey(null, null)).toBeNull();
+    expect(assignmentKey(PA.id, null)).toBe(PA.id);
+    const key = assignmentKey(PA.id, LAYOUT_ID) ?? '';
+    expect(new Set([PA.id, key, assignmentKey(PB_ID, LAYOUT_ID)]).size).toBe(3);
+
+    const layout = { zones: [], playlists: [] };
+    const state = assignedPlaylistStateOf(
+      key,
+      { status: 'ready', data: { key, playlist: PA, layout }, refreshError: null },
+      'contain',
+    );
+    expect(state.status === 'ready' && state.layout).toBe(layout);
+    // The playlist was assigned itself before: that answer has no zones to draw.
+    expect(
+      assignedPlaylistStateOf(key, { status: 'ready', data: readA, refreshError: null }, 'contain'),
+    ).toEqual({ status: 'loading' });
   });
 
   it('unwraps the failure of a first read so the page can explain it', () => {

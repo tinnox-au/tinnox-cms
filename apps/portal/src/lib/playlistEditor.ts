@@ -5,7 +5,8 @@
  * the full-list replacement body) and adds what the new editor needs: the description, adding
  * from the library with the media's own default duration, moving an item to a drop position,
  * the geometry of a drag over the filmstrip, the library filters, the error summary, and the
- * words of the push card.
+ * words of the push card. Those of its "Assign to screens" and "Push now" take the kind: the
+ * layout editor has the same two (features/shared/AssignAndPush.tsx).
  *
  * In code the object is a `display`, as in the API and the contracts; every string an
  * operator sees says "screen" (P2-03).
@@ -26,7 +27,12 @@ import {
   type WebPageDto,
   type PlaylistDto,
 } from '@tinnox/contracts';
-import { planRowContent } from './assignedContent.ts';
+import {
+  CONTENT_KIND_LABEL,
+  planRowContent,
+  type AssignableKind,
+  type ContentRef,
+} from './assignedContent.ts';
 import { SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { formatDurationMs } from './format.ts';
@@ -762,28 +768,24 @@ function sameId(a: string, b: string): boolean {
 }
 
 /**
- * The screens that have this playlist assigned directly, in the order of the push plan. The
- * row of a screen with a schedule or a layout carries the default or main zone playlist as
- * its playlist; such a screen is not one of this playlist's, so it is left out.
+ * The screens that have this playlist or layout assigned directly, in the order of the push
+ * plan. The row of a screen with a schedule or a layout carries the default or main zone
+ * playlist as its playlist; such a screen is not one of that playlist's, so it is left out.
  */
-export function rowsForPlaylist(
+export function rowsWithContent(
   plan: PushPlanResponse | null,
-  playlistId: string,
+  assigned: Pick<ContentRef, 'kind' | 'id'>,
 ): readonly PushPlanRow[] {
   if (plan === null) return [];
   return plan.items.filter((row) => {
     const content = planRowContent(row);
-    return content?.kind === 'playlist' && sameId(content.id, playlistId);
+    return content?.kind === assigned.kind && sameId(content.id, assigned.id);
   });
 }
 
 /** How many of the rows a push would act on (changes waiting, or never pushed). */
 export function waitingCount(rows: readonly PushPlanRow[]): number {
   return rows.filter((row) => isPushPending(row.state)).length;
-}
-
-function screens(count: number): string {
-  return countLabel(count, 'screen');
 }
 
 /** One sentence under the card's title: how many screens play this playlist and what is waiting. */
@@ -813,26 +815,43 @@ export function pushSummary(rows: readonly PushPlanRow[]): string {
   return parts.join(' ');
 }
 
+/** How the screens that "Push now" leaves out get the content, and how they are pushed. */
+const PUSHED_ELSEWHERE: Record<AssignableKind, string> = {
+  playlist: 'Screens that play it through a schedule or a layout are pushed with Push to screens.',
+  layout: 'Screens that show it through a schedule are pushed with Push to screens.',
+};
+
+/** While the last read of the push plan failed: what the page says of it may be old, or nothing. */
+export const PUSH_STATE_NOT_READ =
+  'The push state of its screens could not be read. This page tries again by itself.';
+
 /**
  * Why "Push now" does nothing at the moment, or null when it can be pressed. Unsaved
- * changes come first: only the saved playlist can be pushed.
+ * changes come first: only the saved playlist or layout can be pushed. `rows` is null while the
+ * push plan is not known; `failed` says that the last read of it failed, and without rows it may
+ * then be older than an assignment.
  */
-export function pushHoldReason(dirty: boolean, rows: readonly PushPlanRow[]): string | null {
-  if (dirty) return 'Save the draft first. Only the saved playlist can be pushed.';
+export function pushHoldReason(
+  kind: AssignableKind,
+  dirty: boolean,
+  rows: readonly PushPlanRow[] | null,
+  failed = false,
+): string | null {
+  if (dirty) return `Save the draft first. Only the saved ${kind} can be pushed.`;
+  if (failed && (rows === null || rows.length === 0)) return PUSH_STATE_NOT_READ;
+  if (rows === null) return 'The push state of its screens is not known yet.';
   if (rows.length === 0) {
-    return 'No screen has this playlist assigned directly. Screens that play it through a schedule or a layout are pushed with Push to screens.';
+    return `No screen has this ${kind} assigned directly. ${PUSHED_ELSEWHERE[kind]}`;
   }
   return null;
 }
 
-/** The toast after assigning: "Playlist assigned to Foyer wall", "Playlist assigned to 3 screens". */
-export function assignedMessage(screenNames: readonly string[]): string {
+/** The toast after assigning: "Playlist assigned to Foyer wall", "Layout assigned to 3 screens". */
+export function assignedMessage(kind: AssignableKind, screenNames: readonly string[]): string {
   const [only] = screenNames;
-  if (screenNames.length === 1 && only !== undefined) return `Playlist assigned to ${only}`;
-  return `Playlist assigned to ${screens(screenNames.length)}`;
-}
-
-/** The label of the confirm button in the screen picker. */
-export function assignConfirmLabel(count: number): string {
-  return count === 0 ? 'Assign to screens' : `Assign to ${screens(count)}`;
+  const where =
+    screenNames.length === 1 && only !== undefined
+      ? only
+      : countLabel(screenNames.length, 'screen');
+  return `${CONTENT_KIND_LABEL[kind]} assigned to ${where}`;
 }

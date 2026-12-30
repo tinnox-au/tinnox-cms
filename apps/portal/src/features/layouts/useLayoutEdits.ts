@@ -19,6 +19,7 @@ import {
 } from '../../lib/layoutHistory.ts';
 import {
   allBoxes,
+  edgeOffer,
   fillZone,
   mainFirst,
   NO_LAYOUT_ERRORS,
@@ -37,6 +38,7 @@ import {
   zoneEditOf,
   zoneInSentence,
   zoneLabel,
+  type EdgeOffer,
   type LayoutDraft,
   type LayoutErrors,
   type ZoneEdit,
@@ -98,6 +100,14 @@ export interface ZoneActions {
   readonly remove: (index: number) => void;
 }
 
+/** The offer to take along the zones that touched the edge typed last (`edgeOffer`). */
+export interface TypedEdgeOffer extends Pick<EdgeOffer, 'text'> {
+  readonly index: number;
+  readonly side: Side;
+  /** One Undo step, after which the offer is gone. */
+  readonly take: () => void;
+}
+
 export interface LayoutEditsOptions {
   readonly form: DraftSave<LayoutDraft, LayoutInput, LayoutDto>;
   /** The layout as stored; history belongs to its version (`updatedAt`). */
@@ -136,6 +146,8 @@ export interface LayoutEdits {
   /** `settled`: no blur will end the visit (`StepperField`), so the change is a step of its own. */
   readonly changeEdge: (index: number, side: Side, text: string, settled: boolean) => void;
   readonly changeBand: (text: string, settled: boolean) => void;
+  /** Null while there is nothing to take along, and from any other change of the zones until an edge is typed again. */
+  readonly offer: TypedEdgeOffer | null;
   /**
    * Leaving a zone's name, an edge or the band height ends its step, and puts the draft back in
    * the preset when the zones are exactly it again (the label changes and the band height appears).
@@ -189,6 +201,15 @@ export function useLayoutEdits({
     };
   }, [typing]);
   const [selectedAt, setSelected] = useState<number | null>(form.readOnly ? null : 0);
+  /** The edge typed last: the boxes before its typing began, and the version and zones an offer for it holds for. */
+  const [typedEdge, setTypedEdge] = useState<{
+    readonly index: number;
+    readonly side: Side;
+    readonly start: readonly LayoutBox[] | null;
+    readonly at: string;
+    readonly zones: LayoutDraft['zones'];
+  } | null>(null);
+  const lastTyped = typedEdge?.at === version && typedEdge.zones === draft.zones ? typedEdge : null;
 
   const steps = history.at === version ? history.h : EMPTY_HISTORY;
   const labels = draft.zones.map((_zone, index) => zoneLabel(index, draft.bandPercent !== null));
@@ -318,9 +339,31 @@ export function useLayoutEdits({
     if (result === null) return;
     const next = withPresetDerived(withZoneEdit(draft, result.value));
     if (!form.edit(next)) return;
+    // Both can bring back the very zones that were typed.
+    setTypedEdge(null);
     keepHistory(result.history);
     setErrors(withoutLayoutError(withoutZoneErrors(errors), 'bandPercent'));
     announce(withBandNews(`${done}: ${result.label}.`, draft, next));
+  };
+
+  const offered = (): TypedEdgeOffer | null => {
+    if (area === null || lastTyped === null || lastTyped.start === null) return null;
+    const { index, side, start } = lastTyped;
+    const found = edgeOffer(start, draft, index, side, { area, min });
+    if (found === null) return null;
+    const { text, done, boxes } = found;
+    return {
+      index,
+      side,
+      text,
+      take: () => {
+        const next = withDraggedBoxes(draft, boxes);
+        if (!edit(next, { label: done, group: null }, recheckedEdges)) return;
+        announce(withBandNews(`${done}.`, draft, next));
+        // The field it is about, near the button that is gone.
+        focusLater(`layout-zone-${String(index)}-${side}`);
+      },
+    };
   };
 
   return {
@@ -370,6 +413,12 @@ export function useLayoutEdits({
       );
       const news = withBandNews('', draft, next);
       if (done && news !== '') announce(news);
+      if (done) {
+        // Typing on in the same field, also in a later visit, goes on from where it began.
+        const same = lastTyped?.index === index && lastTyped.side === side;
+        const start = same ? lastTyped.start : allBoxes(draft);
+        setTypedEdge({ index, side, start, at: version, zones: next.zones });
+      }
       typed(settled);
     },
     changeBand: (text, settled) => {
@@ -380,6 +429,7 @@ export function useLayoutEdits({
       );
       typed(settled);
     },
+    offer: offered(),
     leaveField: () => {
       setTyping(0);
       if (steps.open !== null) keepHistory(closed(steps));

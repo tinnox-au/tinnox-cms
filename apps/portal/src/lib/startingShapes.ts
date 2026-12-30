@@ -5,12 +5,12 @@
  */
 import { LAYOUT_UNITS, type LayoutBox, type LayoutZoneInput } from '@tinnox/contracts';
 import { LAYOUT_BAND_HINT } from './guidance.ts';
-import { BAND_PERCENT } from './layouts.ts';
+import { BAND_PERCENT, bandPercentOf, zoneInSentence, zoneLabel } from './layouts.ts';
 
 /** A zone to choose a playlist for. */
 export interface StartingZone {
   readonly box: LayoutBox;
-  /** The playlist field: says where the zone is. */
+  /** The playlist field: "Zone 2 playlist (top right)". */
   readonly label: string;
   /** Said when no playlist is chosen. */
   readonly missing: string;
@@ -42,21 +42,20 @@ function box(left: number, top: number, right: number, bottom: number): LayoutBo
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-/** `where` it is, when it is not simply the largest zone. */
-function main(zone: LayoutBox, where?: string): StartingZone {
-  return {
-    box: zone,
-    label: where === undefined ? 'Main zone playlist' : `Main zone playlist (${where})`,
-    missing: 'Choose a playlist for the main zone.',
-  };
-}
-
-function other(place: string, zone: LayoutBox): StartingZone {
-  return {
-    box: zone,
-    label: `${place.charAt(0).toUpperCase()}${place.slice(1)} playlist`,
-    missing: `Choose a playlist for the ${place}.`,
-  };
+/**
+ * The zones of a shape, in the layout's order, each called what the editor will call it. The words
+ * say where it is, when the shape's name leaves that open.
+ */
+function zonesOf(...placed: readonly (readonly [LayoutBox, where?: string])[]): StartingZone[] {
+  const band = bandPercentOf(placed.map(([zone]) => zone)) !== null;
+  return placed.map(([zone, where], index) => {
+    const name = zoneLabel(index, band);
+    return {
+      box: zone,
+      label: where === undefined ? `${name} playlist` : `${name} playlist (${where})`,
+      missing: `Choose a playlist for ${zoneInSentence(name)}.`,
+    };
+  });
 }
 
 const BAND_TOP = ALL - (BAND_PERCENT.initial * ALL) / 100;
@@ -66,66 +65,73 @@ export const STARTING_SHAPES: readonly [StartingShape, ...StartingShape[]] = [
   {
     id: 'band',
     name: 'Main zone and a band along the bottom',
-    zones: [main(box(0, 0, ALL, BAND_TOP)), other('band', box(0, BAND_TOP, ALL, ALL))],
+    zones: zonesOf([box(0, 0, ALL, BAND_TOP)], [box(0, BAND_TOP, ALL, ALL)]),
   },
   {
     id: 'beside',
     name: 'Main zone and two zones beside it',
-    zones: [
-      main(box(0, 0, BESIDE, ALL)),
-      other('top right zone', box(BESIDE, 0, ALL, HALF)),
-      other('bottom right zone', box(BESIDE, HALF, ALL, ALL)),
-    ],
+    zones: zonesOf(
+      [box(0, 0, BESIDE, ALL)],
+      [box(BESIDE, 0, ALL, HALF), 'top right'],
+      [box(BESIDE, HALF, ALL, ALL), 'bottom right'],
+    ),
   },
   {
     id: 'side-bar',
     name: 'Main zone and a side bar on the right',
-    zones: [main(box(0, 0, SIDE_BAR, ALL)), other('side bar', box(SIDE_BAR, 0, ALL, ALL))],
+    zones: zonesOf([box(0, 0, SIDE_BAR, ALL)], [box(SIDE_BAR, 0, ALL, ALL), 'right']),
   },
   {
     id: 'halves-across',
     name: 'Two halves side by side',
-    zones: [main(box(0, 0, HALF, ALL), 'left'), other('right half', box(HALF, 0, ALL, ALL))],
+    zones: zonesOf([box(0, 0, HALF, ALL), 'left'], [box(HALF, 0, ALL, ALL), 'right']),
   },
   {
     id: 'halves-down',
     name: 'Two halves, one above the other',
-    zones: [main(box(0, 0, ALL, HALF), 'top'), other('bottom half', box(0, HALF, ALL, ALL))],
+    zones: zonesOf([box(0, 0, ALL, HALF), 'top'], [box(0, HALF, ALL, ALL), 'bottom']),
   },
   {
     id: 'quarters',
     name: 'Four quarters, two by two',
-    zones: [
-      main(box(0, 0, HALF, HALF), 'top left'),
-      other('top right zone', box(HALF, 0, ALL, HALF)),
-      other('bottom left zone', box(0, HALF, HALF, ALL)),
-      other('bottom right zone', box(HALF, HALF, ALL, ALL)),
-    ],
+    zones: zonesOf(
+      [box(0, 0, HALF, HALF), 'top left'],
+      [box(HALF, 0, ALL, HALF), 'top right'],
+      [box(0, HALF, HALF, ALL), 'bottom left'],
+      [box(HALF, HALF, ALL, ALL), 'bottom right'],
+    ),
   },
   {
     id: 'columns',
     name: 'Three equal columns',
     suits: 'Best on landscape',
-    zones: [
-      main(box(0, 0, THIRD, ALL), 'left'),
-      other('middle column', box(THIRD, 0, TWO_THIRDS, ALL)),
-      other('right column', box(TWO_THIRDS, 0, ALL, ALL)),
-    ],
+    zones: zonesOf(
+      [box(0, 0, THIRD, ALL), 'left'],
+      [box(THIRD, 0, TWO_THIRDS, ALL), 'middle'],
+      [box(TWO_THIRDS, 0, ALL, ALL), 'right'],
+    ),
   },
   {
     id: 'rows',
     name: 'Three equal rows',
     suits: 'Best on portrait',
-    zones: [
-      main(box(0, 0, ALL, THIRD), 'top'),
-      other('middle row', box(0, THIRD, ALL, TWO_THIRDS)),
-      other('bottom row', box(0, TWO_THIRDS, ALL, ALL)),
-    ],
+    zones: zonesOf(
+      [box(0, 0, ALL, THIRD), 'top'],
+      [box(0, THIRD, ALL, TWO_THIRDS), 'middle'],
+      [box(0, TWO_THIRDS, ALL, ALL), 'bottom'],
+    ),
   },
 ];
 
-/** Under the choices, whichever is chosen: what the main zone does, and what a band is for. */
-export const STARTING_SHAPE_HINT = `The screen reports its status from the main zone. ${LAYOUT_BAND_HINT.action}`;
+/** Under the choices, whichever is chosen. */
+export const STARTING_SHAPE_HINT = 'The screen reports its status from the main zone.';
+/** After it, while the shape chosen has a band. */
+export const BAND_SHAPE_HINT = LAYOUT_BAND_HINT.action;
+
+/** Whether a zone of the shape is a band, by the rule that names the zones. */
+export function hasBand({ zones }: StartingShape): boolean {
+  return bandPercentOf(zones.map((zone) => zone.box)) !== null;
+}
 
 /** The zones to create, with the playlist chosen for each, in the shape's order. */
 export function startingZones(

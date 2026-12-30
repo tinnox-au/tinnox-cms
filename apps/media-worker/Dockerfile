@@ -37,7 +37,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 # library and the kernel headers (which name the system calls the filter refuses) are pinned as
 # the parsers are: a rebuild must not silently change what the helper denies.
 FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS confine
-RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r3' 'linux-headers=7.0.0-r1'
+RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r5' 'linux-headers=7.0.0-r1'
 COPY apps/media-worker/confine/confine.c /src/confine.c
 RUN cc -O2 -static -Wall -Wextra -Werror -o /tinnox-confine /src/confine.c
 
@@ -51,7 +51,7 @@ RUN cc -O2 -static -Wall -Wextra -Werror -o /tinnox-confine /src/confine.c
 FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS poppler
 ARG POPPLER_VERSION=26.12.0
 ARG POPPLER_SHA256=1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024
-RUN apk add --no-cache 'g++=15.2.0-r5' 'musl-dev=1.2.6-r3' fortify-headers cmake samurai pkgconf \
+RUN apk add --no-cache 'g++=15.2.0-r5' 'musl-dev=1.2.6-r5' fortify-headers cmake samurai pkgconf \
       boost-dev fontconfig-dev freetype-dev lcms2-dev libjpeg-turbo-dev libpng-dev openjpeg-dev \
       openjpeg-tools zlib-dev
 ADD --checksum=sha256:${POPPLER_SHA256} \
@@ -84,7 +84,7 @@ RUN tar -xJf /src/poppler.tar.xz -C /src --strip-components=1 \
 FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS ffprobe
 ARG FFMPEG_VERSION=8.1.4
 ARG FFMPEG_SHA256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
-RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r3' fortify-headers make zlib-dev
+RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r5' fortify-headers make zlib-dev
 ADD --checksum=sha256:${FFMPEG_SHA256} \
     https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz /src/ffmpeg.tar.xz
 RUN tar -xJf /src/ffmpeg.tar.xz -C /src --strip-components=1 \

@@ -150,6 +150,7 @@ interface SummaryRow extends PlaylistRow {
   preview_media_ids: string[];
   preview_fit: FitMode | null;
   assigned_display_count: string;
+  indirect_display_count: string;
 }
 
 /** The media columns are all null on an app item (`app_id` set): read them only for media. */
@@ -331,12 +332,39 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
    * One row per live playlist. The loop length adds each image's, app's and web page's time
    * on screen, each video's own length, and each page a document item plays at its time
    * (`DOCUMENT_ITEM_LENGTH_SQL`); an item with no length yet counts as zero.
+   *
+   * The screens of a playlist are those that have it assigned and those whose schedule or layout
+   * plays it. `plays` holds each playlist of a schedule or a layout once, and a display has one of
+   * the three assigned (`display_one_assignment`), so no display counts twice. It reaches events
+   * and zones through their schedule or layout: neither has an index on `org_id`, and by that alone
+   * PostgreSQL reads the rows of every organisation.
    */
   app.get(ROUTES.playlists, async (request): Promise<PlaylistListResponse> => {
     const session = operatorOf(request);
     return readOrg(db, session.orgId, async (tx) => {
       const { rows } = await tx.query<SummaryRow>(
-        `SELECT p.id, p.name, p.description, p.created_at, p.updated_at,
+        `WITH plays AS (
+           SELECT s.org_id, s.id AS content_id, s.default_playlist_id AS playlist_id
+           FROM schedule s WHERE s.org_id = app_org_id()
+           UNION
+           SELECT s.org_id, s.id, e.playlist_id
+           FROM schedule s
+           JOIN schedule_event e ON e.schedule_id = s.id AND e.org_id = s.org_id
+           WHERE s.org_id = app_org_id() AND e.playlist_id IS NOT NULL
+           UNION
+           SELECT s.org_id, s.id, z.playlist_id
+           FROM schedule s
+           JOIN schedule_event e ON e.schedule_id = s.id AND e.org_id = s.org_id
+           JOIN layout l ON l.id = e.layout_id AND l.org_id = e.org_id
+           JOIN layout_zone z ON z.layout_id = l.id AND z.org_id = l.org_id
+           WHERE s.org_id = app_org_id()
+           UNION
+           SELECT l.org_id, l.id, z.playlist_id
+           FROM layout l
+           JOIN layout_zone z ON z.layout_id = l.id AND z.org_id = l.org_id
+           WHERE l.org_id = app_org_id()
+         )
+         SELECT p.id, p.name, p.description, p.created_at, p.updated_at,
                 COALESCE(s.item_count, 0) AS item_count,
                 COALESCE(s.total_duration_ms, 0) AS total_duration_ms,
                 COALESCE(s.has_image, false) AS has_image,
@@ -360,7 +388,8 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                  LIMIT 1) AS preview_fit,
                 (SELECT count(*) FROM display d
                  WHERE d.assigned_playlist_id = p.id AND d.org_id = p.org_id)
-                  AS assigned_display_count
+                  AS assigned_display_count,
+                COALESCE(u.display_count, 0) AS indirect_display_count
          FROM playlist p
          LEFT JOIN LATERAL (
            SELECT count(*) AS item_count,
@@ -380,6 +409,13 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
            LEFT JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
            WHERE i.playlist_id = p.id AND i.org_id = p.org_id
          ) s ON true
+         LEFT JOIN (
+           SELECT plays.playlist_id, count(*) AS display_count
+           FROM display d
+           JOIN plays ON plays.org_id = d.org_id
+             AND plays.content_id = COALESCE(d.assigned_schedule_id, d.assigned_layout_id)
+           GROUP BY plays.playlist_id
+         ) u ON u.playlist_id = p.id
          WHERE p.org_id = app_org_id() AND p.deleted_at IS NULL
          ORDER BY p.created_at, p.id`,
         [PLAYLIST_PREVIEW_COUNT],
@@ -405,6 +441,8 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             previewMediaIds: r.preview_media_ids,
             previewFit: r.preview_fit,
             assignedDisplayCount: bigintToNumber(r.assigned_display_count),
+            displayCount:
+              bigintToNumber(r.assigned_display_count) + bigintToNumber(r.indirect_display_count),
             createdAt: iso(r.created_at),
             updatedAt: iso(r.updated_at),
           };

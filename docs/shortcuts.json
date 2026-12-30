@@ -322,16 +322,6 @@
       "removedBy": "Add a \"what plays at\" preview (SCH-08) with the week view."
     },
     {
-      "id": "SH-34",
-      "path": "apps/portal/src/features/displays/detail/useAssignedPlaylist.ts",
-      "hash": "8230499ef1ac",
-      "what": "With a layout, the screen page's preview shows the main zone's playlist only.",
-      "why": "Only the preview is affected; what plays is unchanged.",
-      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
-      "source": "docs/portal-v2/stage-b.md:2647",
-      "removedBy": "Draw the zones on the screen page if operators ask."
-    },
-    {
       "id": "SH-35",
       "path": "apps/portal/src/features/displays/list/ScreensList.tsx",
       "hash": "013c6da4862a",

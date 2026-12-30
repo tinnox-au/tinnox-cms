@@ -16,7 +16,6 @@ import {
   addEntry,
   appMetaLabel,
   ALL_FOLDERS,
-  assignConfirmLabel,
   assignedMessage,
   capacityMessage,
   carryItemKeys,
@@ -48,13 +47,14 @@ import {
   NO_EDITOR_ERRORS,
   NO_LIBRARY_FILTERS,
   notReadyNote,
+  PUSH_STATE_NOT_READ,
   pushHoldReason,
   pushSummary,
   readyMedia,
   remainingCapacity,
   removedAnnouncement,
   ROOT_FOLDER,
-  rowsForPlaylist,
+  rowsWithContent,
   sequenceCountLabel,
   slotKeepsPlace,
   usageInDraft,
@@ -867,13 +867,12 @@ describe('push card', () => {
       row(3, 'nothing_assigned'),
       row(4, 'never_pushed'),
     ]);
-    expect(rowsForPlaylist(thePlan, ID(9)).map((item) => item.display.name)).toEqual([
-      'Screen 1',
-      'Screen 4',
-    ]);
-    expect(rowsForPlaylist(thePlan, ID(9).toUpperCase())).toHaveLength(2);
-    expect(rowsForPlaylist(thePlan, ID(7))).toEqual([]);
-    expect(rowsForPlaylist(null, ID(9))).toEqual([]);
+    expect(
+      rowsWithContent(thePlan, { kind: 'playlist', id: ID(9) }).map((item) => item.display.name),
+    ).toEqual(['Screen 1', 'Screen 4']);
+    expect(rowsWithContent(thePlan, { kind: 'playlist', id: ID(9).toUpperCase() })).toHaveLength(2);
+    expect(rowsWithContent(thePlan, { kind: 'playlist', id: ID(7) })).toEqual([]);
+    expect(rowsWithContent(null, { kind: 'playlist', id: ID(9) })).toEqual([]);
   });
 
   it('leaves out a screen that plays the playlist as the default of its schedule', () => {
@@ -882,8 +881,10 @@ describe('push card', () => {
       schedule: { id: ID(60), name: 'Opening hours' },
     };
     const thePlan = plan([row(1, 'up_to_date'), scheduled]);
-    expect(rowsForPlaylist(thePlan, ID(9)).map((item) => item.display.name)).toEqual(['Screen 1']);
-    expect(rowsForPlaylist(plan([scheduled]), ID(9))).toEqual([]);
+    expect(
+      rowsWithContent(thePlan, { kind: 'playlist', id: ID(9) }).map((item) => item.display.name),
+    ).toEqual(['Screen 1']);
+    expect(rowsWithContent(plan([scheduled]), { kind: 'playlist', id: ID(9) })).toEqual([]);
   });
 
   it('leaves out a screen that plays the playlist in the main zone of its layout', () => {
@@ -892,7 +893,19 @@ describe('push card', () => {
       layout: { id: ID(70), name: 'Foyer band' },
     };
     const thePlan = plan([row(1, 'up_to_date'), laidOut]);
-    expect(rowsForPlaylist(thePlan, ID(9)).map((item) => item.display.name)).toEqual(['Screen 1']);
+    expect(
+      rowsWithContent(thePlan, { kind: 'playlist', id: ID(9) }).map((item) => item.display.name),
+    ).toEqual(['Screen 1']);
+  });
+
+  it('lists the screens that have a layout by the layout, not by its main zone', () => {
+    const laidOut: PushPlanRow = {
+      ...row(2, 'changes'),
+      layout: { id: ID(70), name: 'Foyer band' },
+    };
+    const thePlan = plan([row(1, 'up_to_date'), laidOut]);
+    expect(rowsWithContent(thePlan, { kind: 'layout', id: ID(70) })).toEqual([laidOut]);
+    expect(rowsWithContent(thePlan, { kind: 'layout', id: ID(9) })).toEqual([]);
   });
 
   it('counts the screens a push would act on', () => {
@@ -938,24 +951,41 @@ describe('push card', () => {
   });
 
   it('holds the push while there are unsaved changes, and when no screen has the playlist', () => {
-    expect(pushHoldReason(true, [row(1, 'changes')])).toBe(
+    expect(pushHoldReason('playlist', true, [row(1, 'changes')])).toBe(
       'Save the draft first. Only the saved playlist can be pushed.',
     );
-    expect(pushHoldReason(true, [])).toContain('Save the draft first');
-    expect(pushHoldReason(false, [])).toBe(
+    expect(pushHoldReason('playlist', true, [])).toContain('Save the draft first');
+    expect(pushHoldReason('playlist', false, [])).toBe(
       'No screen has this playlist assigned directly. Screens that play it through a schedule or a layout are pushed with Push to screens.',
     );
-    expect(pushHoldReason(false, [row(1, 'up_to_date')])).toBeNull();
+    expect(pushHoldReason('playlist', false, [row(1, 'up_to_date')])).toBeNull();
+    // Not before the push plan is known: then nothing says which screens to open the dialog on.
+    expect(pushHoldReason('playlist', false, null)).toBe(
+      'The push state of its screens is not known yet.',
+    );
+    // A read that failed: what was read before may be older than an assignment.
+    expect(pushHoldReason('playlist', false, null, true)).toBe(PUSH_STATE_NOT_READ);
+    expect(pushHoldReason('playlist', false, [], true)).toBe(PUSH_STATE_NOT_READ);
+    expect(pushHoldReason('playlist', true, null, true)).toContain('Save the draft first');
+    expect(pushHoldReason('playlist', false, [row(1, 'changes')], true)).toBeNull();
     // A blocked screen can still be opened in the push dialog, which shows the refusal in full.
-    expect(pushHoldReason(false, [row(1, 'blocked')])).toBeNull();
+    expect(pushHoldReason('playlist', false, [row(1, 'blocked')])).toBeNull();
+  });
+
+  it('says the same of a layout, in its own words', () => {
+    expect(pushHoldReason('layout', true, [row(1, 'changes')])).toBe(
+      'Save the draft first. Only the saved layout can be pushed.',
+    );
+    expect(pushHoldReason('layout', false, [])).toBe(
+      'No screen has this layout assigned directly. Screens that show it through a schedule are pushed with Push to screens.',
+    );
   });
 
   it('words the assignment', () => {
-    expect(assignedMessage(['Foyer wall'])).toBe('Playlist assigned to Foyer wall');
-    expect(assignedMessage(['A', 'B', 'C'])).toBe('Playlist assigned to 3 screens');
-    expect(assignConfirmLabel(0)).toBe('Assign to screens');
-    expect(assignConfirmLabel(1)).toBe('Assign to 1 screen');
-    expect(assignConfirmLabel(4)).toBe('Assign to 4 screens');
+    expect(assignedMessage('playlist', ['Foyer wall'])).toBe('Playlist assigned to Foyer wall');
+    expect(assignedMessage('playlist', ['A', 'B', 'C'])).toBe('Playlist assigned to 3 screens');
+    expect(assignedMessage('layout', ['Foyer wall'])).toBe('Layout assigned to Foyer wall');
+    expect(assignedMessage('layout', ['A', 'B'])).toBe('Layout assigned to 2 screens');
   });
 });
 
@@ -969,11 +999,10 @@ describe('wording', () => {
       pushSummary([]),
       pushSummary(rows),
       pushSummary([row(1, 'up_to_date')]),
-      pushHoldReason(true, rows),
-      pushHoldReason(false, []),
-      assignedMessage(['A', 'B']),
-      assignConfirmLabel(0),
-      assignConfirmLabel(2),
+      pushHoldReason('playlist', true, rows),
+      pushHoldReason('playlist', false, []),
+      PUSH_STATE_NOT_READ,
+      assignedMessage('playlist', ['A', 'B']),
       capacityMessage(DEFAULT_LIMITS),
       durationRuleText(DEFAULT_LIMITS),
       itemNotReadyMessage({ status: 'failed' }),

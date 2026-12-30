@@ -35,7 +35,12 @@ import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx'
 import { usePush } from '../push/PushContext.tsx';
 import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import { useAfterTyping } from './useAfterTyping.ts';
-import { useLayoutEdits, type LayoutEdits, type ZoneActions } from './useLayoutEdits.ts';
+import {
+  useLayoutEdits,
+  type LayoutEdits,
+  type TypedEdgeOffer,
+  type ZoneActions,
+} from './useLayoutEdits.ts';
 import { useLayoutShape, type LayoutShape } from './useLayoutShape.ts';
 import { useUndoKeys } from './useUndoKeys.ts';
 import type { ZoneDrag } from './useZoneDrag.ts';
@@ -91,6 +96,8 @@ export interface LayoutEditorModel
   readonly screenWarnings: readonly ScreenZoneWarning[];
   /** A part of the screen is in no zone. */
   readonly gap: boolean;
+  /** To move the zones that touched the edge typed last to it: once typing stops, by the same rule. */
+  readonly edgeOffer: TypedEdgeOffer | null;
 
   /** What the edge fields count in: never saved, the layout keeps per cent. */
   readonly edgeUnit: EdgeUnit;
@@ -124,6 +131,8 @@ export interface LayoutEditorModel
   readonly reloadCurrent: () => void;
   readonly dismissFailure: () => void;
   readonly reread: () => void;
+  /** The layout was given to `assigned` screens, or may have been: reads again which screens use it. */
+  readonly screensAssigned: (assigned: number) => void;
   /** To the list of layouts; asks first while there are unsaved changes. */
   readonly leave: () => void;
   /** The layout was deleted: to the list, without asking. */
@@ -176,10 +185,22 @@ export function useLayoutEditor({
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);
+  const readLayout = useCallback(
+    (signal: AbortSignal) => api.getLayout(initial.id, signal),
+    [initial.id],
+  );
   const reread = useReread(
-    useCallback((signal: AbortSignal) => api.getLayout(initial.id, signal), [initial.id]),
+    readLayout,
     useCallback((fresh: LayoutDto) => {
       setSaved((held) => laterOf(held, fresh));
+    }, []),
+  );
+  // Only the counts: an assignment must not bring in a version that someone else saved, which
+  // would empty Undo under unsaved changes (`useLayoutEdits`) and say nothing.
+  const rereadCounts = useReread(
+    readLayout,
+    useCallback(({ assignedDisplayCount, scheduleCount }: LayoutDto) => {
+      setSaved((held) => ({ ...held, assignedDisplayCount, scheduleCount }));
     }, []),
   );
   const {
@@ -188,9 +209,10 @@ export function useLayoutEditor({
     shapes,
     option,
     choose,
+    rereadDisplays,
     least,
   } = useLayoutShape(saved.id);
-  // Read once: a save that counts fewer screens says that the ones read are out of date.
+  // A save that counts fewer screens says that the ones read before it are out of date.
   const screens =
     screensRead !== null && screensRead.length <= saved.assignedDisplayCount ? screensRead : null;
   // Never saved, as the shape is not: the layout keeps per cent.
@@ -309,6 +331,12 @@ export function useLayoutEditor({
       edits.typing,
     ).length > 0;
 
+  const { offer } = edits;
+  const offersShown = useAfterTyping(
+    offer === null ? [] : [`${String(offer.index)}-${offer.side}`],
+    edits.typing,
+  );
+
   // The chosen screen is left out: the chosen shape's own warning names it.
   const onScreensNow = assignedScreenWarnings(
     displays.filter((display) => display.id !== option?.value),
@@ -361,6 +389,7 @@ export function useLayoutEditor({
     tooSmall: sizes.map((_size, index) => smallZones.includes(String(index))),
     screenWarnings: onScreensNow.filter((one) => onScreensShown.includes(keyOnScreen(one))),
     gap,
+    edgeOffer: offersShown.length > 0 ? offer : null,
     screens,
     shapes,
     option,
@@ -403,6 +432,15 @@ export function useLayoutEditor({
       elementByTestId('layout-save')()?.focus();
     },
     reread,
+    screensAssigned: (assigned) => {
+      // Counted at once: a read that fails shows nothing.
+      setSaved((held) => ({
+        ...held,
+        assignedDisplayCount: held.assignedDisplayCount + assigned,
+      }));
+      rereadCounts();
+      rereadDisplays();
+    },
     leave,
     leaveDeleted: () => {
       form.release();

@@ -317,11 +317,15 @@ export interface SessionState {
   readonly selectedStep: number | null;
   /** What the shown route was chosen by: when it changes, step 0 and its level are shown. */
   readonly routeKey: string | null;
+  /** The start place and the destination of the last route there was (`legOf`): see `canAdvance`. */
+  readonly routedLeg: string | null;
   readonly tracking: Tracking;
   /** A failure that may clear by itself (`unavailable`, `timeout`), until the next fix. */
   readonly positionTrouble: 'unavailable' | 'timeout' | null;
   /** The newest fix: the dot, its accuracy circle and its age. */
   readonly fix: Fix | null;
+  /** Whether there has been a fix at all: `fix` goes when the permission does. */
+  readonly hadFix: boolean;
   /**
    * The fix the route, "arrived" and the accuracy alerts are decided by: the newest, unless it
    * is less accurate than this one and came within `keepBetterFixMs` of it.
@@ -359,7 +363,13 @@ export type SessionEvent =
     }
   /** The start and the destination change places (only when `canSwap`). */
   | { readonly type: 'swap_requested' }
-  | { readonly type: 'mode_chosen'; readonly mode: TravelMode; readonly at?: number }
+  /** `byLink`: the address asked for it, before the visitor saw any other way. */
+  | {
+      readonly type: 'mode_chosen';
+      readonly mode: TravelMode;
+      readonly at?: number;
+      readonly byLink?: true;
+    }
   /** The vehicle's height as typed; null or anything but a usable height clears it. */
   | { readonly type: 'height_set'; readonly heightM: number | null; readonly at?: number }
   /** The height's field was left, with this wrong with what is in it. */
@@ -399,9 +409,11 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   shownLevel: null,
   selectedStep: null,
   routeKey: null,
+  routedLeg: null,
   tracking: 'off',
   positionTrouble: null,
   fix: null,
+  hadFix: false,
   decidingFix: null,
   trail: [],
   plan: { kind: 'none' },
@@ -922,12 +934,18 @@ export function destinationAsked(state: Pick<SessionState, 'destinationRef' | 'n
   return state.destinationRef !== null || state.nearest?.answered === null;
 }
 
+/** The trip to the current stop, from the last place known as its start, by any way of travelling. */
+const legOf = ({ fallbackRef, destinationRef }: SessionState): string =>
+  `${fallbackRef ?? ''}|${destinationRef ?? ''}`;
+
 /** The state with its plan worked out again; "arrived" holds only for the same destination. */
 function withPlan(changed: SessionState, before: SessionState): SessionState {
   const state = withNearest(changed);
   const wasArrived =
     before.plan.kind === 'arrived' && before.destinationRef === state.destinationRef;
-  return settle({ ...state, plan: planRoute(state, wasArrived) });
+  const plan = planRoute(state, wasArrived);
+  const routed = plan.kind === 'route' || plan.kind === 'arrived';
+  return settle({ ...state, plan, routedLeg: routed ? legOf(state) : state.routedLeg });
 }
 
 /**
@@ -985,11 +1003,28 @@ function canAddStop(state: SessionState): boolean {
   );
 }
 
-function canAdvance({ laterStopRefs, plan }: SessionState): boolean {
-  return (
-    laterStopRefs.length > 0 &&
-    (plan.kind === 'route' || plan.kind === 'arrived' || plan.kind === 'indoors')
-  );
+/**
+ * Whether the visitor may be at the current stop, so that the next leg can start there: there is a
+ * route to it, or there was one from this start before the way of travelling or a fix took it
+ * away; or the phone's position is the start, has come at least once and cannot be used now.
+ */
+function canAdvance(state: SessionState): boolean {
+  if (state.laterStopRefs.length === 0) return false;
+  switch (state.plan.kind) {
+    case 'route':
+    case 'arrived':
+    case 'indoors':
+    case 'off_map':
+      return true;
+    case 'needs_position':
+      return state.hadFix;
+    case 'no_route':
+      return state.routedLeg === legOf(state);
+    case 'none':
+    case 'needs_start':
+    case 'needs_height':
+      return false;
+  }
 }
 
 export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
@@ -1015,6 +1050,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           shownLevel: site.opening?.ref ?? null,
           selectedStep: null,
           routeKey: null,
+          routedLeg: null,
         },
         state,
       );
@@ -1169,10 +1205,17 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         state,
       );
     }
-    case 'mode_chosen':
-      return event.mode === state.mode
-        ? state
-        : withPlan(withWaysOf({ ...state, mode: event.mode }, state, event.at), state);
+    case 'mode_chosen': {
+      if (event.mode === state.mode) return state;
+      const routedLeg = event.byLink === true ? null : state.routedLeg;
+      // A route that comes with the change shows its first step, also when it was there before.
+      const changed = withPlan(
+        withWaysOf({ ...state, mode: event.mode, routedLeg, routeKey: null }, state, event.at),
+        state,
+      );
+      // None came: a fix that brings the same one back later does not move the map.
+      return changed.plan.kind === 'route' ? changed : { ...changed, routeKey: state.routeKey };
+    }
     case 'height_left':
       return { ...state, heightFault: event.fault };
     case 'height_set': {
@@ -1221,6 +1264,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           tracking: 'on',
           positionTrouble: null,
           fix: event.fix,
+          hadFix: true,
           decidingFix: decidingFixAfter(state.decidingFix, event.fix),
           trail,
         },
