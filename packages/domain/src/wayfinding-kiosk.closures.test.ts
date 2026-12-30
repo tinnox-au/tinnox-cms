@@ -278,6 +278,29 @@ describe('a way without steps is the quickest that is left', () => {
   });
 });
 
+describe('the code of a way on foot', () => {
+  it('asks a phone for a way without steps only where that is the quicker one', () => {
+    // The ramp is the way on foot and without steps, as quick for both.
+    const at = visitor(landingMap()).act(OPEN, place('landing')).closed('landing');
+    expect(at.route).toMatchObject({
+      route: { minutes: 1 },
+      code: `${LINK}&from=kiosk&to=landing`,
+    });
+  });
+
+  it('asks for what a phone finds now, though the way shown stays', () => {
+    const at = visitor(landingMap()).act(OPEN, place('landing')).closed('landing');
+    const { line } = at.route.route ?? {};
+    // The Landing's own path is open again, and no way on foot leads to it: only the way without
+    // steps still ends on the ramp beside it.
+    at.closed('up', 'on');
+    expect(at.route.route?.line).toBe(line);
+    expect(at.route.code).toBe(`${LINK}&from=kiosk&to=landing&step-free=1`);
+    expect(at.closed('landing').route.code).toBe(`${LINK}&from=kiosk&to=landing`);
+    expect(at.route.route?.line).toBe(line);
+  });
+});
+
 describe('a way that looks like the closed one', () => {
   it('takes its place in the visit, so that the next answer does not call it closed again', () => {
     // A second lift on the spot of the first, and no stairs: on the glass both ways are one.
@@ -478,6 +501,33 @@ describe('the nearest of a kind, asked for as that', () => {
     const all = nearestTo(closuresMap(...hall), 'hall-0').closed('hall');
     expect(all.route).toMatchObject(none);
     expect(all.route.nearest).toEqual({ kind: 'aed' });
+  });
+
+  it('is not said to have no way without steps when not every one was asked for', () => {
+    // Every door in the hall has steps before it. The Gym is the 120th asked for, and the Desk
+    // is left.
+    const hall = Array.from({ length: 119 }, (_, n) =>
+      placeV2(`hall-${String(n)}`, 'g', 'aed', `Hall ${String(n)}`, [20 + n * 0.8, 2]),
+    );
+    const at = nearestTo(closuresMap(...hall, GYM, DESK), 'hall-0').closed('west');
+    const unsure = { times: null, unsure: true };
+    expect(at.route).toMatchObject({ to: { ref: 'hall-0' }, route: { minutes: 1 } });
+    expect(at.route.avoidSteps).toEqual({ on: false, action: null, ...unsure });
+    // Somebody who was led to the Gym without steps is told the same.
+    at.closed().act(avoid(true));
+    expect(at.route).toMatchObject({ to: { ref: 'gym' }, route: { minutes: 2 } });
+    expect(at.closed('west').route).toMatchObject({ to: { ref: 'gym' }, route: null, code: null });
+    expect(at.route.avoidSteps).toEqual({ on: true, action: avoid(false), ...unsure });
+    // One that was chosen from the list was asked for itself.
+    const emergency = { kind: 'group', group: { by: 'emergency' } } as const;
+    at.act(DONE, OPEN, emergency, place('hall-0'));
+    expect(at.route.avoidSteps).toEqual({ on: false, action: null, times: null });
+    // It is the same while nothing is closed.
+    const more = placeV2('hall-119', 'g', 'aed', 'Hall 119', [116, 2]);
+    const open = nearestTo(closuresMap(...hall, more, DESK), 'hall-0');
+    expect(open.route.avoidSteps).toEqual({ on: false, action: null, ...unsure });
+    const all = nearestTo(closuresMap(...hall, GYM), 'hall-0').closed('west');
+    expect(all.route.avoidSteps).toEqual({ on: false, action: null, times: null });
   });
 
   it('is judged without steps while the visitor avoids them, and is still said to be another', () => {

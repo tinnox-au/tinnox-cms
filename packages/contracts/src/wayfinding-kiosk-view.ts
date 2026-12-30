@@ -316,6 +316,11 @@ const routeViewSchema = z
         /** Null when `on` is false and there is no step-free route, which the screen then says. */
         action: avoidStepsSchema.nullable(),
         /**
+         * The nearest of a kind was asked for, and no step-free route was found among the many
+         * places tried: there may be one, so the screen does not say that there is none.
+         */
+        unsure: z.literal(true).optional(),
+        /**
          * The nearest of a kind was asked for. When `on`, `to` is not the nearest there is with
          * nothing closed; else the control goes to another place than `to`. Beside
          * `nearest.closed` when `on`, `to` need not be the nearest without steps either: only the

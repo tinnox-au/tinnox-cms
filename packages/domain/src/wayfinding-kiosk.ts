@@ -90,7 +90,7 @@ interface Destination {
 
 /** One way to the destination, as the screen shows it. */
 interface Way extends WayfindingScreenWayParts {
-  /** Found without steps, on foot too: a phone must be asked the same (`code`). */
+  /** Found without steps, on foot too: a phone must be asked for one (`code`). */
   readonly stepFree: boolean;
   readonly minutes: number;
   readonly metres: number;
@@ -121,8 +121,9 @@ interface Routing {
   readonly avoidSteps: boolean;
   /** The kind whose nearest was asked for; null for a place chosen by its name. */
   readonly nearest: WayfindingNearestKind | null;
-  /** None of that kind was found, and not every one was asked for. */
+  /** None of that kind was found, on foot or without steps, and not every one was asked for. */
   readonly unsure: boolean;
+  readonly stepFreeUnsure: boolean;
   /** Something on the way shown before was closed, and this one took its place. */
   readonly changed: boolean;
   readonly level: string;
@@ -177,10 +178,10 @@ export interface WayfindingKiosk {
   view(state: WayfindingKioskState): WayfindingKioskView;
   /**
    * The kiosk of the same map round what is closed now, whatever was closed before, and the state
-   * the visit goes on in: the very `state` when a visitor sees no change (but for a closed way that
-   * looks like the new one), and this very kiosk when the same is closed. This kiosk stays as it is, and takes no state of the other's. Null when it
-   * cannot be worked out, a list that is none and a map that an answer lacks included: the caller
-   * then keeps this kiosk. Never throws.
+   * the visit goes on in: the very `state` when a visitor sees no change (but for a closed way
+   * that looks like the new one), and this very kiosk when the same is closed. This kiosk stays as
+   * it is, and takes no state of the other's. Null when it cannot be worked out, a list that is
+   * none and a map that an answer lacks included: the caller then keeps this kiosk. Never throws.
    */
   withClosures(
     state: WayfindingKioskState,
@@ -455,6 +456,7 @@ function kioskOf(
       avoidSteps,
       nearest: kind,
       unsure: next?.cut === true,
+      stepFreeUnsure: next?.stepFreeCut === true,
       changed: false,
     });
   };
@@ -591,17 +593,20 @@ function kioskOf(
     const { route: was } = state;
     const next = routing(around, was, was.avoidSteps);
     const way = shownWay(was);
+    const now = shownWay(next);
     const isClosed = way !== null && wayfindingWayIsClosed(way, around.closures);
-    const stays =
-      way !== null &&
-      !isClosed &&
-      shownGoal(was).ref === shownGoal(next).ref &&
-      shownWay(next) !== null;
-    const kept = was.avoidSteps ? { stepFree: way } : { walk: way };
-    const changed = was.changed && around.closures !== undefined;
-    const route = stays
-      ? { ...next, ...kept, level: was.level, page: was.page, changed }
-      : { ...next, changed: isClosed && shownWay(next) !== null };
+    let route: Routing = { ...next, changed: isClosed && now !== null };
+    if (way !== null && !isClosed && now !== null && shownGoal(was).ref === shownGoal(next).ref) {
+      // A phone is asked for what it finds now.
+      const kept = { ...way, stepFree: now.stepFree };
+      route = {
+        ...next,
+        ...(was.avoidSteps ? { stepFree: kept } : { walk: kept }),
+        level: was.level,
+        page: was.page,
+        changed: was.changed && around.closures !== undefined,
+      };
+    }
     // The closed way goes even where the new one looks the same, as by the lift beside it: it would
     // be called closed again at the next answer.
     return !isClosed && JSON.stringify(shown(route)) === JSON.stringify(shown(was))
@@ -688,7 +693,8 @@ function kioskOf(
   const avoidStepsOf = (route: Routing): WayfindingKioskRouteView['avoidSteps'] => {
     const { walk, stepFree, avoidSteps: on } = route;
     if (walk === null && shownWay(route) === null) return null;
-    if (stepFree === null && !on) return { on, action: null, times: null };
+    const unsure = route.stepFreeUnsure ? { unsure: true as const } : {};
+    if (stepFree === null && !on) return { on, action: null, times: null, ...unsure };
     // On, it says of the place shown that it is not the nearest, which is the one with nothing
     // closed; off, that the control leads to another place than the one shown.
     const beside = (on ? firstOf(route.nearest)?.ref : null) ?? route.to.ref;
@@ -697,6 +703,7 @@ function kioskOf(
       on,
       action: { kind: 'avoid_steps', on: !on },
       ...(stepFree !== null && other ? { other: true as const } : {}),
+      ...unsure,
       times:
         walk !== null && stepFree !== null && stepFree.minutes - walk.minutes >= LONGER_MINUTES
           ? { walkMinutes: walk.minutes, stepFreeMinutes: stepFree.minutes }

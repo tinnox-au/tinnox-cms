@@ -641,12 +641,10 @@ describe('a visit while paths close and open, on any map', () => {
             if (kept && event.do === 'closed') seen.kept += 1;
             // The next visitor is given a way there too, and a new one is the same.
             if (found === null) throw new Error('a way is shown to a place that has none');
-            if (fresh || !kept) {
-              expect(view.route.minutes).toBe(minutesOf(found.timeS));
-              // A phone that asks what the code says finds a way too, as quick.
-              const phone = search(view.to.ref, view.code?.endsWith('&step-free=1') ?? on, closed);
-              expect(phone?.timeS).toBeCloseTo(found.timeS, 4);
-            }
+            // A phone that asks what the code says finds that way too.
+            const phone = search(view.to.ref, view.code?.endsWith('&step-free=1') ?? on, closed);
+            expect(phone?.timeS).toBeCloseTo(found.timeS, 4);
+            if (fresh || !kept) expect(view.route.minutes).toBe(minutesOf(found.timeS));
           }
           if (view.changed === true) seen.changed += 1;
           if (!isClosed(closed)) expect(view.changed).toBeUndefined();

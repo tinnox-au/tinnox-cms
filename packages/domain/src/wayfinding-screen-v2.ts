@@ -293,15 +293,22 @@ function nearestTo(map: Map2, graph: WayfindingGraphV2, here: string): NearestPl
     // With no way on foot there is none without steps either.
     const stepFree =
       ref === null ? null : nearestWayfindingEmergency(graph, { kind, from, profile: STEP_FREE });
-    return { kind, ref, stepFreeRef: stepFree?.ref ?? null, cut };
+    return {
+      kind,
+      ref,
+      cut,
+      stepFreeRef: stepFree?.ref ?? null,
+      stepFreeCut: stepFree?.cut === true,
+    };
   });
 }
 type NearestPlaces = readonly {
   readonly kind: WayfindingNearestKind;
   readonly ref: string | null;
-  readonly stepFreeRef: string | null;
   /** None was found, and not all were asked. */
   readonly cut: boolean;
+  readonly stepFreeRef: string | null;
+  readonly stepFreeCut: boolean;
 }[];
 
 /**
@@ -333,7 +340,14 @@ function nearestNow(
       return nearestWayfindingEmergency(graph, asked);
     };
     const { ref, cut = false } = now(WALK, first.ref);
-    return { kind: first.kind, ref, stepFreeRef: now(STEP_FREE, first.stepFreeRef).ref, cut };
+    const stepFree = now(STEP_FREE, first.stepFreeRef);
+    return {
+      kind: first.kind,
+      ref,
+      cut,
+      stepFreeRef: stepFree.ref,
+      stepFreeCut: stepFree.cut === true,
+    };
   });
 }
 
