@@ -549,7 +549,7 @@ The second layer the image's notes ask for (`README.md:458`), which plan 6.9 put
 
 ### 8.12 A hostile map
 
-The map is the customer's own published map, the public part of it, pinned at a push. It is still treated as a file from outside: the player checks its size and hash at download and at every read, and `prepareWayfindingScreenV2` runs the format's checker on it before anything is drawn (control B28.4). The session adds these questions:
+The map is the customer's own published map, the public part of it, pinned at a push. It is still treated as a file from outside: the player checks its size and hash at download and at every read, and `prepareWayfindingKioskV2` runs the format's checker on it before anything is drawn (control B28.4). The session adds these questions:
 
 | What a map could try | What stops it |
 |---|---|
@@ -745,7 +745,7 @@ type KioskEvent =
 - `KioskAction` is a closed list: open, a key (one of the 37 characters), delete, clear, a group, all groups, a list's next or previous page, a place by its reference, a level by its reference, the steps' next or previous page, avoid steps on or off, back, done, stay.
 - `step` judges every action against the state it is given: a place that is not in the list on screen, a level the route does not cross, a character that is not a key are all ignored. So the drawing cannot make the engine do anything the screen did not offer.
 - `atMs` is a clock the wall clock cannot move, as the emergency message's countdown uses. The engine holds no timer and reads no clock.
-- `prepareWayfindingScreenV2` stays for the portal preview and for a map without touch. It is the same code: the kiosk's `screen` is its result.
+- `prepareWayfindingScreenV2` stays for the portal preview. It is the same code: the kiosk's `screen` is its result, and since player 0.15.0 that is what a map without touch shows (CMS-168).
 
 **The view.** The exact fields are step 4.2's. The rules are:
 
@@ -795,7 +795,7 @@ class KioskDriver {
 | Where | Change | Step |
 |---|---|---|
 | `apps/player-web/src/ui/presenter.ts` | A turn that shows the map already on screen keeps its drawing. A map with touch on is drawn by the kiosk's drawing and gets a driver. An ending from outside reaches the driver | 4.2 |
-| `apps/player-web/src/core/maps.ts` | `MapScreens` prepares a kiosk where touch is on, and still keeps the last eight | 4.2 |
+| `apps/player-web/src/core/maps.ts` | `MapScreens` prepares a kiosk where touch is on, and still keeps the last eight. Since player 0.15.0 it does so for every map (CMS-168) | 4.2 |
 | `apps/player-web/src/app.ts` | Showing an emergency message ends every session. | 4.2 |
 | `apps/player-web/src/index.ts` | On the device build, rules I1 to I6 from the first script | 4.2 |
 | `apps/player-web/src/ui/screens.ts` | "Reset this player" asks a second time, and on a touch image takes a mouse only: a press whose pointer is a touch or a pen does nothing (K10) | 4.2 |
@@ -992,7 +992,7 @@ Each is out of the first build. None is forgotten.
 - Picking a place by touching it on the map. A place's sign is far smaller than a control and may be above the band.
 - Looking round the levels with no destination chosen.
 - A route that starts anywhere but the kiosk's own place, and a route for a vehicle.
-- Closures fetched between pushes (plan step 5.2 decides that).
+- Closures fetched between pushes: not in this design. Players ask since 0.15.0 (`docs/wayfinding-kiosk-closures-design.md`).
 - A place's details: opening hours, a description, a picture.
 
 **Finding**

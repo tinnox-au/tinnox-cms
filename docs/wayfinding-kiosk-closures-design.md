@@ -60,7 +60,7 @@ Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`
 
 **Who asks.** A player whose content, shown or being downloaded, holds a map.
 
-**When.** At start; when new content with a map arrives; when the network comes back or the page is shown again; and otherwise every 60 seconds, give or take 20 %, drawn anew each time, so that kiosks that start together drift apart. A question without an answer after 10 seconds has failed. After a failure, or an answer that lacks the map on the glass, again after about 5 seconds, then at growing distances up to a minute. So 2 minutes without an answer are about three failures. One question at a time: what comes up meanwhile makes it ask again when the running one ends. None of this depends on a visitor, so the questions say nothing about visitors.
+**When.** At start; when new content with a map arrives; when the network comes back or the page is shown again; and otherwise every 60 seconds, give or take 20 %, drawn anew each time, so that kiosks that start together drift apart. A question without an answer after 10 seconds has failed. After a failure, or an answer that lacks the map on the glass, again after about 5 seconds, then at growing distances up to a minute. So 2 minutes without an answer are about three failures. One question at a time, and at least 5 seconds from the start of one to the start of the next: what comes up meanwhile makes it ask again after that. None of this depends on a visitor, so the questions say nothing about visitors.
 
 **The answer.** One entry for each map version this screen was given:
 
@@ -84,6 +84,13 @@ Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`
 **Size, and what "unchanged" costs.** The whole answer is sent each time, so unchanged costs the same as changed: under 150 bytes with nothing closed, 1 to 4 KB with five closures of ten references. The largest for one map version (50 closures of 200 references, the longest allowed) is about 670 KB. One push can hold up to 50 maps, so the answer has a ceiling of 1.5 MB: a map that no longer fits is left out, and only that one has no answer. A tag for "unchanged" (ETag) would save only bytes and adds a second kind of good answer to get right. It can come later without changing the answer.
 
 **Not chosen.** In the heartbeat's reply: its form is fixed, so it would need a new version and a fallback. In the manifest or a push: decided against in 14.42.
+
+**As built in step 5** (`apps/player-web/src/core/closures.ts`, player 0.15.0).
+
+- The network's return, the page's return and other content make the player ask at once and begin the growing distances again. Two questions start at least 5 seconds apart, so a network that comes and goes costs at most 12 of the 20 questions a minute.
+- Each map on the glass is told of a change at most once a second. So the half second without presses (section 6) ends however often answers and the network change, and the line changes by itself when an answer gets too old.
+- The age of an answer is counted from just before its question.
+- A map without touch keeps what it last became, so its next turn in a playlist works nothing out again.
 
 ## 4. Security
 
@@ -224,7 +231,7 @@ They draw no route, but their directory gives each place a walking time, a step-
 
 That is about 7 % more than the same screens cause today. At 1,000 screens today's own questions are the larger matter, with about 1,300 round trips a second.
 
-**On the device.** After a change the page works the times out again and can do nothing else meanwhile. A kiosk keeps its prepared map and works out only the directory. A screen without touch keeps none today and would prepare its map anew, which is the last column; from step 5 it keeps it too (below). With something closed, the network is walked once on foot and once without steps, and the way to every place is read from those two walks. Measured on a Mac (M3 Pro, Node 23.10, other work running), **not in a browser**, with invented maps and ten paths closed:
+**On the device.** After a change the page works the times out again and can do nothing else meanwhile. A kiosk keeps its prepared map and works out only the directory. A screen without touch kept none before step 5 and would have prepared its map anew, which is the last column; since step 5 it keeps it too (below). With something closed, the network is walked once on foot and once without steps, and the way to every place is read from those two walks. Measured on a Mac (M3 Pro, Node 23.10, other work running), **not in a browser**, with invented maps and ten paths closed:
 
 | Map | One route | Kiosk: the directory | Without touch: the whole map |
 |---|---|---|---|
@@ -308,3 +315,4 @@ Each is one pull request. Steps 1 to 3 change nothing on a screen, with one exce
   - The map, the name and the time are on every page.
 - Two limits that step 3 found and did not remove. On 15.6 inches upright and in the smallest zones, a way over three levels or more can have its level buttons in two rows ("Ground", "Level 1", "Level 2"). To an emergency place there is then no room for a line of steps where nothing is closed; that is older than this work and has to be repaired by itself. With something closed there are one to three lines, and less than one where there is no step-free route, or no "Avoid steps" and the screen may not know what is closed. Then the second line of "This route has changed. A path on it was closed." can be out of sight, and every line of the steps can be cut in half, also on a way whose steps are whole with nothing closed (where the screen may not know, 12 of the 72 such ways that the independent review drew in DejaVu Sans). And in a zone of less than about 325 pixels on its shorter side, with a code and more places than are listed, the line can cut off the first row of the list or the last words in it.
 - How often a healthy network misses answers for 2 minutes. The bench shows it in step 7.
+- A computer that sleeps. The timer of the 2 minutes stands still meanwhile, so an old answer can count as fresh after it wakes, until the next answer or for up to about a minute. The page normally asks at once, because the page or the network comes back. A device does not sleep.
