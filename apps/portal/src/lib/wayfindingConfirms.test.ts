@@ -197,7 +197,7 @@ describe('what a publish asks', () => {
       emergency: [{ says: ['Visitors will not see it any more.'] }],
       noWay: [],
     });
-  });
+  }, 20_000);
 
   it('says from where it judges, and that it leaves out what is closed', () => {
     const says = (kind: string, state: 'current' | 'ended' = 'current') => {

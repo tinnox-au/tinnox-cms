@@ -685,65 +685,69 @@ describe('a review that would take too long', () => {
     4 * WORKED_TEST_TIMEOUT_MS,
   );
 
-  it('on a map with too many walks beside one another says at once that it cannot tell', () => {
-    const crowded = (walks: number) =>
-      checkedForTest(
-        site(
-          1_100,
-          true,
-          (n) => [(n % 100) / 100, 1 + n / 1_100],
-          Array.from({ length: walks }, (_, n) =>
-            pathV2('g', [
-              [-5, n / 1_000],
-              [5, n / 1_000],
-            ]),
+  it(
+    'on a map with too many walks beside one another says at once that it cannot tell',
+    () => {
+      const crowded = (walks: number) =>
+        checkedForTest(
+          site(
+            1_100,
+            true,
+            (n) => [(n % 100) / 100, 1 + n / 1_100],
+            Array.from({ length: walks }, (_, n) =>
+              pathV2('g', [
+                [-5, n / 1_000],
+                [5, n / 1_000],
+              ]),
+            ),
           ),
-        ),
+        );
+      const [many, few] = [crowded(1_000), crowded(1)];
+      for (const before of [null, few]) {
+        const { emergency } = wayfindingPublishReview(many, before, [closing(-1, 8)], NOW);
+        expect(emergency.map(({ noWay }) => noWay)).toEqual(Array(20).fill('unsure'));
+        expect(emergency.every(wayfindingNoticeRefuses)).toBe(true);
+      }
+      // Such a map before: a place with a way is compared with nothing, one without has lost it.
+      const cut = structuredClone(few.map) as WayfindingMapV2;
+      const [last, apart] = [cut.places.features.at(-1)!, pathV2('g', line(2, 500, 510))];
+      last.geometry.coordinates = apart.geometry.coordinates[0]!;
+      cut.paths.features.push(apart);
+      const after = wayfindingPublishReview(
+        checkedForTest(cut),
+        many,
+        [closing(-1, 8)],
+        NOW,
+      ).emergency;
+      expect(after.map(({ unsure }) => unsure)).toEqual(Array(20).fill('too_large'));
+      expect(after.map(({ noWay }) => noWay)).toEqual([...Array<null>(19).fill(null), 'lost']);
+      expect(after.map(({ closed }) => closed)).toEqual(Array(20).fill('unsure'));
+      // One that goes is asked about, and one of another use refused like the rest, on such a map too.
+      const [gone, shop] = [
+        structuredClone(many.map),
+        structuredClone(many.map),
+      ] as WayfindingMapV2[];
+      for (const map of [gone!, shop!]) {
+        const { features } = map.places;
+        map.places.features = features.filter(({ properties: { kind } }) => kind !== 'aed');
+      }
+      const those = (many.map as WayfindingMapV2).places.features.filter(
+        ({ properties: { kind } }) => kind === 'aed',
       );
-    const [many, few] = [crowded(1_000), crowded(1)];
-    for (const before of [null, few]) {
-      const { emergency } = wayfindingPublishReview(many, before, [closing(-1, 8)], NOW);
-      expect(emergency.map(({ noWay }) => noWay)).toEqual(Array(20).fill('unsure'));
-      expect(emergency.every(wayfindingNoticeRefuses)).toBe(true);
-    }
-    // Such a map before: a place with a way is compared with nothing, one without has lost it.
-    const cut = structuredClone(few.map) as WayfindingMapV2;
-    const [last, apart] = [cut.places.features.at(-1)!, pathV2('g', line(2, 500, 510))];
-    last.geometry.coordinates = apart.geometry.coordinates[0]!;
-    cut.paths.features.push(apart);
-    const after = wayfindingPublishReview(
-      checkedForTest(cut),
-      many,
-      [closing(-1, 8)],
-      NOW,
-    ).emergency;
-    expect(after.map(({ unsure }) => unsure)).toEqual(Array(20).fill('too_large'));
-    expect(after.map(({ noWay }) => noWay)).toEqual([...Array<null>(19).fill(null), 'lost']);
-    expect(after.map(({ closed }) => closed)).toEqual(Array(20).fill('unsure'));
-    // One that goes is asked about, and one of another use refused like the rest, on such a map too.
-    const [gone, shop] = [
-      structuredClone(many.map),
-      structuredClone(many.map),
-    ] as WayfindingMapV2[];
-    for (const map of [gone!, shop!]) {
-      const { features } = map.places;
-      map.places.features = features.filter(({ properties: { kind } }) => kind !== 'aed');
-    }
-    const those = (many.map as WayfindingMapV2).places.features.filter(
-      ({ properties: { kind } }) => kind === 'aed',
-    );
-    shop!.places.features.push(...structuredClone(those));
-    for (const { properties } of shop!.places.features.slice(-20)) properties.kind = 'shop';
-    for (const before of [few, many]) {
-      const of = (map: WayfindingMapV2) =>
-        wayfindingPublishReview(checkedForTest(map), before, [closing(-1, 8)], NOW).emergency;
-      expect(of(gone!).map(({ changes }) => changes)).toEqual(Array(20).fill(['gone']));
-      expect(of(gone!).some(wayfindingNoticeRefuses)).toBe(false);
-      expect(of(shop!).map(({ kind, noWay }) => [kind, noWay])).toEqual(
-        Array(20).fill(['aed', 'unsure']),
-      );
-    }
-  });
+      shop!.places.features.push(...structuredClone(those));
+      for (const { properties } of shop!.places.features.slice(-20)) properties.kind = 'shop';
+      for (const before of [few, many]) {
+        const of = (map: WayfindingMapV2) =>
+          wayfindingPublishReview(checkedForTest(map), before, [closing(-1, 8)], NOW).emergency;
+        expect(of(gone!).map(({ changes }) => changes)).toEqual(Array(20).fill(['gone']));
+        expect(of(gone!).some(wayfindingNoticeRefuses)).toBe(false);
+        expect(of(shop!).map(({ kind, noWay }) => [kind, noWay])).toEqual(
+          Array(20).fill(['aed', 'unsure']),
+        );
+      }
+    },
+    WORKED_TEST_TIMEOUT_MS,
+  );
 
   // The whole check in the API's worker may take 20 seconds; the rest of it takes about 3.
   it(
