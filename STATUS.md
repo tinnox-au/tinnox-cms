@@ -1375,6 +1375,9 @@ from: CMS-206
 ### CMS-230
 from: CMS-206
 
+**Notes**
+- 30 Dec: Outsourced, branch outsource/cms-230-read-aloud. Only on a press, only voices the browser says are on the phone, no voice for Vehicle, no change of the privacy text.
+
 ### CMS-231
 from: CMS-206
 
