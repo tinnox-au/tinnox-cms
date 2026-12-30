@@ -338,7 +338,7 @@ On Route the steps are under the controls that change them. That puts every cont
 **Does it fit?** By calculation, with the widths of Liberation Sans's letters (Arial's, which are the same) and 7.5 mm capitals throughout:
 
 - **Find** is 230 mm tall with 15 mm keys and three rows, just inside the smallest box, and 246 mm with 19 mm keys. The hint of the empty box fits; a long search shows its last letters.
-- **Route** needs 158 mm for everything but the steps, so in the smallest box the steps have 72 mm: five lines of about 39 letters, which is two steps of ordinary length a page. A step longer than a page goes on to the next. A level button carries the level's short name.
+- **Route** needs 158 mm for everything but the steps, so in the smallest box the steps have 72 mm at most: five lines of about 39 letters. The first step of a way takes three or four of them, and what is said of the way and of an emergency place takes its lines from them too. On 15.6 inches upright and in the smallest boxes a page often holds one step or a part of one. A step longer than a page goes on to the next. A level button carries the level's short name.
 - **A name** of up to about 39 letters fits one line of a list. A longer one is cut with an ellipsis, as the renderer cuts names at 40 letters today; the Route screen shows it over two lines.
 - **The code** (about 70 mm with its white edge, 7.5) is on the map, not among the controls.
 - **Every supported panel holds both screens.** The tightest is 15.6 inches in portrait (194 by 345 mm): the controls take 230 mm and leave the map 115 mm of height, part of it under the code on Route. The next is 21.5 inches in landscape (476 by 268 mm): the controls take 227 by 246 mm and leave the map about 245 mm of width.

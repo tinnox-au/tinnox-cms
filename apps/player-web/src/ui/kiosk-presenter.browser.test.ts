@@ -9,10 +9,12 @@ import {
   type ManifestV7,
   type ManifestWayfindingItem,
 } from '@tinnox/contracts';
+import { renderWayfindingKiosk } from '@tinnox/app-render';
+import { prepareWayfindingKioskV2 } from '@tinnox/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page as frame } from 'vitest/browser';
 import { MemoryAssetStore } from '../core/fakes.test-support.ts';
-import { KioskSessions } from '../core/kiosk.ts';
+import { KIOSK_CHANGE_GAP_MS, KioskDriver, KioskSessions } from '../core/kiosk.ts';
 import { MapScreens } from '../core/maps.ts';
 import {
   inventedMapDocument,
@@ -674,6 +676,148 @@ describe('the endings from outside', () => {
     expect(p.timers.size).toBe(0);
     expect(p.root.querySelector('button')).toBeNull();
     expect(document.documentElement.classList.contains('input-held')).toBe(false);
+  });
+});
+
+// No player asks what is closed yet (step 5 of docs/wayfinding-kiosk-closures-design.md), so the
+// parts are put together here as the presenter does.
+describe('a closure that moves the buttons under a visitor, by engine, driver and drawing', () => {
+  /** The invented map with a defibrillator at each end, 29 m from the kiosk, by a path of its own. */
+  function twoDefibrillators() {
+    type Feature = { geometry: object; properties: Record<string, unknown> };
+    const document = inventedMapDocument() as Record<'places' | 'paths', { features: Feature[] }>;
+    const [gate, kiosk, cafe] = document.places.features;
+    const [path] = document.paths.features;
+    const defibrillator = (at: Feature, ref: string, name: string) => ({
+      ...at,
+      properties: { ...gate!.properties, ref, name, kind: 'aed' },
+    });
+    const along = (ref: string, from: number, to: number) => ({
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [from, -30],
+          [to, -30],
+        ],
+      },
+      type: 'Feature',
+      properties: { ...path!.properties, ref },
+    });
+    document.places.features = [
+      kiosk!,
+      defibrillator(gate!, 'at-gate', 'Gate house'),
+      defibrillator(cafe!, 'at-yard', 'Yard house'),
+    ];
+    document.paths.features = [along('west', 135, 135.0003), along('east', 135.0003, 135.0007)];
+    return document;
+  }
+
+  /** On the way to the nearest defibrillator, on 15.6 inches upright; the clock is the test's. */
+  async function onRoute() {
+    const made = prepareWayfindingKioskV2(twoDefibrillators(), {
+      hereRef: 'kiosk',
+      facingDegrees: 0,
+      categories: [],
+      code: null,
+      idleSeconds: 60,
+    });
+    if (!made.ok) throw new Error(made.reason);
+    const root = document.createElement('div');
+    for (const [name, value] of Object.entries({
+      position: 'fixed',
+      left: '0',
+      top: '0',
+      width: '1080px',
+      height: '1920px',
+    })) {
+      root.style.setProperty(name, value);
+    }
+    document.body.append(root);
+    await frame.viewport(1080, 1920);
+    let nowMs = 5_000;
+    const view = renderWayfindingKiosk(
+      {
+        reducedMotion: true,
+        touchPanel: true,
+        pxPerMm: Math.hypot(1080, 1920) / (15.6 * 25.4),
+        panelHeightMm: 345,
+        boxAboveEdgeMm: 0,
+      },
+      (action) => {
+        driver.act(action);
+      },
+      () => {
+        driver.touch();
+      },
+      () => {
+        driver.fault();
+      },
+    );
+    const driver = new KioskDriver({
+      kiosk: made.kiosk,
+      draw: (next, notice) => {
+        view.update(next, notice);
+      },
+      clock: { now: () => nowMs, every: () => () => undefined },
+      onFault: () => undefined,
+      held: () => false,
+      touched: () => view.touched,
+    });
+    cleanup.push(() => {
+      driver.dispose();
+      view.dispose();
+    });
+    root.append(view.element);
+    driver.refresh();
+    await view.ready;
+    const part = (id: string) => root.querySelector(`[data-kiosk="${id}"]`);
+    const middle = (id: string) => {
+      const { x, y, width, height } = part(id)!.getBoundingClientRect();
+      return { clientX: x + width / 2, clientY: y + height / 2 };
+    };
+    /** A tap `ms` later: 60 ms on the glass. */
+    const tap = (ms: number, where: { clientX: number; clientY: number }) => {
+      nowMs += ms;
+      const more = { pointerId: 1, isPrimary: true, bubbles: true, cancelable: true };
+      const target = document.elementFromPoint(where.clientX, where.clientY)!;
+      target.dispatchEvent(new PointerEvent('pointerdown', { ...where, ...more }));
+      nowMs += 60;
+      target.dispatchEvent(new PointerEvent('pointerup', { ...where, ...more }));
+    };
+    tap(1_000, middle('open'));
+    const nearest = [...root.querySelectorAll('button')].find(({ textContent }) =>
+      textContent.includes('Nearest defibrillator'),
+    );
+    tap(1_000, middle(nearest!.dataset['kiosk']!));
+    nowMs += 5_000;
+    return { root, driver, part, middle, tap };
+  }
+
+  it('takes no press where a button was, 300 ms after the change, and takes the next', async () => {
+    const at = await onRoute();
+    const before = at.middle('back');
+    expect(at.part('to')?.textContent).toBe('Yard house');
+    at.driver.hear({ paths: ['east'], connectors: [] }, 'some_closed');
+    expect(at.part('to')?.textContent).toBe('Gate house');
+    expect(at.root.textContent).toContain('This route leads to another one.');
+    // Where "Back" was there is another button now.
+    const there = document.elementFromPoint(before.clientX, before.clientY)?.closest('button');
+    expect(there?.dataset['kiosk']).toBe('steps-next');
+    const shown = at.root.textContent;
+    at.tap(300, before);
+    expect(at.root.textContent).toBe(shown);
+    at.tap(KIOSK_CHANGE_GAP_MS, at.middle('steps-next'));
+    expect(at.root.textContent).not.toBe(shown);
+    expect(at.part('steps-previous')).not.toBeNull();
+  });
+
+  it('takes "Done" at once: it is where it was', async () => {
+    const at = await onRoute();
+    const before = at.middle('done');
+    at.driver.hear({ paths: ['east'], connectors: [] }, 'some_closed');
+    expect(at.middle('done')).toEqual(before);
+    at.tap(1, before);
+    expect(at.part('done')).toBeNull();
   });
 });
 

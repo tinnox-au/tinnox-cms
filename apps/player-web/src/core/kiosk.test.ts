@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   atMostHourly,
   KIOSK_ACTION_GAP_MS,
+  KIOSK_CHANGE_GAP_MS,
   KIOSK_ROUTE_GAP_MS,
   KioskDriver,
   KioskSessions,
@@ -462,65 +463,64 @@ describe('what is closed (CMS-168)', () => {
     },
   );
 
-  it('drops a press whose finger landed within 100 ms after the change, however long it was down', () => {
+  it('drops a press whose finger landed within half a second after the change, however long it was down', () => {
     for (const [action, screen] of [
       [{ kind: 'back' }, 'route'],
       [{ kind: 'done' }, 'rest'],
     ] as const) {
       const at = onRoute().wait(5);
       at.driver.hear(SHORT, 'some_closed');
-      at.tap(KIOSK_ACTION_GAP_MS - 1, action);
+      at.tap(KIOSK_CHANGE_GAP_MS - 1, action);
       expect(at.screen).toBe(screen);
       // The next is taken: on the screen that it is meant for, and in the next session.
-      expect(at.tap(500, action.kind === 'done' ? OPEN : action).screen).toBe('find');
+      expect(at.tap(1_000, action.kind === 'done' ? OPEN : action).screen).toBe('find');
     }
     const late = onRoute().wait(5);
     late.driver.hear(SHORT, 'some_closed');
-    expect(late.tap(KIOSK_ACTION_GAP_MS, { kind: 'back' }).screen).toBe('find');
+    expect(late.tap(KIOSK_CHANGE_GAP_MS, { kind: 'back' }).screen).toBe('find');
   });
 
-  it('forgets such a finger once it has left, before the warning and the next session', () => {
+  it('drops one press for such a finger, and none of the warning or of the next session', () => {
     const late = () => {
       const at = onRoute().wait(5);
       at.driver.hear(SHORT, 'some_closed');
       at.driver.touch();
       return at;
     };
-    // Its press on the warning's own button, of whose finger the drawing tells nothing.
+    const at = late();
+    // The second is by a keyboard, which lands no finger.
+    expect(at.after(2_000, { kind: 'back' }).screen).toBe('route');
+    expect(at.after(1_000, { kind: 'back' }).screen).toBe('find');
     const warned = late().wait(60);
     expect(warned.drawn.at(-1)).toHaveProperty('warning.secondsLeft');
-    warned.after(500, { kind: 'stay' });
+    warned.driver.hear(BOTH, 'some_closed');
+    warned.after(1, { kind: 'stay' });
     expect(warned.drawn.at(-1)).toMatchObject({ warning: null });
     const next = late();
     next.driver.end();
-    expect(next.after(500, OPEN).screen).toBe('find');
-    // While it is down it is not forgotten.
-    const held = late();
-    held.glass.finger = true;
-    held.wait(2).glass.finger = false;
-    expect(held.after(500, { kind: 'back' }).screen).toBe('route');
+    expect(next.after(KIOSK_CHANGE_GAP_MS, OPEN).screen).toBe('find');
   });
 
   it('counts from the end of the drawing', () => {
-    const at = rig({ kiosk: twoWays(), drawMs: 150 }).act(OPEN).act(key('C')).act(CAFE).wait(5);
+    const at = rig({ kiosk: twoWays(), drawMs: KIOSK_CHANGE_GAP_MS }).act(OPEN).act(key('C')).act(CAFE).wait(5);
     at.driver.hear(SHORT, 'some_closed');
     at.after(1, { kind: 'back' });
     expect(at.screen).toBe('route');
   });
 
-  it('drops a press within 100 ms after the change, except "Done"', () => {
+  it('drops a press within half a second after the change, except "Done"', () => {
     for (const [action, screen] of [
       [{ kind: 'back' }, 'route'],
       [{ kind: 'done' }, 'rest'],
     ] as const) {
       const at = onRoute().wait(5);
       at.driver.hear(SHORT, 'some_closed');
-      at.after(KIOSK_ACTION_GAP_MS - 1, action);
+      at.after(KIOSK_CHANGE_GAP_MS - 1, action);
       expect(at.screen).toBe(screen);
     }
     const at = onRoute().wait(5);
     at.driver.hear(SHORT, 'some_closed');
-    at.after(KIOSK_ACTION_GAP_MS, { kind: 'back' });
+    at.after(KIOSK_CHANGE_GAP_MS, { kind: 'back' });
     expect(at.screen).toBe('find');
   });
 
@@ -528,7 +528,7 @@ describe('what is closed (CMS-168)', () => {
     const at = onRoute();
     at.driver.hear(NOTHING, 'some_closed');
     at.wait(5).driver.hear(SHORT, 'some_closed');
-    expect(at.after(KIOSK_ACTION_GAP_MS - 1, { kind: 'back' }).screen).toBe('route');
+    expect(at.after(KIOSK_CHANGE_GAP_MS - 1, { kind: 'back' }).screen).toBe('route');
   });
 
   it('drops no press where the visitor sees no change', () => {
@@ -549,7 +549,7 @@ describe('what is closed (CMS-168)', () => {
     const at = onRoute().wait(5);
     at.driver.hear(NOTHING, 'may_not_know');
     expect(at.said.at(-1)).toBe('may_not_know');
-    at.after(KIOSK_ACTION_GAP_MS - 1, { kind: 'back' });
+    at.after(KIOSK_CHANGE_GAP_MS - 1, { kind: 'back' });
     expect(at.screen).toBe('route');
   });
 

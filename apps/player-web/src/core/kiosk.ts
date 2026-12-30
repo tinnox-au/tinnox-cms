@@ -23,6 +23,11 @@ import type {
 export const KIOSK_ACTION_GAP_MS = 100;
 /** I8, for the actions that work a route out. */
 export const KIOSK_ROUTE_GAP_MS = 500;
+/**
+ * After something heard has changed what a visitor sees: it can move a button, and somebody who has
+ * aimed at one still presses where it was (CMS-168).
+ */
+export const KIOSK_CHANGE_GAP_MS = 500;
 const TICK_MS = 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -77,7 +82,10 @@ export class KioskDriver {
     this.#guarded(() => {
       if (this.#deps.held()) return;
       const atMs = this.#deps.clock.now();
-      const isLate = this.#isLate || atMs - this.#changedAtMs < KIOSK_ACTION_GAP_MS;
+      // "I am still here" too stays where it was, and means what it did.
+      const isLate =
+        action.kind !== 'stay' && (this.#isLate || atMs - this.#changedAtMs < KIOSK_CHANGE_GAP_MS);
+      this.#isLate = false;
       const routes = action.kind === 'place' || action.kind === 'avoid_steps';
       // "Done" is never dropped: it means the same on every screen and works nothing out, and a
       // visitor must always be able to clear what they looked for.
@@ -105,7 +113,7 @@ export class KioskDriver {
   touch(): void {
     this.#guarded(() => {
       const atMs = this.#deps.clock.now();
-      this.#isLate = atMs - this.#changedAtMs < KIOSK_ACTION_GAP_MS;
+      this.#isLate = atMs - this.#changedAtMs < KIOSK_CHANGE_GAP_MS;
       this.#step({ kind: 'touch', atMs });
     });
   }
@@ -219,8 +227,6 @@ export class KioskDriver {
       this.#state = next;
       this.#stopTicks ??= clock.every(TICK_MS, () => {
         this.#guarded(() => {
-          // It pressed nothing, and the drawing tells of no finger on the warning's own buttons.
-          if (!this.#deps.touched()) this.#isLate = false;
           this.#step({ kind: 'tick', atMs: clock.now() });
         });
       });
