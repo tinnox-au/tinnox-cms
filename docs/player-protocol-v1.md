@@ -24,14 +24,14 @@ Three separate secrets exist. All are 32 random bytes, base64url (43 characters,
 | Secret | Who holds it | Sent as | Lifetime |
 |---|---|---|---|
 | Polling token | The player, during pairing only | `Authorization: Bearer` on `GET /player/pairing/:id` | Until the pairing session completes or expires (10 minutes) |
-| Device token | The player, in IndexedDB; on the Linux device, in the supervisor's state file (not encrypted, RES-104) | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration, update | Until revoked. Never expires by itself in M0. |
+| Device token | The player, in IndexedDB; on the Linux device, in the supervisor's state file (not encrypted, RES-104) | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration, update, plays, closures | Until revoked. Never expires by itself in M0. |
 | Media URL signature | Inside a URL issued to the player | Query parameter `sig` | 300 seconds by default (`LIMIT_MEDIA_URL_TTL_SECONDS`) |
 
 The server stores only the SHA-256 of the polling token and of the device token. A device token is bound to one registration, which is bound to one display of one organisation. It is not a session cookie and gives no access to `/api/*`; an operator session gives no access to `/player/*`.
 
 A device token is lost if the single response that carries it is lost. The player then pairs again.
 
-Exposure limits: the token lives in the browser profile of the player origin. Anyone with access to that profile, or script running on the player origin, can read it. It can fetch only the current publication of its own display and post reports for that display. Revocation is the remedy.
+Exposure limits: the token lives in the browser profile of the player origin. Anyone with access to that profile, or script running on the player origin, can read it. It can fetch only the current publication of its own display, ask what is closed on the maps of that display (section 14) and post reports for it. Revocation is the remedy.
 
 ## 3. Pairing
 
@@ -773,3 +773,36 @@ Reply `200` (`PlayBatchResponseSchema`): `{ "stored": 98, "dropped": 2, "duplica
 - The server stamps its own receive time and keeps `sentAt`; it never rewrites `endedAt`. A row is marked "time uncertain" when `clock` is not `server`, or when `sentAt` and the receive time differ by more than 2 minutes (`isPlayTimeUncertain`).
 - Records are telemetry: no audit row. They are kept 93 days from their receive time (`LIMIT_PLAY_RECORD_RETENTION_DAYS`).
 - A map (manifest v7) is read from the stored manifest as its Wayfinding app: the record's row names the app (`app_id`), never the map version, the place or the code, and the zone of a v7 manifest with a layout is the run its index lies in, as for v5 and v6 (`apps/api/src/player-plays.ts`). The playback report names it by the app's name, and a deleted one as "Deleted app", as any app row (`apps/api/src/routes/reports.ts`).
+
+## 14. What is closed on a map
+
+Added 30 December 2026 (CMS-168, `docs/wayfinding-kiosk-closures-design.md` sections 3, 4 and 8), within version 1: one route, and no manifest or heartbeat field. Staff close paths, lifts, stairs and doors of a map in the portal; this route tells a screen what is closed now, without a push. The route is built (`apps/api/src/player-closures.ts`; integration tests in `apps/api/test/player-closures.integration.test.ts`). **No player asks yet:** a later release will, about once a minute while its content holds a map.
+
+### `GET /player/closures`
+
+`Authorization: Bearer <deviceToken>`. No parameter: the screen is the credential's. Response `200` (`PlayerClosuresResponseSchema`), `Cache-Control: no-store`:
+
+```json
+{ "maps": [ { "assetId": "uuid", "kept": true, "paths": ["path-12"], "connectors": ["lift-a"] } ] }
+```
+
+- **Which maps.** Every map version in three publications of this display: the one it last reported as playing, the one it last reported as downloaded, and the one it was last pushed. Each version is there once. `assetId` is the map version's id, as in the manifest's `map`: an entry is for that version and for no other. A display with no publication, or with no map, gets `{ "maps": [] }`.
+- **What is closed.** `paths` and `connectors` hold the references of all closures of the map that are in force at this moment by the database's clock, each once, in a fixed order. Capitals do not tell two references apart. The same state gives the same bytes. A reference the player's version does not have closes nothing there.
+- **`kept`** is true only when this version is the published one of a map that is not deleted, and wayfinding is switched on for the organisation. Staff can close only what is on that version. On any other, a way can be closed on the ground and nobody can say so here, so a player that gets `false` must say that it may not know. What is recorded as closed is sent all the same.
+- **A map with nothing closed** is there with two empty lists. **A map that is missing** has no answer. It never means that nothing is closed.
+- **A deleted map.** Its closures in force go on to their end. One that had not started when the map was deleted never starts.
+- **Size.** The body is at most 1.5 MB (`PLAYER_CLOSURES_MAX_BYTES`; one map can take about 670 KB). A map that does not fit is left out, and only that one: a smaller one after it still goes in. What the display plays is given room first, then what it downloaded, then what it was last pushed.
+- **What it never holds:** a reason, a time, the number of closures, a member, a name or note, the map's own id, a publication's id, or a closure that has not started.
+
+| Response | Meaning |
+|---|---|
+| `200` | The answer above |
+| `401` | Credential missing, malformed, revoked or invalid, as for every credentialed route |
+| `404` | An API without this route. It has no CORS headers, so a browser player sees a network error (section 13) |
+| `429 rate_limited` | More than 20 questions in a minute with this credential, or too many invalid credentials from this address. Wait for `Retry-After` |
+| `5xx`, timeout, offline | No answer |
+
+- Everything but a `200` that the schema accepts and that holds the map counts as no answer for it, never as "nothing is closed".
+- Rate limit: 20 requests per minute per credential, counted for this route alone (`PLAYER_CLOSURES_PER_MINUTE`).
+- It is a read: no audit row, and nothing about the display changes. The log line has the method and the path, which holds no id.
+- An answer that has not changed is sent whole again. There is no `ETag`.
