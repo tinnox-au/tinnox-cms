@@ -565,6 +565,63 @@ export function replacedElsewhere(
   );
 }
 
+// ----------------------------------------------------------------- rooms that would come back
+
+/** A draft on a version of the map. */
+interface DraftOn {
+  readonly opened: OpenedVersion;
+  readonly edits: Edits;
+}
+
+/** The hidden rooms a draft shows with their places, each by all that a member accepts of it. */
+function roomsShown({ opened, edits }: DraftOn): Map<string, string> {
+  const { checked } = opened.check;
+  // Only a place that is shown again brings its room back: most drafts are not worked out here.
+  if (!edits.some((edit) => edit.edit === 'audience' && edit.to === 'public')) return new Map();
+  const result = applyWayfindingPlaceEdits(checked, pendingEdits(placeRows(checked.map), edits));
+  // A refused draft cannot be saved. Once it is put right, its rooms count as new.
+  if (!result.ok) return new Map();
+  const levels = new Map(
+    checked.map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
+  );
+  return new Map(
+    result.rooms.flatMap((one): [string, string][] => {
+      if (one.does !== 'shown') return [];
+      const { properties, geometry } = one.room;
+      const its = one.place.properties.name;
+      const name = one.name ?? properties.name;
+      const level = levels.get(properties.level) ?? properties.level;
+      // The name a member gives the place is theirs to show: only another one is asked about.
+      const same = name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its);
+      const refs = [one.place.properties.ref, properties.ref].map(wayfindingRefKey);
+      return [
+        [
+          JSON.stringify([refs, same || name, level, geometry.coordinates]),
+          name === null
+            ? `Visitors would also see that a room is around “${its}” (${level}). It has no name.`
+            : `Visitors would also see the room “${name}” (${level}), which “${its}” stands in.`,
+        ],
+      ];
+    }),
+  );
+}
+
+/**
+ * The hidden rooms that the draft `next` shows with their places and `now` does not: what the
+ * editor asks about before it takes `next` (docs/wayfinding-map-drawing-design.md, step 3). A room
+ * that was accepted is asked about again when its name, floor or outline is another one, as on a
+ * newer version of the map.
+ */
+export function roomsReturning(
+  next: DraftOn,
+  now: DraftOn,
+): readonly { readonly key: string; readonly message: string }[] {
+  const shown = roomsShown(next);
+  if (shown.size === 0) return [];
+  const accepted = roomsShown(now);
+  return [...shown].flatMap(([key, message]) => (accepted.has(key) ? [] : [{ key, message }]));
+}
+
 // ------------------------------------------------------------------------------ the checks
 
 /** What an edit does to something else, in a sentence. */

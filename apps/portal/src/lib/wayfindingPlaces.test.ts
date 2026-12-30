@@ -38,6 +38,7 @@ import {
   placeRows,
   positionRefusal,
   replacedElsewhere,
+  roomsReturning,
   startingVersions,
   versionLabel,
   withEdit,
@@ -1873,4 +1874,98 @@ it('speaks of the version opened when a removed place was hidden in a public roo
     'In the version you started from, the room is public although the place is hidden.',
   );
   expect(said).not.toMatch(/already see/);
+});
+
+describe('a hidden room that would come back with its place', () => {
+  type Loose = Record<
+    'places' | 'areas',
+    { features: { geometry: { coordinates: unknown }; properties: Record<string, unknown> }[] }
+  >;
+  /** The yard with its kiosk hidden, called “Collection”, in a hidden room called `room`. */
+  const yard = (room: string | null, change: (map: Loose) => void = () => undefined) => {
+    const document = withRoom(inventedMap(), room) as unknown as Loose;
+    document.areas.features[0]!.properties['audience'] = 'hidden';
+    const kiosk = document.places.features.find(({ properties }) => properties['ref'] === 'kiosk')!;
+    Object.assign(kiosk.properties, { name: 'Collection', audience: 'hidden' });
+    change(document);
+    return openVersion(wayfindingVersion(1), 1, document);
+  };
+  const show: WayfindingPlaceEdit = { edit: 'audience', ref: 'kiosk', to: 'public' };
+  const said = (...args: Parameters<typeof roomsReturning>) =>
+    roomsReturning(...args).map(({ message }) => message);
+  const CUPBOARD =
+    'Visitors would also see the room “Key cupboard” (Ground), which “Collection” stands in.';
+
+  it('names the room before the place is shown, and not again once that was accepted', () => {
+    const opened = yard('Key cupboard');
+    expect(said({ opened, edits: [show] }, { opened, edits: [] })).toEqual([CUPBOARD]);
+    expect(said({ opened, edits: [show] }, { opened, edits: [show] })).toEqual([]);
+    expect(said({ opened, edits: [] }, { opened, edits: [show] })).toEqual([]);
+    // Another change of the place says nothing new of the room.
+    const kind: WayfindingPlaceEdit = { edit: 'kind', ref: 'kiosk', to: 'shop' };
+    expect(said({ opened, edits: [show, kind] }, { opened, edits: [show] })).toEqual([]);
+  });
+
+  it('says that a room with no name would be seen', () => {
+    const opened = yard(null);
+    expect(said({ opened, edits: [show] }, { opened, edits: [] })).toEqual([
+      'Visitors would also see that a room is around “Collection” (Ground). It has no name.',
+    ]);
+  });
+
+  it('asks once while the room has the name of its place, however often that is typed', () => {
+    const opened = yard('Collection');
+    const typed = (to: string) => ({ opened, edits: [show, rename('kiosk', to)] });
+    expect(said({ opened, edits: [show] }, { opened, edits: [] })).toHaveLength(1);
+    expect(said(typed('Pick'), { opened, edits: [show] })).toEqual([]);
+    expect(said(typed('Pick up'), typed('Pick'))).toEqual([]);
+    expect(said(typed('Pick up'), { opened, edits: [] })).toEqual([
+      'Visitors would also see the room “Pick up” (Ground), which “Pick up” stands in.',
+    ]);
+    // The room’s own name was the place’s for a moment only: it is another one again.
+    const own = yard('Key cupboard');
+    const as = (to: string) => ({ opened: own, edits: [show, rename('kiosk', to)] });
+    expect(said(as('Desk'), as('Key cupboard'))).toEqual([
+      'Visitors would also see the room “Key cupboard” (Ground), which “Desk” stands in.',
+    ]);
+  });
+
+  it('asks again on a newer version where the room has another name or outline', () => {
+    const [before, renamed] = [yard('Key cupboard'), yard('Safe')];
+    const accepted = { opened: before, edits: [show] };
+    expect(said({ opened: yard('Key cupboard'), edits: [show] }, accepted)).toEqual([]);
+    expect(said({ opened: renamed, edits: [show] }, accepted)).toHaveLength(1);
+    const wider = yard('Key cupboard', ({ areas }) => {
+      const [ring] = areas.features[0]!.geometry.coordinates as number[][][];
+      for (const at of ring!) if (at[0]! > 135.0003) at[0]! += 0.00001;
+    });
+    expect(said({ opened: wider, edits: [show] }, accepted)).toHaveLength(1);
+  });
+
+  it('asks when a shown place is moved into a hidden room', () => {
+    const opened = yard('Key cupboard', ({ places }) => {
+      const kiosk = places.features.find(({ properties }) => properties['ref'] === 'kiosk')!;
+      kiosk.geometry.coordinates = [135.0004, -30.00001];
+    });
+    const move: WayfindingPlaceEdit = {
+      edit: 'position',
+      ref: 'kiosk',
+      to: [135.0003, -30.00001],
+    };
+    expect(said({ opened, edits: [show] }, { opened, edits: [] })).toEqual([]);
+    expect(said({ opened, edits: [show, move] }, { opened, edits: [show] })).toEqual([CUPBOARD]);
+  });
+
+  it('says nothing of a shared area, or of a room that has the name of a place that stays hidden', () => {
+    const lobby = yard('Lobby', ({ areas }) => {
+      areas.features[0]!.properties['kind'] = 'lobby';
+    });
+    expect(said({ opened: lobby, edits: [show] }, { opened: lobby, edits: [] })).toEqual([]);
+    const vault = yard('Vault', ({ places }) => {
+      const twin = structuredClone(places.features[0]!);
+      Object.assign(twin.properties, { ref: 'vault', name: 'Vault', audience: 'hidden' });
+      places.features.push(twin);
+    });
+    expect(said({ opened: vault, edits: [show] }, { opened: vault, edits: [] })).toEqual([]);
+  });
 });
