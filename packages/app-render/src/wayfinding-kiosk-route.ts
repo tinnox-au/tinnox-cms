@@ -380,7 +380,7 @@ function fitSteps(
     at = asked - (read.length - before.length);
     // First what is new, then what this page held when it was read, then the rest: a sentence that
     // came on a later page is said there and on the first page, and hides no page between them.
-    const cutBefore = told && asked > 0 ? (known?.pages ?? []) : [];
+    const cutBefore = asked > 0 ? (known?.pages ?? []) : [];
     const keysOf = (some: typeof cutBefore) => some.flatMap((page) => page.map(({ key }) => key));
     const old = new Set(keysOf(cutBefore));
     const sooner = new Set([
