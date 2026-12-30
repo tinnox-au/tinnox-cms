@@ -204,7 +204,7 @@ They draw no route, but their directory gives each place a walking time, a step-
 
 That is about 7 % more than the same screens cause today. At 1,000 screens today's own questions are the larger matter, with about 1,300 round trips a second.
 
-**On the device.** After a change the page works the times out again and can do nothing else meanwhile. A kiosk keeps its prepared map and works out only the directory. A screen without touch keeps none and prepares its map anew. With something closed, the network is walked once on foot and once without steps, and the way to every place is read from those two walks. Measured on a Mac (M3 Pro, Node 23.10, other work running), **not on a Pi 5 and not in a browser**, with invented maps and ten paths closed:
+**On the device.** After a change the page works the times out again and can do nothing else meanwhile. A kiosk keeps its prepared map and works out only the directory. A screen without touch keeps none and prepares its map anew. With something closed, the network is walked once on foot and once without steps, and the way to every place is read from those two walks. Measured on a Mac (M3 Pro, Node 23.10, other work running), **not in a browser**, with invented maps and ten paths closed:
 
 | Map | One route | Kiosk: the directory | Without touch: the whole map |
 |---|---|---|---|
@@ -216,7 +216,17 @@ The most closures allowed (50 of 200 paths each) took up to 175 ms on the larges
 
 **Emergency places cut off**, or far round a closed lift, were the slowest case: a search for each place walked most of the network each time. 240 that cannot be reached, on 18,784 paths, took about 3.5 seconds; 240 on the upper of two floors, with the near lift closed and one in the far corner, about 6 seconds. Read from the two walks they take 40 ms and 150 to 180 ms on a kiosk, and with both lifts closed 140 ms. The limit of 120 places for one question (section 6) stays: a way costs little, but the path at a place's door is looked for each time. The slowest is now a map with one path of very many points. 5,000 emergency places cut off beside one of 20,000 points took 0.3 to 0.8 seconds, 9,000 beside one of 60,000 points 2.0 to 2.4 seconds. The slowest allowed map that was found, 400 beside one path of 98,000 points, took 5.0 to 5.5 seconds; only to make it ready takes 1.5 seconds.
 
-There is no measured factor between this Mac and a Pi 5. Were it five times slower, a kiosk would take about 20 ms at the shopping centre, under a second on the largest map and about 27 seconds on that slowest one, and a screen without touch about 2.5 seconds on the largest map, once for each change.
+**On the test Pi 5**, once on 30 December 2026: the engine alone in Node 24.23, not in a browser, at the lowest priority while the player went on. The slowest of five runs, of all cases of a map (nothing closed, ten paths, the busiest lift, every emergency place cut off):
+
+| Map | Made ready, as today | Kiosk: the directory | One press | Without touch: the whole map |
+|---|---|---|---|---|
+| Shopping centre, 120 places | 94 ms | 15 ms | 8 ms | 49 ms |
+| Campus, 1,920 paths | 329 ms | 44 ms | 10 ms | 281 ms |
+| Near the largest allowed, 19,320 paths on two floors | 2.2 s | 0.66 s | 59 ms | 2.1 s |
+
+That is 3 to 4 times slower than the Mac. The slowest allowed map above would then hold a kiosk for about 20 seconds after each change.
+
+By the rule of step 0, a map of the shopping centre's size can be prepared anew after a change, and one of the campus's size cannot: it is not well under 300 ms. The size of the first site's map is not known. **So step 5 keeps the prepared map on screens without touch too**, unless that map turns out to be small.
 
 **The marks.** For making the site's own map ready: 300 ms (proposed in `docs/wayfinding-step-3-5-run-sheet.md`, M1). Above it, the work moves off the page's main thread first, which is one more build step. For one route: above 300 ms the step-free route is worked out only when asked for, and above 2 seconds the work moves too (`docs/wayfinding-kiosk-design.md` section 14). The largest map allowed is over the first mark on the Mac already.
 
@@ -263,7 +273,6 @@ Each is one pull request. Steps 1 to 3 change nothing on a screen.
 
 ## 14. What was not checked
 
-- Nothing ran on a Pi 5, on a touch panel or in a browser. The server's load is arithmetic.
+- Nothing ran on a touch panel or in a browser, and on a Pi 5 only the engine (section 10). The server's load is arithmetic.
 - Whether the line, which can take two rows of text, leaves enough room for the steps on the smallest allowed panel and in the smallest layout zone. Step 3 finds out; if not, the words or the smallest size come back to Michael.
-- How long the search takes with the emergency places cut off once step 2 has changed it, and on a Pi 5 at all.
 - How often a healthy network misses answers for 2 minutes. The bench shows it in step 7.
