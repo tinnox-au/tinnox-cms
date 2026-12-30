@@ -1603,3 +1603,8 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 
 **Notes**
 - 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
+
+### CMS-269
+
+**Notes**
+- 31 Dec: Cause unknown: the CI log says only that the first try failed, not why. PR 453 does not touch the portal. Six local runs of this test alone, light and dark, all passed. First step: make CI print the first try's error.
