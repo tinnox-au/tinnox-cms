@@ -524,6 +524,13 @@ describe('what is closed (CMS-168)', () => {
     expect(at.screen).toBe('find');
   });
 
+  it('drops a press after another way too, when the screen says no more than before', () => {
+    const at = onRoute();
+    at.driver.hear(NOTHING, 'some_closed');
+    at.wait(5).driver.hear(SHORT, 'some_closed');
+    expect(at.after(KIOSK_ACTION_GAP_MS - 1, { kind: 'back' }).screen).toBe('route');
+  });
+
   it('drops no press where the visitor sees no change', () => {
     // On Find, which says nothing of closed paths.
     const find = rig({ kiosk: twoWays() }).act(OPEN).wait(5);

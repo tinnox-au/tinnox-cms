@@ -263,6 +263,12 @@ describe('a directory that changes on the glass', () => {
     await expect.poll(() => box(all('directory')[0]).width).toBe(1080);
     expect(all('paths').map((el) => el.textContent)).toEqual([SAID.some_closed]);
     expect(all('time')[0]?.textContent).toBe('9 min');
+    // The map too: as on a screen of that size from the start.
+    const fresh = await mount(viewOf([row(1), row(2)]), 1080, 1080);
+    fresh.drawn.update(nowBySteps, 'some_closed');
+    const mapOf = (screen: typeof fresh) =>
+      new XMLSerializer().serializeToString(screen.all('map')[0] ?? document);
+    expect(mapOf({ ...fresh, all })).toBe(mapOf(fresh));
   });
 
   it('keeps its rows when it changes while its box is hidden for a moment', async () => {

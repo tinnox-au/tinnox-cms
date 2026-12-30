@@ -150,9 +150,12 @@ function aboutLines(
   about.dataset['kiosk'] = 'about';
   const sign = emergencyPlace(route.map, route.to.ref);
   const { avoidSteps, route: found } = route;
+  const beside = besideOf(route, notice);
   // Not where the sentence about another one says it: a low panel has no line for both.
   const what =
-    sign === undefined || avoidSteps?.other === true ? null : wayfindingEmergencyLabel(sign);
+    sign === undefined || (avoidSteps?.other === true && beside !== null)
+      ? null
+      : wayfindingEmergencyLabel(sign);
   if (what !== null) about.append(span(`${what} · `, { flex: 'none' }));
   about.append(ui.fitted(mapText(route.to.level, NAME_MAX, ONE_LINE)));
   const lines: HTMLElement[] = [about];
@@ -160,9 +163,12 @@ function aboutLines(
     const way = `About ${minutes(found.minutes)} · ${distance(found.metres)}`;
     // On a line of its own under what an emergency place is, which leaves it no room.
     if (what === null) about.append(span(` · ${way}`, { flex: 'none' }));
-    else lines.push(div({ flex: 'none' }, way));
+    else {
+      const el = div({ flex: 'none' }, way);
+      el.dataset['kiosk'] = 'way';
+      lines.push(el);
+    }
   }
-  const beside = besideOf(route, notice);
   for (const parts of [
     ...(sign === undefined ? [] : [own(WAYFINDING_EMERGENCY_CALL)]),
     ...(beside === null ? [] : [beside.words]),
@@ -428,6 +434,17 @@ function fitSteps(
     () => {
       controls.lastElementChild?.remove();
       behind = [...behind, own(CLEARS)];
+    },
+    // What the place is, which the sentence about the nearest says: the time goes up beside the
+    // level.
+    () => {
+      const [about, way] = ['about', 'way'].map((id) =>
+        controls.querySelector(`[data-kiosk="${id}"]`),
+      );
+      if (route.nearest?.closed === undefined || !about || !way) return;
+      about.firstElementChild?.remove();
+      way.prepend(' · ');
+      about.append(way);
     },
     () => {
       if (beside === null || !beside.first) return;

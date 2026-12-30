@@ -147,9 +147,10 @@ One missed answer says nothing. The 2 minutes are one constant, raised only if t
 1. The button of a level, when the route stays on one level. The line with the time names that level, and the button leads nowhere else. A route over several levels keeps its buttons: they are the only way to the steps of the next level.
 2. What "Avoid steps" would do: "Avoid steps goes to another defibrillator.", or the two times. It goes behind the last step, and is the button's description for a screen reader. Somebody who presses the button without having read it is told on the next screen: "This is another defibrillator, the nearest without steps."
 3. "Done clears this route from the screen." goes behind the last step.
-4. The sentence that there is no step-free route goes in front of the first step.
+4. What the place is ("Defibrillator (AED)") goes from a way whose nearest is closed: the sentence about the nearest says it, on the first page. The time then stands beside the level.
+5. The sentence that there is no step-free route goes in front of the first step.
 
-"In an emergency, call 000.", "Done", "Back" and the line about closed paths stay in view on every page. The buttons under the name can move up when something gives way. That is when a new sentence comes on a way to an emergency place, and on the lowest panels also when only the line comes. Turning the pages moves none of them.
+"In an emergency, call 000.", "Done", "Back" and the line about closed paths stay in view on every page. The buttons under the name can move up when something gives way. That is when a new sentence comes on a way to an emergency place, and on the lowest panels also when only the line comes. Turning the pages moves none of them. After 2 or 4, the later pages no longer say that the place is a defibrillator or a first aid point. A page that was read is cut again for the room there is when it is shown once more, so that no line is cut off, and "Previous steps" does not lead to pages whose sentences have all gone. On the screen without a visitor the map gives the height that the line takes, where the list beside a code would else be too low for a row.
 
 **At rest.** When what is closed changes, the times, arrows and nearest emergency places are worked out again, and the directory is replaced inside the drawing already on the glass, with the layout worked out again, because a row can grow by a line ("No step-free route"). The playback loop, the play record and the heartbeat are not touched: otherwise their timing would tell the server that somebody stood there (B29.1). An answer that changes nothing draws nothing.
 
@@ -274,7 +275,7 @@ The publish dialog changes with the note, after the device release: it says that
 
 ## 12. Build steps
 
-Each is one pull request. Steps 1 to 3 change nothing on a screen.
+Each is one pull request. Steps 1 to 3 change nothing on a screen, with one exception: where none of the 120 nearest defibrillators or first aid points has a step-free way and there are more, the screen says from step 3 that none was found, and no longer that there is none.
 
 | Step | What | Tests |
 |---|---|---|
@@ -296,9 +297,10 @@ Each is one pull request. Steps 1 to 3 change nothing on a screen.
 
 ## 14. What was not checked
 
-- Nothing ran on a touch panel or in a browser, and on a Pi 5 only the engine (section 10). The server's load is arithmetic.
+- Nothing ran on a touch panel, and on a Pi 5 only the engine (section 10). Step 3 ran in Chromium on a computer. The server's load is arithmetic.
 - How a visitor gets on with many short pages. Step 3 measured it in Chromium, with 40 ways of the demo shopping centre to a defibrillator or first aid point whose nearest is closed, in the device's own font. There a first step takes three or four lines of 15.6 inches upright.
   - **On 15.6 inches upright and in the smallest layout zones the first page holds the whole sentence about the closure, and not the first step.** The whole first step is on the second page. Today, with nothing closed, that panel shows none of the 40 first steps whole on its first page either.
   - From 21.5 inches the first page holds both for every way on one level. A way over two levels has the level buttons as well: it holds both on 21.5 inches upright and more, and on 32 inches and more in landscape; on 21.5 and 24 inches in landscape the first step is on the second page. "This screen may not know which paths are closed." takes a line more and moves that limit up to 27 inches upright.
   - The map, the name and the time are on every page.
+- Two limits that step 3 found and did not remove. On 15.6 inches upright and in the smallest zones, a way over three levels or more can have its level buttons in two rows ("Ground", "Level 1", "Level 2"). To an emergency place there is then no room for a line of steps where nothing is closed; that is older than this work and has to be repaired by itself. With something closed there is a line or less, and the second line of "This route has changed. A path on it was closed." can be out of sight. And in a zone of about 300 pixels or less on its shorter side, with a code and more places than are listed, the line can cut off the first row of the list.
 - How often a healthy network misses answers for 2 minutes. The bench shows it in step 7.
