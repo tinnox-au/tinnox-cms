@@ -644,7 +644,7 @@ function reachOf(checked: CheckedWayfindingMap) {
 const openedReach = new WeakMap<CheckedWayfindingMap, ReturnType<typeof reachOf>>();
 
 interface RoutesLost {
-  /** What a moved place loses, or what a new one is not joined to, in words by its reference's key. */
+  /** What each moved place loses, in words by its reference's key. */
   readonly lost: ReadonlyMap<string, string>;
   /** Of the places that stay: those that lose a route to or from a moved one. */
   readonly apart: ReadonlySet<string>;
@@ -653,24 +653,17 @@ interface RoutesLost {
 /**
  * The routes that each `moved` place loses to and from the places that `stay` with visitors. No
  * edit changes a path, so when two places lose the route between them one has moved, and that one
- * is named.
- *
- * `come` are the places that become public. They take no route away, but they may now be the
- * largest group, by which the checker judges: `displaced` are the places that stay and were in it
- * and no longer are, for each of `PROFILES`. Then the new places are named, not those.
+ * is named. Null for a map too crowded to ask.
  */
 function routesLost(
   before: CheckedWayfindingMap,
   after: CheckedWayfindingMap,
   moved: readonly string[],
-  come: readonly string[],
-  displaced: readonly (readonly string[])[],
   stay: ReadonlySet<string>,
 ): RoutesLost | null {
   const lost = new Map<string, string>();
   const apart = new Set<string>();
-  const shifts = come.length > 0 && displaced.some((keys) => keys.length > 0);
-  if (moved.length === 0 && !shifts) return { lost, apart };
+  if (moved.length === 0) return { lost, apart };
   let had = openedReach.get(before);
   if (had === undefined) openedReach.set(before, (had = reachOf(before)));
   const has = reachOf(after);
@@ -716,22 +709,6 @@ function routesLost(
     tell('no longer has a route', 'to', out ?? []);
     if (said.length > 0) lost.set(wayfindingRefKey(ref), said.join(', and '));
   });
-  const unjoined = new Map<string, string[]>();
-  PROFILES.forEach((profile, p) => {
-    const keys = displaced[p] ?? [];
-    if (come.length === 0 || keys.length === 0) return;
-    const [to, from] = [has(come, profile, true), has(come, profile, false)];
-    come.forEach((ref, n) => {
-      if (keys.every((key) => to[n]?.has(key) === true && from[n]?.has(key) === true)) return;
-      unjoined.set(ref, [...(unjoined.get(ref) ?? []), REACHED_BY[profile.kind]]);
-    });
-  });
-  for (const [ref, words] of unjoined) {
-    lost.set(
-      wayfindingRefKey(ref),
-      `is not joined to all the other places ${words.join(', ')}: between some of them visitors get no route there and back`,
-    );
-  }
   return { lost, apart };
 }
 
@@ -927,37 +904,64 @@ export function checkDraft(
     }
   }
 
-  const [moved, come, stay]: [string[], string[], Set<string>] = [[], [], new Set()];
-  const recast = new Set<string>();
-  for (const [key, row] of now) {
-    const old = was.get(key);
-    if (!shown(row)) continue;
-    if (!shown(old)) come.push(row.ref);
-    else {
-      stay.add(key);
-      if (stored(row.position) !== stored(old.position)) moved.push(row.ref);
-      if (row.kind !== old.kind) recast.add(key);
-    }
-  }
-  const largest = ({ reachability }: Pick<typeof result, 'reachability'>, profile: string) =>
-    new Set(
-      reachability
-        .filter((report) => report.scope === 'public' && report.profile === profile)
-        .flatMap(({ reached }) => reached.map(wayfindingRefKey)),
+  /** Where the place was, with the use it had: no edit of the draft bears on its routes. */
+  const asPlaced = (key: string): boolean => {
+    const [old, row] = [was.get(key), now.get(key)];
+    return (
+      old !== undefined &&
+      row !== undefined &&
+      stored(old.position) === stored(row.position) &&
+      old.kind === row.kind
     );
-  const displaced = PROFILES.map(({ kind }) => {
-    const still = largest(result, kind);
-    return [...largest(base, kind)].filter((key) => stay.has(key) && !still.has(key));
+  };
+  const visible = [...now].filter(([, row]) => shown(row));
+  const comes = new Set(visible.flatMap(([key]) => (shown(was.get(key)) ? [] : [key])));
+  const stay = new Set(visible.flatMap(([key]) => (comes.has(key) ? [] : [key])));
+  const moved = visible.flatMap(([key, row]) => {
+    const old = was.get(key);
+    return shown(old) && stored(row.position) !== stored(old.position) ? [row.ref] : [];
   });
-  const routes = routesLost(base.checked, result.checked, moved, come, displaced, stay);
+  const routes = routesLost(base.checked, result.checked, moved, stay);
   for (const [key, says] of routes?.lost ?? []) {
     const row = now.get(key);
     if (row === undefined) continue;
     effects.push({ key: `reach:${key}`, tone: 'warning', message: `${named(row)} ${says}.` });
   }
+  // The checker judges by the largest group of places and names those outside it. Where places
+  // that become public are now that group, and one that stays is no longer in it, they are named.
+  const unjoined = new Map<string, string[]>();
+  for (const [profile, words] of Object.entries(REACHED_BY)) {
+    const [had, has] = [base, result].map(
+      ({ reachability }) =>
+        new Set(
+          reachability
+            .filter((report) => report.scope === 'public' && report.profile === profile)
+            .flatMap(({ reached }) => reached.map(wayfindingRefKey)),
+        ),
+    );
+    if (![...stay].some((key) => had?.has(key) === true && has?.has(key) !== true)) continue;
+    for (const key of comes) {
+      if (has?.has(key) === true) unjoined.set(key, [...(unjoined.get(key) ?? []), words]);
+    }
+  }
+  for (const [key, words] of unjoined) {
+    const row = now.get(key);
+    if (row === undefined) continue;
+    effects.push({
+      key: `reach:${key}`,
+      tone: 'warning',
+      message: `${named(row)} is not joined to all the other places ${words.join(', ')}: between some of them visitors get no route there and back.`,
+    });
+  }
+
+  /** The checker’s own words, by the whole map, for a way of travelling just said of a new place. */
+  const doubled = ({ code, featureRef, profile }: (typeof result.warnings)[number]): boolean =>
+    code === 'place_unreachable' &&
+    featureRef !== null &&
+    profile !== null &&
+    unjoined.get(wayfindingRefKey(featureRef))?.includes(REACHED_BY[profile]) === true;
 
   const known = new Set(base.warnings.map(warningKey));
-  const comes = new Set(come.map(wayfindingRefKey));
   /** Cut off, as it was while hidden: news once visitors see it. */
   const newlySeen = ({ code, feature }: MapFinding): boolean =>
     code === 'place_unreachable' && feature !== null && comes.has(wayfindingRefKey(feature));
@@ -968,10 +972,7 @@ export function checkDraft(
    * places, and a removal can change which group that is.
    */
   const asItWas = (key: string): boolean =>
-    routes !== null &&
-    !routes.apart.has(key) &&
-    !recast.has(key) &&
-    !moved.some((ref) => wayfindingRefKey(ref) === key);
+    routes !== null && !routes.apart.has(key) && asPlaced(key);
   const said = ({ code, feature }: MapFinding): boolean => {
     if (feature === null) return false;
     const key = wayfindingRefKey(feature);
@@ -986,7 +987,7 @@ export function checkDraft(
     ok: true,
     checked: result.checked,
     effects,
-    warnings: mapWarnings(result.warnings).filter(
+    warnings: mapWarnings(result.warnings.filter((warning) => !doubled(warning))).filter(
       (warning) => (newlySeen(warning) || !known.has(warningKey(warning))) && !said(warning),
     ),
   };

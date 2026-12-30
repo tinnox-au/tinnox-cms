@@ -1396,6 +1396,41 @@ describe('who can no longer be reached (CMS-262)', () => {
       expect(shown(depot(three('dock', 90)))).toEqual([apart('by vehicle'), []]);
     });
 
+    it('keeps the warning of a place that is added or moved and stays hidden', () => {
+      const X: Spot = ['x', 'X', 'shop', 14, hidden];
+      const paths: Way[] = [
+        [0, 20],
+        [40, 60],
+      ];
+      const warned = (edit: WayfindingPlaceEdit, opened: OpenedVersion) =>
+        passed(checkDraft(opened, [edit], NO_USES)).warnings.map(({ feature }) => feature);
+      const { at } = spots(AB, [[0, 20]]);
+      expect(warned({ edit: 'position', ref: 'x', to: at(45) }, ways([...AB, X], paths))).toContain(
+        'x',
+      );
+      const opened = ways(AB, paths);
+      const level = String(placeRows(opened.check.checked.map)[0]?.levelRef);
+      const added = newPlaceEdit(level, at(45));
+      const named = { ...added, to: { ...added.to, name: 'X', kind: 'shop' as const } };
+      expect(warned(named, opened)).toContain(added.ref);
+    });
+
+    it('names a new place once, though the whole map has another largest part', () => {
+      const B: Spot = ['b', 'B', 'shop', 8, hidden];
+      const X: Spot = ['x', 'X', 'shop', 42, hidden];
+      const opened = ways(
+        [['a', 'A', 'shop', 2], B, X],
+        [
+          [0, 20],
+          [40, 50],
+          [50, 60],
+        ],
+      );
+      const check = passed(checkDraft(opened, [show('x')], NO_USES));
+      expect(check.effects.filter(({ key }) => key === 'reach:x')).toHaveLength(1);
+      expect(check.warnings).toEqual([]);
+    });
+
     it('says what is true of a shop that takes the place of another', () => {
       const old: Spot = ['old', 'Old', 'shop', 45];
       const opened = ways(
