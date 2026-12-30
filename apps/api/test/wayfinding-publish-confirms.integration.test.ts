@@ -121,7 +121,7 @@ describe('ways newly free of steps', () => {
     expect((await next(hall())).answer.status).toBe(200);
   });
 
-  it('refuses each until it is named, and tells an old page to load again', async () => {
+  it('[B27.10] refuses each until it is named, and tells an old page to load again', async () => {
     const map = hall({
       also: [
         pathV2(
@@ -149,7 +149,7 @@ describe('ways newly free of steps', () => {
     expect((await send(versionId, first, named)).status).toBe(200);
   });
 
-  it('counts the walks without a reference, and names a lift', async () => {
+  it('[B27.10] counts the walks without a reference, and names a lift', async () => {
     const map = hall({
       also: [
         pathV2('g', [
@@ -195,7 +195,7 @@ describe('ways newly free of steps', () => {
 });
 
 describe('emergency places', () => {
-  it('refuses a change of the way there until it is named in either list', async () => {
+  it('[B27.10] refuses a change of the way there until it is named in either list', async () => {
     const { versionId, answer } = await next(hall({ without: ['direct'] }), await confirms());
     expect((await refusedFor(answer, 'emergency_unconfirmed')).details).toEqual([
       { path: 'confirms.emergency', message: '"Pool": it changes, or a way to it does.' },
@@ -204,7 +204,7 @@ describe('emergency places', () => {
     expect((await send(versionId, first, named)).status).toBe(200);
   });
 
-  it('refuses one nobody can walk to whatever was confirmed: its way lost, or never drawn', async () => {
+  it('[B27.10] refuses one nobody can walk to whatever was confirmed: its way lost, or never drawn', async () => {
     const all = await confirms({ emergency: ['pool'] });
     const stub = pathV2(
       'g',
@@ -357,7 +357,7 @@ describe('each row of the design’s table, over the map visitors see', () => {
 describe('what the list was worked out against', () => {
   const bent = hall({ without: ['direct'] });
 
-  it('is the version published last while the map is withdrawn: withdrawing is no way round', async () => {
+  it('[B27.10] is the version published last while the map is withdrawn: withdrawing is no way round', async () => {
     const versionId = await importOf(bent);
     const none = { confirms: { compared: null, ...NOTHING } };
     await refusedFor(await send(versionId, first, none), 'stale');
@@ -368,7 +368,7 @@ describe('what the list was worked out against', () => {
     expect((await send(versionId, null, named)).status).toBe(200);
   });
 
-  it('is stale when a colleague published and withdrew since, also the same version again', async () => {
+  it('[B27.10] is stale when a colleague published and withdrew since, also the same version again', async () => {
     const versionId = await importOf(bent);
     await withdraw(first);
     const named = await confirms({ emergency: ['pool'] });
@@ -408,7 +408,7 @@ describe('what the list was worked out against', () => {
   }
 });
 
-describe('an emergency place whose every way is closed', () => {
+describe('[B27.10] an emergency place whose every way is closed', () => {
   const oneWay = hall({ without: ['direct'] });
   const close = async (changes: object = {}): Promise<string> => {
     const answer = await owner.fetch(ROUTES.wayfindingMapClosures(mapId), {
@@ -475,7 +475,7 @@ describe('an emergency place whose every way is closed', () => {
     return sent;
   };
 
-  it('answers 503 and records nothing when a closure came or ended during the check', async () => {
+  it('[B27.10] answers 503 and records nothing when a closure came or ended during the check', async () => {
     const id = await close({ pathRefs: ['hall'] });
     const versionId = await importOf(oneWay);
     const lists = await confirms({ emergency: ['pool'], closedOff: [] });

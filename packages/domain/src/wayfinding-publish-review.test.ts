@@ -5,6 +5,7 @@ import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import {
   wayfindingPublishReview,
+  wayfindingReviewRefs,
   type WayfindingReviewClosure,
 } from './wayfinding-publish-review.ts';
 import {
@@ -469,9 +470,13 @@ describe('a review that would take too long', () => {
   it('names every emergency place, with what it could not tell, and still finds one without a way', () => {
     const before = checkedForTest(hall());
     const next = checkedForTest(hall({ without: ['round'] }));
-    const asked = (work: { ways: number; closures: number }) =>
-      wayfindingPublishReview(next, before, [closing(-1, 8, 'round')], NOW, work).emergency;
-    expect(asked({ ways: 0, closures: 0 })).toEqual([
+    const asked = wayfindingPublishReview(next, before, [closing(-1, 8, 'round')], NOW, {
+      ways: 0,
+      closures: 0,
+    });
+    // What the closures do could not be told: it is confirmed as one that may be cut off.
+    expect(wayfindingReviewRefs(next, asked)).toMatchObject({ emergency: [], closedOff: ['pool'] });
+    expect(asked.emergency).toEqual([
       expect.objectContaining({
         ref: 'pool',
         unsure: 'too_large',
