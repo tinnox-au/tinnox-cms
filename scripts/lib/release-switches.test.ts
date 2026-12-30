@@ -113,7 +113,7 @@ ${functionOf('write_api_settings')}write_api_settings
     },
   );
 
-  it.each(['API_HOST', 'API_PORT', 'MEDIA_ROOT', 'MEDIA_JOBS_DIR'])(
+  it.each(['API_HOST', 'API_PORT', 'MEDIA_ROOT', 'MEDIA_JOBS_DIR', 'NODE_ENV'])(
     'refuses %s, which the image sets: the check of the settings would not see a wrong one',
     (name) => {
       expect(write(`${parameter('DATABASE_URL', 'x')}\n${parameter(name, '4000')}`)).toEqual(

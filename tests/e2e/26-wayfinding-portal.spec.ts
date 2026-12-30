@@ -122,6 +122,7 @@ test('an Admin publishes the draft after seeing what visitors will see and confi
   await expect(dialog.getByText(PUBLIC_TITLE)).toBeVisible();
   const submit = dialog.getByTestId('wayfinding-publish-submit');
   await expect(submit).toHaveAttribute('aria-disabled', 'true');
+  await dialog.getByTestId('wayfinding-publish-walked').click();
   await dialog.getByText(CONFIRMATION).click();
   await submit.click();
   await expect(dialog).toBeHidden();
@@ -179,6 +180,8 @@ test('an Admin publishes the first version again after a second one, and an Edit
   await expect(
     page.getByRole('heading', { name: `Publish an earlier version of ${MAP_NAME}?` }),
   ).toBeVisible();
+  // The kiosk comes back, so somebody has to have walked to it.
+  await page.getByTestId('wayfinding-publish-walked').click();
   expect(await confirmPublish(page)).not.toContain('Visitor kiosk');
   const list = (await (await admin.api.get(`/api/wayfinding/maps/${mapId}/versions`)).json()) as {
     items: { status: string; importedAt: string }[];

@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 268
+next_id: 272
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -63,6 +63,8 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
 | CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | proposed | - | 30 Dec |
 | CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | proposed | - | 30 Dec |
+| CMS-270 | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | proposed | - | 31 Dec |
+| CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec |
 
 ## To do
 
@@ -77,9 +79,6 @@ None.
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
-| CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | Michael 30 Dec | - | 30 Dec |
-| CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | Michael 30 Dec | - | 30 Dec |
-| CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | Michael 30 Dec | - | 30 Dec |
 
 ## In progress
 
@@ -110,6 +109,8 @@ None.
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 30 Dec |
+| CMS-268 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | Michael 30 Dec | - | 30 Dec |
+| CMS-269 | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | Michael 31 Dec | - | 31 Dec |
 
 ## In review
 
@@ -123,6 +124,8 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-265 | 30 Dec | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | #456 |
+| CMS-264 | 30 Dec | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | #456 |
 | CMS-262 | 30 Dec | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
 | CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
 | CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
@@ -130,6 +133,7 @@ None.
 | CMS-257 | 30 Dec | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
 | CMS-256 | 30 Dec | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | #440 |
 | CMS-255 | 30 Dec | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | #441 |
+| CMS-230 | 30 Dec | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | #455 |
 | CMS-217 | 30 Dec | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | #443 |
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
@@ -231,7 +235,6 @@ None.
 | CMS-115 | 18 Dec | Wayfinding look step: shops by category, logos, the approved mockup, tap a place to choose it | #207 |
 | CMS-110 | 18 Dec | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | #210 |
 | CMS-109 | 17 Dec | Portal keeps its scroll position when a page changes its own tab or filter (screen tabs jumped to the top) | #203 |
-| CMS-97 | 16 Dec | Screens table scrolls sideways by 12 px at 390 px phone width | #197 |
 
 ## Parked
 
@@ -481,11 +484,6 @@ from: CMS-84
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
 - 14 Dec: 14 Dec: PR 171 merged 13 Dec and released to test 13 Dec. Left: the fixes reach Linux devices only in the next player release; the corner not yet seen on the cabinet; Michael's choice a-d (resetting a revoked player without a pointer, PR 171 body)
-
-### CMS-97
-
-**Evidence**
-Deploy run 16 Dec succeeded; test's portal stylesheet serves the phone-narrow rule that lets the report age wrap. Measured in the component tests on Mac and on Linux Chromium; the signed-in page on test not re-measured after the deploy.
 
 ### CMS-98
 from: CMS-20
@@ -1319,6 +1317,8 @@ from: CMS-206
 - 30 Dec: Michael agreed to build step 1 of the design note, Inspect rooms: it only shows areas, nothing is changed. Outsourced, branch outsource/cms-216-inspect-rooms. Steps 2 to 15 still wait for his eight answers.
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
+- 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Next is step 2b, the server's own check.
+- 30 Dec: Step 1, 'Inspect rooms' in Edit places (457), is reviewed and merged. Steps 3 and 4 no longer wait for it.
 
 ### CMS-217
 from: CMS-206
@@ -1359,12 +1359,11 @@ from: CMS-206
 from: CMS-206
 
 **Notes**
-- 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
-- 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
-- 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; staff may mark a walk step-free and an Admin or Owner confirms each; the 'someone walked it' answer is asked, not stored.
-- 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or that place is hidden on purpose.
-- 30 Dec: Michael accepted ('Accept all four'): up to ten walks newly marked step-free on a floor are confirmed one by one; with more than ten, one tick covers that floor, with those walks listed and highlighted on the drawing.
-- 30 Dec: Also accepted: a publish that takes the last way not closed now to a defibrillator, first aid point or assembly point is allowed after a warning of its own with a separate confirmation, which the server checks too.
+- 28 Dec: The design note (423) is merged: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
+- 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
+- 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or hidden on purpose.
+- 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each; with more, one tick covers the floor. Taking the last way not closed now to an emergency place is allowed after a warning with its own confirmation, which the server checks.
+- 30 Dec: The design with all answers (454, DEC-63) is merged. Next is step 2b: the server refuses unsafe publishes. Its remaining risks go to Michael before it is merged.
 
 ### CMS-225
 from: CMS-206
@@ -1387,6 +1386,9 @@ from: CMS-206
 **Notes**
 - 30 Dec: Outsourced, branch outsource/cms-230-read-aloud. Only on a press, only voices the browser says are on the phone, no voice for Vehicle, no change of the privacy text.
 - 30 Dec: Michael: 'Yes, Android too'. The page cannot tell whether an Android voice uses the internet, so the privacy text gets one new line saying it may. This replaces 'no change of the privacy text' in the note before. A lawyer still has to read that text.
+
+**Evidence**
+Merged: 'Read aloud' on the phone page, all checks passed. Still to try on a real iPhone and Android phone, Android with the internet off first.
 
 ### CMS-231
 from: CMS-206
@@ -1590,5 +1592,27 @@ from: CMS-168
 **Notes**
 - 30 Dec: Outsourced with CMS-265 as one pull request, branch outsource/cms-264-265-unreliable-tests.
 
+**Evidence**
+Merged. A real fault: the Change menu shut when the layout preview arrived. The button now stays where it was pressed; new tests failed before the fix.
+
 ### CMS-265
 from: CMS-259
+
+**Evidence**
+Merged. A fault of the test only: Vitest moved the false clock while text was typed. The test now moves the clock itself; the editor is unchanged.
+
+### CMS-268
+
+**Notes**
+- 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
+
+### CMS-269
+
+**Notes**
+- 31 Dec: Cause unknown: the CI log says only that the first try failed, not why. PR 453 does not touch the portal. Six local runs of this test alone, light and dark, all passed. First step: make CI print the first try's error.
+
+### CMS-270
+from: CMS-168
+
+### CMS-271
+from: CMS-168

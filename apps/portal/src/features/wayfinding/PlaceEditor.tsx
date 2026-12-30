@@ -53,6 +53,7 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../ui/index.ts';
+import { AreaInspector } from './AreaInspector.tsx';
 import { MapFindings } from './MapFindings.tsx';
 import { AddPlacePanel, ChangesCard, ChecksCard, PlacesCard } from './PlaceEditorCards.tsx';
 import { PlaceFields } from './PlaceFields.tsx';
@@ -146,6 +147,7 @@ export function PlaceEditor({
   const [openError, setOpenError] = useState<unknown>(null);
   const [query, setQuery] = useState('');
   const [selectedRef, setSelectedRef] = useState<string | null>(null);
+  const [areaRef, setAreaRef] = useState<string | null>(null);
   /** "Add a place" was pressed: the next click on the picture says where it stands. */
   const [placing, setPlacing] = useState(false);
   /** Where each place the draft adds was put down, by its reference: its moves count from there. */
@@ -547,6 +549,7 @@ export function PlaceEditor({
                       aria-disabled={locked || undefined}
                       onClick={() => {
                         setMoveRefused(null);
+                        setAreaRef(null);
                         setPlacing(true);
                       }}
                       data-testid="places-add"
@@ -579,6 +582,12 @@ export function PlaceEditor({
                     )}
                   </Field>
                 )}
+                <AreaInspector
+                  opened={opened}
+                  levelRef={levelRef}
+                  selectedRef={areaRef}
+                  onSelect={setAreaRef}
+                />
                 {placing && (
                   <AddPlacePanel
                     panelRef={addingRef}
@@ -595,6 +604,10 @@ export function PlaceEditor({
                 <PlacePicture
                   map={document}
                   levelRef={levelRef}
+                  areaRef={areaRef}
+                  onMatchStart={() => {
+                    setAreaRef(null);
+                  }}
                   rows={shown}
                   selectedRef={selectedRef}
                   changed={changed}

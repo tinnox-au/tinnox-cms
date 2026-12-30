@@ -20,6 +20,7 @@ import {
   type MapFinding,
   type PublicPreview,
 } from '../../lib/wayfinding.ts';
+import { pathsWithoutReference } from '../../lib/wayfindingClosures.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Banner, Button, cx, Dialog, Field, useToast, WriteErrorNotice } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
@@ -111,6 +112,11 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
   });
   const { picked, serverFaults } = form.draft;
   const check = picked?.check ?? null;
+  // A path without a reference cannot be closed, and a later version cannot say it is the same one.
+  const unnamedPaths =
+    check?.ok === true
+      ? check.checked.map.paths.features.filter(({ properties }) => properties.ref === null).length
+      : 0;
   const ready = check?.ok === true && serverFaults.length === 0;
 
   const take = async (files: readonly File[]) => {
@@ -251,6 +257,7 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
                 Visitors would see {previewLine(check.preview)}.
                 {hiddenLines(check.preview).length > 0 && ' Some features are hidden from them.'}
               </p>
+              {unnamedPaths > 0 && <p>{pathsWithoutReference(unnamedPaths)}</p>}
             </Banner>
           )}
         </div>

@@ -8,8 +8,8 @@ import type {
   TagDto,
 } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { expectAccessible, usePortalDocument } from '../../../a11y.test-support.ts';
 import { ApiRequestError } from '../../../api/client.ts';
@@ -384,6 +384,51 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
       summary(22, 'Clock', null),
     ]);
   };
+
+  const openChangeWhileLoading = async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(1280, 720);
+    answers();
+    let answer: (layout: LayoutDto) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { screen } = await renderDetail('owner', {
+      display: LAID_OUT,
+      status: { ...PAIRED_STATUS, paired: false, registrationId: null, summary: 'unpaired' },
+    });
+    await expect.element(screen.getByTestId('status-headline')).toBeVisible();
+    const change = screen.getByRole('button', { name: 'Change content' });
+    change.element().scrollIntoView({ block: 'end' });
+    await change.click();
+    const choose = screen.getByRole('menuitem', { name: 'Choose a playlist…' });
+    await expect.element(choose).toBeVisible();
+    const showPreview = async () => {
+      answer(LAYOUT);
+      await expect.element(screen.getByTestId('screen-detail-preview-zone-0')).toBeVisible();
+    };
+    return { screen, change, choose, showPreview };
+  };
+
+  it('keeps Change open at the foot of the window when the layout preview arrives', async () => {
+    const { screen, change, choose, showPreview } = await openChangeWhileLoading();
+    await showPreview();
+    await expect.element(change).toBeInViewport({ ratio: 1 });
+    await choose.click();
+    await expect.element(screen.getByTestId('screen-detail-playlist-picker')).toBeVisible();
+  });
+
+  it('lets the user scroll Change out of view as the layout preview arrives', async () => {
+    const { change, choose, showPreview } = await openChangeWhileLoading();
+    window.scrollTo(0, 0);
+    await showPreview();
+    await expect.element(choose).not.toBeInTheDocument();
+    await expect.element(change).toHaveFocus();
+    expect(window.scrollY).toBe(0);
+  });
 
   it('draws every zone at its place, its first picture as this screen fits it, for a Viewer', async () => {
     usePortalDocument();
