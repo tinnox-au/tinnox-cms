@@ -168,6 +168,7 @@
             <p id="map-message" class="map-message" hidden></p>
             <p id="wake-note" class="wake-note" hidden></p>
             <p id="stop-message" class="stop-message" hidden></p>
+            <p id="read-note" class="read-note" hidden></p>
           </div>
           <p id="closure-note" class="closure-note" hidden></p>
         </div>
@@ -219,7 +220,10 @@
               <span id="summary-distance" class="summary-distance"></span>
               <span id="summary-detail" class="summary-detail"></span>
             </p>
-            <button id="share" class="share" type="button" hidden>Share this route</button>
+            <div class="route-actions">
+              <button id="share" class="share" type="button" hidden>Share this route</button>
+              <button id="read-aloud" class="read-aloud" type="button" hidden>Read aloud</button>
+            </div>
           </div>
           <p id="share-note" class="share-note" aria-live="polite" hidden></p>
           <p id="summary-with-steps" class="summary-with-steps" hidden></p>
@@ -254,7 +258,9 @@
               start and where you are going stay on your phone, unless you share a route. If you tap
               “Share this route”, the address you share holds your destination, whether you asked to
               avoid steps and your starting place, unless that is your phone’s position, so anyone
-              who gets it can see them; it never holds your phone’s position.
+              who gets it can see them; it never holds your phone’s position. If you tap “Read
+              aloud”, your phone’s own voice reads the directions. On some Android phones that voice
+              may use the internet.
             </p>
             <p>
               Your location is used only after you tap “Show my position” or “Use my position

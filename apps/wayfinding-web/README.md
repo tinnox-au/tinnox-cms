@@ -418,6 +418,10 @@ Caddy profile, Remove Profile. On the Mac, deleting
   the phone's position is left out, and the page says so. With later stops, the page says that
   only the route to the current stop was shared or copied. None for a vehicle, for the nearest
   defibrillator or first aid, or in the files mode.
+- **"Read aloud"** (CMS-230) reads from the chosen step on foot, until the last step or
+  **Stop reading**. It uses an English voice the browser reports as local, Australian first
+  (`src/core/read-aloud.ts`, `src/platform/speech.ts`). On some Android phones that voice may
+  use the internet.
 - **With no internet** (CMS-208) an open page goes on: it asks for nothing after its map is drawn
   (`offline.browser.test.ts`), and says that it still works and is not to be reloaded, where that
   moves nothing that can be pressed: after everything on the page, and over the map, where a tap on it
@@ -433,6 +437,10 @@ Caddy profile, Remove Profile. On the Mac, deleting
   the page and never a redirect; and, like the other hosts, writes no access log.
 
 ## Tests
+
+For "Read aloud", `src/core/read-aloud.test.ts` checks the voice and changing steps,
+`src/platform/speech.test.ts` stands in for the browser, and `src/read-aloud.browser.test.ts`
+and `src/read-aloud-layout.browser.test.ts` use the silent voice in `src/speech.test-support.ts`.
 
 `npx vitest run --project unit apps/wayfinding-web` covers the address fragment (`fragment.test.ts`:
 unknown, repeated, over-long and markup-like values) and its agreement with

@@ -626,6 +626,7 @@ button:disabled {
 
 .position-alert,
 .stop-message,
+.read-note,
 .share-note {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
@@ -687,7 +688,8 @@ button:disabled {
   color: var(--accent);
 }
 
-.stop-button:hover {
+.stop-button:hover,
+.read-aloud:hover {
   text-decoration: underline;
 }
 
@@ -696,13 +698,33 @@ button:disabled {
   margin-top: 0.75rem;
 }
 
-/* The summary and "Share this route" in a row; the button under it where the two do not fit. */
+/* Keep the two buttons together under the summary when the row is too narrow for all three. */
 .summary-row {
+  justify-content: space-between;
+}
+
+.route-actions {
+  min-width: 0;
+}
+
+.summary-row,
+.route-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem 0.75rem;
+}
+
+.route-actions:has(.read-aloud[hidden]) {
+  display: contents;
+}
+
+/* Leave room for "Stop reading" so a second tap still lands on the button. */
+.read-aloud {
+  width: 8.25rem;
+  max-width: 100%;
+  justify-content: center;
+  overflow-wrap: anywhere;
 }
 
 .route-summary {
@@ -824,6 +846,7 @@ button:disabled {
 
 .picker-close,
 .stop-button,
+.read-aloud,
 .share {
   display: inline-flex;
   align-items: center;
