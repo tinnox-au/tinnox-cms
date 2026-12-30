@@ -1,4 +1,5 @@
 import type { DisplayDto, LayoutDto, LayoutInput } from '@tinnox/contracts';
+import { flushSync } from 'react-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
@@ -118,34 +119,42 @@ describe('LayoutEditor: moving the zones that touched a typed edge (CMS-259)', (
   it('waits until typing stops or the field is left, then follows it, and goes at once', async () => {
     const screen = await renderPanels();
     await screen.getByRole('radio', { name: 'Pixels' }).click();
-    const right = edge(screen, 0, 'right');
+    const field = edge(screen, 0, 'right').element();
+    if (!(field instanceof HTMLInputElement)) throw new Error('the edge is a text field');
+    field.focus();
     const shown = () => offerOf(screen).query()?.textContent ?? null;
-    const typed = async (px: string) => {
-      await right.fill(px);
+    // Vitest advances the fake clock while a provider fill is pending. Send the input here
+    // so even a slow run gives 140 only the time we allow it.
+    const typed = (px: string) => {
+      field.setRangeText(px, 0, field.value.length, 'end');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
       expect(screen.getByTestId('layout-zone-0-size').element().textContent).toContain(`${px} ×`);
     };
+    const advance = (ms: number) =>
+      flushSync(() => {
+        vi.advanceTimersByTime(ms);
+      });
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       // On the way to 1400: 140 could be offered too.
-      await typed('140');
-      vi.advanceTimersByTime(400);
-      await typed('1400');
-      vi.advanceTimersByTime(400);
+      typed('140');
+      advance(400);
       expect(shown()).toBeNull();
-      vi.advanceTimersByTime(300);
-      await expect.poll(shown).toBe(both);
+      typed('1400');
+      advance(699);
+      expect(shown()).toBeNull();
+      advance(1);
+      expect(shown()).toBe(both);
       // Typing on, from where the typing began.
-      await typed('1410');
+      typed('1410');
       expect(shown()).toBe(both);
       // Zones 2 and 3 would be under 16 px.
-      await typed('1919');
+      typed('1919');
       expect(shown()).toBeNull();
-      await typed('1420');
+      typed('1420');
       expect(shown()).toBeNull();
-      const field = right.element();
-      if (!(field instanceof HTMLElement)) throw new Error('the field takes focus');
-      field.blur();
-      await expect.poll(shown).toBe(both);
+      flushSync(() => field.blur());
+      expect(shown()).toBe(both);
     } finally {
       vi.useRealTimers();
     }

@@ -2891,6 +2891,30 @@ Step 2 of `docs/wayfinding-map-drawing-design.md`. Portal only: no change to the
 
 **Limits.** With nothing to compare with (a first publish, a map that was withdrawn, or when what visitors see now could not be read) the ways are counted and not named, though the second tick is asked. Since step 2b (14.81) they are named there as well. A way is known by its reference: a map whose references are all new lists every way as gone and as new. A path with no reference that moves reads as one that goes and one that comes; one that is only drawn from its other end does not. Two ways with the same places near their ends have the same words. A line that moves by less than about 10 cm counts as the same, as for closures. An outline counts as changed at the smallest difference. A floor that gets another name is said for the lifts, stairs and doors that reach it, not for each walk on it. A floor reference that changes only in capitals makes its ways read as drawn differently. The list has no upper limit, like the list of places above it. The dialog holds the page while it names the ways: with every reference new, about 0.3 seconds for 2,000 walks and 784 places, 2 for 5,000 and 2,000, and 16 for 12,000 and 7,000, near the most a map can hold (measured on a busy computer, not in a browser).
 
+### 14.79 Inspect rooms in the editor (CMS-216, step 1 of the drawing tools, 30 December 2026)
+
+Step 1 of `docs/wayfinding-map-drawing-design.md`. Portal only, and it only shows what is there: no change to the API, the map format, the permissions, the draft or what is saved, no new request and no new dependency.
+
+- **"Inspect rooms"** stands in the Picture card, above the picture. It opens "Saved outlines": the rooms and other areas of the level shown, public and hidden, in the order of the file, 50 to a page, with a search by name or reference. An area without a name is called "Unnamed".
+- **Choosing one outlines it on the picture,** holes too, and says its name, kind, level, reference, who sees it and how many corners it has. The outline takes no clicks. Choosing an area does not select a place, and choosing a place on the same level keeps the area.
+- **It shows the version that was opened,** not the changes that are not saved, and says so. It also works when saving is not possible. The page still needs `map.write`.
+- **The choice is cleared** when the level, the version, the search or the page of the list changes, when "Add a place" or "Match two points" starts, and when the panel closes. The search stays when the level or the version changes, so that a member can look for one name on several levels.
+
+**Limits.** An area cannot be changed here, nor chosen by clicking the picture, and the panel does not say which places are inside it. Tried with invented maps in a browser, one of them with 12,000 areas; not on a real phone and not with a screen reader.
+
+### 14.80 Directions read aloud on the phone page (CMS-230, 30 December 2026)
+
+`apps/wayfinding-web` only: no change to the API, the map format or the words of the directions, and no new dependency.
+
+- **"Read aloud"** reads the steps one at a time, from the chosen step to the last, and becomes "Stop reading" meanwhile. It is there for walking and step-free routes, also to the nearest defibrillator or first aid, and never for a vehicle. Nothing is read before a press, and the page does not remember one.
+- **Only a voice the browser calls local** (`localService === true`) is used: English, Australian first. Without one there is no button.
+- **When the steps change by themselves** the first step may finish if all the steps after it are the same. Later, the new list must end with the step being read and all the unread ones, in the same words. Otherwise, and when the nearest defibrillator or first aid becomes another place, it stops and says "The directions changed. Press “Read aloud” to hear them again."
+- **It stops without a message** when the visitor changes the trip, opens a picker or arrives, and when the page is hidden or left, so also when the phone is locked.
+
+**Privacy.** `localService` is only what the browser says. On Android the page cannot tell whether the phone's own speech engine uses the internet. Michael accepted this on 30 December 2026 ("Yes, Android too"), with two sentences in "About this map" that say so (`docs/wayfinding-privacy-draft.md`). A lawyer still has to read that text.
+
+**Limits.** English only, and no choice of voice or speed. It does not read a step as the person reaches it. Tried in Chromium, WebKit and Firefox with a silent stand-in for the voice. Not tried on a real phone: whether it is heard with the ring switch on silent, how it goes together with VoiceOver or TalkBack, and whether it works on Android with the internet off.
+
 ### 14.81 What a publish has to confirm by name (CMS-224, step 2b of the drawing tools, 30 December 2026)
 
 Step 2b of `docs/wayfinding-map-drawing-design.md`; the rules are there, under "What the server refuses" and "When the only other way is closed". The publish request has one new optional field, `confirms`. No new route, migration, grant or dependency, no change to the map format, and nothing new is stored but three new reasons in the audit row of a refused publish.
