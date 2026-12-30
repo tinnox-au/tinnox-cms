@@ -6167,8 +6167,8 @@
           "title": "[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "a125929736f165b8f26efba00657ab0f930556a82fed2cd70c2b5e6ac1206522"
+      "failedOn": "2026-12-31",
+      "digest": "78d7b7116610dccc52888b930971ae2a3f40d9b1153a0457e273ac004e2f906b"
     },
     {
       "id": "map-open-malformed-token-told-apart",
@@ -9639,7 +9639,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] refuses each until it is named, and tells an old page to load again"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "09a166dae8c2c1b8cc608363877f8a70552424ca457a478d9a7a8c0f96140815"
     },
     {
       "id": "publish-connectors-not-asked",
@@ -9656,7 +9658,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] counts the walks without a reference, and names a lift"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "65b00c4d1fe2d62d19453ade069339eccaac592e4cfa0aa277314940535f0b8c"
     },
     {
       "id": "publish-emergency-not-asked",
@@ -9673,7 +9677,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] refuses a change of the way there until it is named in either list"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "fa183e5af032b2e2a0f7aead3f39ff3a92e5f197d5bf479aa75b29e8a5d24667"
     },
     {
       "id": "publish-no-way-let-through",
@@ -9690,7 +9696,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] refuses one nobody can walk to whatever was confirmed: its way lost, or never drawn"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "19fe717ff50c36047d22307fad39402386e1041cf4251816971f4b5f216de706"
     },
     {
       "id": "publish-closed-off-not-asked",
@@ -9707,7 +9715,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] an emergency place whose every way is closed"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "429845cebb7d245428b2c3ba0389a9a2cc3642fcbf42f0fe01102f82fc22838a"
     },
     {
       "id": "publish-withdrawn-compares-with-nothing",
@@ -9724,7 +9734,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] is the version published last while the map is withdrawn: withdrawing is no way round"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "03ec156ff2714fc0a7fc1b04446ea611ef5e002f9ed98e301844a60b098a5722"
     },
     {
       "id": "publish-list-of-another-publish",
@@ -9741,7 +9753,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] is stale when a colleague published and withdrew since, also the same version again"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "25f1425dbd9f9528ba353cb06d64eeec51e4b81275ef717d641f8ba98d27276b"
     },
     {
       "id": "publish-closures-changed-in-the-check",
@@ -9758,7 +9772,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] answers 503 and records nothing when a closure came or ended during the check"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "9c27e4a0a82f0cc2d4cf03351f9389358ecfd4599c813d0340cce1607b21ec1d"
     }
   ]
 }
