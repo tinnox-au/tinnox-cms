@@ -39,62 +39,50 @@ describe('MapScreens', () => {
   });
 
   it('shows the map at the item’s place, with its directory, from the stored bytes', async () => {
-    const screen = await new MapScreens(store).screenFor(makeWayfindingItem(yard.map));
+    const screen = await new MapScreens(store).kioskFor(makeWayfindingItem(yard.map));
     expect(screen.ok).toBe(true);
     if (!screen.ok) return;
-    expect(screen.view.here).toMatchObject({ ref: 'kiosk', name: 'Visitor kiosk' });
-    expect(screen.view.levels.map((level) => level.name)).toEqual(['Ground']);
+    const view = screen.kiosk.screen;
+    expect(view.here).toMatchObject({ ref: 'kiosk', name: 'Visitor kiosk' });
+    expect(view.levels.map((level) => level.name)).toEqual(['Ground']);
     // Every named place but the screen's own: the café under Food, then the gate under its kind.
-    expect(screen.view.directory.map((row) => row.name)).toEqual(['Yard café', 'Front gate']);
-    expect(screen.view.code).toBeNull();
+    expect(view.directory.map((row) => row.name)).toEqual(['Yard café', 'Front gate']);
+    expect(view.code).toBeNull();
   });
 
   it('reads and prepares a map once, however many turns, zones and items show it', async () => {
     const screens = new MapScreens(store);
     const item = makeWayfindingItem(yard.map);
-    const first = await screens.screenFor(item);
+    const first = await screens.kioskFor(item);
     // The same item at every turn, and another item of another app with the same settings.
-    for (let turn = 0; turn < 5; turn += 1) expect(await screens.screenFor(item)).toBe(first);
-    expect(await screens.screenFor({ ...item, appId: crypto.randomUUID() })).toBe(first);
+    for (let turn = 0; turn < 5; turn += 1) expect(await screens.kioskFor(item)).toBe(first);
+    expect(await screens.kioskFor({ ...item, appId: crypto.randomUUID() })).toBe(first);
     expect(store.reads).toBe(1);
   });
 
-  it('shows the same screen for a map that takes touch: this player reads the object and ignores it', async () => {
+  it('makes a map ready once for each idle time, with the same resting view as without touch', async () => {
     const screens = new MapScreens(store);
     const item = makeWayfindingItem(yard.map);
-    const resting = await screens.screenFor(item);
-    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
-    expect(await screens.screenFor({ ...item, touch })).toBe(resting);
-    // And when it is the first to be worked out.
-    expect(await new MapScreens(store).screenFor({ ...item, touch })).toEqual(resting);
-  });
-
-  it('makes a map ready for touch once, for its idle time, with the same resting view', async () => {
-    const screens = new MapScreens(store);
-    const item = makeWayfindingItem(yard.map);
-    const resting = await screens.screenFor(item);
-    const kiosk = await screens.kioskFor(item, 60);
-    expect(kiosk.ok && { ok: true, view: kiosk.kiosk.screen }).toEqual(resting);
-    expect(await screens.kioskFor({ ...item, appId: crypto.randomUUID() }, 60)).toBe(kiosk);
+    const after = (idleSeconds: number) =>
+      screens.kioskFor({
+        ...item,
+        appId: crypto.randomUUID(),
+        touch: { idleSeconds, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 },
+      });
+    const [plain, kiosk] = [await screens.kioskFor(item), await after(90)];
+    if (!plain.ok || !kiosk.ok) throw new Error('expected a kiosk');
+    expect(kiosk.kiosk.screen).toEqual(plain.kiosk.screen);
+    expect(await after(90)).toBe(kiosk);
     expect(store.reads).toBe(2);
-    expect(await screens.kioskFor(item, 90)).not.toBe(kiosk);
-  });
-
-  it('gives no kiosk for a map that cannot be read, and asks again at the next turn', async () => {
-    store.blobs.clear();
-    const screens = new MapScreens(store);
-    const item = makeWayfindingItem(yard.map);
-    expect(await screens.kioskFor(item, 60)).toEqual({ ok: false, reason: 'failed' });
-    keep(store, yard);
-    expect((await screens.kioskFor(item, 60)).ok).toBe(true);
+    expect(await after(120)).not.toBe(kiosk);
   });
 
   it('prepares again for other settings of the same map', async () => {
     const screens = new MapScreens(store);
-    const north = await screens.screenFor(makeWayfindingItem(yard.map));
-    const east = await screens.screenFor(makeWayfindingItem(yard.map, { facingDegrees: 90 }));
-    expect(north.ok && north.view.facingDegrees).toBe(0);
-    expect(east.ok && east.view.facingDegrees).toBe(90);
+    const north = await screens.kioskFor(makeWayfindingItem(yard.map));
+    const east = await screens.kioskFor(makeWayfindingItem(yard.map, { facingDegrees: 90 }));
+    expect(north.ok && north.kiosk.screen.facingDegrees).toBe(0);
+    expect(east.ok && east.kiosk.screen.facingDegrees).toBe(90);
     expect(store.reads).toBe(2);
   });
 
@@ -103,13 +91,13 @@ describe('MapScreens', () => {
     keep(store, notAMap);
     const screens = new MapScreens(store);
     const item = makeWayfindingItem(notAMap.map);
-    expect(await screens.screenFor(item)).toEqual({ ok: false, reason: 'map_refused' });
-    await screens.screenFor(item);
+    expect(await screens.kioskFor(item)).toEqual({ ok: false, reason: 'map_refused' });
+    await screens.kioskFor(item);
     expect(store.reads).toBe(1);
   });
 
   it('draws the plain state for a place the map does not have', async () => {
-    const screen = await new MapScreens(store).screenFor(
+    const screen = await new MapScreens(store).kioskFor(
       makeWayfindingItem(yard.map, { hereRef: 'loading-dock' }),
     );
     expect(screen).toEqual({ ok: false, reason: 'here_unknown' });
@@ -131,7 +119,7 @@ describe('MapScreens', () => {
     });
     const withHidden = await makeMap(document);
     keep(store, withHidden);
-    const screen = await new MapScreens(store).screenFor(makeWayfindingItem(withHidden.map));
+    const screen = await new MapScreens(store).kioskFor(makeWayfindingItem(withHidden.map));
     expect(screen).toEqual({ ok: false, reason: 'not_public' });
   });
 
@@ -143,16 +131,16 @@ describe('MapScreens', () => {
     store.blobs.set(yard.map.sha256, new Blob([changed]));
     const screens = new MapScreens(store);
     const item = makeWayfindingItem(yard.map);
-    expect(await screens.screenFor(item)).toEqual({ ok: false, reason: 'failed' });
+    expect(await screens.kioskFor(item)).toEqual({ ok: false, reason: 'failed' });
     // Downloaded again by a later update: the next turn reads the good bytes.
     keep(store, yard);
-    expect((await screens.screenFor(item)).ok).toBe(true);
+    expect((await screens.kioskFor(item)).ok).toBe(true);
     expect(store.reads).toBe(2);
   });
 
   it('draws the plain state for a map that is not in the store', async () => {
     store.blobs.clear();
-    const screen = await new MapScreens(store).screenFor(makeWayfindingItem(yard.map));
+    const screen = await new MapScreens(store).kioskFor(makeWayfindingItem(yard.map));
     expect(screen).toEqual({ ok: false, reason: 'failed' });
   });
 
@@ -161,11 +149,11 @@ describe('MapScreens', () => {
     const items = Array.from({ length: 9 }, (_, n) =>
       makeWayfindingItem(yard.map, { facingDegrees: n * 10 }),
     );
-    for (const item of items) await screens.screenFor(item);
+    for (const item of items) await screens.kioskFor(item);
     expect(store.reads).toBe(9);
-    await screens.screenFor(items[8]!);
+    await screens.kioskFor(items[8]!);
     expect(store.reads).toBe(9);
-    await screens.screenFor(items[0]!);
+    await screens.kioskFor(items[0]!);
     expect(store.reads).toBe(10);
   });
 });

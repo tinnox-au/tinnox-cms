@@ -2,17 +2,8 @@
 // item's map is a file of its publication: downloaded by the media routes, checked for size and
 // SHA-256 and kept with the other files (staging.ts). This module reads it back and works out
 // what the screen shows, once per map.
-import {
-  WAYFINDING_V2_LIMITS,
-  type ManifestWayfindingItem,
-  type MapFile,
-  type WayfindingScreen,
-} from '@tinnox/contracts';
-import {
-  prepareWayfindingKioskV2,
-  prepareWayfindingScreenV2,
-  type WayfindingKioskResult,
-} from '@tinnox/domain';
+import { WAYFINDING_V2_LIMITS, type ManifestWayfindingItem, type MapFile } from '@tinnox/contracts';
+import { prepareWayfindingKioskV2, type WayfindingKioskResult } from '@tinnox/domain';
 import { PlayerFault } from './errors.ts';
 import type { PlayerAssetStore } from './types.ts';
 
@@ -64,70 +55,52 @@ export async function readStoredMap(
 /** What a screen shows when its map cannot be read: the renderer's plain state. */
 const UNREADABLE = { ok: false, reason: 'failed' } as const;
 
-/** Prepared screens kept at once; a manifest with more maps prepares them again in turn. */
+/** Prepared maps kept at once; a manifest with more prepares them again in turn. */
 const KEPT = 8;
+/** Of a map that takes no touches, which nobody can leave idle. */
+const NO_TOUCH_IDLE_SECONDS = 60;
 
 /**
- * What each wayfinding item shows, worked out once per map and item settings, not per turn,
- * page or resize: `prepareWayfindingScreenV2` runs on the page's main thread (12 to 30 ms for
- * the invented shopping centre on a Mac). One for a session, shared by its zones. Never
- * rejects: a map that cannot be read or shown is the renderer's plain state.
+ * Each wayfinding item's map made ready, once per map and item settings, not per turn, page or
+ * resize: `prepareWayfindingKioskV2` runs on the page's main thread (12 to 30 ms for the invented
+ * shopping centre on a Mac). A map without touch is made ready in the same way and shows
+ * `kiosk.screen`: the ways round what is closed are worked out from it (CMS-168). One for a
+ * session, shared by its zones. Never rejects: a map that cannot be read or shown is the
+ * renderer's plain state.
  */
 export class MapScreens {
   readonly #assets: MapStore;
-  readonly #screens = new Map<string, Promise<WayfindingScreen>>();
-  readonly #kiosks = new Map<string, Promise<WayfindingKioskResult>>();
+  readonly #kept = new Map<string, Promise<WayfindingKioskResult>>();
 
   constructor(assets: MapStore) {
     this.#assets = assets;
   }
 
-  screenFor(item: ManifestWayfindingItem): Promise<WayfindingScreen> {
-    const settings = settingsOf(item);
-    return this.#once(this.#screens, [item.map.sha256, settings], item, (document) =>
-      prepareWayfindingScreenV2(document, settings),
-    );
-  }
-
-  /** The same for a map that takes touches: its `kiosk.screen` is what `screenFor` gives. */
-  kioskFor(item: ManifestWayfindingItem, idleSeconds: number): Promise<WayfindingKioskResult> {
-    const settings = { ...settingsOf(item), idleSeconds };
-    return this.#once(this.#kiosks, [item.map.sha256, settings], item, (document) =>
-      prepareWayfindingKioskV2(document, settings),
-    );
-  }
-
-  #once<T>(
-    kept: Map<string, Promise<T | typeof UNREADABLE>>,
-    of: readonly unknown[],
-    item: ManifestWayfindingItem,
-    prepare: (document: unknown) => T,
-  ): Promise<T | typeof UNREADABLE> {
-    const key = JSON.stringify(of);
-    const known = kept.get(key);
+  kioskFor(item: ManifestWayfindingItem): Promise<WayfindingKioskResult> {
+    const { hereRef, facingDegrees, categories, code } = item;
+    const idleSeconds = item.touch?.idleSeconds ?? NO_TOUCH_IDLE_SECONDS;
+    const settings = { hereRef, facingDegrees, categories, code, idleSeconds };
+    const key = JSON.stringify([item.map.sha256, settings]);
+    const known = this.#kept.get(key);
     if (known !== undefined) {
       // Most recently used last, so the oldest is the one let go.
-      kept.delete(key);
-      kept.set(key, known);
+      this.#kept.delete(key);
+      this.#kept.set(key, known);
       return known;
     }
-    const made = readStoredMap(this.#assets, item.map).then(prepare, () => {
-      // Not kept: the file may be readable at the next turn.
-      kept.delete(key);
-      return UNREADABLE;
-    });
-    kept.set(key, made);
-    for (const old of kept.keys()) {
-      if (kept.size <= KEPT) break;
-      kept.delete(old);
+    const made = readStoredMap(this.#assets, item.map).then(
+      (document) => prepareWayfindingKioskV2(document, settings),
+      () => {
+        // Not kept: the file may be readable at the next turn.
+        this.#kept.delete(key);
+        return UNREADABLE;
+      },
+    );
+    this.#kept.set(key, made);
+    for (const old of this.#kept.keys()) {
+      if (this.#kept.size <= KEPT) break;
+      this.#kept.delete(old);
     }
     return made;
   }
 }
-
-const settingsOf = ({ hereRef, facingDegrees, categories, code }: ManifestWayfindingItem) => ({
-  hereRef,
-  facingDegrees,
-  categories,
-  code,
-});

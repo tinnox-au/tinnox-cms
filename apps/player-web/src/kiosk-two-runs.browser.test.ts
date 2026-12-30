@@ -1,6 +1,7 @@
 // Seam S4 of docs/wayfinding-kiosk-design.md, 11.4 and 8.10: nothing of a visitor's session
 // leaves the page. The whole player runs twice on the same scripted time: once with a visitor who
-// types marker letters and picks a marker place, once with nobody there. Every request, every
+// types marker letters and picks a marker place, once with nobody there. In both the only path is
+// closed after that, which changes the visitor's route (CMS-168). Every request, every
 // write to a store and every console line of the two runs must be the same, with the time each
 // was made, and so must the addresses the browser loaded by itself (a picture, a style), the
 // document and the names of the globals after it; only a fault may add
@@ -108,11 +109,13 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-/** The invented yard with the marker place on its path. */
+/** The invented yard with the marker place on its one path, which can be closed. */
 function markedMap(): Promise<TestMap> {
   const document = inventedMapDocument() as {
     places: { features: { properties: Record<string, unknown> }[] };
+    paths: { features: [{ properties: Record<string, unknown> }] };
   };
+  document.paths.features[0].properties['ref'] = 'yard-path';
   const [gate] = document.places.features;
   gate!.properties['ref'] = 'zyxwick-ref';
   gate!.properties['name'] = 'Qzx Zyxwick';
@@ -199,7 +202,13 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     ...upright,
     publicationId: '0b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a99',
   });
-  const server = { emergency: null as object | null, desired: first };
+  const server = {
+    emergency: null as object | null,
+    desired: first,
+    closed: [] as string[],
+    /** When each question what is closed came, in seconds. */
+    asked: [] as number[],
+  };
 
   const state = new MemoryStateStore();
   state.active = { manifest: first, activatedAt: '2026-12-22T02:00:00.000Z' };
@@ -242,6 +251,13 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
       return known.includes(server.desired.publicationId)
         ? new Response(null, { status: 304 })
         : Response.json({ manifest: server.desired });
+    }
+    if (url.pathname.endsWith('/player/closures')) {
+      server.asked.push((Date.now() - START) / 1_000);
+      const { assetId } = map.map;
+      return Response.json({
+        maps: [{ assetId, kept: true, paths: server.closed, connectors: [] }],
+      });
     }
     if (url.pathname.endsWith('/player/plays')) {
       const { records } = body as { records: unknown[] };
@@ -374,8 +390,13 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     seen.push(document.querySelector('#stage')?.textContent ?? '');
     if (visitor) expect(inSession()).toBe(true);
   }
+  // The path under the visitor's route is closed, and the page asks when its network is back.
+  server.closed = ['yard-path'];
+  dispatchEvent(new Event('online'));
+  await pass(1);
+  seen.push(document.querySelector('#stage')?.textContent ?? '');
   // More than one turn of the map while the visitor is there.
-  await pass(24);
+  await pass(23);
   if (visitor && ending !== 'fault') expect(inSession()).toBe(true);
 
   if (ending === 'done') await visit(() => control('Done'));
@@ -436,7 +457,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     expect(loads().at(-1)).toContain(probe);
   });
   document.body.replaceChildren();
-  return { said: said.slice(arrival), seen, left, kept };
+  return { said: said.slice(arrival), seen, left, kept, asked: server.asked };
 }
 
 async function answerState(
@@ -509,7 +530,16 @@ describe.each(['browser', 'device'] as const)(
 
         // The visitor was there, and the page showed the letters and the place.
         expect(visited.seen[0]).toContain('QZX');
-        if (ending !== 'fault') expect(visited.seen[1]).toContain('Qzx Zyxwick');
+        if (ending !== 'fault') {
+          expect(visited.seen[1]).toContain('Qzx Zyxwick');
+          expect(visited.seen[1]).not.toContain('Some paths are closed');
+          expect(visited.seen.at(-1)).toContain('There is no route to this place from here.');
+        }
+        // What is closed is asked at the start, when the network came back, and a minute after that
+        // or when the content or the page comes back; never for what a visitor does.
+        expect(visited.asked).toEqual(alone.asked);
+        const then = { push: [44], hidden: [46], storage: [] }[ending as string] ?? [77];
+        expect(alone.asked.map(Math.floor)).toEqual([0, 17, ...then]);
         expect(alone.said.length).toBeGreaterThan(20);
         expect(alone.said.some(({ what }) => what.endsWith('/player/plays'))).toBe(true);
 

@@ -15,7 +15,7 @@ import {
   KioskDriver,
   KioskSessions,
 } from './kiosk.ts';
-import { inventedMapDocument } from './maps.test-support.ts';
+import { inventedMapDocument, twoWaysMapDocument } from './maps.test-support.ts';
 
 function yard(document: unknown = inventedMapDocument()): WayfindingKiosk {
   const result = prepareWayfindingKioskV2(document, {
@@ -334,35 +334,7 @@ describe('a fault', () => {
 });
 
 describe('what is closed (CMS-168)', () => {
-  /** The yard with two ways from the kiosk to the café: `short`, 29 m, and `long`, round it. */
-  function twoWays(): WayfindingKiosk {
-    const document = inventedMapDocument();
-    const { features } = document['paths'] as { features: [Record<string, object>] };
-    const [path] = features;
-    const along = (ref: string, coordinates: number[][]) => ({
-      ...path,
-      geometry: { type: 'LineString', coordinates },
-      properties: { ...path['properties'], ref },
-    });
-    return yard({
-      ...document,
-      paths: {
-        type: 'FeatureCollection',
-        features: [
-          along('short', [
-            [135.0003, -30],
-            [135.0006, -30],
-          ]),
-          along('long', [
-            [135.0003, -30],
-            [135.0003, -30.0004],
-            [135.0006, -30.0004],
-            [135.0006, -30],
-          ]),
-        ],
-      },
-    });
-  }
+  const twoWays = () => yard(twoWaysMapDocument());
   const NOTHING = { paths: [], connectors: [] };
   const SHORT = { paths: ['short'], connectors: [] };
   const BOTH = { paths: ['short', 'long'], connectors: [] };

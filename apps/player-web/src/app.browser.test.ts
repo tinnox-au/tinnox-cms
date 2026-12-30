@@ -32,6 +32,13 @@ import {
   type TestAsset,
 } from './core/fakes.test-support.ts';
 import type { PlayerPhase } from './core/machine.ts';
+import {
+  makeManifestV7,
+  makeMap,
+  makeWayfindingItem,
+  twoWaysMapDocument,
+  type TestMap,
+} from './core/maps.test-support.ts';
 import { ScreenSound } from './core/sound.ts';
 import { EmergencyLayer } from './ui/emergency-layer.ts';
 import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
@@ -948,6 +955,73 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     s.message = null;
     await second.app.reset();
   }, 30_000);
+});
+
+describe('PlayerApp what is closed on its maps (CMS-168)', () => {
+  /** A paired player that plays `manifest`, before a server with nothing to say but `closures`. */
+  async function playing(manifest: Manifest, map: TestMap, closures: () => Response) {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      asked.push(url);
+      if (url.endsWith(ROUTES.playerClosures)) return closures();
+      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      return new Response(null, { status: 404 });
+    });
+    const state = new MemoryStateStore();
+    state.active = { manifest, activatedAt: '2026-12-22T02:00:00.000Z' };
+    const assets = new MemoryAssetStore();
+    assets.blobs.set(map.map.sha256, new Blob([map.data], { type: 'application/json' }));
+    const platform = fakePlatform({
+      retryMs: null,
+      opens: [() => Promise.resolve(state)],
+      assets,
+      manifestVersion: 7,
+    });
+    const { app } = mount(platform);
+    await app.boot();
+    return { app, state, platform, asked: () => asked.filter((url) => url.endsWith('/closures')) };
+  }
+
+  it('asks once at its start, and draws the way round', async () => {
+    const map = await makeMap(twoWaysMapDocument());
+    const { assetId } = map.map;
+    const p = await playing(makeManifestV7([makeWayfindingItem(map.map)]), map, () =>
+      Response.json({ maps: [{ assetId, kept: true, paths: ['short'], connectors: [] }] }),
+    );
+    const stage = document.getElementById('stage')!;
+    await vi.waitFor(() => expect(stage.textContent).toContain('Some paths are closed for now.'), {
+      timeout: 8_000,
+    });
+    expect(stage.textContent).toContain('2 min');
+    expect(p.asked()).toHaveLength(1);
+    await p.app.reset();
+  }, 12_000);
+
+  it('is revoked by the answer to it, as by any other', async () => {
+    const map = await makeMap();
+    const p = await playing(
+      makeManifestV7([makeWayfindingItem(map.map)]),
+      map,
+      () => new Response(null, { status: 401 }),
+    );
+    await vi.waitFor(() => expect(p.app.phase).toBe('revoked'), { timeout: 8_000 });
+    await vi.waitFor(() => expect(p.platform.purges.at(-1)).toBeNull());
+    expect(p.state.registration?.deviceToken).toBeNull();
+    expect(document.getElementById('stage')?.textContent).toBe('');
+    expect(p.asked()).toHaveLength(1);
+  }, 12_000);
+
+  it('asks nothing while its content holds no map', async () => {
+    const p = await playing(makeManifestV7([makeAppItem(3_600_000)]), await makeMap(), () =>
+      Response.json({ maps: [] }),
+    );
+    await vi.waitFor(() => expect(p.app.phase).toBe('playing'), { timeout: 8_000 });
+    dispatchEvent(new Event('online'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(p.asked()).toEqual([]);
+    await p.app.reset();
+  }, 12_000);
 });
 
 describe('[B23.5] PlayerApp web pages (CMS-18)', () => {
