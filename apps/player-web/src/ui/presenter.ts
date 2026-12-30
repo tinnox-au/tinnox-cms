@@ -1094,12 +1094,13 @@ export class DomPresenter implements Presenter {
     );
     const driver = new KioskDriver({
       kiosk,
-      draw: (next) => {
-        view.update(next);
+      draw: (next, notice) => {
+        view.update(next, notice);
       },
       clock: shared.clock,
       onFault: shared.onFault,
       held: () => shared.sessions.held,
+      touched: () => view.touched,
     });
     const leave = shared.sessions.add(() => {
       driver.end();

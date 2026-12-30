@@ -16,17 +16,17 @@ import {
 
 /** "Assign to screens" and "Push now" on the layout's page. */
 
-const { getLayout, replaceLayout, listDisplays, listDisplayStatuses, patchDisplay } = vi.hoisted(
-  () => ({
+const { getLayout, replaceLayout, listDisplays, listDisplayStatuses, listTags, patchDisplay } =
+  vi.hoisted(() => ({
     getLayout: vi.fn<() => Promise<LayoutDto>>(),
     replaceLayout: vi.fn<(base: LayoutDto, input: LayoutInput) => Promise<LayoutDto>>(),
     listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
     listDisplayStatuses: vi.fn<() => Promise<[]>>(),
+    listTags: vi.fn<() => Promise<[]>>(() => Promise.resolve([])),
     patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
-  }),
-);
+  }));
 vi.mock('../../api/index.ts', () => ({
-  api: { getLayout, replaceLayout, listDisplays, listDisplayStatuses, patchDisplay },
+  api: { getLayout, replaceLayout, listDisplays, listDisplayStatuses, listTags, patchDisplay },
 }));
 vi.mock('../../shell/EditorPage.tsx', async () => {
   const { EditorPageFrame } = await import('../../shell/EditorPage.test-support.tsx');

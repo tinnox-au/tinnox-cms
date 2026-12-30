@@ -704,9 +704,9 @@ Every parameter directly under `api/` becomes a setting of the API at the next r
 under the parameter's last name. A value may contain letters, digits and
 `_ . : / @ ? & = % + , ~ -` only; the release refuses anything else by name, because the
 settings file would change it on the way. A value of more than one line is refused too, without
-its name or its text. So are `api/API_HOST`, `api/API_PORT`, `api/MEDIA_ROOT` and
-`api/MEDIA_JOBS_DIR`, which the image sets itself: remove the parameter. The script's own secrets
-are hexadecimal.
+its name or its text. So are `api/API_HOST`, `api/API_PORT`, `api/MEDIA_ROOT`,
+`api/MEDIA_JOBS_DIR` and `api/NODE_ENV`, which the image sets itself: remove the parameter. The
+script's own secrets are hexadecimal.
 
 How the script handles secrets: database passwords are made in CloudShell and go only
 into the two connection strings; the database gets SCRAM verifiers, so no password is in

@@ -8,7 +8,14 @@ import { assignedContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
 import { matchesTagFilter } from '../../lib/tagColours.ts';
-import { setMany, summariseSelection, toggleOne } from '../../lib/selection.ts';
+import {
+  hiddenTicked,
+  outsideSearch,
+  selectedRows,
+  setMany,
+  summariseSelection,
+  toggleOne,
+} from '../../lib/selection.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import type { SaveFailure, WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Monitor, SearchX } from '../../ui/icons.ts';
@@ -26,7 +33,7 @@ import {
   SkeletonGroup,
 } from '../../ui/index.ts';
 import { Guidance } from './Guidance.tsx';
-import { PickRow, PickRowSkeletons } from './PickRow.tsx';
+import { OutsideSearch, PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { ScreenStatusPill } from './ScreenStatusPill.tsx';
 import { TagFilter } from './TagFilter.tsx';
 import './shared.css';
@@ -77,8 +84,6 @@ export interface ScreenPickerDialogProps {
   readonly failureWords?: WriteErrorWords;
   /** Default `shared-screen-picker`. */
   readonly testId?: string;
-  /** Adds the screens list's tag filter under the search, as the emergency panel has. */
-  readonly tagFilter?: boolean;
 }
 
 interface ScreensData {
@@ -136,7 +141,6 @@ export function ScreenPickerDialog({
   failure = null,
   failureWords = PICKER_WORDS,
   testId = 'shared-screen-picker',
-  tagFilter = false,
 }: ScreenPickerDialogProps) {
   const busy = busyGiven || savesPending(drafts);
   const groupName = useId();
@@ -147,6 +151,8 @@ export function ScreenPickerDialog({
   );
   const [query, setQuery] = useState('');
   const [tagIds, setTagIds] = useState<ReadonlySet<string>>(new Set());
+  // The ticks when the search or the tags last changed (`hiddenTicked`).
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -154,6 +160,7 @@ export function ScreenPickerDialog({
       setSelected(new Set(initialSelectedIds ?? []));
       setQuery('');
       setTagIds(new Set());
+      setKept(new Set());
     }
   }
 
@@ -179,6 +186,15 @@ export function ScreenPickerDialog({
   const chosen = displays.filter(
     (display) => selected.has(display.id) && reasonFor(display) === null,
   );
+  // Every ticked screen is chosen, so one the search hides is listed all the same.
+  const hidden = hiddenTicked(
+    displays.filter((display) => reasonFor(display) === null),
+    shown,
+    selected,
+    kept,
+    (display) => display.id,
+  );
+  const outside = selectedRows(hidden, selected, (display) => display.id).length;
   const selectableShownIds = shown.filter((d) => reasonFor(d) === null).map((d) => d.id);
   const shownSummary = summariseSelection(selectableShownIds, selected);
   const canConfirm = state.status === 'ready' && chosen.length > 0;
@@ -187,6 +203,40 @@ export function ScreenPickerDialog({
   const confirm = () => {
     if (!canConfirm || busy) return;
     onConfirm(chosen);
+  };
+
+  const statusById = state.status === 'ready' ? state.data.statusById : null;
+  const fetchedAt = state.status === 'ready' ? state.fetchedAt : undefined;
+  const row = (display: DisplayDto) => {
+    const reason = reasonFor(display);
+    const view = statusById?.get(display.id);
+    return (
+      <PickRow
+        key={display.id}
+        type={multiple ? 'checkbox' : 'radio'}
+        name={groupName}
+        value={display.id}
+        checked={reason === null && selected.has(display.id)}
+        disabled={busy || reason !== null}
+        disabledReason={reason ?? undefined}
+        media={
+          <span className="tx-shared-pickrow__icon">
+            <Icon icon={Monitor} />
+          </span>
+        }
+        title={display.name}
+        meta={contentLabel(display)}
+        end={
+          statusById === null ? undefined : (
+            <ScreenStatusPill view={view} fetchedAt={fetchedAt} detail="below" />
+          )
+        }
+        testId={`${testId}-option`}
+        onChange={() => {
+          setSelected(multiple ? toggleOne(selected, display.id) : new Set([display.id]));
+        }}
+      />
+    );
   };
 
   let label: string;
@@ -209,7 +259,7 @@ export function ScreenPickerDialog({
       footerStart={
         multiple && state.status === 'ready' && displays.length > 0 ? (
           <span aria-live="polite" data-testid={`${testId}-count`}>
-            {chosen.length} of {countOf(displays.length, 'screen')} chosen
+            {chosen.length} of {countOf(displays.length, 'screen')} chosen{outsideSearch(outside)}
           </span>
         ) : undefined
       }
@@ -237,7 +287,10 @@ export function ScreenPickerDialog({
             className="tx-shared-picker-search"
             label="Search screens"
             value={query}
-            onChange={setQuery}
+            onChange={(next) => {
+              setQuery(next);
+              setKept(selected);
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.preventDefault();
             }}
@@ -245,8 +298,15 @@ export function ScreenPickerDialog({
             data-testid={`${testId}-search`}
           />
         )}
-        {tagFilter && state.status === 'ready' && displays.length > 0 && (
-          <PickerTagFilter selected={tagIds} onChange={setTagIds} testId={`${testId}-tags`} />
+        {open && (state.status === 'loading' || displays.length > 0) && (
+          <PickerTagFilter
+            selected={tagIds}
+            onChange={(next) => {
+              setTagIds(next);
+              setKept(selected);
+            }}
+            testId={`${testId}-tags`}
+          />
         )}
         {state.status === 'loading' && (
           <SkeletonGroup label="Loading screens" className="tx-shared-picklist">
@@ -298,7 +358,13 @@ export function ScreenPickerDialog({
                   checked={shownSummary === 'all'}
                   mixed={shownSummary === 'some'}
                   disabled={busy}
-                  label={searching ? 'All screens found' : 'All screens'}
+                  label={
+                    searching
+                      ? `All ${String(selectableShownIds.length)} screens found${
+                          selectableShownIds.length < shown.length ? ' that can be ticked' : ''
+                        }`
+                      : 'All screens'
+                  }
                   data-testid={`${testId}-all`}
                   onChange={() => {
                     setSelected(setMany(selected, selectableShownIds, shownSummary !== 'all'));
@@ -321,39 +387,7 @@ export function ScreenPickerDialog({
                 }
               }}
             >
-              {shown.map((display) => {
-                const reason = reasonFor(display);
-                const view = state.data.statusById?.get(display.id);
-                return (
-                  <PickRow
-                    key={display.id}
-                    type={multiple ? 'checkbox' : 'radio'}
-                    name={groupName}
-                    value={display.id}
-                    checked={reason === null && selected.has(display.id)}
-                    disabled={busy || reason !== null}
-                    disabledReason={reason ?? undefined}
-                    media={
-                      <span className="tx-shared-pickrow__icon">
-                        <Icon icon={Monitor} />
-                      </span>
-                    }
-                    title={display.name}
-                    meta={contentLabel(display)}
-                    end={
-                      state.data.statusById === null ? undefined : (
-                        <ScreenStatusPill view={view} fetchedAt={state.fetchedAt} detail="below" />
-                      )
-                    }
-                    testId={`${testId}-option`}
-                    onChange={() => {
-                      setSelected(
-                        multiple ? toggleOne(selected, display.id) : new Set([display.id]),
-                      );
-                    }}
-                  />
-                );
-              })}
+              {shown.map(row)}
             </div>
             {searching && shown.length === 0 && (
               <EmptyState
@@ -370,13 +404,22 @@ export function ScreenPickerDialog({
                       elementByTestId(`${testId}-search`)()?.focus();
                     }}
                   >
-                    {tagFilter ? 'Clear filters' : 'Clear search'}
+                    Clear filters
                   </Button>
                 }
               >
-                {tagFilter ? 'Try another name or tag.' : 'Try another name.'}
+                Try another name or tag.
               </EmptyState>
             )}
+            <OutsideSearch
+              ids={hidden.map((display) => display.id)}
+              selected={selected}
+              onChange={setSelected}
+              disabled={busy}
+              testId={`${testId}-outside-all`}
+            >
+              {hidden.map(row)}
+            </OutsideSearch>
           </>
         )}
       </div>
@@ -384,7 +427,10 @@ export function ScreenPickerDialog({
   );
 }
 
-/** The tag filter, mounted only where asked for, so the screen tags are read only then. */
+/**
+ * The tag filter, mounted only while the dialog is open, so the tags are read only then: beside
+ * the screens, so that the list does not move under the pointer when the tags arrive after it.
+ */
 function PickerTagFilter({
   selected,
   onChange,

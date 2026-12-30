@@ -875,7 +875,6 @@ export function PlaybackReportPage() {
       <ScreenPickerDialog
         open={pickerOpen}
         multiple
-        tagFilter
         title="Screens in the report"
         description={PLAYBACK_PICKER_TEXT}
         confirmLabel={(count) => (count === 1 ? 'Show 1 screen' : `Show ${String(count)} screens`)}

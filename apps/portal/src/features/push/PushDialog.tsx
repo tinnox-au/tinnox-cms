@@ -24,6 +24,7 @@ import {
   presentRow,
   pushBlockedReason,
   pushButtonLabel,
+  pushGroupOfRow,
   reportAttempt,
   resultFor,
   scopeRows,
@@ -41,7 +42,13 @@ import {
   type PushGroupId,
 } from '../../lib/pushDialog.ts';
 import { pushIssueText } from '../../lib/screenStatusPush.ts';
-import { summariseSelection, toggleAll, toggleOne } from '../../lib/selection.ts';
+import {
+  hiddenTicked,
+  outsideSearch,
+  summariseSelection,
+  toggleAll,
+  toggleOne,
+} from '../../lib/selection.ts';
 import {
   Banner,
   Button,
@@ -166,6 +173,8 @@ export function PushDialog({
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
+  // The ticks when the search last changed (`hiddenTicked`).
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [scopeLifted, setScopeLifted] = useState(false);
   const [expanded, setExpanded] = useState<ReadonlySet<PushGroupId>>(new Set());
   const canAddScreen = useCan('screen.setup');
@@ -190,9 +199,12 @@ export function PushDialog({
   const rows = useMemo(() => scopeRows(items, scope), [items, scope]);
   const visible = useMemo(() => searchRows(rows, query), [rows, query]);
   const groups = useMemo(() => groupRows(visible), [visible]);
+  // Every ticked screen is pushed to, so one the search hides is listed all the same.
+  const hidden = hiddenTicked(rows, visible, state.selected, kept, (row) => row.display.id);
 
   const selectableCount = selectableIds(rows).length;
   const sendIds = selectedInOrder(rows, state.selected);
+  const outside = selectedInOrder(hidden, state.selected).length;
   const attempt = state.lastAttempt;
   const report = attempt === null ? null : reportAttempt(summariseAttempt(attempt));
   const idle = attempt === null ? nothingWaitingNotice(rows) : null;
@@ -253,6 +265,25 @@ export function PushDialog({
   const hint =
     done || busy || plan === null ? null : pushBlockedReason(selectableCount, sendIds.length);
 
+  const section = (group: PushGroup, searchHides = false) => (
+    <GroupSection
+      key={searchHides ? 'outside' : group.id}
+      group={group}
+      searchHides={searchHides}
+      state={state}
+      disabled={busy}
+      now={planLoadedAt}
+      expanded={expanded.has(group.id)}
+      onExpand={() => {
+        setExpanded((current) => new Set(current).add(group.id));
+      }}
+      onSelection={(selected) => {
+        setState((current) => withSelection(current, selected));
+      }}
+      onNavigate={onClose}
+    />
+  );
+
   return (
     <Dialog
       open={open}
@@ -265,7 +296,7 @@ export function PushDialog({
       footerStart={
         selectableCount > 0 && canPush ? (
           <span className="tx-num" data-testid="push-selected-count" aria-live="polite">
-            {sendIds.length} of {selectableCount} selected
+            {sendIds.length} of {selectableCount} selected{outsideSearch(outside)}
           </span>
         ) : undefined
       }
@@ -374,7 +405,10 @@ export function PushDialog({
                       className="tx-push__search"
                       label="Search screens"
                       value={query}
-                      onChange={setQuery}
+                      onChange={(next) => {
+                        setQuery(next);
+                        setKept(state.selected);
+                      }}
                       data-testid="push-search"
                     />
                   ) : (
@@ -439,23 +473,19 @@ export function PushDialog({
                   />
                 )}
 
-                {groups.map((group) => (
-                  <GroupSection
-                    key={group.id}
-                    group={group}
-                    state={state}
-                    disabled={busy}
-                    now={planLoadedAt}
-                    expanded={expanded.has(group.id)}
-                    onExpand={() => {
-                      setExpanded((current) => new Set(current).add(group.id));
-                    }}
-                    onSelection={(selected) => {
-                      setState((current) => withSelection(current, selected));
-                    }}
-                    onNavigate={onClose}
-                  />
-                ))}
+                {groups.filter((group) => group.selectable).map((group) => section(group))}
+                {hidden.length > 0 &&
+                  section(
+                    {
+                      id: 'waiting',
+                      title: 'Outside this search',
+                      note: 'A search hides screens, not ticks: every ticked screen is pushed to.',
+                      selectable: true,
+                      rows: hidden,
+                    },
+                    true,
+                  )}
+                {groups.filter((group) => !group.selectable).map((group) => section(group))}
               </>
             )}
           </>
@@ -521,6 +551,7 @@ function PlanSkeleton() {
 
 function GroupSection({
   group,
+  searchHides,
   state,
   disabled,
   now,
@@ -530,6 +561,8 @@ function GroupSection({
   onNavigate,
 }: {
   readonly group: PushGroup;
+  /** The ticked rows the search hides, not a group of the plan: once pushed they differ in state. */
+  readonly searchHides: boolean;
   readonly state: PushDialogState;
   readonly disabled: boolean;
   readonly now: number;
@@ -538,8 +571,8 @@ function GroupSection({
   readonly onSelection: (selected: ReadonlySet<string>) => void;
   readonly onNavigate: () => void;
 }) {
-  const titleId = `push-group-${group.id}-title`;
-  const ids = group.rows.map((row) => row.display.id);
+  const titleId = `push-group-${searchHides ? 'outside-search' : group.id}-title`;
+  const ids = selectableIds(group.rows);
   const summary = summariseSelection(ids, state.selected);
   const collapsed = !group.selectable && !expanded && group.rows.length > COLLAPSED_ROWS;
   const shown = collapsed ? group.rows.slice(0, COLLAPSED_ROWS) : group.rows;
@@ -548,7 +581,7 @@ function GroupSection({
     <section
       className="tx-push-group"
       aria-labelledby={titleId}
-      data-testid={GROUP_TEST_ID[group.id]}
+      data-testid={searchHides ? 'push-group-outside-search' : GROUP_TEST_ID[group.id]}
     >
       <div className="tx-push-group__head">
         <h3 id={titleId} className="tx-push-group__title">
@@ -557,18 +590,18 @@ function GroupSection({
         <p className="tx-push-group__note">{group.note}</p>
       </div>
       <div className="tx-push-list">
-        {group.selectable && group.rows.length > 1 && (
+        {group.selectable && ids.length > 1 && (
           <div className="tx-push-list__all">
             <Checkbox
               checked={summary === 'all'}
               mixed={summary === 'some'}
               disabled={disabled}
               label="Select all"
-              aria-label={`Select all ${screenCount(group.rows.length)} with changes waiting`}
+              aria-label={`Select all ${screenCount(ids.length)} ${searchHides ? 'outside this search' : 'with changes waiting'}`}
               onChange={() => {
                 onSelection(toggleAll(ids, state.selected));
               }}
-              data-testid="push-select-all"
+              data-testid={searchHides ? 'push-select-all-outside' : 'push-select-all'}
             />
           </div>
         )}
@@ -577,7 +610,7 @@ function GroupSection({
             <PushRow
               key={row.display.id}
               row={row}
-              group={group}
+              groupId={pushGroupOfRow(row)}
               result={resultFor(state.results, row.display.id)}
               checked={state.selected.has(row.display.id)}
               disabled={disabled}
@@ -603,7 +636,7 @@ function GroupSection({
 
 function PushRow({
   row,
-  group,
+  groupId,
   result,
   checked,
   disabled,
@@ -612,7 +645,7 @@ function PushRow({
   onNavigate,
 }: {
   readonly row: PushPlanRow;
-  readonly group: PushGroup;
+  readonly groupId: PushGroupId;
   readonly result: PushResult | undefined;
   readonly checked: boolean;
   readonly disabled: boolean;
@@ -651,10 +684,10 @@ function PushRow({
       className="tx-push-row"
       data-testid={`push-row-${row.display.id}`}
       data-state={row.state}
-      data-parked={group.id === 'parked' || undefined}
+      data-parked={groupId === 'parked' || undefined}
       data-outcome={result?.outcome}
     >
-      {group.id === 'waiting' ? (
+      {groupId === 'waiting' ? (
         <Checkbox
           className="tx-push-row__main"
           checked={checked}
@@ -667,7 +700,7 @@ function PushRow({
       ) : (
         <div className="tx-push-row__main tx-push-row__main--static">
           <span className="tx-push-row__lead">
-            <Icon icon={STATIC_ICON[group.id]} size={18} />
+            <Icon icon={STATIC_ICON[groupId]} size={18} />
           </span>
           <span className="tx-push-row__text">
             {name}
@@ -680,7 +713,7 @@ function PushRow({
           {result === undefined ? (
             <PushStatePill
               state={row.state}
-              parked={group.id === 'parked'}
+              parked={groupId === 'parked'}
               testId="push-row-state"
             />
           ) : (
@@ -698,7 +731,7 @@ function PushRow({
             <span className="tx-visually-hidden"> {content.name}</span>
           </ButtonLink>
         )}
-        {group.id === 'nothing_assigned' && (
+        {groupId === 'nothing_assigned' && (
           <ButtonLink
             variant="secondary"
             size="sm"

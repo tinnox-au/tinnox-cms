@@ -237,6 +237,7 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
     // Lobby had nothing assigned before; the plan after the assignment parks it.
     vi.mocked(api.listDisplays).mockResolvedValue([{ ...LOBBY, assignedPlaylist: null }]);
     vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+    vi.mocked(api.listTags).mockResolvedValue([]);
     vi.mocked(api.patchDisplay).mockResolvedValue(LOBBY);
     const screen = await render(
       <Frame>
