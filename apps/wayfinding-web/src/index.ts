@@ -4,6 +4,7 @@ import { DEVELOPER_TEXT } from './developer-text.ts';
 import { browserPositionWatch } from './platform/geolocation.ts';
 import { loadPage } from './platform/page-source.ts';
 import { shareAddress } from './platform/share.ts';
+import { browserSpeech } from './platform/speech.ts';
 import { browserWakeLock } from './platform/wake-lock.ts';
 import { createMapView } from './ui/map-view.ts';
 
@@ -19,6 +20,7 @@ startApp({
   development: DEVELOPER_TEXT,
   positionWatch: browserPositionWatch(),
   wakeLock: browserWakeLock(),
+  speech: browserSpeech(),
   createMapView,
   clock: Date.now,
   restart: () => window.location.reload(),

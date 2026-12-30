@@ -14,6 +14,7 @@ import { parseFragment } from './core/fragment.ts';
 import { checkSite } from './core/site.ts';
 import type { LinkLoad } from './platform/page-source.ts';
 import { drive, inSight, nameOf, ringOf, stops } from './focus.test-support.ts';
+import { silentSpeech } from './speech.test-support.ts';
 import './styles.css';
 import { createMapView } from './ui/map-view.ts';
 
@@ -109,7 +110,11 @@ const STATES: readonly (readonly [string, () => Promise<void>])[] = [
   [
     'a route, its address copied, and "About this map"',
     async () => {
-      await open(`&from=${START}&to=${SHOP}`, LINK, { share: () => Promise.resolve('copied') });
+      await open(`&from=${START}&to=${SHOP}`, LINK, {
+        share: () => Promise.resolve('copied'),
+        speech: silentSpeech(),
+      });
+      expect(byId('read-aloud').checkVisibility()).toBe(true);
       expect(status()).toBe('Route to Tansy Tea House');
       byId('share').click();
       await vi.waitFor(() => expect(byId('share-note').hidden).toBe(false));

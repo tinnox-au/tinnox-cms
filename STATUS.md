@@ -77,9 +77,6 @@ None.
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
-| CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | Michael 30 Dec | - | 30 Dec |
-| CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | Michael 30 Dec | - | 30 Dec |
-| CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | Michael 30 Dec | - | 30 Dec |
 
 ## In progress
 
@@ -124,6 +121,8 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-265 | 30 Dec | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | #456 |
+| CMS-264 | 30 Dec | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | #456 |
 | CMS-262 | 30 Dec | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
 | CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
 | CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
@@ -131,6 +130,7 @@ None.
 | CMS-257 | 30 Dec | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
 | CMS-256 | 30 Dec | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | #440 |
 | CMS-255 | 30 Dec | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | #441 |
+| CMS-230 | 30 Dec | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | #455 |
 | CMS-217 | 30 Dec | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | #443 |
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
@@ -1321,6 +1321,7 @@ from: CMS-206
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
 - 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Next is step 2b, the server's own check.
+- 30 Dec: Step 1, 'Inspect rooms' in Edit places (457), is reviewed and merged. Steps 3 and 4 no longer wait for it.
 
 ### CMS-217
 from: CMS-206
@@ -1388,6 +1389,9 @@ from: CMS-206
 **Notes**
 - 30 Dec: Outsourced, branch outsource/cms-230-read-aloud. Only on a press, only voices the browser says are on the phone, no voice for Vehicle, no change of the privacy text.
 - 30 Dec: Michael: 'Yes, Android too'. The page cannot tell whether an Android voice uses the internet, so the privacy text gets one new line saying it may. This replaces 'no change of the privacy text' in the note before. A lawyer still has to read that text.
+
+**Evidence**
+Merged: 'Read aloud' on the phone page, all checks passed. Still to try on a real iPhone and Android phone, Android with the internet off first.
 
 ### CMS-231
 from: CMS-206
@@ -1591,8 +1595,14 @@ from: CMS-168
 **Notes**
 - 30 Dec: Outsourced with CMS-265 as one pull request, branch outsource/cms-264-265-unreliable-tests.
 
+**Evidence**
+Merged. A real fault: the Change menu shut when the layout preview arrived. The button now stays where it was pressed; new tests failed before the fix.
+
 ### CMS-265
 from: CMS-259
+
+**Evidence**
+Merged. A fault of the test only: Vitest moved the false clock while text was typed. The test now moves the clock itself; the editor is unchanged.
 
 ### CMS-268
 

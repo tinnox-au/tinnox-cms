@@ -110,6 +110,7 @@ function startWith(
     development,
     positionWatch: { start: () => () => undefined },
     wakeLock: { request: () => undefined },
+    speech: null,
     createMapView: () => null,
     clock: Date.now,
     restart: () => undefined,

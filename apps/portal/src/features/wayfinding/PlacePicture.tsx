@@ -11,6 +11,8 @@ import './places.css';
 export interface PlacePictureProps {
   readonly map: CheckedWayfindingMap['map'];
   readonly levelRef: string;
+  readonly areaRef?: string | null;
+  readonly onMatchStart?: () => void;
   /** Every place as the draft leaves it. */
   readonly rows: readonly PlaceRow[];
   readonly selectedRef: string | null;
@@ -118,6 +120,8 @@ function placeNames(
 export function PlacePicture({
   map,
   levelRef,
+  areaRef = null,
+  onMatchStart,
   rows,
   selectedRef,
   changed,
@@ -152,12 +156,14 @@ export function PlacePicture({
     const least = (values: readonly number[]) => values.reduce((a, b) => Math.min(a, b), Infinity);
     const most = (values: readonly number[]) => values.reduce((a, b) => Math.max(a, b), -Infinity);
     const box = { left: least(xs), right: most(xs), top: least(ys), bottom: most(ys) };
+    const areas = new Map<string, string>();
+    for (const { properties, geometry } of map.areas.features) {
+      if (properties.level === levelRef) areas.set(properties.ref, shape(geometry.coordinates));
+    }
     return {
       outline: shape(outline),
-      areas: map.areas.features
-        .filter(({ properties }) => properties.level === levelRef)
-        .map(({ geometry }) => shape(geometry.coordinates))
-        .join(''),
+      areas: [...areas.values()].join(''),
+      areasByRef: areas,
       paths: (['public', 'hidden'] as const).map((audience) => ({
         audience,
         d: map.paths.features
@@ -173,7 +179,8 @@ export function PlacePicture({
     };
   }, [map, levelRef, pointOf]);
 
-  const plan = useFloorPlan(levelRef, drawn, placing);
+  const area = areaRef === null ? undefined : drawn.areasByRef.get(areaRef);
+  const plan = useFloorPlan(levelRef, drawn, placing, onMatchStart);
   const picking = placing || plan.matching;
   const here = rows.filter((row) => row.levelRef === levelRef);
   const selected = here.find((row) => row.ref === selectedRef) ?? null;
@@ -378,6 +385,12 @@ export function PlacePicture({
         {drawn.paths.map(({ audience, d }) => (
           <path key={audience} className="tx-places-picture__path" data-audience={audience} d={d} />
         ))}
+        {area !== undefined && (
+          <g data-testid="area-outline" pointerEvents="none" fill="none" strokeLinejoin="round">
+            <path d={area} stroke="var(--surface)" strokeWidth={7} />
+            <path d={area} stroke="var(--focus)" strokeWidth={3} strokeDasharray="10 3" />
+          </g>
+        )}
         {/* The selected place last, so it is drawn over its neighbours. */}
         {[...here.filter((row) => row !== selected), ...(selected === null ? [] : [selected])].map(
           (row) => {
