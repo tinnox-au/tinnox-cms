@@ -1321,6 +1321,7 @@ from: CMS-206
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
 - 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Next is step 2b, the server's own check.
+- 30 Dec: Step 1, 'Inspect rooms' in Edit places (457), is reviewed and merged. Steps 3 and 4 no longer wait for it.
 
 ### CMS-217
 from: CMS-206
