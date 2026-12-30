@@ -278,6 +278,114 @@ describe('a way without steps is the quickest that is left', () => {
   });
 });
 
+describe('the two times, on foot and avoiding steps', () => {
+  type Points = readonly (readonly [number, number])[];
+  /** Another path from the Kiosk, clear of the others. */
+  const withPath = (map: WayfindingMapV2, ref: string, points: Points, stepFree = true) => {
+    map.paths.features.push(pathV2('g', [[0, 0], ...points], { ref, step_free: stepFree }));
+    return map;
+  };
+  // Round to the Gym: 158 + 94 + 150 = 402 m, 6 min. By 'west' it is 2 min.
+  const ROUND: Points = [
+    [-50, 150],
+    [-144, 150],
+    [-144, 0],
+  ];
+  // To a door 155 + 90 = 245 m off: 3 min.
+  const YARD: Points = [
+    [-150, -40],
+    [-150, -130],
+  ];
+  const yard = (ref: string) => placeV2(ref, 'g', 'aed', ref, [-152, -130]);
+  const on = (minutes: number, times: object | null) => ({
+    route: { minutes },
+    avoidSteps: { on: true, times },
+  });
+
+  it('are not said when the time on foot is that to another, which opened while the nearest stays', () => {
+    // The Loft is half way along 'long', 180 m: 3 min.
+    const loft = placeV2('loft', 'g', 'aed', 'Loft', [72, 110]);
+    const map = withPath(closuresMap(GYM, loft), 'round', ROUND);
+    const at = visitor(map).act(OPEN, place('gym'), avoid(true)).closed('west', 'long');
+    expect(at.route).toMatchObject({ to: { ref: 'gym' }, ...on(6, null) });
+    expect(at.closed('west').route).toMatchObject({ to: { ref: 'gym' }, ...on(6, null) });
+    expect(at.route.avoidSteps).not.toHaveProperty('other');
+    expect(at.act(avoid(false)).route).toMatchObject({
+      to: { ref: 'loft' },
+      route: { minutes: 3 },
+    });
+  });
+
+  it('are not said when a shorter way without steps opened while the long one stays', () => {
+    const map = () => withPath(closuresMap(GYM), 'round', ROUND);
+    for (const at of [visitor(map()).choose('gym'), visitor(map()).act(OPEN, place('gym'))]) {
+      expect(at.act(avoid(true)).closed('west').route).toMatchObject(on(6, null));
+      // The 2 min on foot have no steps either.
+      expect(at.closed().route).toMatchObject(on(6, null));
+      expect(at.act({ kind: 'steps_next' }).closed('hall').route).toMatchObject(on(6, null));
+      expect(at.act(avoid(false), avoid(true)).route).toMatchObject(on(2, null));
+    }
+    // Nor where the way on foot does have steps: without them it is 6 min now, not 8.
+    const shop = visitor().choose('shop').act(avoid(true)).closed('long');
+    expect(shop.route).toMatchObject(on(8, { walkMinutes: 3, stepFreeMinutes: 8 }));
+    expect(shop.closed().route).toMatchObject(on(8, null));
+    expect(shop.act(avoid(false), avoid(true)).route).toMatchObject(
+      on(6, { walkMinutes: 3, stepFreeMinutes: 6 }),
+    );
+  });
+
+  it('are not said when the nearest without steps is another than the nearest on foot now', () => {
+    // The Cellar is by steps only. The Desk is 3 min off by the hall's steps, and 6 min without.
+    const map = () => withPath(closuresMap(DESK, yard('cellar')), 'yard', YARD, false);
+    const near = (...closed: string[]) =>
+      visitor(map())
+        .closed(...closed)
+        .act(OPEN, place('desk'));
+    expect(near('hall').act(avoid(true)).route).toMatchObject({
+      to: { ref: 'desk' },
+      ...on(6, null),
+    });
+    const during = near().act(avoid(true));
+    expect(during.route).toMatchObject(on(6, { walkMinutes: 3, stepFreeMinutes: 6 }));
+    expect(during.closed('hall').route).toMatchObject({ to: { ref: 'desk' }, ...on(6, null) });
+  });
+
+  it('are those of the way on foot that is shown, though a quicker one has opened', () => {
+    // Beside the hall, by other steps: 215 m and 72 m, 4 min.
+    const dip = pathV2(
+      'g',
+      [
+        [0, 0],
+        [72, -80],
+        [144, 0],
+      ],
+      { ref: 'dip', step_free: false },
+    );
+    const map = closuresMap();
+    map.paths.features.push(dip);
+    const shop = { route: { minutes: 4 }, avoidSteps: { on: false } };
+    const times = { avoidSteps: { times: { walkMinutes: 4, stepFreeMinutes: 6 } } };
+    const at = visitor(map).closed('hall').choose('shop');
+    for (const route of [at.route, at.closed().route]) {
+      expect(route).toMatchObject(shop);
+      expect(route).toMatchObject(times);
+    }
+  });
+
+  it('are said of a place that stays, when the way on foot leads there too', () => {
+    // The Porch is the nearest, by steps only; without steps it is the Annex. With both closed it
+    // is the Desk, and it stays when the Annex opens.
+    const porch = placeV2('porch', 'g', 'aed', 'Porch', [-62, 62]);
+    const map = withPath(closuresMap(DESK, porch, yard('annex')), 'yard', YARD);
+    withPath(map, 'porch', [[-60, 60]], false);
+    const at = visitor(map).act(OPEN, place('porch'), avoid(true));
+    expect(at.route.to.ref).toBe('annex');
+    const desk = { to: { ref: 'desk' }, ...on(6, { walkMinutes: 3, stepFreeMinutes: 6 }) };
+    expect(at.closed('porch', 'yard').route).toMatchObject(desk);
+    expect(at.closed('porch').route).toMatchObject(desk);
+  });
+});
+
 describe('the code of a way on foot', () => {
   it('asks a phone for a way without steps only where that is the quicker one', () => {
     // The ramp is the way on foot and without steps, as quick for both.

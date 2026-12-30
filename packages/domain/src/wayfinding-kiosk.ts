@@ -122,8 +122,10 @@ interface Routing {
   readonly avoidSteps: boolean;
   /** The kind whose nearest was asked for; null for a place chosen by its name. */
   readonly nearest: WayfindingNearestKind | null;
-  /** That one's way is open again, and the way shown leads to another until the next choice. */
+  /** A new choice would lead to that one again; until then the way shown leads to another. */
   readonly nearestWaits: boolean;
+  /** "Avoid steps" is on, and a new choice would lead to the place shown by a quicker way. */
+  readonly quickerWaits: boolean;
   /** None of that kind was found, on foot or without steps, and not every one was asked for. */
   readonly unsure: boolean;
   readonly stepFreeUnsure: boolean;
@@ -460,6 +462,7 @@ function kioskOf(
       avoidSteps,
       nearest: kind,
       nearestWaits: false,
+      quickerWaits: false,
       unsure: next?.cut === true,
       stepFreeUnsure: next?.stepFreeCut === true,
       changed: false,
@@ -610,6 +613,7 @@ function kioskOf(
         ...next,
         ...(avoidSteps ? { stepFree: kept, stepFreeTo: goal } : { walk: kept, to: goal }),
         nearestWaits: shownGoal(next).ref !== goal.ref && nearestOf(next) === null,
+        quickerWaits: avoidSteps && now.minutes < way.minutes,
         level: was.level,
         page: was.page,
         changed: was.changed && around.closures !== undefined,
@@ -706,18 +710,19 @@ function kioskOf(
     // On, it says of the place shown that it is not the nearest, which is the one with nothing
     // closed; off, that the control leads to another place than the one shown.
     const beside = (on ? firstOf(route.nearest)?.ref : null) ?? route.to.ref;
-    const other = route.stepFreeTo.ref !== beside;
-    // The place shown is then not the nearest without steps, and the time on foot is to another.
-    const passed = on && route.nearestWaits;
+    // With the nearest waiting, the place shown is not the nearest without steps either.
+    const other = route.stepFreeTo.ref !== beside && !(on && route.nearestWaits);
+    // Both times are to the place shown, or `other` says that one is not; and it takes no less now.
+    const areTrue = (other || route.to.ref === route.stepFreeTo.ref) && !route.quickerWaits;
     return {
       on,
       action: { kind: 'avoid_steps', on: !on },
-      ...(stepFree !== null && other && !passed ? { other: true as const } : {}),
+      ...(stepFree !== null && other ? { other: true as const } : {}),
       ...unsure,
       times:
         walk !== null &&
         stepFree !== null &&
-        !passed &&
+        areTrue &&
         stepFree.minutes - walk.minutes >= LONGER_MINUTES
           ? { walkMinutes: walk.minutes, stepFreeMinutes: stepFree.minutes }
           : null,

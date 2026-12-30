@@ -544,6 +544,8 @@ describe('a visit while paths close and open, on any map', () => {
       taken: 0,
       kept: 0,
       waits: 0,
+      times: 0,
+      untimed: 0,
     };
     fc.assert(
       fc.property(closableCaseArb, visitArb, (given, events) => {
@@ -678,6 +680,28 @@ describe('a visit while paths close and open, on any map', () => {
             seen.taken += 1;
             expect(view.changed === true).toBe(view.route !== null);
           }
+          // A press that comes when the warning is due only answers that, and switches nothing.
+          const { action = null } = view.avoidSteps ?? {};
+          const press = { kind: 'act', action: action ?? { kind: 'stay' }, atMs } as const;
+          const pressed = kiosk.view(kiosk.step(state, press));
+          if (pressed.screen === 'route' && pressed.avoidSteps?.on === !on) {
+            // The two times are those of this screen and of a press, and only while both are true
+            // of it: of one place, or `other` says so, and with no quicker way without steps.
+            const [walk, free] = on ? [pressed, view] : [view, pressed];
+            const longer = (free.route?.minutes ?? 0) - (walk.route?.minutes ?? Infinity) >= 2;
+            const now = way(free.to.ref, true, closed);
+            const areTrue =
+              now !== null &&
+              free.route?.minutes === minutesOf(now.timeS) &&
+              (walk.to.ref === free.to.ref || view.avoidSteps?.other === true);
+            expect(view.avoidSteps?.times).toEqual(
+              longer && areTrue
+                ? { walkMinutes: walk.route?.minutes, stepFreeMinutes: free.route?.minutes }
+                : null,
+            );
+            if (longer && areTrue) seen.times += 1;
+            else if (longer) seen.untimed += 1;
+          }
           const { kind } = asked;
           if (kind === null) {
             expect(view.to.ref).toBe(asked.ref);
@@ -702,11 +726,8 @@ describe('a visit while paths close and open, on any map', () => {
             if (keeps && (found?.timeS ?? 0) > least(kind, on, closed) + 1) seen.held += 1;
             expect(view.nearest?.closed?.stepFree ?? on).toBe(on);
             // On, `other` is said of the place shown; off, of where the control leads.
-            const { action = null, other = false } = view.avoidSteps ?? {};
-            const press = { kind: 'act', action: action ?? { kind: 'stay' }, atMs } as const;
-            const pressed = kiosk.view(kiosk.step(state, press));
+            const { other = false } = view.avoidSteps ?? {};
             if (on) expect(other).toBe(view.to.ref !== first?.ref && !waits);
-            // A press that comes when the warning is due only answers that, and switches nothing.
             else if (pressed.screen === 'route' && pressed.avoidSteps?.on === true) {
               expect(other).toBe(pressed.to.ref !== view.to.ref);
             }
@@ -731,6 +752,8 @@ describe('a visit while paths close and open, on any map', () => {
     expect(seen.withoutSteps).toBeGreaterThan(0);
     expect(seen.noneOfKind).toBeGreaterThan(60);
     expect(seen.waits).toBeGreaterThan(0);
+    expect(seen.times).toBeGreaterThan(0);
+    expect(seen.untimed).toBeGreaterThan(0);
   }, 60_000);
 
   it('is what it is today when nothing on the map is closed', () => {

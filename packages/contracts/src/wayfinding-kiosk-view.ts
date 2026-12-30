@@ -300,8 +300,8 @@ const routeViewSchema = z
      * for it must call neither `closed` the nearest of all nor `to` the next one.
      * Without `closed`, `route` is null: none of the kind can be reached, not even by steps, or
      * with `unsure`, none was found among the many that were asked for.
-     * Never there for a place chosen by its name, nor when the way to the nearest is open again
-     * and `to` still leads to another, until the visitor's next choice.
+     * Never there for a place chosen by its name, nor when a new choice would lead to the nearest
+     * again and `to` still leads to another, until that choice.
      */
     nearest: z
       .object({
@@ -332,13 +332,15 @@ const routeViewSchema = z
          * The nearest of a kind was asked for. When `on`, `to` is not the nearest there is with
          * nothing closed; else the control goes to another place than `to`. Beside
          * `nearest.closed` when `on`, `to` need not be the nearest without steps either: only the
-         * words of `nearest` are then said. Not there when `on` and the nearest without steps is
-         * open again while `to` still leads to another: that one is not the nearest without steps.
+         * words of `nearest` are then said. Not there when `on` and a new choice would lead to the
+         * nearest without steps again while `to` still leads to another: that one is not it.
          */
         other: z.literal(true).optional(),
         /**
-         * Both times, when avoiding steps takes at least two minutes longer; else null, as where
-         * `other` is left out because `to` is not the nearest without steps.
+         * Both times, when avoiding steps takes at least two minutes longer and both are true of
+         * what the view says: the way on foot leads to the same place as the one without steps, or
+         * `other` says that it does not; and no quicker way without steps to `to` has opened while
+         * the longer one stays. Else null.
          */
         times: z
           .object({
