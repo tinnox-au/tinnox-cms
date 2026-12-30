@@ -287,7 +287,7 @@ const routeViewSchema = z
     route: routeSchema.nullable(),
     /**
      * Something on the way that was shown has been closed, and `route` is another: "This route has
-     * changed. A path on it is closed." It goes at the next touch of a control that changes the
+     * changed. A path on it was closed." It goes at the next touch of a control that changes the
      * visit, when nothing on the map is closed any more, when no route is left, and when another
      * is shown though nothing on this one was closed: its place cannot be reached any more.
      */

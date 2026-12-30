@@ -3858,6 +3858,23 @@
         "T24"
       ],
       "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-168"
+      ],
+      "reason": "One API process works at four questions of GET /player/closures at once, two of them for one organisation, and refuses the rest for 2 seconds. A dozen or more paired screens of two organisations, each with the most content allowed (50 maps with 50 full closures each) and asking without pause, can keep all four places taken, so that screens of other organisations hear of a closure late or not at all. From the release on that asks (no player asks yet), those kiosks go on giving routes by the last answer and say after 2 minutes that they may not know what is closed, so somebody can be sent to a closed place, as on a kiosk without a connection. The limit protects the connections all organisations share, so other requests hardly wait. Revoking those screens ends it. Reviewed at the pilot, and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-30 chat with the directing session, told \"A dozen or more screens from two customers, with extreme numbers of closures and asking without pause, could delay closure news for other customers' kiosks. Those kiosks would keep giving routes and say they may not know what's closed\", and asked \"Accept this remaining limit, with the same review by 30 March 2027?\": \"Yes\"",
+      "acceptedOn": "2026-12-30",
+      "source": "docs/security/threat-model.md:478",
+      "controls": [
+        "B28.7"
+      ],
+      "threats": [
+        "T15"
+      ],
+      "reviewBy": "2027-03-30"
     }
   ]
 }
