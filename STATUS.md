@@ -1361,6 +1361,7 @@ from: CMS-206
 - 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
 - 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; staff may mark a walk step-free and an Admin or Owner confirms each; the 'someone walked it' answer is asked, not stored.
 - 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or that place is hidden on purpose.
+- 30 Dec: Michael accepted ('Accept all four'): up to ten walks newly marked step-free on a floor are confirmed one by one; with more than ten, one tick covers that floor, with those walks listed and highlighted on the drawing.
 
 ### CMS-225
 from: CMS-206
