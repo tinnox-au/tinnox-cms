@@ -8,6 +8,7 @@ import type { WayfindingMapDto } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
+import type * as Confirms from '../../lib/wayfindingConfirms.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
@@ -27,6 +28,16 @@ const api = vi.hoisted(() => ({
   publishWayfindingMap: vi.fn(),
 }));
 vi.mock('../../api/index.ts', () => ({ api }));
+/** Whether the version asks more than one request may name. */
+const over = vi.hoisted(() => ({ limit: false }));
+vi.mock('../../lib/wayfindingConfirms.ts', async (original) => {
+  const real = await original<typeof Confirms>();
+  const publishAsks: typeof real.publishAsks = (...given) => ({
+    ...real.publishAsks(...given),
+    tooMany: over.limit,
+  });
+  return { ...real, publishAsks };
+});
 
 const NOW = WID(201);
 const DRAFT = wayfindingVersion(2);
@@ -84,6 +95,7 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   vi.resetAllMocks();
+  over.limit = false;
 });
 
 describe('ways newly free of steps', () => {
@@ -219,6 +231,23 @@ describe('a map that is withdrawn', () => {
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.poll(() => section(screen).query()).toBeNull();
   });
+});
+
+it('holds a publish that asks more than one request may name, and says what to do', async () => {
+  serve(hallWithPool(), hallWithPool({ stubs: 3 }));
+  for (const holds of [false, true]) {
+    over.limit = holds;
+    const screen = await show();
+    await expect.element(tick(screen, /^3\. /)).toBeVisible();
+    for (const box of section(screen).getByRole('checkbox').all()) await box.click();
+    await confirm(screen);
+    if (holds) await held(screen);
+    else await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled', 'true');
+    const said = section(screen).getByText('This is more than one publish can confirm');
+    if (holds) await expect.element(said).toBeVisible();
+    else expect(said.query()).toBeNull();
+    await screen.unmount();
+  }
 });
 
 it('lists what a refusal names', async () => {

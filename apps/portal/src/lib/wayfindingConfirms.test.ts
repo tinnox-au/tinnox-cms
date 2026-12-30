@@ -1,3 +1,4 @@
+import type * as Contracts from '@tinnox/contracts';
 import {
   deriveWayfindingPublicMap,
   wayfindingPublishReview,
@@ -5,10 +6,16 @@ import {
   type WayfindingEmergencyNotice,
 } from '@tinnox/domain';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { hallWithPool, wayfindingClosure } from '../features/wayfinding/wayfinding.test-support.ts';
 import { checkStoredDocument, passedCheck } from './wayfinding.ts';
 import { closedOffWords, emergencyWords, publishAsks } from './wayfindingConfirms.ts';
+
+// The real limit is as many as the largest map has features.
+vi.mock('@tinnox/contracts', async (original) => ({
+  ...(await original<typeof Contracts>()),
+  WAYFINDING_PUBLISH_MAX_CONFIRMS: 6,
+}));
 
 const ZONE = 'Australia/Sydney';
 const NOTICE: WayfindingEmergencyNotice = {
@@ -115,6 +122,9 @@ describe('what a publish asks', () => {
     expect(asks.ticks).toHaveLength(7);
     expect(new Set(asks.ticks).size).toBe(7);
     expect(publishAsks(preview(), preview(), [], ZONE).ticks).toEqual([]);
+    // Six references: as many as one request may hold, and with one more too many.
+    expect(asks.tooMany).toBe(false);
+    expect(publishAsks(preview({ stubs: 1 }), null, [], ZONE).tooMany).toBe(true);
   });
 
   it('takes what is closed now from the server, whatever the clock of this computer says', () => {
