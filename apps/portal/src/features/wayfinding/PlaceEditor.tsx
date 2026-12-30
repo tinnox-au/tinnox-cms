@@ -71,12 +71,14 @@ const changesMap = (edits: Edits, opened: OpenedVersion): boolean =>
 
 /** The pause that ends typing: the whole map is checked then, not at each key. */
 const CHECK_AFTER_MS = 300;
+/** How long the changes wait for whether a lost save went through, then may be edited again. */
+const REREAD_WITHIN_MS = 15_000;
 
 const SAVE_WORDS: WriteErrorWords = {
   refused: 'The changes were not saved',
   unconfirmed: 'The save could not be confirmed',
   reread:
-    'The map is being read again. If your changes then no longer show as unsaved, they were saved as a new version. If they still do, save again.',
+    'The map is being read again, and your changes wait until then. If they then no longer show as unsaved, they were saved as a new version. If they still do, save again.',
   stale: {
     title: 'Another version of this map was added after you opened it',
     detail:
@@ -163,37 +165,38 @@ export function PlaceEditor({
     : (rows[0]?.levelRef ?? levels[0]?.ref ?? '');
 
   /**
-   * After a lost answer: `reading` whether the save went through, when nothing can be changed (an
-   * Undo then would be of a change the server may hold), or `unknown` when that read did not say.
+   * A save made on the version `of` whose answer was lost. While the page reads whether it went
+   * through nothing can be changed (an Undo then would be of a change the server may hold). It
+   * stays unconfirmed until another version is open.
    */
-  const [lostSave, setLostSave] = useState<'reading' | 'unknown' | null>(null);
+  const [lost, setLost] = useState<{
+    readonly of: OpenedVersion;
+    readonly reading: boolean;
+  } | null>(null);
+  const lostSave = lost?.of === opened ? lost : null;
   /** After a lost answer: when the newest version holds every change, the save went through. */
   const reread = useReread(
     useCallback(
       async (signal: AbortSignal) => {
-        setLostSave('reading');
+        setLost({ of: opened, reading: true });
+        const within = AbortSignal.any([signal, AbortSignal.timeout(REREAD_WITHIN_MS)]);
         try {
-          const list = await api.listWayfindingVersions(map.id, signal);
+          const list = await api.listWayfindingVersions(map.id, within);
           const newest = list[0];
           if (newest === undefined || list.length === opened.versionsSeen) return null;
-          const found = await api.getWayfindingVersionDocument(map.id, newest.id, signal);
+          const found = await api.getWayfindingVersionDocument(map.id, newest.id, within);
           return { list, fresh: openVersion(newest, list.length, found) };
         } finally {
-          if (!signal.aborted) setLostSave('unknown');
+          if (!signal.aborted) setLost({ of: opened, reading: false });
         }
       },
-      [map.id, opened.versionsSeen],
+      [map.id, opened],
     ),
     (answer) => {
-      if (answer !== null) {
-        if (changesMap(form.draft, answer.fresh)) return;
-        // The buttons of the changes go with them.
-        const changes = draftRef.current;
-        if (changes?.contains(window.document.activeElement) === true) changes.focus();
-        setVersions(answer.list);
-        setOpened(answer.fresh);
-      }
-      setLostSave(null);
+      if (answer === null || changesMap(form.draft, answer.fresh)) return;
+      focusAfter.current = draftRef.current;
+      setVersions(answer.list);
+      setOpened(answer.fresh);
     },
   );
 
@@ -219,7 +222,7 @@ export function PlaceEditor({
   });
   const { draft: edits, dirty } = form;
   // Another version is on its way: an edit made now would be judged on the one before it.
-  const reading = opening || lostSave === 'reading';
+  const reading = opening || lostSave?.reading === true;
   const locked = form.locked || reading;
 
   const shown = useMemo(() => editedRows(document, edits), [document, edits]);
@@ -365,7 +368,7 @@ export function PlaceEditor({
     if (opening) return;
     if (window.document.activeElement === window.document.body) focusAfter.current?.focus();
     focusAfter.current = null;
-  }, [opening]);
+  }, [opening, opened]);
 
   /**
    * Puts the edits on a version read now: the one named, or the newest. When another member added
@@ -418,9 +421,11 @@ export function PlaceEditor({
       drafts={[form]}
       status={
         <span role="status" data-testid="places-save-state">
-          {!dirty && lostSave === 'unknown' && form.failure?.kind === 'unconfirmed'
-            ? 'Save not confirmed'
-            : headerStatusLabel(dirty)}
+          {lostSave?.reading === true
+            ? 'Checking whether the save went through…'
+            : lostSave !== null && !dirty
+              ? 'Save not confirmed'
+              : headerStatusLabel(dirty)}
         </span>
       }
       actions={

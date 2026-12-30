@@ -1122,7 +1122,8 @@ describe('removing a place', () => {
         const undo = screen.getByRole('button', { name: button });
         await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
         await undo.click({ force: true });
-        expect(state(screen)()).toBe('Unsaved changes');
+        expect(state(screen)()).toBe('Checking whether the save went through…');
+        await expect.element(screen.getByTestId('places-save')).toHaveAttribute('aria-disabled');
         answer(true);
         await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
         expect(state(screen)()).toBe('Saved');
@@ -1168,6 +1169,63 @@ describe('removing a place', () => {
       await undo.click();
       await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
       expect(state(screen)()).toBe('Save not confirmed');
+    });
+
+    it('may be edited again when that read never answers', async () => {
+      serve([[DRAFT, yard()]]);
+      const late = new AbortController();
+      const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal);
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
+      // As the API client: it answers only when its signal ends it.
+      api.listWayfindingVersions.mockImplementationOnce(
+        (_id: string, signal: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => {
+              reject(new Error('ended'));
+            });
+          }),
+      );
+      await screen.getByTestId('places-save').click();
+      const undo = screen.getByRole('button', { name: 'Undo name of Visitor kiosk' });
+      await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+      late.abort();
+      await expect.element(undo).not.toHaveAttribute('aria-disabled');
+      expect(state(screen)()).toBe('Unsaved changes');
+      expect(limit).toHaveBeenCalledWith(15_000);
+      limit.mockRestore();
+    });
+
+    it('never says “Saved” after a second save is refused, or when the list was read too early', async () => {
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      // The list still has the old length: the server may be at the first save yet.
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
+      await screen.getByTestId('places-save').click();
+      await expect.poll(state(screen)).toBe('Unsaved changes');
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      await screen.getByTestId('places-save').click();
+      await expect.element(screen.getByTestId('places-put-on-newest')).toBeVisible();
+      await screen.getByRole('button', { name: 'Undo name of Visitor kiosk' }).click();
+      await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      expect(state(screen)()).toBe('Save not confirmed');
+    });
+
+    it('keeps the focus off the page itself when the fields are drawn again', async () => {
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      const answer = await loseAnswer(screen);
+      (screen.getByTestId('place-name').element() as HTMLElement).focus();
+      answer(true);
+      await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      await expect.poll(focused).toBe('places-draft');
     });
   });
 

@@ -17,6 +17,7 @@ import {
   emergencyMark,
   emergencyPlacesLost,
   placeLabel,
+  placeLabeller,
   placeNames,
   placesByLevel,
   previewLine,
@@ -259,6 +260,7 @@ export function PublishMapDialog({
     checked === null || known === null
       ? []
       : emergencyPlacesLost(checked.preview.places, known.preview.places);
+  const emergencyLabel = placeLabeller(known?.preview.places ?? []);
   const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
   // What the publish means for the Wayfinding apps is said before the confirmation, or that it
@@ -495,7 +497,7 @@ export function PublishMapDialog({
               <ul data-testid="wayfinding-publish-emergency-lost">
                 {emergencyLost.map(({ place, now: use }) => (
                   <li key={place.ref}>
-                    {placeLabel(place)}
+                    {emergencyLabel(place)}
                     {emergencyMark(place.kind)}: visitors will{' '}
                     {use === null ? 'not see it' : `see it as ${PLACE_KIND_LABELS[use]}`}
                   </li>

@@ -1185,14 +1185,14 @@ describe('a kiosk that comes or goes (CMS-262)', () => {
 
   it('says once where links and codes with no start begin from then on', () => {
     const atRear =
-      'Links and codes with no starting place, or with one visitors cannot see, will start at the kiosk “Rear” (Ground) once this version is published. In the version you started from, they ask visitors where they are.';
+      'When neither a code nor its link names a starting place that visitors can see, the map will start at the kiosk “Rear” (Ground) once this version is published. In the version you started from, it asks visitors where they are.';
     expect(starts(yard(['Foyer', 'Rear']), [removal('foyer')])).toEqual([atRear]);
     expect(starts(yard(['Foyer', 'Rear']), [hide('foyer')])).toEqual([atRear]);
     expect(starts(yard(['Foyer', 'Mid', 'Rear']), [hide('foyer'), removal('mid')])).toEqual([
       atRear,
     ]);
     const asks =
-      'Links and codes with no starting place, or with one visitors cannot see, will ask visitors where they are once this version is published. In the version you started from, they start at the kiosk “Foyer” (Ground).';
+      'When neither a code nor its link names a starting place that visitors can see, the map will ask visitors where they are once this version is published. In the version you started from, it starts at the kiosk “Foyer” (Ground).';
     expect(starts(yard(['Foyer']), [removal('foyer')])).toEqual([asks]);
     expect(starts(yard(['Foyer']), [hide('foyer')])).toEqual([asks]);
     // Nothing changes: two are left, none was, or both of two go.
@@ -1288,6 +1288,128 @@ describe('who can no longer be reached (CMS-262)', () => {
     const move: WayfindingPlaceEdit = { edit: 'position', ref: 'books', to: at(45) };
     expect(reach(checkDraft(opened, [move], NO_USES))).toEqual([
       '“Books” (Ground) can no longer be reached on foot, step-free from some of the other places.',
+    ]);
+  });
+
+  const show = (ref: string): WayfindingPlaceEdit => ({ edit: 'audience', ref, to: 'public' });
+  /** Bakery and Florist on one network; places on another that does not join, some hidden. */
+  const islands = (others: readonly Spot[]) =>
+    spots(
+      [['bakery', 'Bakery', 'shop', 2], ['florist', 'Florist', 'shop', 8], ...others],
+      [
+        [0, 20],
+        [40, 50],
+        [50, 60],
+      ],
+    );
+
+  it('says of places that are shown that they join nothing, though they are the larger part', () => {
+    const hidden = { audience: 'hidden' };
+    const { opened } = islands([
+      ['x', 'Xray', 'shop', 42, hidden],
+      ['y', 'Yoga', 'shop', 48, hidden],
+      ['z', 'Zoo', 'shop', 54, hidden],
+    ]);
+    const joins = (name: string) =>
+      `“${name}” (Ground) has no route on foot to or from any place that visitors see in the version you started from.`;
+    const check = checkDraft(opened, [show('x'), show('y'), show('z')], NO_USES);
+    expect(reach(check)).toEqual(['Xray', 'Yoga', 'Zoo'].map(joins));
+    expect(passed(check).warnings).toEqual([]);
+    const near = islands([['x', 'Xray', 'shop', 14, hidden]]).opened;
+    expect(reach(checkDraft(near, [show('x')], NO_USES))).toEqual([]);
+  });
+
+  it('warns of an untouched place that the move of its only neighbour cuts off', () => {
+    const { opened, at } = islands([
+      ['clock', 'Clock', 'shop', 42],
+      ['hats', 'Hats', 'shop', 54],
+    ]);
+    const move: WayfindingPlaceEdit = { edit: 'position', ref: 'hats', to: at(14) };
+    const check = passed(checkDraft(opened, [move], NO_USES));
+    expect(check.warnings.map(({ feature }) => feature)).toContain('clock');
+  });
+
+  it('does not call an old warning new because its place was renamed', () => {
+    const { opened } = two();
+    const check = passed(
+      checkDraft(opened, [removal('shoes'), removal('bags'), rename('hats', 'Caps')], NO_USES),
+    );
+    expect(check.warnings).toEqual([]);
+  });
+
+  it('says “some” when a place shown in the same draft still reaches the one that moved', () => {
+    const { opened, at } = islands([['cafe', 'Cafe', 'cafe', 42, { audience: 'hidden' }]]);
+    const move: WayfindingPlaceEdit = { edit: 'position', ref: 'florist', to: at(48) };
+    expect(reach(checkDraft(opened, [move, show('cafe')], NO_USES))).toEqual([
+      '“Florist” (Ground) can no longer be reached on foot, step-free from some of the other places.',
+    ]);
+    expect(reach(checkDraft(opened, [move], NO_USES))).toEqual([
+      '“Florist” (Ground) can no longer be reached on foot, step-free from the other places.',
+    ]);
+  });
+
+  it('says the way out too when more is lost there than on the way in', () => {
+    // Along the one-way path from the gate, then both ways; the shop moves back along it.
+    const made = spots(
+      [
+        ['shed', 'Shed', 'shop', 32],
+        ['office', 'Office', 'shop', 50],
+        ['shop', 'Shop', 'shop', 40],
+      ],
+      [
+        [30, 60],
+        [60, 80],
+      ],
+    );
+    const document = structuredClone(made.opened.check.checked.map) as unknown as {
+      paths: { features: { properties: Record<string, unknown> }[] };
+    };
+    Object.assign(document.paths.features[1]?.properties ?? {}, { oneway: 'all' });
+    const opened = openVersion(wayfindingVersion(1), 1, document);
+    const move: WayfindingPlaceEdit = { edit: 'position', ref: 'shop', to: made.at(75) };
+    // It is still reached from both, and nobody gets back.
+    expect(reach(checkDraft(opened, [move], NO_USES))).toEqual([
+      '“Shop” (Ground) no longer has a route on foot, step-free to the other places.',
+    ]);
+  });
+
+  it('says both ways when some still reach it and it leads nowhere', () => {
+    const made = spots(
+      [
+        ['hall', 'Hall', 'shop', 30],
+        ['yard', 'Yard', 'shop', 75],
+        ['shop', 'Shop', 'shop', 65],
+      ],
+      [
+        [20, 0],
+        [20, 40],
+        [40, 60],
+        [60, 80],
+      ],
+    );
+    const document = structuredClone(made.opened.check.checked.map) as unknown as {
+      paths: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const n of [0, 2]) {
+      Object.assign(document.paths.features[n]?.properties ?? {}, { oneway: 'all' });
+    }
+    const opened = openVersion(wayfindingVersion(1), 1, document);
+    const move: WayfindingPlaceEdit = { edit: 'position', ref: 'shop', to: made.at(5) };
+    expect(reach(checkDraft(opened, [move], NO_USES))).toEqual([
+      '“Shop” (Ground) can no longer be reached on foot, step-free from some of the other places, and no longer has a route on foot, step-free to the other places.',
+    ]);
+  });
+
+  it('says it by vehicle', () => {
+    const made = two();
+    const document = structuredClone(made.opened.check.checked.map) as unknown as {
+      paths: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of document.paths.features) properties['modes'] = 'both';
+    const opened = openVersion(wayfindingVersion(1), 1, document);
+    const move: WayfindingPlaceEdit = { edit: 'position', ref: 'books', to: made.at(45) };
+    expect(reach(checkDraft(opened, [move], NO_USES))).toEqual([
+      '“Books” (Ground) can no longer be reached on foot, step-free, by vehicle from some of the other places.',
     ]);
   });
 
@@ -1417,6 +1539,31 @@ describe('two places of one name on a level (CMS-262)', () => {
       'Toilet',
       'You remove “Toilet” (Ground)',
     ]);
+  });
+
+  it('are told apart by category too where only a third has another code', () => {
+    const { opened } = spots(
+      [
+        ['gate', 'Front gate', 'gate', 2],
+        ['a', 'Toilet', 'toilet', 10, { code: 'T1', category: 'services' }],
+        ['b', 'Toilet', 'toilet', 20, { code: 'T1', category: 'food' }],
+        ['c', 'Toilet', 'toilet', 30, { code: 'T2' }],
+      ],
+      [[0, 60]],
+    );
+    const { map } = opened.check.checked;
+    const lines = changeLines(map, placeRows(map), [removal('a'), removal('b'), removal('c')]);
+    expect(lines.map(({ place }) => place)).toEqual([
+      'Toilet T1, Services',
+      'Toilet T1, Food and drink',
+      'Toilet T2',
+    ]);
+  });
+
+  it('are told apart in the list of changes from the name another one gets there', () => {
+    const { map } = yard({ code: 'T1' }, { code: 'T2' }, 'Washroom').check.checked;
+    const edits = [rename('wc-2', 'Toilet'), removal('wc-1')];
+    expect(changeLines(map, placeRows(map), edits)[1]?.place).toBe('Toilet T1');
   });
 
   it('are told apart in capitals and spaces that look the same, and when both go', () => {

@@ -242,8 +242,9 @@ export function findPlaces(rows: readonly PlaceRow[], query: string): readonly P
 }
 
 /**
- * The name of a place, with its code or else its category where another of `rows` on its level has
- * that name too, and not the same code or category. Never its reference, which says nothing.
+ * The name of a place, told apart from another of `rows` on its level that has it too: by its
+ * code, and by its category where that leaves one the same. Never by its reference, which says
+ * nothing.
  */
 function nameApart(row: PlaceRow, rows: readonly PlaceRow[]): string {
   const [key, name] = [wayfindingRefKey(row.ref), wayfindingPlaceNameKey(row.name)];
@@ -253,12 +254,12 @@ function nameApart(row: PlaceRow, rows: readonly PlaceRow[]): string {
       wayfindingPlaceNameKey(other.name) === name &&
       wayfindingRefKey(other.ref) !== key,
   );
-  if (row.code !== null && twins.some(({ code }) => code !== row.code)) {
-    return `${row.name} ${row.code}`;
-  }
-  return row.category !== null && twins.some(({ category }) => category !== row.category)
-    ? `${row.name}, ${CATEGORY_LABELS[row.category]}`
-    : row.name;
+  const byCode = row.code !== null && twins.some(({ code }) => code !== row.code);
+  const same = byCode ? twins.filter(({ code }) => code === row.code) : twins;
+  const byCategory = same.some(({ category }) => category !== row.category);
+  return `${row.name}${byCode ? ` ${String(row.code)}` : ''}${
+    byCategory && row.category !== null ? `, ${CATEGORY_LABELS[row.category]}` : ''
+  }`;
 }
 
 // ------------------------------------------------------------------------------- the edits
@@ -499,6 +500,7 @@ export function changeLines(
   rows: readonly PlaceRow[],
   edits: Edits,
 ): ChangeLine[] {
+  const everyRow = [...rows, ...editedRows(map, edits)];
   return edits.map((edit) => {
     const row = rowOf(rows, edit.ref);
     if (edit.edit === 'add') {
@@ -515,7 +517,7 @@ export function changeLines(
     const line = {
       key: editKey(edit),
       edit,
-      place: row === undefined ? edit.ref : nameApart(row, rows),
+      place: row === undefined ? edit.ref : nameApart(row, everyRow),
       level: row?.level ?? null,
       what: EDIT_LABELS[edit.edit],
     };
@@ -625,55 +627,109 @@ const PROFILES: readonly WayfindingProfileV2[] = [
   { kind: 'vehicle', heightM: 1.5 },
 ];
 
+/** Asks a map who reaches whom; null for one too crowded to ask (`wayfindingDoorsV2`). */
+function reachOf(checked: CheckedWayfindingMap) {
+  const graph = buildWayfindingGraphV2(checked);
+  const doors = wayfindingDoorsV2(graph);
+  if (doors === null) return null;
+  /** For each of `from`, the other places with a route to it (`towards`), or from it. */
+  return (from: readonly string[], profile: WayfindingProfileV2, towards: boolean) =>
+    wayfindingReachV2(graph, { from, profile, towards, doors }).map((places, n) => {
+      const keys = new Set([...places].map((at) => wayfindingRefKey(graph.places[at]?.ref ?? '')));
+      keys.delete(wayfindingRefKey(from[n] ?? ''));
+      return keys;
+    });
+}
+/** The opened version's answers, which no edit changes: kept, since a large map takes long. */
+const openedReach = new WeakMap<CheckedWayfindingMap, ReturnType<typeof reachOf>>();
+
+interface RoutesLost {
+  /** What each moved place loses, or that a new one joins nothing, in words by its reference's key. */
+  readonly lost: ReadonlyMap<string, string>;
+  /** Of the places that stay: those that lose a moved place, or that a new one does not join step-free. */
+  readonly apart: ReadonlySet<string>;
+}
+
 /**
- * The routes each moved place loses to and from the places that `stay` with visitors, in words by
- * its reference's key. No edit changes a path, so when two places lose the route between them one
- * has moved, and that one is named. A map too crowded to ask (`wayfindingDoorsV2`) says nothing
- * here: the checker's own warnings remain.
+ * The routes that each `moved` place loses to and from the places that `stay` with visitors. No
+ * edit changes a path, so when two places lose the route between them one has moved, and that one
+ * is named. `come` are the places that visitors do not see in the opened version.
  */
 function routesLost(
   before: CheckedWayfindingMap,
   after: CheckedWayfindingMap,
   moved: readonly string[],
+  come: readonly string[],
   stay: ReadonlySet<string>,
-): ReadonlyMap<string, string> {
+): RoutesLost | null {
   const lost = new Map<string, string>();
-  if (moved.length === 0) return lost;
-  const [had, has] = [before, after].map((checked) => {
-    const graph = buildWayfindingGraphV2(checked);
-    const doors = wayfindingDoorsV2(graph);
-    // The places that stay and have a route to the one that moved (`towards`), or from it.
-    return (profile: WayfindingProfileV2, towards: boolean, ref: string) => {
-      if (doors === null) return null;
-      const [places] = wayfindingReachV2(graph, { from: [ref], profile, towards, doors });
-      return [...(places ?? [])]
-        .map((at) => wayfindingRefKey(graph.places[at]?.ref ?? ''))
-        .filter((key) => key !== wayfindingRefKey(ref) && stay.has(key));
-    };
+  const apart = new Set<string>();
+  if (moved.length === 0 && come.length === 0) return { lost, apart };
+  let had = openedReach.get(before);
+  if (had === undefined) openedReach.set(before, (had = reachOf(before)));
+  const has = reachOf(after);
+  if (had === null || has === null) return null;
+  const ways = PROFILES.map((profile) => {
+    const [to, from] = [true, false].map((towards) => {
+      const is = has(moved, profile, towards);
+      return had(moved, profile, towards).map((was, n) => ({
+        gone: [...was].filter((key) => stay.has(key) && is[n]?.has(key) !== true),
+        all: is[n]?.size === 0,
+      }));
+    });
+    return { profile, to: to ?? [], from: from ?? [] };
   });
-  for (const ref of moved) {
+  moved.forEach((ref, n) => {
     const said: string[] = [];
-    const told = new Set<WayfindingCheckProfile>();
-    for (const towards of [true, false]) {
-      const ways = { all: [] as string[], some: [] as string[] };
-      for (const profile of PROFILES) {
-        const [was, is] = [had?.(profile, towards, ref), has?.(profile, towards, ref)];
-        if (!was || !is || told.has(profile.kind) || was.every((key) => is.includes(key))) continue;
-        told.add(profile.kind);
-        ways[is.length === 0 ? 'all' : 'some'].push(REACHED_BY[profile.kind]);
+    const tell = (says: string, joins: string, kinds: readonly (readonly [string, boolean])[]) => {
+      for (const whole of [true, false]) {
+        const by = kinds.filter(([, all]) => all === whole).map(([words]) => words);
+        if (by.length === 0) continue;
+        said.push(
+          `${says} ${by.join(', ')} ${joins} ${whole ? 'the' : 'some of the'} other places`,
+        );
       }
-      const [says, joins] = towards
-        ? ['can no longer be reached', 'from']
-        : ['no longer has a route', 'to'];
-      if (ways.all.length > 0)
-        said.push(`${says} ${ways.all.join(', ')} ${joins} the other places`);
-      if (ways.some.length > 0) {
-        said.push(`${says} ${ways.some.join(', ')} ${joins} some of the other places`);
+    };
+    const [into, out]: [string, boolean][][] = [[], []];
+    for (const { profile, to, from } of ways) {
+      const [comes, goes] = [to[n], from[n]];
+      if (comes === undefined || goes === undefined) continue;
+      for (const key of [...comes.gone, ...goes.gone]) apart.add(key);
+      const words = REACHED_BY[profile.kind];
+      if (comes.gone.length > 0) into?.push([words, comes.all]);
+      // The way out is said where it loses more than the way in does.
+      const known = new Set(comes.gone);
+      if (
+        goes.gone.some((key) => !known.has(key)) ||
+        (goes.gone.length > 0 && goes.all && !comes.all)
+      ) {
+        out?.push([words, goes.all]);
       }
     }
+    tell('can no longer be reached', 'from', into ?? []);
+    tell('no longer has a route', 'to', out ?? []);
     if (said.length > 0) lost.set(wayfindingRefKey(ref), said.join(', and '));
-  }
-  return lost;
+  });
+  const joined = ([profile]: readonly WayfindingProfileV2[]) => {
+    if (profile === undefined || come.length === 0) return [];
+    const [to, from] = [has(come, profile, true), has(come, profile, false)];
+    return come.map(
+      (_ref, n) => (key: string) => to[n]?.has(key) === true || from[n]?.has(key) === true,
+    );
+  };
+  const [onFoot, stepFree] = [joined(PROFILES), joined(PROFILES.slice(1))];
+  come.forEach((ref, n) => {
+    const others = [...stay];
+    if (others.length > 0 && !others.some((key) => onFoot[n]?.(key))) {
+      lost.set(
+        wayfindingRefKey(ref),
+        'has no route on foot to or from any place that visitors see in the version you started from',
+      );
+    }
+    // Which of the two is cut off step-free is left to the checker.
+    for (const key of others) if (stepFree[n]?.(key) !== true) apart.add(key);
+  });
+  return { lost, apart };
 }
 
 export function checkDraft(
@@ -811,11 +867,13 @@ export function checkDraft(
   }
   if (startsNow?.ref !== starts?.ref) {
     const begins = (kiosk: PlaceRow | null | undefined) =>
-      kiosk ? `start at the kiosk ${named(kiosk)}` : 'ask visitors where they are';
+      kiosk
+        ? [`start at the kiosk ${named(kiosk)}`, `starts at the kiosk ${named(kiosk)}`]
+        : ['ask visitors where they are', 'asks visitors where they are'];
     effects.push({
       key: 'start',
       tone: 'warning',
-      message: `Links and codes with no starting place, or with one visitors cannot see, will ${begins(starts)} once this version is published. In the version you started from, they ${begins(startsNow)}.`,
+      message: `When neither a code nor its link names a starting place that visitors can see, the map will ${begins(starts)[0]} once this version is published. In the version you started from, it ${begins(startsNow)[1]}.`,
     });
   }
   // No edit changes the category of a place that is there, so the opened version's say what each place is listed under.
@@ -866,18 +924,20 @@ export function checkDraft(
     }
   }
 
-  const lost = routesLost(
-    base.checked,
-    result.checked,
-    after.flatMap((row) => {
-      const old = was.get(wayfindingRefKey(row.ref));
-      return shown(row) && shown(old) && stored(row.position) !== stored(old.position)
-        ? [row.ref]
-        : [];
-    }),
-    new Set([...now].flatMap(([key, row]) => (shown(row) && shown(was.get(key)) ? [key] : []))),
-  );
-  for (const [key, says] of lost) {
+  const [moved, come, stay]: [string[], string[], Set<string>] = [[], [], new Set()];
+  const recast = new Set<string>();
+  for (const [key, row] of now) {
+    const old = was.get(key);
+    if (!shown(row)) continue;
+    if (!shown(old)) come.push(row.ref);
+    else {
+      stay.add(key);
+      if (stored(row.position) !== stored(old.position)) moved.push(row.ref);
+      if (row.kind !== old.kind) recast.add(key);
+    }
+  }
+  const routes = routesLost(base.checked, result.checked, moved, come, stay);
+  for (const [key, says] of routes?.lost ?? []) {
     const row = now.get(key);
     if (row === undefined) continue;
     effects.push({ key: `reach:${key}`, tone: 'warning', message: `${named(row)} ${says}.` });
@@ -886,15 +946,21 @@ export function checkDraft(
   const known = new Set(base.warnings.map(warningKey));
   const saidRooms = new Set(result.rooms.map(({ room }) => wayfindingRefKey(room.properties.ref)));
   /**
-   * A place out of reach or a room left public, said above: not said again. Nor that a place the
-   * draft does not touch is cut off: it was before, though the checker, which measures by the
-   * largest group of places, may have called the others so.
+   * A place out of reach or a room left public, said above: not said again. Nor that a place is cut
+   * off whose routes the draft leaves as they were: the checker measures by the largest group of
+   * places, and a removal can change which group that is.
    */
+  const asItWas = (key: string): boolean =>
+    routes !== null &&
+    !routes.apart.has(key) &&
+    !recast.has(key) &&
+    stay.has(key) &&
+    !moved.some((ref) => wayfindingRefKey(ref) === key);
   const said = ({ code, feature }: MapFinding): boolean => {
     if (feature === null) return false;
     const key = wayfindingRefKey(feature);
     return (
-      (code === 'place_unreachable' && (lost.has(key) || !edited.has(key))) ||
+      (code === 'place_unreachable' && (routes?.lost.has(key) === true || asItWas(key))) ||
       (code === 'hidden_place_room_public' && saidRooms.has(key))
     );
   };

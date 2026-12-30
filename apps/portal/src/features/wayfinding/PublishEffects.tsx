@@ -4,7 +4,7 @@ import {
   type WayfindingLinkDto,
 } from '@tinnox/contracts';
 import type { LoadState } from '../../hooks/useLoad.ts';
-import { emergencyMark, placeLabel, type PublicPlace } from '../../lib/wayfinding.ts';
+import { emergencyMark, placeLabeller, type PublicPlace } from '../../lib/wayfinding.ts';
 import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { publishEffects } from '../../lib/wayfindingHistory.ts';
 import { useSession } from '../../session/AuthenticatedSession.tsx';
@@ -44,6 +44,7 @@ export function PublishEffects({ mapId, places, now, links, apps }: PublishEffec
   });
   const lost = effects.lostPlaces;
   const emergency = lost.filter(({ kind }) => isWayfindingEmergencyKind(kind));
+  const labelOf = placeLabeller((now.status === 'ready' ? now.data?.preview.places : null) ?? []);
   const others = lost.filter(({ kind }) => !isWayfindingEmergencyKind(kind));
   return (
     <section
@@ -104,7 +105,7 @@ export function PublishEffects({ mapId, places, now, links, apps }: PublishEffec
           <ul>
             {[...emergency, ...others.slice(0, PLACES_NAMED)].map((place) => (
               <li key={place.ref}>
-                {placeLabel(place)}
+                {labelOf(place)}
                 {emergencyMark(place.kind)}
               </li>
             ))}

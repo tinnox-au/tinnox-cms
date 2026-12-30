@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
+import '../../styles/index.css';
 import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
 import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
@@ -661,6 +662,26 @@ describe('publishing an earlier version again', () => {
         'Wall unit (Ground), Defibrillator (AED): visitors will see it as Room',
       );
       expect(dialog.getByTestId('wayfinding-publish-effect-places').query()).toBeNull();
+    });
+
+    it('is told apart from another of its name', async () => {
+      const yard = (units: readonly string[]) => {
+        const map = inventedMap() as unknown as { places: { features: Place[] } };
+        const kiosk = map.places.features.find(isUnit)!;
+        for (const ref of units) {
+          const copy = structuredClone(kiosk);
+          Object.assign(copy.properties, { ref, kind: 'aed', name: 'Wall unit' });
+          map.places.features.push(copy);
+        }
+        return map;
+      };
+      api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+        Promise.resolve(id === FIRST.id ? yard(['aed-east']) : yard(['aed-east', 'aed-west'])),
+      );
+      const dialog = await openAgain(await openMap('owner'));
+      await shows(dialog.getByTestId(LOST), 'Wall unit (Ground), aed-west, Defibrillator (AED)');
+      expect(dialog.getByTestId(LOST).element().textContent).not.toContain('aed-east');
+      await shows(dialog.getByTestId('wayfinding-publish-effect-places'), 'aed-west');
     });
 
     it('is not named while it stays one', async () => {
