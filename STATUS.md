@@ -115,7 +115,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #443 | 30 Dec |
 
 ## Done, last 14 days
 
@@ -127,6 +126,7 @@ None.
 | CMS-257 | 30 Dec | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
 | CMS-256 | 30 Dec | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | #440 |
 | CMS-255 | 30 Dec | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | #441 |
+| CMS-217 | 30 Dec | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | #443 |
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
@@ -1312,6 +1312,9 @@ from: CMS-206
 - 29 Dec: Agreed, outsourced in two pull requests: remove, then add from a list. Reverses 'hidden, never removed' (plan 14.43). Emergency places can only be hidden; that a kind can be changed first is accepted. New rows need latitude and longitude and start hidden.
 - 29 Dec: Pull request 435 is part 1 only, removing a place. Part 2, adding places from a list, has not started: the card stays open after the merge.
 - 29 Dec: Part 1 (remove a place) is merged, Pull request 435. Part 2 (add places from a list) is next; the card stays open until it is merged.
+
+**Evidence**
+Pull requests 435 (remove a place) and 443 (add hidden places from a CSV list) are merged; all checks passed on 443. Rules in the wayfinding plan, sections 14.74 and 14.76.
 
 ### CMS-218
 from: CMS-206
