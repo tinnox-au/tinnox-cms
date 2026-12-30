@@ -165,7 +165,8 @@ function aboutLines(
     if (what === null) about.append(span(` · ${way}`, { flex: 'none' }));
     else {
       const el = div({ flex: 'none' }, way);
-      el.dataset['kiosk'] = 'way';
+      // It can go up to the level again (`giving`).
+      if (route.nearest?.closed !== undefined) el.dataset['kiosk'] = 'way';
       lines.push(el);
     }
   }
@@ -441,7 +442,7 @@ function fitSteps(
       const [about, way] = ['about', 'way'].map((id) =>
         controls.querySelector(`[data-kiosk="${id}"]`),
       );
-      if (route.nearest?.closed === undefined || !about || !way) return;
+      if (!about || !way) return;
       about.firstElementChild?.remove();
       way.prepend(' · ');
       about.append(way);
