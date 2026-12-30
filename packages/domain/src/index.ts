@@ -30,6 +30,7 @@ export {
   WAYFINDING_PLACE_STAND_IN_M,
 } from './wayfinding-checked.ts';
 export * from './wayfinding-check-v2.ts';
+export { inPolygon } from './wayfinding-metres.ts';
 export * from './wayfinding-place-edits.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 export * from './delimited-text.ts';

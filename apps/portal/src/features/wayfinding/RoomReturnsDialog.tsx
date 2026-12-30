@@ -15,7 +15,7 @@ export function RoomReturnsDialog({
   onCancel,
 }: {
   readonly open: boolean;
-  readonly rooms: readonly RoomShown[];
+  readonly rooms: readonly Pick<RoomShown, 'name' | 'message'>[];
   /** What the button that cancels says, and what it does. */
   readonly cancel: { readonly label: string; readonly words: string };
   readonly returnFocus: ReturnFocus;
@@ -29,7 +29,7 @@ export function RoomReturnsDialog({
       title={many ? 'Show these rooms to visitors?' : 'Show this room to visitors?'}
       confirmLabel={
         many
-          ? 'Show the places and these rooms'
+          ? 'Show these rooms too'
           : rooms[0]?.name === null
             ? 'Show both'
             : 'Show both with this room name'

@@ -32,6 +32,7 @@ import {
 import {
   applyWayfindingPlaceEdits,
   buildWayfindingGraphV2,
+  inPolygon,
   WAYFINDING_SCREEN_KIND_ORDER,
   wayfindingDoorsV2,
   wayfindingMapMetres,
@@ -41,6 +42,7 @@ import {
   type WayfindingCheckProfile,
   type WayfindingPlaceEditRefusal,
   type WayfindingProfileV2,
+  type WayfindingRoomFollows,
 } from '@tinnox/domain';
 import { formatTimestamp } from './format.ts';
 import {
@@ -571,11 +573,17 @@ export function replacedElsewhere(
 export interface RoomShown {
   /** The place that brings it back, by its reference. */
   readonly place: string;
+  readonly room: WayfindingRoomFollows['room'];
   /** The room's name as visitors would see it. */
   readonly name: string | null;
+  /** That name is the place's too. */
+  readonly own: boolean;
   readonly message: string;
 }
-/** The rooms a draft shows with their places, each by all that a member accepts of it. */
+/**
+ * The rooms a draft shows with their places, each by all that a member accepts of it but the name
+ * it is shown by: the room, its name in the version opened, its floor and its outline.
+ */
 export type RoomsShown = ReadonlyMap<string, RoomShown>;
 
 interface DraftOn {
@@ -584,62 +592,89 @@ interface DraftOn {
 }
 const showsPlace = (edit: WayfindingPlaceEdit) => edit.edit === 'audience' && edit.to === 'public';
 
-/** The hidden rooms a draft shows with their places. Null when it is refused: they are not known. */
-export function roomsShown({ opened, edits }: DraftOn): RoomsShown | null {
+/**
+ * The hidden rooms a draft shows with their places. A place that is refused itself (it has no name
+ * for a moment, or stands where it may not) keeps the rooms that were `accepted` with it, and any
+ * other room of it is said once the place is put right.
+ */
+export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): RoomsShown {
   const { checked } = opened.check;
   // Only a place that is shown again brings its room back: most drafts are not worked out here.
-  if (!edits.some(showsPlace)) return new Map();
+  const shows = new Set(edits.filter(showsPlace).map(({ ref }) => wayfindingRefKey(ref)));
+  if (shows.size === 0) return new Map();
   const result = applyWayfindingPlaceEdits(checked, pendingEdits(placeRows(checked.map), edits));
-  if (!result.ok) return null;
-  return new Map(
-    result.rooms.flatMap((one): [string, RoomShown][] => {
-      if (one.does !== 'shown') return [];
-      const { properties, geometry } = one.room;
-      const { ref, name: its } = one.place.properties;
-      const name = one.name ?? properties.name;
-      const level = levelName(checked.map, properties.level);
-      // The name a member gives the place is theirs to show: only another one is asked about.
-      const same = name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its);
-      const refs = [ref, properties.ref].map(wayfindingRefKey);
-      return [
-        [
-          JSON.stringify([refs, same || name, level, geometry.coordinates]),
-          {
-            place: ref,
-            name,
-            message:
-              name === null
-                ? `Visitors would also see that a room is around “${its}” (${level}). It has no name.`
-                : `Visitors would also see the room “${name}” (${level}), which “${its}” stands in.`,
-          },
-        ],
-      ];
-    }),
+  const refused = new Set(
+    result.ok ? [] : result.refusals.map(({ ref }) => wayfindingRefKey(ref ?? '')),
   );
+  const kept = [...accepted].filter(([, { place }]) => {
+    const key = wayfindingRefKey(place);
+    return refused.has(key) && shows.has(key);
+  });
+  const rows = editedRows(checked.map, edits);
+  const found = result.rooms.flatMap((one): [string, RoomShown][] => {
+    const { ref, name: its } = one.place.properties;
+    if (one.does !== 'shown' || refused.has(wayfindingRefKey(ref))) return [];
+    const { properties, geometry } = one.room;
+    const name = one.name ?? properties.name;
+    const level = levelName(checked.map, properties.level);
+    const row = rowOf(rows, ref);
+    const place = row === undefined ? its : nameApart(row, rows);
+    return [
+      [
+        JSON.stringify([
+          wayfindingRefKey(properties.ref),
+          properties.name,
+          level,
+          geometry.coordinates,
+        ]),
+        {
+          place: ref,
+          room: one.room,
+          name,
+          own: name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its),
+          message:
+            name === null
+              ? `Visitors would also see that a room is around “${place}” (${level}). It has no name.`
+              : `Visitors would also see the room “${name}” (${level}), which “${place}” stands in.`,
+        },
+      ],
+    ];
+  });
+  return new Map([...kept, ...found]);
 }
 
 /**
  * The rooms of a draft that nobody accepted yet: what the editor asks about before it takes the
- * draft (docs/wayfinding-map-drawing-design.md, step 3). A room that was accepted is asked about
- * again when its name, floor or outline is another one, as on a newer version of the map.
+ * draft (docs/wayfinding-map-drawing-design.md, step 3). A yes is to a room by the name it was
+ * shown by. It holds for the name of its place too, which the member gives and visitors see.
  */
-export const roomsReturning = (shown: RoomsShown | null, accepted: RoomsShown): RoomShown[] =>
-  [...(shown ?? [])].flatMap(([key, room]) => (accepted.has(key) ? [] : [room]));
+export const roomsReturning = (shown: RoomsShown, accepted: RoomsShown): RoomShown[] =>
+  [...shown].flatMap(([key, room]) => {
+    const yes = accepted.get(key);
+    return yes !== undefined && (yes.name === room.name || room.own) ? [] : [room];
+  });
 
-/** The draft without the edits that show a place whose room nobody accepted. */
+/** The draft without the edits that show a place in a room that nobody accepted. */
 export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): Edits {
-  const returning = roomsReturning(roomsShown({ opened, edits }), accepted);
+  const returning = roomsReturning(roomsShown({ opened, edits }, accepted), accepted);
   if (returning.length === 0) return edits;
-  const places = new Set(returning.map(({ place }) => wayfindingRefKey(place)));
-  // Another place in the same room may bring it back as well, so it is asked again. Each time at
-  // least one edit goes.
-  return withoutRooms(
-    {
-      opened,
-      edits: edits.filter((edit) => !showsPlace(edit) || !places.has(wayfindingRefKey(edit.ref))),
-    },
-    accepted,
+  const places = new Set(
+    [
+      ...returning.map(({ place }) => place),
+      // Any other place in the room would bring it back as well.
+      ...editedRows(opened.check.checked.map, edits)
+        .filter(({ levelRef, position }) =>
+          returning.some(
+            ({ room: { properties, geometry } }) =>
+              properties.level === levelRef && inPolygon(position, geometry.coordinates),
+          ),
+        )
+        .map(({ ref }) => ref),
+    ].map(wayfindingRefKey),
   );
+  const kept = edits.filter((edit) => !showsPlace(edit) || !places.has(wayfindingRefKey(edit.ref)));
+  // With those places hidden a room may have another name. Each time at least one edit goes.
+  return withoutRooms({ opened, edits: kept }, accepted);
 }
 
 // ------------------------------------------------------------------------------ the checks

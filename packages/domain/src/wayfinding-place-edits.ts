@@ -80,16 +80,20 @@ export interface WayfindingPlaceEditRefusal {
   readonly message: string;
 }
 
-export type WayfindingPlaceEditsResult =
-  | (Extract<WayfindingCheckV2Result, { ok: true }> & {
-      /** What the edits do to the rooms of the places they hide, remove, show again or rename. */
-      readonly rooms: readonly WayfindingRoomFollows[];
-    })
+export type WayfindingPlaceEditsResult = {
+  /**
+   * What the edits do to the rooms of the places they hide, remove, show again or rename. In a
+   * refused result it leaves out what a refused edit would do.
+   */
+  readonly rooms: readonly WayfindingRoomFollows[];
+} & (
+  | Extract<WayfindingCheckV2Result, { ok: true }>
   | {
       readonly ok: false;
       /** At least one, in the order of the edits; those of no one edit come last. */
       readonly refusals: readonly WayfindingPlaceEditRefusal[];
-    };
+    }
+);
 
 type Place = DeepReadonly<WayfindingPlaceV2>;
 
@@ -462,6 +466,7 @@ export function applyWayfindingPlaceEdits(
   return {
     ok: false,
     refusals: refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last)),
+    rooms: followed.rooms,
   };
 }
 

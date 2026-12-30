@@ -889,7 +889,7 @@ describe('a hidden room that would come back with its place', () => {
     await choose(screen, /Collection/);
     await see(screen, 'Visitors');
     await expect.element(question(screen)).toBeVisible();
-    expect(textOf(question(screen))()).toContain(CUPBOARD);
+    await expect.poll(textOf(question(screen))).toContain(CUPBOARD);
     // Never the answer of a stray Enter.
     await expect.poll(focused).toBe('places-room-returns-cancel');
     expect(textOf(screen.getByTestId('places-room-returns-cancel'))()).toBe('Cancel showing');
@@ -929,12 +929,41 @@ describe('a hidden room that would come back with its place', () => {
     expect(sent('kiosk').place?.properties).toMatchObject({ name: 'Pick up', audience: 'public' });
   });
 
+  it('does not ask again while a name is typed that begins with the room’s', async () => {
+    serve([[DRAFT, store('Key cupboard')]]);
+    const screen = await open();
+    await choose(screen, /Collection/);
+    await see(screen, 'Visitors');
+    await answer(screen, 'confirm');
+    const name = screen.getByTestId('place-name');
+    await name.clear();
+    await userEvent.type(name, 'Key cupboard 2');
+    await expect.element(name).toHaveValue('Key cupboard 2');
+    await expect.element(question(screen)).not.toBeVisible();
+  });
+
+  it('asks when the place is shown, also while a new place has no name yet', async () => {
+    serve([[DRAFT, store('Key cupboard')]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await screen.getByTestId('places-put').click();
+    await choose(screen, /Collection/);
+    await see(screen, 'Visitors');
+    await expect.element(question(screen)).toBeVisible();
+    await answer(screen, 'cancel');
+    await seenBy(screen, 'Hidden');
+    // The new place can be named: nothing waits to be asked.
+    await choose(screen, /New place|No name|Unnamed/i);
+    await userEvent.type(screen.getByTestId('place-name'), 'Pick up');
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Pick up');
+  });
+
   it('says that a room with no name would be seen', async () => {
     serve([[DRAFT, store(null)]]);
     const screen = await open();
     await choose(screen, /Collection/);
     await see(screen, 'Visitors');
-    expect(textOf(question(screen))()).toContain('It has no name.');
+    await expect.poll(textOf(question(screen))).toContain('It has no name.');
     expect(textOf(screen.getByTestId('places-room-returns-confirm'))()).toBe('Show both');
   });
 
@@ -948,7 +977,7 @@ describe('a hidden room that would come back with its place', () => {
     await expect.element(question(screen)).not.toBeVisible();
     const undo = screen.getByRole('button', { name: /^Undo position/ });
     await undo.click();
-    expect(textOf(question(screen))()).toContain(CUPBOARD);
+    await expect.poll(textOf(question(screen))).toContain(CUPBOARD);
     await answer(screen, 'cancel');
     await expect.element(screen.getByTestId('place-east')).toHaveValue('9');
     await expect.poll(focused).toBe('Undo');
@@ -1002,7 +1031,7 @@ describe('a hidden room that would come back with its place', () => {
   it('asks again on a newer version whose room has another name, and keeps the other changes', async () => {
     const screen = await lateSave(store('Safe'));
     await expect.element(question(screen)).toBeVisible();
-    expect(textOf(question(screen))()).toContain('the room “Safe” (Ground)');
+    await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
     await answer(screen, 'cancel');
     await expect.poll(changes(screen)).toContain('K1');
     expect(changes(screen)()).not.toContain('Who sees it');
@@ -1014,6 +1043,30 @@ describe('a hidden room that would come back with its place', () => {
     await screen.getByTestId('places-save').click();
     await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
     expect(savedRoom()).toMatchObject({ name: 'Safe', audience: 'public' });
+  });
+
+  it('asks for another version chosen from the list as well', async () => {
+    serve([
+      [DRAFT, store('Key cupboard')],
+      [PUBLISHED, store('Safe')],
+    ]);
+    const screen = await open();
+    await choose(screen, /Collection/);
+    await see(screen, 'Visitors');
+    await answer(screen, 'confirm');
+    await screen.getByTestId('places-start-from').selectOptions(PUBLISHED.id);
+    await expect.element(question(screen)).toBeVisible();
+    await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
+    await screen.getByRole('button', { name: 'Close' }).click();
+    await seenBy(screen, 'Hidden');
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    // Back on the first version the place is hidden, so the yes given there is over.
+    await screen.getByTestId('places-start-from').selectOptions(DRAFT.id);
+    await expect.element(screen.getByTestId('places-start-from')).toHaveValue(DRAFT.id);
+    await expect.element(screen.getByTestId('places-start-from')).toBeEnabled();
+    await see(screen, 'Visitors');
+    await expect.element(question(screen)).toBeVisible();
+    await expect.poll(textOf(question(screen))).toContain(CUPBOARD);
   });
 
   it('puts the show on the newer version once the member says so', async () => {

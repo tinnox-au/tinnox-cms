@@ -97,14 +97,11 @@ const SAVE_WORDS: WriteErrorWords = {
 const NOT_FOUND_SAVED =
   'Reading the map again did not show that it went through. Save your changes again: if it did go through after all, that save is refused and you can open the newest version.';
 
-const CANCEL_SHOWING = {
-  label: 'Cancel showing',
-  words: 'If you cancel, the place stays hidden.',
-};
 const CANCEL_CHANGE = {
   label: 'Cancel this change',
   words: 'If you cancel, this change is not made.',
 };
+const CANCEL_SHOWING = { ...CANCEL_CHANGE, label: 'Cancel showing' };
 const CANCEL_ON_NEWER = {
   label: 'Cancel showing',
   words:
@@ -116,8 +113,6 @@ interface RoomQuestion {
   readonly open: boolean;
   readonly rooms: readonly RoomShown[];
   readonly shown: RoomsShown;
-  /** The version the draft is on: no answer counts for another one. */
-  readonly on: OpenedVersion;
   readonly next: Edits;
   readonly then: () => void;
   readonly cancel: typeof CANCEL_CHANGE;
@@ -342,7 +337,7 @@ export function PlaceEditor({
   const full = isFull(used);
   const savable = dirty && checkedNow && check?.ok === true && !full && !reading;
 
-  /** The rooms of the last draft that could be saved: the member said yes to each. */
+  /** The rooms the draft shows: the member said yes to each. */
   const accepted = useRef<RoomsShown>(new Map());
   const [question, setQuestion] = useState<RoomQuestion | null>(null);
   /**
@@ -350,12 +345,12 @@ export function PlaceEditor({
    * accepted, it asks first, and the draft stays as it is until the member says yes.
    */
   const take = (next: Edits, then: () => void, cancel = CANCEL_CHANGE) => {
-    const shown = roomsShown({ opened, edits: next });
+    const shown = roomsShown({ opened, edits: next }, accepted.current);
     const rooms = roomsReturning(shown, accepted.current);
-    if (shown !== null && rooms.length > 0) {
-      setQuestion({ open: true, rooms, shown, on: opened, next, then, cancel });
+    if (rooms.length > 0) {
+      setQuestion({ open: true, rooms, shown, next, then, cancel });
     } else if (form.edit(next)) {
-      if (shown !== null) accepted.current = shown;
+      accepted.current = shown;
       then();
     }
   };
@@ -467,17 +462,16 @@ export function PlaceEditor({
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
       // The rooms of this version may be others than those the member said yes to.
-      const shown = roomsShown({ opened: fresh, edits });
+      const shown = roomsShown({ opened: fresh, edits }, accepted.current);
       const returning = roomsReturning(shown, accepted.current);
-      if (shown !== null && returning.length > 0) {
+      if (returning.length > 0) {
         const kept = withoutRooms({ opened: fresh, edits }, accepted.current);
         form.edit(kept);
-        accepted.current = roomsShown({ opened: fresh, edits: kept }) ?? accepted.current;
+        accepted.current = roomsShown({ opened: fresh, edits: kept }, accepted.current);
         setQuestion({
           open: true,
           rooms: returning,
           shown,
-          on: fresh,
           next: edits,
           then: () => undefined,
           cancel: CANCEL_ON_NEWER,
@@ -586,7 +580,7 @@ export function PlaceEditor({
         )}
         <VersionLimitNotice used={used} />
         <RoomReturnsDialog
-          open={question?.open === true && question.on === opened}
+          open={question?.open === true}
           rooms={question?.rooms ?? []}
           cancel={question?.cancel ?? CANCEL_CHANGE}
           returnFocus={() => draftRef.current}

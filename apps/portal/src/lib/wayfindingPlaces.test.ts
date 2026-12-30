@@ -1895,8 +1895,10 @@ describe('a hidden room that would come back with its place', () => {
   const show: WayfindingPlaceEdit = { edit: 'audience', ref: 'kiosk', to: 'public' };
   type DraftOn = Parameters<typeof roomsShown>[0];
   /** What the editor asks before it takes `next`, with all that `now` shows accepted. */
-  const said = (next: DraftOn, now: DraftOn) =>
-    roomsReturning(roomsShown(next), roomsShown(now) ?? new Map()).map(({ message }) => message);
+  const said = (next: DraftOn, now: DraftOn) => {
+    const accepted = roomsShown(now, new Map());
+    return roomsReturning(roomsShown(next, accepted), accepted).map(({ message }) => message);
+  };
   const CUPBOARD =
     'Visitors would also see the room “Key cupboard” (Ground), which “Collection” stands in.';
 
@@ -1923,14 +1925,36 @@ describe('a hidden room that would come back with its place', () => {
     expect(said({ opened, edits: [show] }, { opened, edits: [] })).toHaveLength(1);
     expect(said(typed('Pick'), { opened, edits: [show] })).toEqual([]);
     expect(said(typed('Pick up'), typed('Pick'))).toEqual([]);
+    expect(said({ opened, edits: [show] }, typed('Pick up'))).toEqual([]);
     expect(said(typed('Pick up'), { opened, edits: [] })).toEqual([
       'Visitors would also see the room “Pick up” (Ground), which “Pick up” stands in.',
     ]);
-    // The room’s own name was the place’s for a moment only: it is another one again.
+    // On the way to a longer name the place may have the room’s name: it was accepted by it.
     const own = yard('Key cupboard');
     const as = (to: string) => ({ opened: own, edits: [show, rename('kiosk', to)] });
-    expect(said(as('Desk'), as('Key cupboard'))).toEqual([
-      'Visitors would also see the room “Key cupboard” (Ground), which “Desk” stands in.',
+    expect(said(as('Key cupboard'), as('Key cupboar'))).toEqual([]);
+    expect(said(as('Key cupboard 2'), as('Key cupboard'))).toEqual([]);
+  });
+
+  it('asks again on a newer version where the room and its place both have another name', () => {
+    const theirs = yard('Staff safe', ({ places }) => {
+      const kiosk = places.features.find(({ properties }) => properties['ref'] === 'kiosk')!;
+      kiosk.properties['name'] = 'Staff safe';
+    });
+    const accepted = { opened: yard('Collection'), edits: [show] };
+    expect(said({ opened: theirs, edits: [show] }, accepted)).toEqual([
+      'Visitors would also see the room “Staff safe” (Ground), which “Staff safe” stands in.',
+    ]);
+    // A yes to the name typed here is none to the room’s old name, which a rename of theirs frees.
+    const typed = [show, rename('kiosk', 'Pick up')];
+    const freed = yard('Collection', ({ places }) => {
+      const kiosk = places.features.find(({ properties }) => properties['ref'] === 'kiosk')!;
+      kiosk.properties['name'] = 'Desk';
+    });
+    expect(
+      said({ opened: freed, edits: typed }, { opened: yard('Collection'), edits: typed }),
+    ).toEqual([
+      'Visitors would also see the room “Collection” (Ground), which “Pick up” stands in.',
     ]);
   });
 
@@ -1978,10 +2002,44 @@ describe('a hidden room that would come back with its place', () => {
     expect(said({ opened: vault, edits: [show] }, { opened: vault, edits: [] })).toEqual([]);
   });
 
-  it('says nothing of a draft that cannot be saved: its rooms are not known', () => {
+  it('says the room while something else keeps the draft from being saved', () => {
     const opened = yard('Key cupboard');
-    expect(roomsShown({ opened, edits: [show, rename('kiosk', '')] })).toBeNull();
-    expect(roomsShown({ opened, edits: [rename('kiosk', '')] })).toEqual(new Map());
+    const unnamed = newPlaceEdit('ground', [135.0001, -30.00001]);
+    expect(said({ opened, edits: [unnamed, show] }, { opened, edits: [unnamed] })).toEqual([
+      CUPBOARD,
+    ]);
+    const named = { ...unnamed, to: { ...unnamed.to, name: 'P' } };
+    expect(said({ opened, edits: [named, show] }, { opened, edits: [unnamed, show] })).toEqual([]);
+  });
+
+  it('keeps what was accepted while the place itself is refused, and forgets it once hidden', () => {
+    const opened = yard('Key cupboard');
+    const accepted = roomsShown({ opened, edits: [show] }, new Map());
+    expect(accepted.size).toBe(1);
+    const blank = rename('kiosk', '');
+    expect(roomsShown({ opened, edits: [show, blank] }, accepted)).toEqual(accepted);
+    expect(roomsShown({ opened, edits: [show, blank] }, new Map()).size).toBe(0);
+    expect(roomsShown({ opened, edits: [blank] }, accepted).size).toBe(0);
+  });
+
+  it('asks once for a room with two places, in either order, and not when one of them goes', () => {
+    const twins = (lon: number) =>
+      yard('Key cupboard', ({ places }) => {
+        const other = structuredClone(
+          places.features.find(({ properties }) => properties['ref'] === 'kiosk')!,
+        );
+        Object.assign(other.properties, { ref: 'twin', name: 'Returns' });
+        other.geometry.coordinates = [lon, -30.00001];
+        places.features.push(other);
+      });
+    const other: WayfindingPlaceEdit = { edit: 'audience', ref: 'twin', to: 'public' };
+    for (const opened of [twins(135.000245), twins(135.000299)]) {
+      for (const one of [show, other]) {
+        expect(said({ opened, edits: [one] }, { opened, edits: [] })).toHaveLength(1);
+        expect(said({ opened, edits: [show, other] }, { opened, edits: [one] })).toEqual([]);
+        expect(said({ opened, edits: [one] }, { opened, edits: [show, other] })).toEqual([]);
+      }
+    }
   });
 
   it('takes out every show edit that brings an unaccepted room back, and no other edit', () => {
@@ -1995,8 +2053,8 @@ describe('a hidden room that would come back with its place', () => {
     });
     const other: WayfindingPlaceEdit = { edit: 'audience', ref: twin, to: 'public' };
     const draft = { opened, edits: [show, rename('kiosk', 'Pick up'), other] };
-    expect(roomsShown(draft)?.size).toBe(1);
+    expect(roomsShown(draft, new Map()).size).toBe(1);
     expect(withoutRooms(draft, new Map())).toEqual([rename('kiosk', 'Pick up')]);
-    expect(withoutRooms(draft, roomsShown(draft)!)).toEqual(draft.edits);
+    expect(withoutRooms(draft, roomsShown(draft, new Map()))).toEqual(draft.edits);
   });
 });
