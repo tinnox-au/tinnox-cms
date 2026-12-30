@@ -2870,6 +2870,23 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
     }
   });
 
+  it('gives nothing away where the only step has its line, though a page has two', async () => {
+    const panel = panelOf(15.6, 1920, 'portrait');
+    const m = await mount([restOf()], { panel, font: FONTS.DejaVu });
+    const way = pastTheNearest(true, { nearest: undefined });
+    const route = foundOf({
+      steps: [[{ own: 'You have arrived at Lobby.' }]],
+      stepsPage: { ...foundOf().stepsPage, page: 0 },
+    });
+    m.drawing.update({ ...way, to: { ...way.to, name: LONG_NAME.name }, route }, 'some_closed');
+    const steps = get(m, 'steps');
+    expect(steps.clientHeight).toBeLessThan(
+      2 * Number.parseFloat(getComputedStyle(steps).lineHeight),
+    );
+    expect(linesOf(m)).toEqual(['You have arrived at Lobby. #0']);
+    expect(beside(m)).toContain(CLEARS);
+  });
+
   it.each(LOW)(
     'leaves no page empty or cut off when all paths open again, on $name',
     async (panel) => {
