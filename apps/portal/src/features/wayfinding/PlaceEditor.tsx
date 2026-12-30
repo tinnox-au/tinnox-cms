@@ -71,18 +71,24 @@ const changesMap = (edits: Edits, opened: OpenedVersion): boolean =>
 
 /** The pause that ends typing: the whole map is checked then, not at each key. */
 const CHECK_AFTER_MS = 300;
+/** How long the changes wait for whether a lost save went through, then may be edited again. */
+const REREAD_WITHIN_MS = 15_000;
 
 const SAVE_WORDS: WriteErrorWords = {
   refused: 'The changes were not saved',
   unconfirmed: 'The save could not be confirmed',
   reread:
-    'The map is being read again. If your changes then no longer show as unsaved, they were saved as a new version. If they still do, save again.',
+    'The map is read again to see whether it went through, and your changes wait for that, 15 seconds at most. If they then no longer show as unsaved, they were saved as a new version. If they still do, save again.',
   stale: {
     title: 'Another version of this map was added after you opened it',
     detail:
       'Nothing was saved and your changes are still here. Put them on the newest version, check them, then save again.',
   },
 };
+
+/** `SAVE_WORDS.reread` once that read has ended without finding the save. */
+const NOT_FOUND_SAVED =
+  'Reading the map again did not show that it went through. Save your changes again: if it did go through after all, that save is refused and you can open the newest version.';
 
 export interface PlaceEditorProps {
   readonly map: WayfindingMapDto;
@@ -162,23 +168,48 @@ export function PlaceEditor({
     ? chosenLevel
     : (rows[0]?.levelRef ?? levels[0]?.ref ?? '');
 
-  /** The draft as it is now: a read that takes a while must not judge an older one. */
-  const draftNow = useRef<Edits | null>(null);
+  /**
+   * A save made on the version `of` whose answer was lost. While the page reads whether it went
+   * through nothing can be changed (an Undo then would be of a change the server may hold). It
+   * stays unconfirmed until another version is open.
+   */
+  const [lost, setLost] = useState<{
+    readonly of: OpenedVersion;
+    readonly reading: boolean;
+  } | null>(null);
+  const lostSave = lost?.of === opened ? lost : null;
   /** After a lost answer: when the newest version holds every change, the save went through. */
   const reread = useReread(
     useCallback(
       async (signal: AbortSignal) => {
-        const list = await api.listWayfindingVersions(map.id, signal);
-        const newest = list[0];
-        if (newest === undefined || list.length === opened.versionsSeen) return null;
-        const found = await api.getWayfindingVersionDocument(map.id, newest.id, signal);
-        return { list, fresh: openVersion(newest, list.length, found) };
+        setLost({ of: opened, reading: true });
+        // By hand: Safari joins two signals (`AbortSignal.any`) only from 17.4.
+        const within = new AbortController();
+        const end = () => {
+          within.abort();
+        };
+        signal.addEventListener('abort', end);
+        const timer = window.setTimeout(end, REREAD_WITHIN_MS);
+        try {
+          const list = await api.listWayfindingVersions(map.id, within.signal);
+          const newest = list[0];
+          if (newest === undefined || list.length === opened.versionsSeen) return null;
+          const found = await api.getWayfindingVersionDocument(map.id, newest.id, within.signal);
+          return { list, fresh: openVersion(newest, list.length, found) };
+        } finally {
+          window.clearTimeout(timer);
+          signal.removeEventListener('abort', end);
+          if (!signal.aborted) setLost({ of: opened, reading: false });
+        }
       },
-      [map.id, opened.versionsSeen],
+      [map.id, opened],
     ),
     (answer) => {
-      if (answer === null || draftNow.current !== form.draft) return;
-      if (changesMap(form.draft, answer.fresh)) return;
+      if (answer === null || changesMap(form.draft, answer.fresh)) return;
+      // What had the focus may be drawn again or go. With nothing in focus the page stays put.
+      if (window.document.activeElement !== window.document.body) {
+        focusAfter.current = draftRef.current;
+      }
       setVersions(answer.list);
       setOpened(answer.fresh);
     },
@@ -205,11 +236,9 @@ export function PlaceEditor({
     },
   });
   const { draft: edits, dirty } = form;
-  useEffect(() => {
-    draftNow.current = edits;
-  }, [edits]);
   // Another version is on its way: an edit made now would be judged on the one before it.
-  const locked = form.locked || opening;
+  const reading = opening || lostSave?.reading === true;
+  const locked = form.locked || reading;
 
   const shown = useMemo(() => editedRows(document, edits), [document, edits]);
   const pending = useMemo(() => pendingEdits(rows, edits), [rows, edits]);
@@ -277,7 +306,7 @@ export function PlaceEditor({
   const { choices } = startingVersions(versions);
   const used = opened.versionsSeen;
   const full = isFull(used);
-  const savable = dirty && checkedNow && check?.ok === true && !full && !opening;
+  const savable = dirty && checkedNow && check?.ok === true && !full && !reading;
 
   const edit = (next: WayfindingPlaceEdit) => {
     setMoveRefused(null);
@@ -354,7 +383,7 @@ export function PlaceEditor({
     if (opening) return;
     if (window.document.activeElement === window.document.body) focusAfter.current?.focus();
     focusAfter.current = null;
-  }, [opening]);
+  }, [opening, opened]);
 
   /**
    * Puts the edits on a version read now: the one named, or the newest. When another member added
@@ -363,7 +392,7 @@ export function PlaceEditor({
    */
   const open = async (versionId: string | null) => {
     // A read: a read-only organisation may look at either version.
-    if (form.pending || opening) return;
+    if (form.pending || reading) return;
     focusAfter.current = versionId === null ? draftRef.current : startRef.current;
     setOpening(true);
     setOpenError(null);
@@ -407,7 +436,11 @@ export function PlaceEditor({
       drafts={[form]}
       status={
         <span role="status" data-testid="places-save-state">
-          {headerStatusLabel(dirty)}
+          {lostSave?.reading === true
+            ? 'Checking whether the save went through…'
+            : lostSave !== null && !dirty
+              ? 'Save not confirmed'
+              : headerStatusLabel(dirty)}
         </span>
       }
       actions={
@@ -427,7 +460,7 @@ export function PlaceEditor({
       <div
         className="tx-places"
         data-testid="place-editor"
-        aria-busy={form.pending || opening || undefined}
+        aria-busy={form.pending || reading || undefined}
       >
         {readOnly && (
           <ReadOnlyNote>You can look at this map’s places. Editors make changes.</ReadOnlyNote>
@@ -435,6 +468,7 @@ export function PlaceEditor({
         <WriteErrorNotice
           failure={form.failure}
           {...SAVE_WORDS}
+          reread={lostSave?.reading === false ? NOT_FOUND_SAVED : SAVE_WORDS.reread}
           renderRefusal={(error) =>
             !isApiRequestError(error) || !error.fromApi || error.details.length === 0 ? null : (
               <Banner tone="danger" live="assertive" title={SAVE_WORDS.refused}>
@@ -484,7 +518,7 @@ export function PlaceEditor({
               baseId={baseId}
               version={opened.version}
               choices={choices}
-              busy={form.pending || opening}
+              busy={form.pending || reading}
               startRef={startRef}
               onOpen={(versionId) => {
                 void open(versionId);
@@ -549,6 +583,7 @@ export function PlaceEditor({
                   <AddPlacePanel
                     panelRef={addingRef}
                     start={start}
+                    locked={locked}
                     onPut={put}
                     onCancel={() => {
                       setMoveRefused(null);

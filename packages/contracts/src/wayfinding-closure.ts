@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ExpectedUpdatedAtSchema, UtcTimestampSchema, UuidSchema } from './ids.ts';
+import { ABSOLUTE } from './limits.ts';
 import { WAYFINDING_CLOSURE_MAX_REFS, WayfindingClosureReasonSchema } from './wayfinding-map.ts';
 import { wayfindingRefKey, WayfindingRefSchema } from './wayfinding-v2.ts';
 
@@ -118,3 +119,45 @@ export const WayfindingClosureListResponseSchema = z
   })
   .strict();
 export type WayfindingClosureListResponse = z.infer<typeof WayfindingClosureListResponseSchema>;
+
+// ------------------------------------------------- the screens' route (CMS-168)
+
+/** Route limit per credential and minute. A player asks about once a minute. */
+export const PLAYER_CLOSURES_PER_MINUTE = 20;
+/**
+ * The answer's ceiling, under the 2 MiB of JSON a player reads. One map is at most about 670 KB
+ * of it, and one push can hold all of an organisation's maps.
+ */
+export const PLAYER_CLOSURES_MAX_BYTES = 1_500_000;
+
+/** Everything closed on one layer of a map at once: every open closure full, none sharing. */
+const ClosedRefsSchema = z
+  .array(WayfindingRefSchema)
+  .max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX * WAYFINDING_CLOSURE_MAX_REFS);
+
+/**
+ * `GET /player/closures`: what is closed now on the maps this screen was given
+ * (docs/wayfinding-kiosk-closures-design.md section 3; docs/player-protocol-v1.md section 14).
+ * `assetId` is the map version's id, as in the manifest's `map`. `kept` is true only when that
+ * version is the published one of a map that is not deleted and wayfinding is switched on: on any
+ * other, a way can be closed on the ground and nobody can say so here. A map that is missing has
+ * no answer: it never means that nothing on it is closed.
+ */
+export const PlayerClosuresResponseSchema = z
+  .object({
+    maps: z
+      .array(
+        z
+          .object({
+            assetId: UuidSchema,
+            kept: z.boolean(),
+            paths: ClosedRefsSchema,
+            connectors: ClosedRefsSchema,
+          })
+          .strict(),
+      )
+      // Three publications, each with a map in every item.
+      .max(3 * ABSOLUTE.maxPlaylistItems),
+  })
+  .strict();
+export type PlayerClosuresResponse = z.infer<typeof PlayerClosuresResponseSchema>;

@@ -2314,6 +2314,9 @@ describe('organisation isolation through the API', () => {
       'DELETE /player/registration': none('the device credential names the registration'),
       'GET /player/manifest': none('the device credential names the display'),
       'GET /player/update': none('the device credential names the display'),
+      // What each of two organisations' screens is told is in
+      // apps/api/test/player-closures.integration.test.ts.
+      'GET /player/closures': none('the device credential names the display'),
       // The one id a batch names is the publication of each record. A's publication and one
       // never issued both answer 200 with the record dropped and counted: the route never
       // refuses a record, because a player keeps a batch that is not answered 200.

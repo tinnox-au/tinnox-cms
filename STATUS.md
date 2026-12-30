@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 264
+next_id: 267
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -62,6 +62,9 @@ None.
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
+| CMS-264 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | proposed | - | 30 Dec |
+| CMS-265 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | proposed | - | 30 Dec |
+| CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | proposed | - | 30 Dec |
 
 ## To do
 
@@ -105,7 +108,6 @@ None.
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
-| CMS-262 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | Michael 30 Dec | - | 30 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
 
 ## In review
@@ -120,6 +122,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-262 | 30 Dec | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
 | CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
 | CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
 | CMS-258 | 30 Dec | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | #437 |
@@ -329,11 +332,12 @@ from: CMS-27
 **Notes**
 - 24 Nov: Production refuses any mail host that is not in REVIEWED_SMTP_HOSTS (apps/api/src/config.ts). Related question for TINNOX: CMS-27.
 - 29 Dec: Michael chose Amazon SES in Sydney, and support@ on the product domain as the sender. The domain is verified in SES. Merged with pull requests 432 and 433.
-- 29 Dec: Michael: "we just keep going forward, for the data rule, we figure out later". The setup no longer waits for written answers from AWS; the data-location questions stay open.
-- 29 Dec: The test mail user may send only as the sender address. Notices of undeliverable mail and complaints go to Michael's own mailbox for now. Later: a mailbox for the sender address.
+- 29 Dec: Michael: "we just keep going forward, for the data rule, we figure out later". The data-location questions stay open.
+- 29 Dec: The test mail user may send only as the sender address. Notices of undeliverable mail go to Michael's own mailbox for now.
 - 29 Dec: Michael approved RES-114's new text: the data-location review is finished before the first e-mail to a customer or a held customer screen; until then only the test site sends, to TINNOX's own addresses.
-- 29 Dec: Mail works on the test site: a confirmation e-mail arrived and its link worked (Michael: "Yes, it worked"). SES still lets us write to confirmed addresses only.
-- Open: licence notices on the test site (staff list), the data-location review, SES for any address, a mailbox for the sender address.
+- 29 Dec: Mail works on the test site (Michael: "Yes, it worked"). SES still lets us write to confirmed addresses only.
+- 30 Dec: Licence notices are on for the test site. The first run sent one confirmation link, with no failure, and the contact is confirmed (Michael: "Yes, confirmed").
+- Open: the data-location review, SES for any address, a mailbox for the sender address.
 
 ### CMS-37
 
@@ -924,6 +928,9 @@ from: CMS-155
 **Notes**
 - 30 Dec: The design is in pull request 446, checked by three independent agents and corrected. It waits for Michael's answers to its questions; nothing is built before that.
 - 30 Dec: 30 Dec: Michael accepted all eight recommendations ('Accept all'): Q1 to Q4 and Q7 to Q9 of the design in 446, and measuring on the bench Pi. The build starts: steps 0 to 8, one pull request each.
+- 30 Dec: 30 Dec: step 1 (the server's answer) is in review as pull request 450; the route search of step 2 is being corrected after its review.
+- 30 Dec: Michael accepted the limit of step 1 ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. Review by 30 March 2027. Step 1 (pull request 450) is merged.
+- 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.', because the first words can be untrue once a path has opened again.
 
 ### CMS-169
 
@@ -1556,5 +1563,11 @@ Merged 30 Dec: all six findings fixed, each with a test; two independent reviewe
 - 30 Dec: 4: removing or hiding one of two kiosks makes links and codes with no start, or an unknown one, begin at the kiosk left; nothing says so. 5 (older): 'can no longer be reached' is said falsely on maps with separate paths.
 - 30 Dec: Small: two places of one name are not told apart in a removal; hiding the last place of a category is not said. The files are in use by CMS-217 part 2: fix after it, or together with it.
 
+**Evidence**
+Merged 30 Dec: the publish dialog names every emergency place visitors would lose or see as another kind, whatever saves led there; the other findings of the review fixed too. Two independent reviewers agreed; their small findings corrected; 16 checks passed.
+
 ### CMS-263
 from: CMS-168
+
+### CMS-265
+from: CMS-259

@@ -460,6 +460,7 @@ describe('player protocol', () => {
       ['DELETE', '/player/registration'],
       ['GET', '/player/update'],
       ['POST', '/player/plays'],
+      ['GET', '/player/closures'],
     ];
     for (const [method, path] of routes) {
       for (const authorization of [
