@@ -1818,6 +1818,9 @@ describe('renderWayfindingKiosk: the route', () => {
 
 // ---- Section 7: sizes, reach, words and contrast ----
 
+/** The lowest that take a session. */
+const LOW = [panelOf(15.6, 1920, 'portrait'), zoneOf(190, 340), zoneOf(380, 230)];
+const isLow = (panel: Panel): boolean => LOW.some(({ name }) => name === panel.name);
 const PANELS = [
   ...[15.6, 21.5, 24, 27, 32, 43].map((inches) => panelOf(inches, 1920, 'portrait')),
   panelOf(55, 3840, 'portrait'),
@@ -2191,25 +2194,27 @@ describe('renderWayfindingKiosk: what it says of closed paths, on every panel', 
       // In the device's own font. In the wider one the line can take three rows of the lowest panel.
       const m = await mount([restOf()], { panel, font: FONTS.Liberation });
       const noFlat = { avoidSteps: { on: false, action: null, times: null } } as const;
-      for (const [name, view] of Object.entries({
-        'a route': routeOf(),
-        'one with steps only': routeOf(noFlat),
-        'the nearest closed': pastTheNearest(false),
-        'the nearest closed without steps': pastTheNearest(true),
-        'a defibrillator by its name, by steps': pastTheNearest(false, {
-          ...noFlat,
-          nearest: undefined,
-        }),
-      })) {
+      // On a way to an emergency place, a sentence in front of the steps may: the first step goes
+      // before that (below).
+      for (const [name, view, mayChange] of [
+        ['a route', routeOf(), true],
+        ['one with steps only', routeOf(noFlat), true],
+        ['a defibrillator', pastTheNearest(false, { nearest: undefined }), false],
+        ['one without steps', pastTheNearest(true, { nearest: undefined }), false],
+        [
+          'a defibrillator by its name, by steps',
+          pastTheNearest(false, { ...noFlat, nearest: undefined }),
+          false,
+        ],
+      ] as const) {
         m.drawing.update(view, null);
         const before = places(m);
-        // The one exception, on the lowest panels: this way has one line of steps there with
-        // nothing closed, and gets more with the sentence over the buttons in front of them.
-        const line = Number.parseFloat(getComputedStyle(get(m, 'steps')).lineHeight);
-        if (name.endsWith('by steps') && get(m, 'steps').clientHeight < 2 * line) continue;
+        // Nor has such a way room for the line on the lowest panels: what says least goes.
+        if (isLow(panel) && !mayChange) continue;
         for (const notice of NOTICES) {
           m.drawing.update(view, notice);
           expect(places(m), `${name}, ${notice}`).toEqual(before);
+          if (!mayChange) continue;
           m.drawing.update({ ...view, changed: true }, notice);
           expect(places(m), `${name}, ${notice}, changed`).toEqual(before);
         }
@@ -2301,13 +2306,15 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
   const noFlat = { avoidSteps: { on: false, action: null, times: null } } as const;
   const passed = (kind: string, stepFree = '') =>
     `The ${stepFree}way to the nearest ${kind} is closed for now: Gate 2 · Ground. This route leads to another one.`;
+  const TO_ANOTHER = 'Avoid steps goes to another defibrillator.';
+  const OF_ANOTHER_WAY = [TO_ANOTHER, '4\u00a0min, or 9\u00a0min avoiding steps'];
   const SAID: [string, WayfindingKioskRouteView, string[]][] = [
     ['a route', routeOf(), ['4\u00a0min, or 9\u00a0min avoiding steps']],
     ['one with steps only', routeOf({ ...noFlat, changed: true }), [CHANGED, NO_FLAT]],
     [
       'past the nearest',
       pastTheNearest(false, { changed: true }),
-      [CHANGED, passed('defibrillator'), 'Avoid steps goes to another defibrillator.'],
+      [CHANGED, passed('defibrillator'), TO_ANOTHER],
     ],
     [
       'past the nearest without steps',
@@ -2340,16 +2347,130 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
             const fixed = around.filter((each) => each === words).length;
             expect(fixed, `${name}, ${notice}: ${words}`).toBe(paged ? 0 : 1);
           }
-          // In front of the steps what is of this way, and behind the last what is always said.
-          const order = lines.map((each) =>
-            each.startsWith('Step') ? 1 : each.startsWith(CLEARS) ? 2 : 0,
-          );
+          // In front of the steps what is of this way; behind the last what "Avoid steps" would do,
+          // and then what is always said.
+          const order = lines.map((each) => {
+            if (each.startsWith('Step')) return 1;
+            if (each.startsWith(CLEARS)) return 3;
+            return OF_ANOTHER_WAY.some((words) => each.startsWith(words)) ? 2 : 0;
+          });
           expect(order, name).toEqual([...order].sort());
         }
       }
       m.drawing.dispose();
       m.host.remove();
     }
+  });
+
+  describe('on a way to a defibrillator, when the way to the nearest is closed', () => {
+    /** As the engine writes them: the first of a way takes three or four lines of a low panel. */
+    const REAL = [
+      [
+        { own: 'From ' },
+        { map: 'Greenway Market' },
+        { own: ' on ' },
+        { map: 'Ground' },
+        { own: ' of ' },
+        { map: 'Demo Shopping Centre' },
+        { own: ', go to the path, then go about 20 metres to a left turn.' },
+      ],
+      [{ own: 'Turn left and walk about 40 metres to a right turn.' }],
+      [{ own: 'Turn right and walk about 15 metres to ' }, { map: 'Centre Court' }, { own: '.' }],
+    ];
+    const FIRST = 'From Greenway Market on Ground of Demo Shopping Centre, go to the path';
+    const way = (levels: 1 | 2, line: WayfindingScreenRoute, more = {}) => {
+      const found = foundOf();
+      return (page: number) =>
+        pastTheNearest(false, {
+          ...more,
+          route: foundOf({
+            line,
+            steps: REAL,
+            levels: found.levels.slice(0, levels),
+            stepsPage: { ...found.stepsPage, page },
+          }),
+        });
+    };
+    /** Whether a page has every line of what starts with `words`. */
+    const hasWhole = (m: Mounted, words: string): boolean =>
+      [...get(m, 'steps').children].some(
+        (window) =>
+          window.textContent.startsWith(words) &&
+          Math.abs(
+            window.getBoundingClientRect().height -
+              (window.firstElementChild?.getBoundingClientRect().height ?? 0),
+          ) < 2,
+      );
+    /** The controls that are on every page, and where. */
+    const fixed = (m: Mounted) =>
+      controls(m)
+        .filter((el) => !/^steps-/.test(el.dataset['kiosk'] ?? ''))
+        .map((el) => [el.dataset['kiosk'], Math.round(el.getBoundingClientRect().y)]);
+
+    it.each(PANELS)('says so and the first step on one page, on $name', async (panel) => {
+      await page.viewport(panel.width, panel.height);
+      for (const [family, font] of Object.entries(FONTS)) {
+        for (const notice of NOTICES) {
+          const m = await mount([restOf()], { panel, font });
+          const view = way(1, { ...LINE });
+          m.drawing.update(view(0), notice);
+          const what = `${family}, ${notice}`;
+          expect(hasWhole(m, passed('defibrillator')), what).toBe(true);
+          // The lowest have no room for both, nor for the whole first step with nothing closed.
+          if (family === 'Liberation' && !isLow(panel)) {
+            expect(hasWhole(m, FIRST), what).toBe(true);
+          } else if (!hasWhole(m, FIRST)) {
+            m.drawing.update(view(1), notice);
+            expect(hasWhole(m, FIRST), what).toBe(true);
+          }
+          m.drawing.dispose();
+          m.host.remove();
+        }
+      }
+    });
+
+    it.each(LOW)('gives it the room of what says least, on $name', async (panel) => {
+      await page.viewport(panel.width, panel.height);
+      for (const levels of [1, 2] as const) {
+        const m = await mount([restOf()], { panel });
+        const line = { ...LINE };
+        const view = way(levels, line, { changed: true });
+        const lines: string[] = [];
+        let first: unknown = null;
+        for (let page = 0; page === 0 || has(m, 'steps-next'); page += 1) {
+          // "This route has changed." goes with the first press, and what gave way stays away.
+          m.drawing.update(page === 0 ? view(0) : way(levels, line)(page), 'some_closed');
+          first ??= fixed(m);
+          expect(fixed(m)).toEqual(first);
+          expect(beside(m)).toContain('In an emergency, call 000.');
+          expectLine(m, 'some_closed');
+          // Only the button of the only level goes: beside another it leads to that one's steps.
+          expect(has(m, 'levels')).toBe(levels === 2);
+          const avoid = get(m, 'avoid-steps');
+          expect(avoid.getAttribute('aria-description')).toBe(TO_ANOTHER);
+          expect(beside(m)).not.toContain(TO_ANOTHER);
+          lines.push(...linesOf(m));
+        }
+        const at = (words: string) => lines.findIndex((each) => each.startsWith(words));
+        expect(at(REAL[2]?.[0]?.own ?? '')).toBeLessThan(at(TO_ANOTHER));
+        expect(at(TO_ANOTHER)).toBeLessThan(at(CLEARS));
+        expect(lines.at(-1)).toMatch(new RegExp(`^${CLEARS}`));
+      }
+    });
+
+    it('takes nothing away where there is room, or nothing is said of closed paths', async () => {
+      for (const [panel, notice] of [
+        [panelOf(43, 1920, 'portrait'), 'some_closed'],
+        [panelOf(15.6, 1920, 'portrait'), null],
+      ] as const) {
+        const m = await mount([restOf()], { panel });
+        const open = { nearest: undefined };
+        m.drawing.update(way(1, { ...LINE }, notice === null ? open : {})(0), notice);
+        expect(has(m, 'levels')).toBe(true);
+        expect(beside(m)).toEqual(expect.arrayContaining([TO_ANOTHER, CLEARS]));
+        expect(get(m, 'avoid-steps').hasAttribute('aria-description')).toBe(false);
+      }
+    });
   });
 
   it.each(PAGED)(

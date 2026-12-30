@@ -57,8 +57,17 @@ function nearestWords({ map, nearest, to }: WayfindingKioskRouteView) {
   return known === undefined ? null : WAYFINDING_NEAREST_WORDS[known];
 }
 
-/** What a visitor must know beside the way's time: that there is none, or of the other way there. */
-function besideOf(route: WayfindingKioskRouteView, notice: Notice): Sentence | null {
+/**
+ * What a visitor must know beside the way's time: that there is none, or of the other way there.
+ * `first`: of the way that shows, and so to be read before its steps; else of what "Avoid steps"
+ * would do.
+ */
+function besideOf(
+  route: WayfindingKioskRouteView,
+  notice: Notice,
+): { readonly words: Sentence; readonly first: boolean } | null {
+  const now = (...sentences: string[]) => ({ words: own(...sentences), first: true });
+  const other = (words: string) => ({ words: own(words), first: false });
   const { avoidSteps, nearest } = route;
   const words = nearestWords(route);
   const noStepFree =
@@ -69,21 +78,21 @@ function besideOf(route: WayfindingKioskRouteView, notice: Notice): Sentence | n
     const known = notice === null ? [] : [PATHS_KNOWN[notice]];
     const help = notice === null ? [] : [ASK_STAFF];
     if (nearest !== undefined && words !== null) {
-      return own(nearest.unsure === true ? words.unsure : words.none, ...known);
+      return now(nearest.unsure === true ? words.unsure : words.none, ...known);
     }
     const none = 'There is no route to this place from here.';
-    return own(avoidSteps?.on === true ? noStepFree : none, ...known, ...help);
+    return now(avoidSteps?.on === true ? noStepFree : none, ...known, ...help);
   }
   if (avoidSteps === null) return null;
   if (avoidSteps.other === true && words !== null) {
-    if (!avoidSteps.on) return own(words.another);
+    if (!avoidSteps.on) return other(words.another);
     // `closedOf` says it otherwise.
-    return nearest?.closed === undefined ? own(words.isAnother) : null;
+    return nearest?.closed === undefined ? now(words.isAnother) : null;
   }
-  if (avoidSteps.action === null) return own(noStepFree);
+  if (avoidSteps.action === null) return now(noStepFree);
   if (avoidSteps.times === null) return null;
   const { walkMinutes, stepFreeMinutes } = avoidSteps.times;
-  return own(`${minutes(walkMinutes)}, or ${minutes(stepFreeMinutes)} avoiding steps`);
+  return other(`${minutes(walkMinutes)}, or ${minutes(stepFreeMinutes)} avoiding steps`);
 }
 
 /** What closed paths have changed of the way: said in front of its steps. */
@@ -156,7 +165,7 @@ function aboutLines(
   const beside = besideOf(route, notice);
   for (const parts of [
     ...(sign === undefined ? [] : [own(WAYFINDING_EMERGENCY_CALL)]),
-    ...(beside === null ? [] : [beside]),
+    ...(beside === null ? [] : [beside.words]),
   ]) {
     const el = sentence(parts, { flex: 'none' });
     el.dataset['kiosk'] = 'says';
@@ -281,15 +290,20 @@ interface PagePart {
   readonly lines: number;
 }
 /**
- * The pages a route's steps were last cut into, and whether the screen has said something of
- * closed paths on that route. Held by the route's line, and so for as long as it is shown.
+ * How a route's steps were last cut into pages: the pages, whether the screen has said something
+ * of closed paths on that route, and how much gave way for it. Held by the route's line, and so
+ * for as long as that route is shown.
  */
 export type StepsCuts = WeakMap<
   WayfindingScreenRoute,
-  { readonly pages: readonly (readonly PagePart[])[]; readonly told: boolean }
+  {
+    readonly pages: readonly (readonly PagePart[])[];
+    readonly told: boolean;
+    readonly given: number;
+  }
 >;
 
-/** The fewest lines of steps on a page, whatever else is said. */
+/** The fewest lines of steps on a page. */
 const LEAST_LINES = 2;
 
 /**
@@ -312,29 +326,17 @@ function fitSteps(
   // has come or gone since: so no step is passed over, and what is new is said on the page that
   // shows. Where nothing was said of closed paths, each page is cut for itself.
   const asked = found.stepsPage.page;
-  const known = asked === 0 ? undefined : cuts.get(found.line);
-  const told = notice !== null || known?.told === true;
+  const known = cuts.get(found.line);
+  const told = notice !== null || (asked > 0 && known?.told === true);
   const before = told ? (known?.pages.slice(0, asked) ?? []) : [];
   const read = new Map(before.flat().map(({ key, from, lines }) => [key, from + lines]));
+
+  /** What is said in front of the first step and behind the last. */
+  let front = closedOf(route);
+  let behind: Sentence[] = [];
   const items = new Map<string, HTMLElement>();
   let left: PagePart[] = [];
-  const put = (said: readonly Sentence[], last: readonly Sentence[]): void => {
-    items.clear();
-    const add = (key: string, parts: Sentence, styles: Styles): void => {
-      items.set(key, sentence(parts, { 'overflow-wrap': 'anywhere', ...styles }));
-    };
-    for (const parts of said) add(JSON.stringify(parts), parts, { 'font-weight': '700' });
-    found.steps.forEach((parts, n) => {
-      add(String(n), parts, {});
-    });
-    for (const parts of last) add(JSON.stringify(parts), parts, {});
-    steps.replaceChildren(...items.values());
-    left = [...items].flatMap(([key, el]) => {
-      const from = read.get(key) ?? 0;
-      const lines = Math.max(1, Math.round(el.offsetHeight / line)) - from;
-      return lines > 0 ? [{ key, from, lines }] : [];
-    });
-  };
+  const paging = ui.pagingRow(null, '', null, sizes.control);
   const cutUp = (): (readonly PagePart[])[] => {
     const size = { room: steps.clientHeight + 0.5, line, gap: KIOSK.gap * ui.pxPerMm };
     const rest = stepPages(
@@ -351,30 +353,91 @@ function fitSteps(
       ),
     ].filter((page) => page.length > 0);
   };
-  const closed = closedOf(route);
-  put(closed, []);
-  // The line about closed paths takes its room here, and no control moves for it. Where that
-  // leaves too little, on a low panel, the sentence under it goes after the last step, and then
-  // the one over the controls in front of the first.
-  const least = LEAST_LINES * line + (sizes.control + KIOSK.gap) * ui.pxPerMm;
-  const isShort = () => notice !== null && steps.clientHeight < least && cutUp().length > 1;
-  if (isShort()) {
-    controls.lastElementChild?.remove();
-    put(closed, [own(CLEARS)]);
-  }
+  const cut = (): (readonly PagePart[])[] => {
+    items.clear();
+    const add = (key: string, parts: Sentence, styles: Styles = {}): void => {
+      items.set(key, sentence(parts, { 'overflow-wrap': 'anywhere', ...styles }));
+    };
+    for (const parts of front) add(JSON.stringify(parts), parts, { 'font-weight': '700' });
+    found.steps.forEach((parts, n) => {
+      add(String(n), parts);
+    });
+    for (const parts of behind) add(JSON.stringify(parts), parts);
+    steps.replaceChildren(...items.values());
+    left = [...items].flatMap(([key, el]) => {
+      const from = read.get(key) ?? 0;
+      const lines = Math.max(1, Math.round(el.offsetHeight / line)) - from;
+      return lines > 0 ? [{ key, from, lines }] : [];
+    });
+    paging.remove();
+    if (cutUp().length > 1) steps.before(paging);
+    return cutUp();
+  };
+
+  let pages = cut();
+  const isStep = ({ key }: PagePart): boolean => !Number.isNaN(Number(key));
+  /**
+   * The page that shows has few lines of steps; or, on a way to an emergency place, not all that
+   * is new and the step after it.
+   */
+  const isShort = (): boolean => {
+    if (pages.length < 2) return false;
+    if (steps.clientHeight < LEAST_LINES * line) return true;
+    if (emergencyPlace(route.map, route.to.ref) === undefined) return false;
+    const next = left.findIndex(isStep);
+    const last = left[next];
+    const page = pages[Math.min(asked, pages.length - 1)] ?? [];
+    return (
+      next > 0 &&
+      last !== undefined &&
+      !page.some(
+        ({ key, from, lines }) => key === last.key && from + lines === last.from + last.lines,
+      )
+    );
+  };
   const beside = besideOf(route, notice);
-  if (beside !== null && isShort()) {
-    [...controls.querySelectorAll('[data-kiosk="says"]')]
-      .findLast((el) => !steps.contains(el))
-      ?.remove();
-    put([...closed, beside], [own(CLEARS)]);
+  const says = [...controls.querySelectorAll('[data-kiosk="says"]')].findLast(
+    (el) => !steps.contains(el),
+  );
+  // On a low panel, what says least gives way for that, one after the other, and stays away on
+  // the other pages of the route.
+  const giving = [
+    // The button of the only level: the line with the time names it, and it switches nothing.
+    () => {
+      const levels = controls.querySelector('[data-kiosk="levels"]');
+      if (found.levels.length > 1 || levels === null) return;
+      for (const el of levels.children) ui.forget(el);
+      levels.remove();
+    },
+    // What "Avoid steps" would do: behind the last step, and said of the button itself.
+    () => {
+      if (beside === null || beside.first) return;
+      says?.remove();
+      behind = [beside.words, ...behind];
+      controls
+        .querySelector('[data-kiosk="avoid-steps"]')
+        ?.setAttribute('aria-description', says?.textContent ?? '');
+    },
+    () => {
+      controls.lastElementChild?.remove();
+      behind = [...behind, own(CLEARS)];
+    },
+    () => {
+      if (beside === null || !beside.first) return;
+      says?.remove();
+      front = [...front, beside.words];
+    },
+  ];
+  let given = 0;
+  for (const give of giving) {
+    if (notice === null || (given >= (known?.given ?? 0) && !isShort())) break;
+    give();
+    given += 1;
+    pages = cut();
   }
-  let pages = cutUp();
+
   let page = 0;
   if (pages.length > 1) {
-    const paging = ui.pagingRow(null, '', null, sizes.control);
-    steps.before(paging);
-    pages = cutUp();
     page = Math.min(asked, pages.length - 1);
     const { previous, next } = found.stepsPage;
     paging.replaceWith(
@@ -390,18 +453,18 @@ function fitSteps(
       ),
     );
   }
-  cuts.set(found.line, { pages, told });
+  cuts.set(found.line, { pages, told, given });
   steps.replaceChildren(
-    ...(pages[page] ?? []).flatMap(({ key, from, lines }, n) => {
-      const el = items.get(key);
+    ...(pages[page] ?? []).flatMap((part, n) => {
+      const el = items.get(part.key);
       if (el === undefined) return [];
       const window = div({
-        height: px(lines * line),
+        height: px(part.lines * line),
         overflow: 'hidden',
         'margin-top': n === 0 ? '0' : mm(KIOSK.gap),
       });
-      window.dataset['kiosk'] = Number.isNaN(Number(key)) ? 'says' : 'step';
-      setStyles(el, { 'margin-top': px(-from * line) });
+      window.dataset['kiosk'] = isStep(part) ? 'step' : 'says';
+      setStyles(el, { 'margin-top': px(-part.from * line) });
       window.append(el);
       return [window];
     }),
