@@ -13,6 +13,7 @@
  *  - Stripe. An application with the STRIPE_ settings reads its invoices from a server of the
  *    test's own (startStripeStandIn), never from Stripe.
  */
+import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -1430,7 +1431,12 @@ export async function publishedWayfindingMap(
   const versionId = await importWayfindingVersion(operator, mapId);
   const published = await operator.fetch(`/api/wayfinding/maps/${mapId}/publish`, {
     method: 'POST',
-    json: { versionId, replacesVersionId: null, confirmation: 'public_and_safe_1' },
+    json: {
+      versionId,
+      replacesVersionId: null,
+      confirmation: 'public_and_safe_1',
+      confirms: wayfindingConfirms(wayfindingTestMap()),
+    },
   });
   if (published.status !== 200)
     throw new Error(`map publish failed: ${published.status} ${await published.text()}`);

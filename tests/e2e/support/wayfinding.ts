@@ -3,6 +3,7 @@
  * -30, made-up names; no real map enters the repository) and a map made through the API for the
  * specs that only need one to exist.
  */
+import { wayfindingConfirms } from '../../support/wayfinding-confirms.ts';
 import { expect } from '@playwright/test';
 import type { OperatorApi } from './operator.ts';
 
@@ -93,6 +94,7 @@ export async function publishedMap(api: OperatorApi, name: string): Promise<stri
     versionId,
     replacesVersionId: null,
     confirmation: 'public_and_safe_1',
+    confirms: wayfindingConfirms(inventedMap()),
   });
   expect(published.status(), await published.text()).toBe(200);
   const link = await api.post(`/api/wayfinding/maps/${mapId}/links`, {

@@ -20,6 +20,7 @@ import {
   WayfindingLinkRevokeRequestSchema,
   WayfindingMapCreateSchema,
   WayfindingMapPatchSchema,
+  WAYFINDING_PUBLISH_MAX_BODY_BYTES,
   WayfindingPublishRequestSchema,
   WayfindingVersionDtoSchema,
   WayfindingWithdrawRequestSchema,
@@ -123,6 +124,38 @@ describe('the publish and the withdrawal', () => {
         );
       }
     }
+    // What the member confirmed by name (DEC-63): four lists, each reference once in its own.
+    const confirms = {
+      compared: null,
+      walks: [],
+      walksWithoutRef: 0,
+      connectors: [],
+      emergency: [],
+      closedOff: [],
+    };
+    const refs = (count: number) => Array.from({ length: count }, (_, n) => `r${String(n)}`);
+    for (const [part, taken] of [
+      [{}, true],
+      [{ compared: { versionId: ID, publishedAt: '2026-12-19T00:00:00.000Z' } }, true],
+      [{ compared: { versionId: ID } }, false],
+      [{ compared: undefined }, false],
+      [{ walks: refs(19_999), emergency: ['pool'] }, true],
+      [{ walks: refs(20_000), emergency: ['pool'] }, false],
+      // A walk and a place may have one reference; one place stands in one of its two lists.
+      [{ walks: ['a'], connectors: ['a'], emergency: ['a'] }, true],
+      [{ walks: ['a', 'A'] }, false],
+      [{ emergency: ['a'], closedOff: ['a'] }, false],
+      [{ walks: ['not a reference'] }, false],
+      [{ walksWithoutRef: -1 }, false],
+      [{ seen: true }, false],
+    ] as const) {
+      expect(
+        WayfindingPublishRequestSchema.safeParse({ ...body, confirms: { ...confirms, ...part } })
+          .success,
+      ).toBe(taken);
+    }
+    // The size limit of the design: 20,000 references of 64 characters beside an ordinary body.
+    expect(WAYFINDING_PUBLISH_MAX_BODY_BYTES).toBe(1_602_144);
     // No time, no member: the database stamps both.
     expect(
       WayfindingPublishRequestSchema.safeParse({ ...body, publishedAt: '2026-12-19T00:00:00Z' })
@@ -239,6 +272,9 @@ describe('audit details (D3)', () => {
       | 'link_start_hidden'
       | 'closure_unseen'
       | 'closure_reopened'
+      | 'step_free_unconfirmed'
+      | 'emergency_unconfirmed'
+      | 'emergency_no_way'
       | 'licence_required'
       | 'switched_off'
       | 'not_checked'

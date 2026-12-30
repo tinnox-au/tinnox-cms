@@ -864,7 +864,10 @@ export interface AuditEventShapes {
    * it was published before (`check_failed`) or because its
    * public part lacks the starting place of an active link (`link_start_hidden`), because a closure
    * in force or to come is not among those the member was shown (`closure_unseen`) or closes
-   * something the public part lacks or draws differently and was not accepted (`closure_reopened`), commits its row
+   * something the public part lacks or draws differently and was not accepted (`closure_reopened`),
+   * because the member did not confirm a way newly free of steps (`step_free_unconfirmed`) or what
+   * happens to an emergency place, its closed ways included (`emergency_unconfirmed`), or because
+   * one would have no way on foot (`emergency_no_way`; DEC-63), commits its row
    * as the value of its change, as a refused playlist publish does; so does one refused by the
    * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or
    * while the organisation's wayfinding is switched off (`switched_off`), each after the map and
@@ -894,6 +897,9 @@ export interface AuditEventShapes {
             | 'link_start_hidden'
             | 'closure_unseen'
             | 'closure_reopened'
+            | 'step_free_unconfirmed'
+            | 'emergency_unconfirmed'
+            | 'emergency_no_way'
             | 'licence_required'
             | 'switched_off'
             | 'not_checked';

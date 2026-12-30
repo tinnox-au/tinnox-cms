@@ -20,13 +20,14 @@ import type {
   WayfindingClosureResult,
   WayfindingDocumentRefusal,
   WayfindingImportResult,
+  WayfindingPublishAgainst,
   WayfindingPublishResult,
 } from './wayfinding-documents.ts';
 
 /** One job of the worker: the text it reads and what it does with it. */
 export type WayfindingCheckJob =
   | { readonly kind: 'import'; readonly text: string }
-  | { readonly kind: 'publish'; readonly text: string; readonly published: string | null }
+  | { readonly kind: 'publish'; readonly text: string; readonly against: WayfindingPublishAgainst }
   | { readonly kind: 'closure'; readonly text: string; readonly check: WayfindingClosureCheck };
 
 /** How long one check may take before its worker is ended. */
@@ -110,13 +111,13 @@ export async function checkImportInWorker(
   return (await check(orgId, { kind: 'import', text })) as WayfindingImportResult;
 }
 
-/** Checks a stored document again, derives its public part and compares it with `published`. */
+/** Checks a stored document again, derives its public part and compares it (`against`). */
 export async function derivePublicInWorker(
   orgId: string,
   text: string,
-  published: string | null,
+  against: WayfindingPublishAgainst,
 ): Promise<WayfindingPublishResult> {
-  return (await check(orgId, { kind: 'publish', text, published })) as WayfindingPublishResult;
+  return (await check(orgId, { kind: 'publish', text, against })) as WayfindingPublishResult;
 }
 
 /** Finds what a closure names in a public document, and what it cuts off, in a worker. */

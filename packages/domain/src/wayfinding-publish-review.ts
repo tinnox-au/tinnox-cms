@@ -3,6 +3,7 @@ import {
   wayfindingRefKey,
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
+  type WayfindingPublishConfirms,
 } from '@tinnox/contracts';
 import { wayfindingMapCentre, type CheckedWayfindingMap } from './wayfinding-checked.ts';
 import {
@@ -98,6 +99,25 @@ export const wayfindingNoticeChanges = (notice: WayfindingEmergencyNotice): bool
   notice.unsure !== null ||
   notice.noWay !== null ||
   notice.noSteps !== null;
+
+/** The lists a publish has to confirm: what the server asks and what the portal answers. */
+export type WayfindingReviewRefs = Omit<WayfindingPublishConfirms, 'compared'>;
+
+/** `review` as the references of `next`, the map it was made of. */
+export function wayfindingReviewRefs(
+  next: CheckedWayfindingMap,
+  review: WayfindingPublishReview,
+): WayfindingReviewRefs {
+  const walks = review.walks.map((n) => item(next.map.paths.features, n).properties.ref);
+  const isCut = ({ closed }: WayfindingEmergencyNotice) => closed === 'unsure' || closed.length > 0;
+  return {
+    walks: walks.filter((ref) => ref !== null),
+    walksWithoutRef: walks.filter((ref) => ref === null).length,
+    connectors: review.connectors.map((n) => item(next.map.connectors.features, n).properties.ref),
+    emergency: review.emergency.filter((one) => !isCut(one)).map(({ ref }) => ref),
+    closedOff: review.emergency.filter(isCut).map(({ ref }) => ref),
+  };
+}
 
 type Points = readonly Readonly<WayfindingCoordinate>[];
 type Place = WayfindingGraphV2['places'][number];
