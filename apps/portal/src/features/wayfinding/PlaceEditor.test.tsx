@@ -1156,13 +1156,33 @@ describe('removing a place', () => {
       expect(state(screen)()).toBe('Saved');
     });
 
+    it('puts no new place down', async () => {
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await choose(screen, /Visitor kiosk/);
+      await screen.getByTestId('place-name').fill('Help desk');
+      await screen.getByTestId('places-add').click();
+      const put = screen.getByTestId('places-put');
+      await expect.element(put).not.toHaveAttribute('aria-disabled');
+      const answer = await loseAnswer(screen);
+      await expect.element(put).toHaveAttribute('aria-disabled', 'true');
+      answer(false);
+      await expect.element(put).not.toHaveAttribute('aria-disabled');
+    });
+
     it('may be edited again when that read fails, and never says “Saved” then', async () => {
       serve([[DRAFT, yard()]]);
       const screen = await open();
       await choose(screen, /Visitor kiosk/);
       await screen.getByTestId('place-name').fill('Help desk');
       const answer = await loseAnswer(screen);
+      const reads = screen.getByText(/The map is read again to see whether it went through/);
+      await expect.element(reads).toBeVisible();
       answer(false);
+      await expect
+        .element(screen.getByText(/Reading the map again did not show that it went through/))
+        .toBeVisible();
+      expect(reads.query()).toBeNull();
       const undo = screen.getByRole('button', { name: 'Undo name of Visitor kiosk' });
       await expect.element(undo).not.toHaveAttribute('aria-disabled');
       expect(state(screen)()).toBe('Unsaved changes');
@@ -1173,8 +1193,18 @@ describe('removing a place', () => {
 
     it('may be edited again when that read never answers', async () => {
       serve([[DRAFT, yard()]]);
-      const late = new AbortController();
-      const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal);
+      // The limit is brought near; every other timer stays as it is.
+      const real = window.setTimeout.bind(window);
+      let late: (() => void) | null = null;
+      const limit = vi.spyOn(window, 'setTimeout').mockImplementation(((
+        run: () => void,
+        ms?: number,
+        ...more: unknown[]
+      ) => {
+        if (ms !== 15_000) return real(run, ms, ...more);
+        late = run;
+        return real(() => undefined, 0);
+      }) as typeof window.setTimeout);
       const screen = await open();
       await choose(screen, /Visitor kiosk/);
       await screen.getByTestId('place-name').fill('Help desk');
@@ -1191,10 +1221,10 @@ describe('removing a place', () => {
       await screen.getByTestId('places-save').click();
       const undo = screen.getByRole('button', { name: 'Undo name of Visitor kiosk' });
       await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
-      late.abort();
+      expect(late).not.toBeNull();
+      (late as (() => void) | null)?.();
       await expect.element(undo).not.toHaveAttribute('aria-disabled');
       expect(state(screen)()).toBe('Unsaved changes');
-      expect(limit).toHaveBeenCalledWith(15_000);
       limit.mockRestore();
     });
 
@@ -1216,7 +1246,7 @@ describe('removing a place', () => {
       expect(state(screen)()).toBe('Save not confirmed');
     });
 
-    it('is not left locked by a browser that cannot join two signals', async () => {
+    it('is read by a browser that cannot join two signals too', async () => {
       serve([[DRAFT, yard()]]);
       const any = vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
         throw new TypeError('AbortSignal.any is not a function');
@@ -1224,10 +1254,9 @@ describe('removing a place', () => {
       const screen = await open();
       await choose(screen, /Visitor kiosk/);
       await screen.getByTestId('place-name').fill('Help desk');
-      api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
-      await screen.getByTestId('places-save').click();
-      await expect.element(screen.getByText('The save could not be confirmed')).toBeVisible();
-      await expect.poll(state(screen)).toBe('Unsaved changes');
+      const answer = await loseAnswer(screen);
+      answer(true);
+      await expect.poll(state(screen)).toBe('Saved');
       any.mockRestore();
     });
 

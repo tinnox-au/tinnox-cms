@@ -152,6 +152,7 @@ export function PlacesCard({
 export function AddPlacePanel({
   panelRef,
   start,
+  locked,
   onPut,
   onCancel,
 }: {
@@ -159,6 +160,7 @@ export function AddPlacePanel({
   readonly panelRef: Ref<HTMLDivElement>;
   /** Where the button puts it, by `newPlaceStart`. */
   readonly start: ReturnType<typeof newPlaceStart>;
+  readonly locked: boolean;
   readonly onPut: (to: WayfindingCoordinate) => void;
   readonly onCancel: () => void;
 }) {
@@ -180,6 +182,7 @@ export function AddPlacePanel({
         {start !== null && start !== 'picture' && (
           <Button
             size="sm"
+            aria-disabled={locked || undefined}
             onClick={() => {
               onPut(start.position);
             }}

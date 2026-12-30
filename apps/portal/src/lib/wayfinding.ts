@@ -677,15 +677,18 @@ export function placeLabeller(places: readonly PublicPlace[]): (place: PublicPla
   };
 }
 
-/** `placeLabeller` for a place that goes: told apart from what stays and from what comes. */
+/**
+ * `placeLabeller` for a place that goes: told apart from what visitors see now, and from what comes
+ * or is called otherwise on the version.
+ */
 export function lostPlaceLabeller(
   places: readonly PublicPlace[],
   published: readonly PublicPlace[],
 ): (place: PublicPlace) => string {
-  const known = new Set(published.map(({ ref }) => wayfindingRefKey(ref)));
+  const known = new Map(published.map((place) => [wayfindingRefKey(place.ref), placeLabel(place)]));
   return placeLabeller([
     ...published,
-    ...places.filter(({ ref }) => !known.has(wayfindingRefKey(ref))),
+    ...places.filter((place) => known.get(wayfindingRefKey(place.ref)) !== placeLabel(place)),
   ]);
 }
 

@@ -7,7 +7,7 @@ import type { LicenceSummary, Role, WayfindingMapDto } from '@tinnox/contracts';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Locator } from 'vitest/browser';
+import { page, type Locator } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import '../../styles/index.css';
 import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
@@ -691,6 +691,39 @@ describe('publishing an earlier version again', () => {
       });
       const dialog = await openAgain(await openMap('owner'));
       await shows(dialog.getByTestId(LOST), 'Wall unit (Ground), kiosk, Defibrillator (AED)');
+    });
+
+    it('is said not to be told when what visitors see now cannot be read', async () => {
+      api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+        id === FIRST.id
+          ? Promise.resolve(firstMap())
+          : Promise.reject(new Error('the read of what visitors see now failed')),
+      );
+      const dialog = await openAgain(await openMap('owner'));
+      await shows(
+        dialog.getByTestId('wayfinding-publish-effects'),
+        'nor which emergency places go or get another use',
+      );
+    });
+
+    it('wraps a long name with no space, so that its kind is seen', async () => {
+      const { innerWidth, innerHeight } = window;
+      await page.viewport(320, innerHeight);
+      const yard = (lacks: boolean) => {
+        const map = inventedMap() as unknown as { places: { features: Place[] } };
+        const unit = map.places.features.find(isUnit)!;
+        Object.assign(unit.properties, { kind: 'aed', name: 'W'.repeat(120) });
+        if (lacks) map.places.features = map.places.features.filter((place) => place !== unit);
+        return map;
+      };
+      api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+        Promise.resolve(yard(id === FIRST.id)),
+      );
+      const dialog = await openAgain(await openMap('owner'));
+      const row = dialog.getByTestId('wayfinding-publish-effect-places').getByRole('listitem');
+      await shows(row, 'Defibrillator (AED)');
+      expect(row.element().getBoundingClientRect().right).toBeLessThan(320);
+      await page.viewport(innerWidth, innerHeight);
     });
 
     it('is not named while it stays one', async () => {

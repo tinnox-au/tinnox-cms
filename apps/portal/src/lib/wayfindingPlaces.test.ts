@@ -22,6 +22,7 @@ import { changesEmergency, editsOf, readPlaceText } from './placeList.ts';
 import {
   checkStoredDocument,
   emergencyPlacesLost,
+  lostPlaceLabeller,
   noStartLabel,
   publicChange,
 } from './wayfinding.ts';
@@ -1047,6 +1048,34 @@ describe('T24: an emergency place that stops being one (CMS-262)', () => {
     ]);
   });
 
+  it('is known by its reference in any capitals, as the map format compares them', () => {
+    const { places } = checkStoredDocument(yard().check.checked.map).preview;
+    const capitals = places.map((place) => ({ ...place, ref: place.ref.toUpperCase() }));
+    expect(emergencyPlacesLost(capitals, places)).toEqual([]);
+  });
+
+  it('is told apart from one that stays and takes its name', () => {
+    const { opened } = spots(
+      [
+        ['gate', 'Front gate', 'gate', 2],
+        ['north', 'AED north', 'aed', 10],
+        ['south', 'AED south', 'aed', 30],
+      ],
+      [[0, 60]],
+    );
+    const label = (edits: readonly WayfindingPlaceEdit[]) => {
+      const [now, then] = [
+        passed(checkDraft(opened, edits, NO_USES)).checked,
+        opened.check.checked,
+      ].map(({ map }) => checkStoredDocument(map).preview.places);
+      const [lost] = emergencyPlacesLost(now ?? [], then ?? []);
+      return lost && lostPlaceLabeller(now ?? [], then ?? [])(lost.place);
+    };
+    expect(label([hide('north'), rename('south', 'AED north')])).toBe('AED north (Ground), north');
+    expect(label([hide('north'), rename('south', 'AED yard')])).toBe('AED north (Ground)');
+    expect(label([hide('north')])).toBe('AED north (Ground)');
+  });
+
   it('is the rule of the list window too', () => {
     const base = yard().check.checked;
     const changes = (use: string) => {
@@ -1413,6 +1442,117 @@ describe('who can no longer be reached (CMS-262)', () => {
       const added = newPlaceEdit(level, at(45));
       const named = { ...added, to: { ...added.to, name: 'X', kind: 'shop' as const } };
       expect(warned(named, opened)).toContain(added.ref);
+    });
+
+    const add = (
+      ref: string,
+      east: number,
+      audience: 'public' | 'hidden',
+    ): WayfindingPlaceEdit => ({
+      edit: 'add',
+      ref,
+      to: {
+        level: String(placeRows(ways(AB, [[0, 20]]).check.checked.map)[0]?.levelRef),
+        position: spots(AB, [[0, 20]]).at(east),
+        kind: 'shop',
+        name: ref.toUpperCase(),
+        code: null,
+        hours: null,
+        audience,
+        category: null,
+      },
+    });
+    const TWO: Way[] = [
+      [0, 20],
+      [40, 60],
+    ];
+
+    it('says nothing of a place joined to every other public one, whatever hidden ones are apart', () => {
+      const staff = [42, 47, 52, 57].map((east, n): Spot => [
+        `h${String(n)}`,
+        `Store ${String(n)}`,
+        'room',
+        east,
+        hidden,
+      ]);
+      const X: Spot = ['x', 'X', 'shop', 14, hidden];
+      const checks = [
+        checkDraft(ways([...AB, X, ...staff], TWO), [show('x')], NO_USES),
+        checkDraft(ways([...AB, ...staff], TWO), [add('x', 14, 'public')], NO_USES),
+      ];
+      for (const check of checks) expect([reach(check), passed(check).warnings]).toEqual([[], []]);
+    });
+
+    it('keeps the warning of a new place that joins none, as the only public one on a road', () => {
+      const road = { modes: 'vehicle' };
+      const opened = ways(
+        [
+          ['a', 'A', 'shop', 2],
+          ['d1', 'Dock 1', 'dock', 42, hidden],
+          ['d2', 'Dock 2', 'dock', 47, hidden],
+        ],
+        [
+          [0, 20, { modes: 'walk' }],
+          [40, 60, road],
+          [80, 90, road],
+        ],
+      );
+      const { warnings } = passed(checkDraft(opened, [add('x', 82, 'public')], NO_USES));
+      expect(warnings.map(({ message }) => message.split(',')[0])).toContain(
+        'No route for a vehicle joins "X"',
+      );
+    });
+
+    it('keeps the checker’s warnings when hidden places are put on a network apart', () => {
+      const warned = (opened: OpenedVersion, edits: readonly WayfindingPlaceEdit[]) =>
+        new Set(passed(checkDraft(opened, edits, NO_USES)).warnings.map(({ feature }) => feature));
+      const added = [add('x', 42, 'hidden'), add('y', 47, 'hidden'), add('z', 52, 'hidden')];
+      expect(warned(ways(AB, TWO), added)).toEqual(new Set(['a', 'b']));
+      const places: Spot[] = [
+        ...AB,
+        ['h', 'H', 'shop', 14, hidden],
+        ['k', 'K', 'shop', 42, hidden],
+        ['l', 'L', 'shop', 47, hidden],
+      ];
+      const move: WayfindingPlaceEdit = {
+        edit: 'position',
+        ref: 'h',
+        to: spots(AB, [[0, 20]]).at(52),
+      };
+      expect(warned(ways(places, TWO), [move])).toEqual(new Set(['a', 'b']));
+    });
+
+    describe('a store that becomes a dock on a footpath', () => {
+      const opened = ways(
+        [
+          ['a', 'A', 'shop', 2],
+          ['b', 'B', 'shop', 12],
+          ['g', 'Gate', 'gate', 72],
+          ['g2', 'Gate 2', 'gate', 78],
+          ['s', 'Store', 'room', 48],
+          ['c', 'C', 'shop', 45],
+        ],
+        [...TWO, [70, 90, { modes: 'vehicle' }]],
+      );
+      const dock: WayfindingPlaceEdit = { edit: 'kind', ref: 's', to: 'dock' };
+      const vehicle = (edits: readonly WayfindingPlaceEdit[]) =>
+        passed(checkDraft(opened, edits, NO_USES))
+          .warnings.filter(({ feature }) => feature === 's')
+          .map(({ message }) => message.split(' reaches')[0]);
+
+      it('keeps the warning that no vehicle reaches it', () => {
+        expect(vehicle([dock])).toEqual(['No route for a vehicle']);
+      });
+
+      it('keeps it too when its move loses a route on foot, which is said once', () => {
+        const move: WayfindingPlaceEdit = {
+          edit: 'position',
+          ref: 's',
+          to: spots(AB, [[0, 20]]).at(8),
+        };
+        expect(reach(checkDraft(opened, [dock, move], NO_USES))).toHaveLength(1);
+        expect(vehicle([dock, move])).toEqual(['No route for a vehicle']);
+      });
     });
 
     it('names a new place once, though the whole map has another largest part', () => {

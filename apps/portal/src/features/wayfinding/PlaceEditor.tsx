@@ -86,6 +86,10 @@ const SAVE_WORDS: WriteErrorWords = {
   },
 };
 
+/** `SAVE_WORDS.reread` once that read has ended without finding the save. */
+const NOT_FOUND_SAVED =
+  'Reading the map again did not show that it went through. Save your changes again: if it did go through after all, that save is refused and you can open the newest version.';
+
 export interface PlaceEditorProps {
   readonly map: WayfindingMapDto;
   readonly initial: OpenedVersion;
@@ -179,15 +183,22 @@ export function PlaceEditor({
     useCallback(
       async (signal: AbortSignal) => {
         setLost({ of: opened, reading: true });
+        // By hand: Safari joins two signals (`AbortSignal.any`) only from 17.4.
+        const within = new AbortController();
+        const end = () => {
+          within.abort();
+        };
+        signal.addEventListener('abort', end);
+        const timer = window.setTimeout(end, REREAD_WITHIN_MS);
         try {
-          // Inside: a browser without `any` must not leave the changes locked.
-          const within = AbortSignal.any([signal, AbortSignal.timeout(REREAD_WITHIN_MS)]);
-          const list = await api.listWayfindingVersions(map.id, within);
+          const list = await api.listWayfindingVersions(map.id, within.signal);
           const newest = list[0];
           if (newest === undefined || list.length === opened.versionsSeen) return null;
-          const found = await api.getWayfindingVersionDocument(map.id, newest.id, within);
+          const found = await api.getWayfindingVersionDocument(map.id, newest.id, within.signal);
           return { list, fresh: openVersion(newest, list.length, found) };
         } finally {
+          window.clearTimeout(timer);
+          signal.removeEventListener('abort', end);
           if (!signal.aborted) setLost({ of: opened, reading: false });
         }
       },
@@ -457,6 +468,7 @@ export function PlaceEditor({
         <WriteErrorNotice
           failure={form.failure}
           {...SAVE_WORDS}
+          reread={lostSave?.reading === false ? NOT_FOUND_SAVED : SAVE_WORDS.reread}
           renderRefusal={(error) =>
             !isApiRequestError(error) || !error.fromApi || error.details.length === 0 ? null : (
               <Banner tone="danger" live="assertive" title={SAVE_WORDS.refused}>
@@ -571,6 +583,7 @@ export function PlaceEditor({
                   <AddPlacePanel
                     panelRef={addingRef}
                     start={start}
+                    locked={locked}
                     onPut={put}
                     onCancel={() => {
                       setMoveRefused(null);

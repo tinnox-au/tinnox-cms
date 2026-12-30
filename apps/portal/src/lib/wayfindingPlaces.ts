@@ -930,6 +930,8 @@ export function checkDraft(
   // The checker judges by the largest group of places and names those outside it. Where places
   // that become public are now that group, and one that stays is no longer in it, they are named.
   const unjoined = new Map<string, string[]>();
+  /** The ways of travelling by which all public places are joined. */
+  const allJoined = new Set<string>();
   for (const [profile, words] of Object.entries(REACHED_BY)) {
     const [had, has] = [base, result].map(
       ({ reachability }) =>
@@ -939,6 +941,7 @@ export function checkDraft(
             .flatMap(({ reached }) => reached.map(wayfindingRefKey)),
         ),
     );
+    if (has?.size === visible.length) allJoined.add(words);
     if (![...stay].some((key) => had?.has(key) === true && has?.has(key) !== true)) continue;
     for (const key of comes) {
       if (has?.has(key) === true) unjoined.set(key, [...(unjoined.get(key) ?? []), words]);
@@ -954,41 +957,35 @@ export function checkDraft(
     });
   }
 
-  /** The checker’s own words, by the whole map, for a way of travelling just said of a new place. */
-  const doubled = ({ code, featureRef, profile }: (typeof result.warnings)[number]): boolean =>
-    code === 'place_unreachable' &&
-    featureRef !== null &&
-    profile !== null &&
-    unjoined.get(wayfindingRefKey(featureRef))?.includes(REACHED_BY[profile]) === true;
-
   const known = new Set(base.warnings.map(warningKey));
   /** Cut off, as it was while hidden: news once visitors see it. */
   const newlySeen = ({ code, feature }: MapFinding): boolean =>
     code === 'place_unreachable' && feature !== null && comes.has(wayfindingRefKey(feature));
   const saidRooms = new Set(result.rooms.map(({ room }) => wayfindingRefKey(room.properties.ref)));
   /**
-   * A place out of reach or a room left public, said above: not said again. Nor that a place is cut
-   * off whose routes the draft leaves as they were: the checker measures by the largest group of
-   * places, and a removal can change which group that is.
+   * That a place is cut off is not said where the draft leaves its routes as they were: the checker
+   * measures by the largest group of places, and a removal can change which group that is. So can
+   * a hidden place put somewhere, of which nothing is said above: then every warning stays.
    */
+  const hiddenPut = [...now].some(([key, row]) => !shown(row) && !asPlaced(key));
   const asItWas = (key: string): boolean =>
-    routes !== null && !routes.apart.has(key) && asPlaced(key);
-  const said = ({ code, feature }: MapFinding): boolean => {
-    if (feature === null) return false;
-    const key = wayfindingRefKey(feature);
-    return (
-      (code === 'place_unreachable' &&
-        !comes.has(key) &&
-        (routes?.lost.has(key) === true || asItWas(key))) ||
-      (code === 'hidden_place_room_public' && saidRooms.has(key))
-    );
+    routes !== null && !hiddenPut && !routes.apart.has(key) && asPlaced(key);
+  /** Said above, by the same way of travelling; or untrue of what visitors will see. */
+  const said = ({ code, featureRef, profile }: (typeof result.warnings)[number]): boolean => {
+    if (featureRef === null) return false;
+    const key = wayfindingRefKey(featureRef);
+    if (code === 'hidden_place_room_public') return saidRooms.has(key);
+    if (code !== 'place_unreachable' || profile === null) return false;
+    const words = REACHED_BY[profile];
+    if (comes.has(key)) return allJoined.has(words) || unjoined.get(key)?.includes(words) === true;
+    return routes?.lost.get(key)?.includes(words) === true || asItWas(key);
   };
   return {
     ok: true,
     checked: result.checked,
     effects,
-    warnings: mapWarnings(result.warnings.filter((warning) => !doubled(warning))).filter(
-      (warning) => (newlySeen(warning) || !known.has(warningKey(warning))) && !said(warning),
+    warnings: mapWarnings(result.warnings.filter((warning) => !said(warning))).filter(
+      (warning) => newlySeen(warning) || !known.has(warningKey(warning)),
     ),
   };
 }

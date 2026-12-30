@@ -99,7 +99,7 @@ export function PublishEffects({ mapId, places, now, links, apps }: PublishEffec
         </p>
       )}
       {lost.length > 0 && (
-        <div data-testid="wayfinding-publish-effect-places">
+        <div className="tx-wf-preview__lost" data-testid="wayfinding-publish-effect-places">
           <p>
             Visitors can find {lost.length === 1 ? 'this place' : 'these places'} now, and not on
             this version. A shared address that leads to {lost.length === 1 ? 'it' : 'one of them'}{' '}
