@@ -334,7 +334,7 @@ describe('the list', () => {
       await expect
         .element(screen.getByTestId('wayfinding-closures-why-not'))
         .toMatchTextContent(
-          `Nothing can be closed until a version is published. ${hold}If a screen still shows this map`,
+          `Nothing can be closed until a version is published. ${hold}If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot`,
         );
       const end = screen.getByTestId('wayfinding-end-closure-dialog');
       const ends = screen.getByTestId('wayfinding-closure-end');

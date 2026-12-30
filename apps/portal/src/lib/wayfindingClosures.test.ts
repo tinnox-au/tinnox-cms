@@ -77,16 +77,20 @@ describe('what can be closed', () => {
 
 describe('why nothing can be closed', () => {
   it('names the first of switched off and nothing published', () => {
-    for (const held of [false, true]) {
-      expect(closingNotPossible(false, held)).toBe(
+    for (const readOnly of [false, true]) {
+      expect(closingNotPossible(false, readOnly, readOnly)).toBe(
         'Nothing can be closed while wayfinding is switched off. What is closed can still be ended.',
       );
     }
-    expect(closingNotPossible(true, false)).toBe(
+    expect(closingNotPossible(true, false, false)).toBe(
       'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed and give the screen other content.',
     );
-    expect(closingNotPossible(true, true)).toBe(
-      'Nothing can be closed until a version is published. Your screens are on hold now. What follows is about what they show when the hold ends. If a screen still shows this map, put a sign where the way is closed and give the screen other content.',
+    // Nobody can give a screen anything while the organisation is read-only.
+    expect(closingNotPossible(true, false, true)).toBe(
+      'Nothing can be closed until a version is published. If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot be given other content until the licence is renewed.',
+    );
+    expect(closingNotPossible(true, true, true)).toBe(
+      'Nothing can be closed until a version is published. Your screens are on hold now. What follows is about what they show when the hold ends. If a screen still shows this map, put a sign where the way is closed. This organisation is read-only, so the screen cannot be given other content until the licence is renewed.',
     );
   });
 });

@@ -21,7 +21,7 @@ import {
   type WayfindingClosureEffect,
   type WayfindingGraphV2,
 } from '@tinnox/domain';
-import { READ_ONLY_SO, SCREENS_ON_HOLD } from './guidance.ts';
+import { closingUnpublished, giveOtherContent, guidanceLine, SCREENS_ON_HOLD } from './guidance.ts';
 import { countLabel } from './listView.ts';
 import {
   emergencyMark,
@@ -55,10 +55,14 @@ export const beforeScreens = (held: boolean): string => (held ? `${SCREENS_ON_HO
  * nothing is published. Facts, for a member who holds `map.write`. Read-only is no reason: a
  * closure is added whatever the licence (Michael, 24 December 2026).
  */
-export const closingNotPossible = (switchedOn: boolean, held: boolean): string =>
+export const closingNotPossible = (
+  switchedOn: boolean,
+  held: boolean,
+  readOnly: boolean,
+): string =>
   !switchedOn
     ? 'Nothing can be closed while wayfinding is switched off. What is closed can still be ended.'
-    : `Nothing can be closed until a version is published. ${beforeScreens(held)}If a screen still shows this map, put a sign where the way is closed and give the screen other content.`;
+    : guidanceLine(closingUnpublished(held), true, readOnly);
 
 /** On the card of a read-only organisation, for a member who holds `map.write`. */
 export const CLOSURES_WHILE_READ_ONLY =
@@ -278,11 +282,7 @@ export function closuresAtDelete(
       current === 0
         ? `${countLabel(coming, 'closure')} ${are(coming)} to come, and will not start once the map is deleted. ${screen} may go on sending people that way`
         : `${countLabel(current, 'closure')} ${are(current)} in force${coming === 0 ? '' : ` and ${String(coming)} ${are(coming)} to come`}. ${screen} may go on leading people round what is closed now, or still send people there`
-    }, and nobody can change that after the deletion. ${
-      readOnly
-        ? `${READ_ONLY_SO} ${named} cannot be given other content until the licence is renewed.`
-        : `Give ${named} other content.`
-    }`,
+    }, and nobody can change that after the deletion. ${guidanceLine(giveOtherContent(named), true, readOnly)}`,
     // Last: many names must not push what they are named for out of view.
     `${one ? 'This screen was' : 'These screens were'} given this map: ${screens.join(', ')}.`,
   ];
