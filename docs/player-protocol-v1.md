@@ -776,7 +776,7 @@ Reply `200` (`PlayBatchResponseSchema`): `{ "stored": 98, "dropped": 2, "duplica
 
 ## 14. What is closed on a map
 
-Added 30 December 2026 (CMS-168, `docs/wayfinding-kiosk-closures-design.md` sections 3, 4 and 8), within version 1: one route, and no manifest or heartbeat field. Staff close paths, lifts, stairs and doors of a map in the portal; this route tells a screen what is closed now, without a push. The route is built (`apps/api/src/player-closures.ts`; integration tests in `apps/api/test/player-closures.integration.test.ts`). **No player asks yet:** a later release will, about once a minute while its content holds a map.
+Added 30 December 2026 (CMS-168, `docs/wayfinding-kiosk-closures-design.md` sections 3, 4, 5.2 and 8), within version 1: one route, and no manifest or heartbeat field. Staff close paths, lifts, stairs and doors of a map in the portal; this route tells a screen what is closed now, without a push. The route is built (`apps/api/src/player-closures.ts`; integration tests in `apps/api/test/player-closures.integration.test.ts`). **No player asks yet:** a later release will, as "What a player does" below says.
 
 ### `GET /player/closures`
 
@@ -787,7 +787,7 @@ Added 30 December 2026 (CMS-168, `docs/wayfinding-kiosk-closures-design.md` sect
 ```
 
 - **Which maps.** Every map version in three publications of this display: the one it last reported as playing, the one it last reported as downloaded, and the one it was last pushed. Each version is there once. `assetId` is the map version's id, as in the manifest's `map`: an entry is for that version and for no other. A display with no publication, or with no map, gets `{ "maps": [] }`.
-- **What is closed.** `paths` and `connectors` hold the references of all closures of the map that are in force at this moment by the database's clock, each once, in a fixed order. Capitals do not tell two references apart. The same state gives the same bytes. A reference the player's version does not have closes nothing there.
+- **What is closed.** `paths` and `connectors` hold the references of all closures of the map that are in force at this moment by the database's clock, each once, in a fixed order. Capitals do not tell two references apart. The same state gives the same bytes. A reference the player's version does not have closes nothing there, and the player must then say that it may not know.
 - **`kept`** is true only when this version is the published one of a map that is not deleted, and wayfinding is switched on for the organisation. Staff can close only what is on that version. On any other, a way can be closed on the ground and nobody can say so here, so a player that gets `false` must say that it may not know. What is recorded as closed is sent all the same.
 - **A map with nothing closed** is there with two empty lists. **A map that is missing** has no answer. It never means that nothing is closed.
 - **A deleted map.** Its closures in force go on to their end. One that had not started when the map was deleted never starts.
@@ -802,7 +802,13 @@ Added 30 December 2026 (CMS-168, `docs/wayfinding-kiosk-closures-design.md` sect
 | `429 rate_limited` | More than 20 questions in a minute with this credential, or too many invalid credentials from this address. Wait for `Retry-After` |
 | `5xx`, timeout, offline | No answer |
 
-- Everything but a `200` that the schema accepts and that holds the map counts as no answer for it, never as "nothing is closed".
 - Rate limit: 20 requests per minute per credential, counted for this route alone (`PLAYER_CLOSURES_PER_MINUTE`).
 - It is a read: no audit row, and nothing about the display changes. The log line has the method and the path, which holds no id.
 - An answer that has not changed is sent whole again. There is no `ETag`.
+
+**What a player does.** While its content, shown or being downloaded, holds a map, it:
+
+- asks at start; at once when content with a map arrives; when the network comes back or the page is shown again; and otherwise about every 60 seconds, give or take 20 %. One question at a time: what comes up meanwhile makes it ask again when that one ends. A question without an answer after 10 seconds has failed. After a failure, or an answer that lacks the map on the screen, it asks again after about 5 seconds, then at growing distances up to a minute;
+- counts everything but a `200` that the schema accepts and that holds the map as no answer for it, never as "nothing is closed";
+- goes on without an answer: new content does not wait for one, and the last answer for that map version stays in use, so what was closed stays closed until the next one;
+- says that it may not know which paths are closed, unless the device reports a network and the last answer for the map on the screen is at most 2 minutes old, has `kept` true and names nothing that this map lacks. So it says so at once without a network, and while a map has no answer yet. The 2 minutes run on a timer that the device's clock cannot move.

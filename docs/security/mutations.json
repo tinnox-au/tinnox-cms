@@ -9329,7 +9329,7 @@
         }
       ],
       "failedOn": "2026-12-30",
-      "digest": "29ff8c8c4edd851ed2fc7c5e0c5779c16786a58e23fbaaef4a2302f41b5f3554"
+      "digest": "1c72a1d71c77a525e120471f4ed25abccb14c0e3d19ff0e81bae2d338c8d4177"
     },
     {
       "id": "screen-closures-any-screen",
@@ -9387,6 +9387,25 @@
       ],
       "failedOn": "2026-12-30",
       "digest": "a6d09e717ab4f82515b49e5827520ce8cce28d33e5e3e4b48cad30fc94eeafa2"
+    },
+    {
+      "id": "screen-closures-answer-a-head",
+      "change": "GET /player/closures answers HEAD too, as Fastify does by itself, with a rate limit counted apart, so one credential has the whole read done 40 times a minute",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "{ exposeHeadRoute: false, config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) }",
+          "replace": "{ config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] answers no HEAD, which would be counted apart from the questions"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "ad14a58c2b683cc19b8dbdb50a693e8491a7f52a6b9bba92201a619ce413deeb"
     },
     {
       "id": "screen-closures-of-the-last-push-only",
@@ -9455,7 +9474,7 @@
       "edits": [
         {
           "file": "apps/api/src/player-closures.ts",
-          "find": "\n  AND (m.deleted_at IS NULL OR c.starts_at <= m.deleted_at)",
+          "find": "\n  AND (m.deleted_at IS NULL OR c.starts_at <= greatest(m.deleted_at, c.created_at))",
           "replace": ""
         }
       ],
@@ -9466,7 +9485,26 @@
         }
       ],
       "failedOn": "2026-12-30",
-      "digest": "b3a0ca67b9703028c39b30f71f93f36c69a024d2bcb230025c7633f910866711"
+      "digest": "f1cd77c84ca85dafb043da3679aff4ec5754297783e8e5a17442c3a442394075"
+    },
+    {
+      "id": "screen-closures-lost-at-a-slow-deletion",
+      "change": "A closure that a member made from now, while the deletion of the map waited for the map, is not told to a screen: a way that was confirmed closed is open there until the closure's end",
+      "edits": [
+        {
+          "file": "apps/api/src/player-closures.ts",
+          "find": "greatest(m.deleted_at, c.created_at)",
+          "replace": "m.deleted_at"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-closures.integration.test.ts",
+          "title": "[B28.7] not once the map is deleted: what was closed while the deletion waited for the map stays closed too"
+        }
+      ],
+      "failedOn": "2026-12-30",
+      "digest": "328fecc4dcd4ee68a7b6684848ecf52bbbe2b1b46a75e718989e53cc252b4de7"
     },
     {
       "id": "screen-closures-with-no-ceiling",
@@ -9489,7 +9527,7 @@
         }
       ],
       "failedOn": "2026-12-30",
-      "digest": "e9551e1b4b301344531cb66fab69a8d0f30f84543c2c3e9afcff8e7b25b9e01a"
+      "digest": "275c4c0a718501aae59c0843c150ab4750d914b4c494bbc0ecb2e71dd9f4935e"
     },
     {
       "id": "screen-closures-stop-at-the-first-too-big",
@@ -9508,7 +9546,7 @@
         }
       ],
       "failedOn": "2026-12-30",
-      "digest": "fb0407045b021b13a3166c963ae1e0a7e39d223184874ed7e4ffdcb52c2d60be"
+      "digest": "ae97d7346a869e0efb129baecfea5e55eb15158b419f2884454c97f2f2a9eac0"
     }
   ]
 }
