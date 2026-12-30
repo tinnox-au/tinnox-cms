@@ -115,7 +115,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-257 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | Michael 29 Dec | #439 | 29 Dec |
 | CMS-256 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | Michael 29 Dec | #440 | 29 Dec |
 | CMS-255 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | Michael 29 Dec | #441 | 29 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | Michael 29 Dec | #443 | 30 Dec |
@@ -127,6 +126,7 @@ None.
 | CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
 | CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
 | CMS-258 | 30 Dec | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | #437 |
+| CMS-257 | 30 Dec | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
 | CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
 | CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
 | CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
@@ -1504,6 +1504,9 @@ Deploy green; eight of nine checks passed, the ninth had nothing to open
 **Notes**
 - 29 Dec: 1 Create layout keeps the hint about the band for shapes without a band. 2 Create layout says Top right zone, the editor says Zone 2. 3 The Layouts list has a Band column that says Custom for every layout without a band.
 - 29 Dec: 4 The Playlists list says Screens 0 for a playlist that plays through a layout or a schedule. 5 The preview is about 360 px wide in a 1512 px window, and names of small zones are cut.
+
+**Evidence**
+Merged to main on 30 Dec; not yet on the test server
 
 ### CMS-258
 
