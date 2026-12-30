@@ -11,14 +11,23 @@ import { ROUTES } from '@tinnox/contracts';
 import { withOrg, type Pool } from '@tinnox/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  appItem,
   asMigratorIn,
+  assignPlaylist,
   createDisplay,
   createOrg,
+  createPlaylist,
+  createWayfindingApp,
+  desiredPublicationId,
+  imageItem,
   pairPlayer,
-  publishImages,
+  publishedWayfindingMap,
+  push,
   readyImage,
   signIn,
   startTestApp,
+  switchWayfinding,
+  wayfindingClosureBody,
   type TestApp,
   type TestOrg,
 } from './support.ts';
@@ -33,6 +42,8 @@ const BY_ORG = /org_id = /;
 const BY_ROW = /\$\d|= \w+\.\w+/;
 /** By its own id: a display's publications are never deleted, so a read by display grows for ever. */
 const BY_ID = /\(id = /;
+/** Tables read only so. The organisation's own row has the organisation for its id. */
+const ONLY_BY_ID = ['publication', 'organization'];
 
 interface PlanNode {
   readonly 'Node Type': string;
@@ -56,7 +67,7 @@ describe('the statements of a player', () => {
   const unnamed: string[] = [];
   let t: TestApp;
   let org: TestOrg;
-  /** Sends one of each request a screen repeats: heartbeat, one that is ignored, manifest, plays. */
+  /** Sends one of each request a screen repeats: heartbeat, one that is ignored, manifest, closures, plays. */
   let round: () => Promise<void>;
 
   beforeAll(async () => {
@@ -77,7 +88,21 @@ describe('the statements of a player', () => {
     const image = await readyImage(t, operator);
     const display = await createDisplay(operator, org);
     const player = await pairPlayer(t, operator, display.id);
-    const { publicationId } = await publishImages(operator, display.id, [image.id]);
+    await switchWayfinding(org, true);
+    const map = await publishedWayfindingMap(operator);
+    const app = await createWayfindingApp(operator, map, { linkId: null });
+    const playlistId = await createPlaylist(operator, 'An image and a map', [
+      imageItem(image.id),
+      appItem(app.id),
+    ]);
+    await assignPlaylist(operator, display.id, playlistId);
+    expect((await push(operator, [display.id])).status).toBe(200);
+    const publicationId = await desiredPublicationId(operator, display.id);
+    const closed = await operator.fetch(ROUTES.wayfindingMapClosures(map.mapId), {
+      method: 'POST',
+      json: wayfindingClosureBody(map.versionId),
+    });
+    expect(closed.status).toBe(201);
     let seq = 0;
     const send = async (status: number, path: string, json?: unknown): Promise<void> => {
       const response = await fetch(`${t.url}${path}`, {
@@ -139,6 +164,7 @@ describe('the statements of a player', () => {
         sound: 'muted',
       });
       await send(200, ROUTES.playerManifest);
+      await send(200, ROUTES.playerClosures);
       await send(200, ROUTES.playerPlays, {
         schemaVersion: 1,
         batchId: randomUUID(),
@@ -194,7 +220,18 @@ describe('the statements of a player', () => {
          FROM n, p`,
         [org.siteId],
       );
-      await db.query('ANALYZE public.display, public.publication, public.licence_grant');
+      // A closure that ended is kept, so a read of all an organisation's closures grows for ever.
+      await db.query(
+        `INSERT INTO wayfinding_closure
+           (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+         SELECT org_id, map_id, path_refs, connector_refs, reason, now() - interval '2 hours',
+                now() - interval '1 hour', created_by
+         FROM wayfinding_closure, generate_series(1, 1000) WHERE org_id = app_org_id()`,
+      );
+      await db.query(
+        `ANALYZE public.display, public.publication, public.licence_grant,
+                 public.wayfinding_closure`,
+      );
     });
     await round();
     const client = await t.pool.connect();
@@ -228,7 +265,7 @@ describe('the statements of a player', () => {
           // The condition of a bitmap scan is on the index scan below it.
           if (node['Node Type'] !== 'Bitmap Heap Scan') {
             const few = FEW_PER_ORGANISATION.includes(on);
-            const by = on === 'publication' ? BY_ID : few ? BY_ORG : BY_ROW;
+            const by = ONLY_BY_ID.includes(on) ? BY_ID : few ? BY_ORG : BY_ROW;
             expect(node['Index Cond'] ?? 'no index condition', read).toMatch(by);
           }
         }

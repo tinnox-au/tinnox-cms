@@ -2299,6 +2299,15 @@ describe('the desired pointer moves only to a publication the request inserted f
       'published',
     ],
     [
+      'GET /player/closures',
+      'the player of a published screen asks what is closed',
+      async () => {
+        const display = await publishedDisplay('Closures screen');
+        return () => asPlayer(display.player, 'GET', '/player/closures');
+      },
+      'published',
+    ],
+    [
       'GET /player/update',
       'the player of a published screen asks which release to run',
       async () => {

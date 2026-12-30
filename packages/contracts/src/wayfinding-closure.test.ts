@@ -3,6 +3,7 @@ import type { AuditEventShapes } from './audit.ts';
 import { ROUTE_RESPONSE_SCHEMAS } from './responses.ts';
 import { ROUTES } from './routes.ts';
 import {
+  PlayerClosuresResponseSchema,
   WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX,
   WayfindingClosureClearRequestSchema,
   WayfindingClosureCreateSchema,
@@ -92,5 +93,27 @@ describe('the closure routes', () => {
     expectTypeOf<keyof AuditEventShapes['wayfinding.closure_clear']['detail']>().toEqualTypeOf<
       'mapId' | 'paths' | 'connectors' | 'inForce'
     >();
+  });
+});
+
+describe('what a screen is told', () => {
+  const map = { assetId: body.versionId, kept: true, paths: ['path-12'], connectors: ['lift-a'] };
+
+  it('is the references of each map, with no reason, time or map id', () => {
+    expect(PlayerClosuresResponseSchema.parse({ maps: [map] })).toEqual({ maps: [map] });
+    expect(PlayerClosuresResponseSchema.safeParse({ maps: [] }).success).toBe(true);
+    for (const more of [{ reason: 'works' }, { endsAt: body.endsAt }, { mapId: body.versionId }]) {
+      expect(PlayerClosuresResponseSchema.safeParse({ maps: [{ ...map, ...more }] }).success).toBe(
+        false,
+      );
+    }
+    expect(PlayerClosuresResponseSchema.safeParse({ maps: [], count: 1 }).success).toBe(false);
+  });
+
+  it('has room for every closure a map may have open', () => {
+    const all = refs(50 * 200);
+    expect(PlayerClosuresResponseSchema.safeParse({ maps: [{ ...map, paths: all }] }).success).toBe(
+      true,
+    );
   });
 });

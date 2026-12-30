@@ -256,6 +256,8 @@ export const ROUTES = Object.freeze({
   playerUpdate: PLAYER_UPDATE_PATH,
   /** POST: a batch of play records (CMS-16; `PlayBatchEnvelopeSchema`). Device token. */
   playerPlays: '/player/plays',
+  /** GET: what is closed now on the maps of this screen (CMS-168; `PlayerClosuresResponseSchema`). */
+  playerClosures: '/player/closures',
 
   /**
    * POST `{ token }`: public, the map page calls it with the token of its link

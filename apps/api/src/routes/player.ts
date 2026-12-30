@@ -15,7 +15,7 @@
  * credential. Each change returns its audit event, or says why it records none, and the wrapper
  * writes the row on that transaction. A refused credential has no change to pair with and is
  * recorded on its own (auditStandalone, D2). The manifest, the media addresses, the media
- * bytes and the update pointer are reads: readOrg.
+ * bytes, the update pointer and the closures are reads: readOrg.
  */
 import { createHash } from 'node:crypto';
 import cors from '@fastify/cors';
@@ -31,6 +31,7 @@ import {
   PLAY_BATCHES_PER_MINUTE,
   PlayBatchEnvelopeSchema,
   PlayBatchResponseSchema,
+  PLAYER_CLOSURES_PER_MINUTE,
   PLAYER_PREFIX,
   PlayerUpdatePointerSchema,
   ROUTES,
@@ -46,6 +47,7 @@ import {
   type PairingCreateResponse,
   type PairingPollResponse,
   type PlayBatchResponse,
+  type PlayerClosuresResponse,
   type PlayerUpdatePointer,
 } from '@tinnox/contracts';
 import {
@@ -101,6 +103,7 @@ import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { holdingIdOf, holdingManifestOf, readHeldDisplay } from '../holding.ts';
 import { publicDocumentsOf } from '../map-documents.ts';
 import { playerAssetType, serveObject } from '../media/serve.ts';
+import { readClosuresFor } from '../player-closures.ts';
 import {
   activeEmergencyForDisplay,
   emergencyTargetsDisplay,
@@ -1246,6 +1249,19 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
       const answer = PlayBatchResponseSchema.safeParse(reply);
       if (!answer.success) throw new Error('play batch reply failed schema validation');
       return answer.data;
+    },
+  );
+
+  /* ------------------------------------------------------------ closures */
+
+  // What is closed now on the maps of this screen (CMS-168; docs/player-protocol-v1.md section
+  // 14). The question names nothing: the screen is the credential's.
+  app.get(
+    local(ROUTES.playerClosures),
+    { config: credentialLimit(PLAYER_CLOSURES_PER_MINUTE) },
+    async (request): Promise<PlayerClosuresResponse> => {
+      const device = await authenticate(request);
+      return readOrg(db, device.orgId, (tx) => readClosuresFor(tx, device.displayId));
     },
   );
 }
