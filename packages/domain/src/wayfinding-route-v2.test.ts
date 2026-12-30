@@ -5,6 +5,7 @@ import {
   findWayfindingRouteV2,
   wayfindingDoorsV2,
   wayfindingReachV2,
+  wayfindingWaysFromV2,
   WAYFINDING_V2_COSTS,
   WAYFINDING_V2_NO_ROUTE_REASONS,
   WAYFINDING_V2_ROUTING,
@@ -1448,6 +1449,58 @@ describe('the search', () => {
       expect(route.legs[0]?.pieces.map((piece) => piece.ref)).toEqual(['north']);
     }
   });
+
+  it.each([
+    ['one staircase', [0, -24], [0, 24]],
+    ['two staircases', [0, 24], [0, -24]],
+  ] as const)(
+    'breaks a tie at the last path by fewer changes, though it begins at %s',
+    (_, from, to) => {
+      // Up two levels, 30 s, and 24 m across on the stairs; then 24 m from either end of the path.
+      const area = box(-30, -30, 30, 30);
+      const graph = graphOf(
+        mapV2({
+          levels: ['a', 'b', 'c'].map((ref, order) => levelV2(ref, order, area)),
+          places: [placeV2('s', 'a', 'kiosk', 'S', [0, 0]), placeV2('t', 'c', 'aed', 'T', [1, 0])],
+          paths: [
+            pathV2('a', [
+              [0, 0],
+              [-20, 0],
+            ]),
+            pathV2('b', [
+              [0, 0],
+              [-20, 0],
+            ]),
+            pathV2('c', [from, to]),
+          ],
+          connectors: [
+            connectorV2('first', 'stairs', [
+              ['a', [0, 0]],
+              ['b', [0, 0]],
+            ]),
+            connectorV2('second', 'stairs', [
+              ['b', [0, 0]],
+              ['c', [0, 24]],
+            ]),
+            connectorV2('through', 'stairs', [
+              ['a', [0, 0]],
+              ['c', [0, -24]],
+            ]),
+          ],
+        }),
+      );
+      const asked = { from: place('s'), profile: WALK };
+      const way = wayfindingWaysFromV2(graph, asked)(place('t'));
+      if (way.kind !== 'route') throw new Error(way.reason);
+      expect(way.timeS).toBeCloseTo(70, 1);
+      for (const route of [
+        way.route(),
+        routeOf(findWayfindingRouteV2(graph, { ...asked, to: place('t') })),
+      ]) {
+        expect(route.changes.map(({ ref }) => ref)).toEqual(['through']);
+      }
+    },
+  );
 });
 
 describe('the reasons', () => {

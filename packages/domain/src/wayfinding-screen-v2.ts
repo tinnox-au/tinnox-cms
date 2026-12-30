@@ -217,7 +217,7 @@ const sameIds = (a: ReadonlySet<number>, b: ReadonlySet<number>): boolean =>
  * one a map with no closures gives, and `was` when it is the same. The network is walked here,
  * once for each profile: round a closed lift every place may be far, and a search for each one
  * would walk most of the network each time. Throws, as the route finder does, for what is not
- * lists of references.
+ * lists of references, and for want of a list.
  */
 function closuresOn(
   graph: WayfindingGraphV2,
@@ -225,6 +225,9 @@ function closuresOn(
   closed: WayfindingClosuresV2,
   was?: WayfindingScreenClosures,
 ): WayfindingScreenClosures | undefined {
+  if (closed.paths === undefined || closed.connectors === undefined) {
+    throw new TypeError('closed must have both lists');
+  }
   const { paths, connectors } = wayfindingClosedV2(graph, closed);
   if (paths.size + connectors.size === 0) return undefined;
   if (was !== undefined && sameIds(was.paths, paths) && sameIds(was.connectors, connectors)) {
@@ -241,6 +244,14 @@ function closuresOn(
   const waysTo = ({ kind }: WayfindingProfileV2) => (kind === 'step_free' ? stepFree : onFoot);
   return { paths, connectors, waysTo };
 }
+
+/**
+ * What a screen was told is closed: both lists. An answer that lacks one was not understood, and
+ * such an answer never opens a path.
+ */
+export type WayfindingHeardClosures = {
+  readonly [L in keyof WayfindingClosuresV2]-?: NonNullable<WayfindingClosuresV2[L]>;
+};
 
 /** What a way goes by, as the route finder numbers paths and connectors. */
 export interface WayfindingScreenWayParts {
@@ -541,7 +552,7 @@ export function readyWayfindingScreen(
  * the same objects. `ready` is one with nothing closed, and is given back when nothing is; `was`
  * is the one until now, and is given back when the same is closed. A drawing tells by the view's
  * identity that nothing changed, so the same rows are the same view. Throws for closures that are
- * not lists of references. Not exported from the package.
+ * not both lists of references. Not exported from the package.
  */
 export function closedWayfindingScreen(
   ready: ReadyWayfindingScreen,
@@ -566,12 +577,12 @@ export function closedWayfindingScreen(
  * What a screen shows for a map's public document (the parsed JSON: the text's size is the
  * holder's limit, as for `checkWayfindingMapV2`) and the item's settings; or why it cannot be
  * shown. With `closed`, the directory is worked out round it; a reference this map does not have
- * closes nothing, and what is not lists of references is `failed`. Never throws.
+ * closes nothing, and what is not both lists of references is `failed`. Never throws.
  */
 export function prepareWayfindingScreenV2(
   document: unknown,
   settings: WayfindingScreenSettingsV2,
-  closed?: WayfindingClosuresV2,
+  closed?: WayfindingHeardClosures,
 ): WayfindingScreen {
   const screen = readyWayfindingScreen(document, settings, closed);
   return screen.ok ? { ok: true, view: screen.ready.view } : screen;

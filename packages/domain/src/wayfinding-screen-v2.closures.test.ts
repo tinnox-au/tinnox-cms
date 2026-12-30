@@ -4,14 +4,11 @@ import type { WayfindingMapV2, WayfindingScreenView } from '@tinnox/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { closuresMap, DESK, GYM, landingMap, MIDDLE } from './wayfinding-closures.test-support.ts';
 import { prepareWayfindingKioskV2 } from './wayfinding-kiosk.ts';
-import {
-  findWayfindingRouteV2,
-  wayfindingWaysFromV2,
-  type WayfindingClosuresV2,
-} from './wayfinding-route-v2.ts';
+import { findWayfindingRouteV2, wayfindingWaysFromV2 } from './wayfinding-route-v2.ts';
 import {
   prepareWayfindingScreenV2,
   WAYFINDING_SCREEN_EMERGENCY_MAX,
+  type WayfindingHeardClosures,
   type WayfindingScreenSettingsV2,
 } from './wayfinding-screen-v2.ts';
 import { connectorV2, pathV2, placeV2 } from './wayfinding-v2.test-support.ts';
@@ -28,10 +25,14 @@ const FACING_EAST: WayfindingScreenSettingsV2 = {
 
 function viewOf(
   map: WayfindingMapV2,
-  closed?: WayfindingClosuresV2,
+  closed?: Partial<WayfindingHeardClosures>,
   hereRef = FACING_EAST.hereRef,
 ): WayfindingScreenView {
-  const screen = prepareWayfindingScreenV2(map, { ...FACING_EAST, hereRef }, closed);
+  const screen = prepareWayfindingScreenV2(
+    map,
+    { ...FACING_EAST, hereRef },
+    closed && { paths: [], connectors: [], ...closed },
+  );
   if (!screen.ok) throw new Error(screen.reason);
   return screen.view;
 }
@@ -164,15 +165,17 @@ describe('what closes nothing here', () => {
   });
 
   it.each([
-    ['a word', { paths: 'hall' }],
-    ['a list of numbers', { connectors: [7] }],
+    ['a word', { paths: 'hall', connectors: [] }],
+    ['a list of numbers', { paths: [], connectors: [7] }],
     ['no object', null],
+    ['one list only', { connectors: ['lift'] }],
+    ['a list on its own', ['hall']],
   ])('is not what is no list of references: %s', (_, closed) => {
     expect(
       prepareWayfindingScreenV2(
         closuresMap(),
         FACING_EAST,
-        closed as unknown as WayfindingClosuresV2,
+        closed as unknown as WayfindingHeardClosures,
       ),
     ).toEqual({ ok: false, reason: 'failed' });
   });
@@ -224,7 +227,7 @@ describe('the work', () => {
         const { kiosk } = made;
         const searches = vi.mocked(findWayfindingRouteV2).mockClear();
         const walks = vi.mocked(wayfindingWaysFromV2).mockClear();
-        const round = kiosk.withClosures(kiosk.rest, closed);
+        const round = kiosk.withClosures(kiosk.rest, { paths: [], ...closed });
         expect(round?.kiosk.screen.directory[0]?.walkMinutes).toBe(first);
         // The only searches: the way to each nearest place with nothing closed, on foot and without
         // steps, for the two kinds.
@@ -241,7 +244,7 @@ describe('the work', () => {
     const walks = vi.mocked(wayfindingWaysFromV2).mockClear();
     const made = prepareWayfindingKioskV2(closuresMap(), { ...FACING_EAST, idleSeconds: 60 });
     if (!made.ok) throw new Error(made.reason);
-    made.kiosk.withClosures(made.kiosk.rest, { paths: ['gone'] });
+    made.kiosk.withClosures(made.kiosk.rest, { paths: ['gone'], connectors: [] });
     expect(walks).not.toHaveBeenCalled();
   });
 });

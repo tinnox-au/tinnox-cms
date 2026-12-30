@@ -30,11 +30,12 @@ import {
 import { buildMap, tidyArb, twoLevelMap } from './wayfinding-maps.test-support.ts';
 import { nearestOnSegment, toMetres, type Xy } from './wayfinding-metres.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
-import { findWayfindingRouteV2, type WayfindingClosuresV2 } from './wayfinding-route-v2.ts';
+import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import {
   prepareWayfindingScreenV2,
   readyWayfindingScreen,
   WAYFINDING_SCREEN_EMERGENCY_MAX,
+  type WayfindingHeardClosures,
 } from './wayfinding-screen-v2.ts';
 
 // Seam S2 of docs/wayfinding-kiosk-design.md 11.4: the engine under any run of events, on maps
@@ -382,10 +383,15 @@ function closable({
   };
   const xy = ([lon, lat]: readonly [number, number]) => toMetres(frame, lon, lat);
 
-  /** Whether a line of the screen goes along a closed path, or changes level by a closed connector. */
+  /**
+   * Whether a line of the screen goes along a closed path, or changes level by a closed connector.
+   * The lift and the stairs may stand on one spot, and the line does not say which it was: it does
+   * for sure when `every` one there is closed, and it may when `some` are.
+   */
   const usesClosed = (
     { legs }: NonNullable<WayfindingKioskRouteView['route']>['line'],
     closed: Closed,
+    sure: 'every' | 'some' = 'every',
   ): boolean => {
     const paths = document.paths.features.filter(({ properties }) =>
       has(closed.paths, properties.ref),
@@ -408,15 +414,15 @@ function closable({
       });
       const [end, next] = [at[at.length - 1], legs[n + 1]];
       if (along || end === undefined || next === undefined) return along;
-      // The lift and the stairs may stand on one spot: then the line does not say which it was.
-      return document.connectors.features
+      const there = document.connectors.features
         .filter(({ properties, geometry }) =>
           [level, next.level].every((ref) => {
             const point = geometry.coordinates[properties.levels.indexOf(ref)];
             return point !== undefined && near(xy(point), end);
           }),
         )
-        .every(({ properties }) => has(closed.connectors, properties.ref));
+        .map(({ properties }) => has(closed.connectors, properties.ref));
+      return sure === 'every' ? there.every(Boolean) : there.some(Boolean);
     });
   };
   return {
@@ -449,7 +455,9 @@ describe('the directory round what is closed, on any map', () => {
         // The same rows are the same view, whatever was closed before.
         const same = JSON.stringify(screen) === JSON.stringify(kiosk.screen);
         expect(screen === kiosk.screen).toBe(same);
-        expect(round.kiosk.withClosures(kiosk.rest, {})?.kiosk.screen).toBe(kiosk.screen);
+        expect(
+          round.kiosk.withClosures(kiosk.rest, { paths: [], connectors: [] })?.kiosk.screen,
+        ).toBe(kiosk.screen);
         expect(round.kiosk.withClosures(kiosk.rest, closed)?.kiosk).toBe(round.kiosk);
         const minutes = (timeS: number | undefined) =>
           timeS === undefined ? null : minutesOf(timeS);
@@ -524,7 +532,7 @@ const visitArb = fc.array(
 );
 
 describe('a visit while paths close and open, on any map', () => {
-  it('never goes by what is closed, never faults, never ends by it, and leads to the nearest', () => {
+  it('goes by nothing closed, never faults, never ends by it, and leaves an open way as it is', () => {
     const seen = {
       route: 0,
       none: 0,
@@ -535,6 +543,7 @@ describe('a visit while paths close and open, on any map', () => {
       noneOfKind: 0,
       taken: 0,
       kept: 0,
+      waits: 0,
     };
     fc.assert(
       fc.property(closableCaseArb, visitArb, (given, events) => {
@@ -546,6 +555,8 @@ describe('a visit while paths close and open, on any map', () => {
         let atMs = 0;
         /** The kind whose nearest was asked for, or null; and the place that was chosen. */
         let asked: { kind: WayfindingNearestKind | null; ref: string } | null = null;
+        /** The way shown was open when paths closed or opened, and there still was one there. */
+        let stayed = false;
         for (const event of events) {
           atMs += 150;
           const before = kiosk.view(state);
@@ -615,6 +626,19 @@ describe('a visit while paths close and open, on any map', () => {
               fresh = true;
           }
           const view = kiosk.view(state);
+          if (before.screen === 'route' && view.screen === 'route' && !fresh) {
+            const wasOn = before.avoidSteps?.on === true;
+            if (event.do === 'closed') {
+              const { route, to } = before;
+              stayed =
+                route !== null &&
+                !usesClosed(route.line, closed) &&
+                way(to.ref, wasOn, closed) !== null &&
+                (!usesClosed(route.line, closed, 'some') || view.route?.line === route.line);
+            }
+            if (stayed || event.do !== 'closed') expect(view.to).toEqual(before.to);
+            if (stayed && event.do === 'closed') expect(view.route).toEqual(before.route);
+          } else stayed = false;
           const fits = WayfindingKioskViewSchema.safeParse(view);
           if (!fits.success) throw new Error(fits.error.message);
           expectAddress(view, made.settings.hereRef, isClosed(closed));
@@ -662,13 +686,16 @@ describe('a visit while paths close and open, on any map', () => {
             continue;
           }
           // It leads to the nearest with nothing closed while the way there is open, else to one as
-          // near as any, and then it says of the first that its way is closed.
+          // near as any, but for a way that stays. Of the first it says that its way is closed when
+          // it is and the way leads elsewhere.
           const first = ready.nearest.find((entry) => entry.kind === kind);
           const meant = (on ? first?.stepFreeRef : first?.ref) ?? null;
           if (view.route !== null) {
             const keeps = keepsPlace(meant, on, closed);
-            if (keeps) expect(view.to.ref).toBe(meant);
-            else expect(found?.timeS).toBeCloseTo(least(kind, on, closed), 4);
+            const waits = stayed && keeps && view.to.ref !== meant;
+            if (waits) seen.waits += 1;
+            else if (keeps) expect(view.to.ref).toBe(meant);
+            else if (!stayed) expect(found?.timeS).toBeCloseTo(least(kind, on, closed), 4);
             const passed = !keeps && meant !== null && meant !== view.to.ref;
             expect(view.nearest?.closed !== undefined).toBe(passed);
             if (passed) seen.passed += 1;
@@ -678,7 +705,7 @@ describe('a visit while paths close and open, on any map', () => {
             const { action = null, other = false } = view.avoidSteps ?? {};
             const press = { kind: 'act', action: action ?? { kind: 'stay' }, atMs } as const;
             const pressed = kiosk.view(kiosk.step(state, press));
-            if (on) expect(other).toBe(view.to.ref !== first?.ref);
+            if (on) expect(other).toBe(view.to.ref !== first?.ref && !waits);
             // A press that comes when the warning is due only answers that, and switches nothing.
             else if (pressed.screen === 'route' && pressed.avoidSteps?.on === true) {
               expect(other).toBe(pressed.to.ref !== view.to.ref);
@@ -703,11 +730,11 @@ describe('a visit while paths close and open, on any map', () => {
     expect(seen.held).toBeGreaterThan(0);
     expect(seen.withoutSteps).toBeGreaterThan(0);
     expect(seen.noneOfKind).toBeGreaterThan(60);
+    expect(seen.waits).toBeGreaterThan(0);
   }, 60_000);
 
   it('is what it is today when nothing on the map is closed', () => {
-    const NOTHING: WayfindingClosuresV2[] = [
-      {},
+    const NOTHING: WayfindingHeardClosures[] = [
       { paths: [], connectors: [] },
       { paths: ['gone'], connectors: new Set(['gone']) },
     ];

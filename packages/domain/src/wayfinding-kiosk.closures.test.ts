@@ -21,7 +21,7 @@ import {
 } from './wayfinding-closures.test-support.ts';
 import { prepareWayfindingKioskV2, type WayfindingKioskSettingsV2 } from './wayfinding-kiosk.ts';
 import type { WayfindingClosuresV2 } from './wayfinding-route-v2.ts';
-import { prepareWayfindingScreenV2 } from './wayfinding-screen-v2.ts';
+import { prepareWayfindingScreenV2, type WayfindingHeardClosures } from './wayfinding-screen-v2.ts';
 import { connectorV2, pathV2, placeV2, type Metres } from './wayfinding-v2.test-support.ts';
 
 const LINK = `https://maps.example.com/#t=${'A'.repeat(43)}`;
@@ -85,8 +85,8 @@ function visitor(map: WayfindingMapV2 = closuresMap(), hereRef = SETTINGS.hereRe
     closed(...paths: string[]) {
       return self.hears({ paths });
     },
-    hears(closed: WayfindingClosuresV2) {
-      const next = kiosk.withClosures(state, closed);
+    hears({ paths = [], connectors = [] }: WayfindingClosuresV2) {
+      const next = kiosk.withClosures(state, { paths, connectors });
       if (next === null) throw new Error('expected a kiosk');
       ({ kiosk, state } = next);
       return self;
@@ -442,11 +442,69 @@ describe('the nearest of a kind, asked for as that', () => {
     expect(at.route).not.toHaveProperty('changed');
   });
 
-  it('is gone to again when its way is open again, with nothing of a change', () => {
-    const at = nearestTo(closuresMap(GYM, DESK), 'gym');
+  // On level 1: 7 min by 'long' and the stairs, and 8 min without steps.
+  const WARD = placeV2('ward', 'l1', 'aed', 'Ward', [288, -2]);
+
+  it('is not gone to under a reading visitor when a nearer one opens', () => {
+    const at = nearestTo(closuresMap(MIDDLE, GYM, WARD))
+      .closed('hall', 'west')
+      .act(level('l1'));
     const before = at.route;
-    expect(at.closed('west').route.to.ref).toBe('desk');
-    expect(at.closed().route).toEqual(before);
+    expect(before).toMatchObject({
+      to: { ref: 'ward' },
+      route: { minutes: 7, levels: [{ showing: false }, { showing: true }] },
+      nearest: { closed: { name: { map: 'Middle' }, stepFree: false } },
+      code: `${LINK}&from=kiosk&to=ward`,
+    });
+    // The Gym, 2 min off, is open again. The way to the Middle is not.
+    expect(at.closed('hall').route).toEqual({
+      ...before,
+      avoidSteps: { on: false, action: avoid(true), other: true, times: null },
+    });
+    // The visitor's next choice goes by what is open now.
+    expect(at.act(avoid(true)).route).toMatchObject({ to: { ref: 'gym' }, route: { minutes: 2 } });
+    expect(at.act(avoid(false)).route).toMatchObject({ to: { ref: 'gym' }, route: { minutes: 2 } });
+  });
+
+  it('is not said to be closed when its way is open again and the visitor is led elsewhere', () => {
+    const at = nearestTo(closuresMap(GYM, DESK), 'gym').closed('west');
+    const { nearest, changed, ...before } = at.route;
+    expect(before.to.ref).toBe('desk');
+    expect([nearest?.closed?.name, changed]).toEqual([{ map: 'Gym' }, true]);
+    const now = {
+      ...before,
+      avoidSteps: { on: false, action: avoid(true), other: true, times: null },
+    };
+    expect(at.closed('upper').route).toEqual({ ...now, changed: true });
+    expect(at.closed().route).toEqual(now);
+    expect(at.act(BACK, place('gym')).route).toMatchObject({ to: { ref: 'gym' } });
+    // The way that stayed is closed in its turn.
+    at.closed('west').closed().closed('shop');
+    expect(at.route).toMatchObject({ to: { ref: 'gym' }, route: { minutes: 2 } });
+  });
+
+  it('is not said to be the one shown, without steps, when it is open again', () => {
+    const at = nearestTo(aeds()).act(avoid(true)).closed('west');
+    const { nearest, changed, ...before } = at.route;
+    expect(before).toMatchObject({ to: { ref: 'desk' }, avoidSteps: { on: true, other: true } });
+    expect([nearest?.closed?.name, changed]).toEqual([{ map: 'Gym' }, true]);
+    // The Gym is nearer without steps than the Desk, and the time on foot is that to the Middle.
+    expect(at.closed().route).toEqual({
+      ...before,
+      avoidSteps: { on: true, action: avoid(false), times: null },
+    });
+  });
+
+  it('is left for another when its way is open but nobody else is given one there', () => {
+    // The Head stands at the head of the stairs: its door is the end of 'upper'.
+    const head = placeV2('head', 'l1', 'aed', 'Head', [215, 1]);
+    const at = nearestTo(closuresMap(MIDDLE, head)).closed('hall');
+    expect(at.route.to.ref).toBe('head');
+    expect(at.closed('hall', 'upper').route).toMatchObject({
+      to: { ref: 'middle' },
+      route: null,
+      nearest: { kind: 'aed' },
+    });
   });
 
   it('is said to be closed when only the path at its door is closed, which no way goes along', () => {
@@ -735,7 +793,10 @@ describe('what a closure leaves as it is', () => {
     ]);
     expect(map.levels).toBe(open.levels);
     expect(map.here).toBe(open.here);
-    const round = prepareWayfindingScreenV2(closuresMap(), SETTINGS, { paths: ['hall'] });
+    const round = prepareWayfindingScreenV2(closuresMap(), SETTINGS, {
+      paths: ['hall'],
+      connectors: [],
+    });
     expect(round).toEqual({ ok: true, view: map });
     expect(at.kiosk.screen).toBe(map);
     expect(at.choose('shop').view.map).toBe(open);
@@ -757,15 +818,18 @@ describe('what a closure leaves as it is', () => {
   it('gives back this very kiosk and state when the same is closed as before', () => {
     const at = visitor();
     for (const [closed, again] of [
-      [{}, { paths: ['gone'] }],
+      [
+        { paths: [], connectors: [] },
+        { paths: ['gone'], connectors: [] },
+      ],
       [
         { paths: ['hall', 'back'], connectors: ['lift'] },
         { paths: new Set(['BACK', 'hall', 'gone']), connectors: ['lift', 'lift'] },
       ],
-    ]) {
-      const { kiosk, state } = at.hears(closed ?? {}).choose('shop');
-      expect(kiosk.withClosures(state, again ?? {})).toEqual({ kiosk, state });
-      expect(at.hears(again ?? {}).kiosk).toBe(kiosk);
+    ] as const) {
+      const { kiosk, state } = at.hears(closed).choose('shop');
+      expect(kiosk.withClosures(state, again)).toEqual({ kiosk, state });
+      expect(at.hears(again).kiosk).toBe(kiosk);
       expect(at.state).toBe(state);
       at.act(DONE);
     }
@@ -826,14 +890,18 @@ describe('what a closure leaves as it is', () => {
 
 describe('closures that cannot be worked out', () => {
   it.each([
-    ['a word', { paths: 'hall' }],
-    ['a list of numbers', { connectors: [7] }],
+    ['a word', { paths: 'hall', connectors: [] }],
+    ['a list of numbers', { paths: [], connectors: [7] }],
     ['no object', null],
+    ['no list', {}],
+    ['one list only', { paths: ['hall'] }],
+    ['a list that is not there', { paths: undefined, connectors: ['lift'] }],
+    ['a list on its own', ['hall']],
     ['a map that the answer lacks', undefined],
   ])('give no kiosk, and leave this one to be used: %s', (_, closed) => {
     const at = visitor().closed('hall').choose('shop');
     const { kiosk, state } = at;
-    expect(kiosk.withClosures(state, closed as unknown as WayfindingClosuresV2)).toBeNull();
+    expect(kiosk.withClosures(state, closed as unknown as WayfindingHeardClosures)).toBeNull();
     expect(at.act(BACK, place('shop')).route.route?.minutes).toBe(6);
   });
 });
