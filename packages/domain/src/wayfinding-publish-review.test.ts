@@ -598,15 +598,88 @@ describe('a review that would take too long', () => {
       site(9_000, true, (n) => [n * 2 - 9_000, 3], [
         pathV2('g', line(80_000, -9_100, 9_100, bend), { ref: 'long' }),
       ]),
+    'twenty of 1,000 places beside one winding walk of 8,000 points': (bend) =>
+      site(
+        1_000,
+        true,
+        (n) => (n < 980 ? [-1 - n * 0.9, 1] : [1 + (n % 10) * 0.02, 0.3 + (n - 980) * 0.02]),
+        [
+          pathV2('g', line(2, -900, 0, 0), { ref: 'hall' }),
+          pathV2(
+            'g',
+            Array.from({ length: 8_000 }, (_, n): Metres => {
+              const [row, along] = [Math.floor(n / 60), n % 60];
+              return n === 0
+                ? [0, 0]
+                : [2 + (row % 2 === 0 ? along : 59 - along) * 0.03, row * 0.03 - 0.8];
+            }),
+            { ref: 'coil' },
+          ),
+          pathV2('g', [
+            [-900, 0],
+            [-900, bend - 50],
+          ]),
+        ],
+      ),
+    'a hall of 90,000 points, a lift that changes its kind, and 1,300 places above it': (bend) =>
+      mapV2({
+        levels: [
+          levelV2('g', 0, box(-9_950, -100, 9_950, 100)),
+          levelV2('l1', 1, box(-9_950, -100, 9_950, 100)),
+        ],
+        places: [
+          placeV2('front', 'g', 'entrance', 'Front', [-4_500, 1]),
+          ...Array.from({ length: 1_300 }, (_, n) =>
+            placeV2(`p${String(n)}`, 'l1', 'aed', 'P', [4_501 + (n % 400) * 0.1, 1 + n / 8_000]),
+          ),
+        ],
+        paths: [
+          pathV2('g', line(90_000, -4_500, 4_500), { ref: 'hall' }),
+          pathV2('l1', line(2, 4_500, 4_550), { ref: 'up' }),
+        ],
+        connectors: [
+          connectorV2('c', bend === 0 ? 'lift' : 'escalator', [
+            ['g', [4_500, 0]],
+            ['l1', [4_500, 0]],
+          ]),
+        ],
+      }),
+    '200 lifts of 30 floors, and no entrance': (bend) => {
+      const floors = Array.from({ length: 30 }, (_, n) => `l${String(n)}`);
+      return mapV2({
+        levels: floors.map((ref, n) => levelV2(ref, n, box(-50, -50, 2_000, 50))),
+        places: Array.from({ length: 42 }, (_, n) =>
+          placeV2(`p${String(n)}`, floors[n % 30]!, n < 40 ? 'aed' : 'shop', 'P', [n * 8 + 1, 1]),
+        ),
+        paths: floors.flatMap((ref, floor) =>
+          Array.from({ length: 199 }, (_, n) =>
+            pathV2(ref, line(2, n * 8, n * 8 + 8), { ref: `w${String(floor)}-${String(n)}` }),
+          ),
+        ),
+        connectors: Array.from({ length: 200 }, (_, n) =>
+          connectorV2(
+            `c${String(n)}`,
+            n === 0 && bend !== 0 ? 'ramp' : 'lift',
+            floors.map((ref) => [ref, [n * 8, 0]]),
+          ),
+        ),
+      });
+    },
   };
   it.each(Object.entries(SLOW))(
     'ends in time on %s, and finds a way to every place',
     (_, map) => {
       const [one, two] = [checkedForTest(map(0.5)), checkedForTest(map(0))];
       const started = workedMs();
-      const { emergency } = wayfindingPublishReview(one, two, [], NOW);
+      const closures = Array.from({ length: 50 }, (_, n) => ({
+        startsAt: day(n),
+        endsAt: day(100 + n),
+        pathRefs: [`w0-${String(n)}`, `h${String(n)}`],
+        connectorRefs: [],
+      }));
+      const { emergency } = wayfindingPublishReview(one, two, closures, NOW);
       expect(workedMs() - started).toBeLessThan(10_000);
-      expect(emergency.map(({ noWay }) => noWay)).toEqual(Array(20).fill(null));
+      expect(emergency.every(({ noWay }) => noWay === null)).toBe(true);
     },
     WORKED_TEST_TIMEOUT_MS,
   );
@@ -644,7 +717,7 @@ describe('a review that would take too long', () => {
       NOW,
     ).emergency;
     expect(after.map(({ unsure }) => unsure)).toEqual(Array(20).fill('too_large'));
-    expect(after.map(({ noWay }) => noWay)).toEqual([...Array(19).fill(null), 'lost']);
+    expect(after.map(({ noWay }) => noWay)).toEqual([...Array<null>(19).fill(null), 'lost']);
   });
 
   // The whole check in the API's worker may take 20 seconds; the rest of it takes about 3.

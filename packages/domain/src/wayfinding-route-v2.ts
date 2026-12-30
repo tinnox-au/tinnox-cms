@@ -798,6 +798,7 @@ function resolveEnd(
   end: WayfindingEndV2,
   side: 'from' | 'to',
   offMapM: number,
+  doors?: WayfindingDoorsV2,
 ): EndResult {
   const { graph } = rules;
   const none = (reason: WayfindingNoRouteReasonV2) =>
@@ -808,8 +809,9 @@ function resolveEnd(
     if (index === undefined) return none('unknown_place');
     const place = item(graph.places, index);
     if (rules.publicOnly && place.audience === 'hidden') return none('unknown_place');
-    const anchor = placeAnchor(rules, index);
+    const anchor = placeAnchor(rules, index, doors?.paths[index]);
     if (anchor !== null) return anchor;
+    if (doors !== undefined) return none('no_route');
     const nearest = nearestPath(graph, place.level, place.xy, (edge) => pathAdmits(rules, edge));
     return { ...none('no_route'), nearestPathM: nearest?.distance ?? null };
   }
@@ -999,7 +1001,13 @@ export function findWayfindingRouteV2(
 }
 
 /** What `wayfindingWaysFromV2` is asked: `findWayfindingRouteV2`'s question, less its end. */
-export type WayfindingWaysRequestV2 = Omit<WayfindingRouteRequestV2, 'to'>;
+export interface WayfindingWaysRequestV2 extends Omit<WayfindingRouteRequestV2, 'to'> {
+  /**
+   * This graph's `wayfindingDoorsV2`, when many places are asked about: no path is then measured
+   * for one again, and for a place with no path to stand on `nearestPathM` is null.
+   */
+  readonly doors?: WayfindingDoorsV2 | undefined;
+}
 
 /**
  * A way to one end: how long it takes, and the route itself. That is put together only when it
@@ -1028,12 +1036,15 @@ export function wayfindingWaysFromV2(
   graph: WayfindingGraphV2,
   request: WayfindingWaysRequestV2,
 ): (to: WayfindingEndV2) => WayfindingWayV2 | WayfindingNoRouteV2 {
+  if (request.doors !== undefined && request.doors.graph !== graph) {
+    throw new TypeError('the doors are those of another graph');
+  }
   const from = setOut(graph, request);
   if ('kind' in from) return () => from;
   const { rules, start, offMapM } = from;
   const { cost, rides, reached } = search(rules, start, null);
   return (to) => {
-    const end = resolveEnd(rules, to, 'to', offMapM);
+    const end = resolveEnd(rules, to, 'to', offMapM, request.doors);
     if ('kind' in end) return end;
     let best = { seconds: Infinity, rides: 0 };
     let finish: Reached | null = null;
@@ -1071,7 +1082,7 @@ function setOut(
     isFiniteNumber(request.offMapM) && request.offMapM >= 0
       ? Math.min(request.offMapM, WAYFINDING_V2_ROUTING.maxOffMapM)
       : WAYFINDING_V2_ROUTING.offMapM;
-  const start = resolveEnd(rules, request.from, 'from', offMapM);
+  const start = resolveEnd(rules, request.from, 'from', offMapM, request.doors);
   return 'kind' in start ? start : { rules, start, offMapM };
 }
 

@@ -43,7 +43,7 @@ const MOVED_M = 0.02;
  */
 export const WAYFINDING_REVIEW_WORK = {
   ways: 6_000_000,
-  closures: 30_000_000,
+  closures: 20_000_000,
   lines: 30_000_000,
 } as const;
 export type WayfindingReviewWork = { readonly [K in keyof typeof WAYFINDING_REVIEW_WORK]: number };
@@ -375,9 +375,12 @@ const PROFILES = ['walk', 'step_free'] as const;
 type Known = Side & { readonly doors: WayfindingDoorsV2 };
 const isKnown = (side: Side): side is Known => side.doors !== null;
 
-/** What one walk of the network costs of the counted work. */
-const walkCost = ({ graph, doors }: Known): number =>
-  graph.edges.length + graph.places.length + doors.kept;
+/** What following every path and every ride of a lift costs of the counted work. */
+const networkCost = ({ graph }: Known): number =>
+  graph.edges.length + graph.connectors.reduce((sum, { points }) => sum + points.length ** 2, 0);
+/** What one walk of the network to every place costs. */
+const walkCost = (side: Known): number =>
+  networkCost(side) + side.graph.places.length + side.doors.kept;
 
 function emergencyNotices(
   nextMap: CheckedWayfindingMap,
@@ -598,20 +601,20 @@ function waysChanged(
   left: Work,
 ): ReadonlySet<string> | null {
   const changed = new Set<string>();
+  const networks = networkCost(next) + networkCost(before);
   for (const [from, index] of next.places) {
     if (!before.places.has(from)) continue;
     for (const kind of PROFILES) {
       const open = asked.filter((key) => key !== from && !changed.has(key));
       if (open.length === 0) break;
-      // One walk of either map, and a look for the door of each place asked about, among all
-      // paths and then among those beside it.
-      for (const { graph, doors, places } of [next, before]) {
-        left.left -= graph.places.length + graph.edges.length * (1 + open.length / 20);
-        for (const key of open) left.left -= doors.paths[places.get(key) ?? -1]?.length ?? 0;
+      // One walk of either map, and a look at the paths beside each place asked about.
+      left.left -= networks + asked.length;
+      for (const { doors, places } of [next, before]) {
+        for (const key of open) left.left -= 1 + (doors.paths[places.get(key) ?? -1]?.length ?? 0);
       }
       if (left.left < 0) return null;
-      const waysOn = ({ graph }: Side, ref: string) =>
-        wayfindingWaysFromV2(graph, { from: { kind: 'place', ref }, profile: { kind } });
+      const waysOn = ({ graph, doors }: Known, ref: string) =>
+        wayfindingWaysFromV2(graph, { from: { kind: 'place', ref }, profile: { kind }, doors });
       const [ways, had] = [waysOn(next, item(next.graph.places, index).ref), waysOn(before, from)];
       for (const key of open) {
         const to = { kind: 'place', ref: key } as const;
@@ -636,6 +639,10 @@ function sameWay(
 ): boolean {
   if (one.kind === 'none' || two.kind === 'none') return one.kind === two.kind;
   const [now, was] = [one.route(), two.route()];
+  // Every point of both was looked at to put them together, whatever is compared of them.
+  for (const { legs } of [now, was]) {
+    for (const { coordinates } of legs) left.left -= coordinates.length / 2;
+  }
   const levelKey = ({ graph }: Side, leg: WayfindingRouteLegV2) =>
     wayfindingRefKey(item(graph.levels, leg.level.index).ref);
   return (
@@ -644,7 +651,6 @@ function sameWay(
     now.legs.every((leg, n) => {
       const old = item(was.legs, n);
       if (levelKey(next, leg) !== levelKey(before, old)) return false;
-      left.left -= leg.coordinates.length;
       if (sameLine(leg.coordinates, old.coordinates)) return true;
       const [line, had] = [leg.coordinates.map(metres), old.coordinates.map(metres)];
       return liesOn(line, [had], left) && liesOn(had, [line], left);

@@ -39,8 +39,12 @@ const NOTICE: WayfindingEmergencyNotice = {
 };
 /** On a map with no other public place, nothing is counted. */
 const COUNTED = { without: { walk: 0, stepFree: 0, of: 0 } };
-const words = (more: Partial<WayfindingEmergencyNotice>, against?: ComparedWith) =>
-  emergencyWords({ ...NOTICE, ...more }, 'aed', 'room', against);
+const words = (
+  more: Partial<WayfindingEmergencyNotice>,
+  against?: ComparedWith,
+  closures = false,
+) =>
+  emergencyWords({ ...NOTICE, ...more }, 'aed', 'room', { ...(against && { against }), closures });
 
 describe('what is said of an emergency place', () => {
   it('says first that no other of its kind can be reached without steps', () => {
@@ -49,20 +53,20 @@ describe('what is said of an emergency place', () => {
       'If the way is shut only for a time, close it. Do not change the map.',
     ];
     expect(words({ ...COUNTED, noSteps: 'lost', lastOfKind: true, changes: ['way'] })).toEqual([
-      'No defibrillator on this map can be reached without steps any more.',
-      'People who cannot use steps can no longer get there.',
+      'No defibrillator on this map can be reached from an entrance without steps any more.',
+      'People who cannot use steps can no longer get there from an entrance.',
       ...cause,
       'A way to it changes.',
     ]);
     // Visitors never had one of its new kind.
     expect(words({ ...COUNTED, noSteps: 'lost', lastOfKind: true, kind: 'first_aid' })[0]).toBe(
-      'No first aid point on this map can be reached without steps.',
+      'No first aid point on this map can be reached from an entrance without steps.',
     );
     expect(
       words({ ...COUNTED, noSteps: 'never', kind: 'assembly_point', lastOfKind: true }),
     ).toEqual([
-      'No assembly point on this map can be reached without steps.',
-      'People who cannot use steps cannot get there.',
+      'No assembly point on this map can be reached from an entrance without steps.',
+      'People who cannot use steps cannot get there from an entrance.',
       ...cause,
     ]);
   });
@@ -115,12 +119,11 @@ describe('what is said of an emergency place', () => {
     expect(words({ without: { walk: 0, stepFree: 0, of: 3 } })).toEqual([
       'Every other public place has a way to it, also without steps.',
     ]);
-    // Beside a tick that says every way is closed.
-    expect(words({ without: { walk: 0, stepFree: 0, of: 3 }, closed: 'unsure' })).toEqual([
+    // Also of a place that was cut off before, which no other tick names.
+    expect(words({ without: { walk: 0, stepFree: 0, of: 3 } }, 'now', true)).toEqual([
       'When nothing is closed: every other public place has a way to it, also without steps.',
     ]);
-    const closed = [{ profile: 'walk' as const, from: null, until: 1 }];
-    expect(words({ without: { walk: 2, stepFree: 5, of: 40 }, closed })[0]).toMatch(
+    expect(words({ without: { walk: 2, stepFree: 5, of: 40 } }, 'now', true)[0]).toMatch(
       /^When nothing is closed: other public places with no way to it on foot: 2 of 40\./,
     );
   });
@@ -186,6 +189,24 @@ describe('what a publish asks', () => {
     expect([asks.emergency, asks.closed]).toEqual([[], []]);
   });
 
+  it('says from where it judges, and that it leaves out what is closed', () => {
+    const says = (kind: string) => {
+      const next = hallWithPool({ steps: ['west', 'west-b'] }) as unknown as {
+        places: { features: { properties: { kind: string } }[] };
+      };
+      for (const { properties } of next.places.features) {
+        if (properties.kind === 'entrance') properties.kind = kind;
+      }
+      const closure = wayfindingClosure(1, { connectorRefs: [], pathRefs: ['west-b'] });
+      return publishAsks(checkStoredDocument(next).preview, null, [closure], ZONE)
+        .emergency.flatMap(({ says }) => says)
+        .join(' ');
+    };
+    expect(says('entrance')).toContain('cannot get there from an entrance.');
+    expect(says('shop')).not.toContain('entrance');
+    expect(says('entrance')).toContain('When nothing is closed: ');
+  });
+
   it('says which way a way goes, and tells apart walks that would read the same', () => {
     const map = hallWithPool({ stubs: 3 });
     const { paths, connectors } = map as unknown as {
@@ -207,6 +228,56 @@ describe('what a publish asks', () => {
     expect(
       labels.filter((label) => / m long, its middle [\d.]+ m [a-z-]+ of /.test(label)),
     ).toHaveLength(5);
+  });
+
+  it('says where the middle of a walk is by its length', () => {
+    const map = hallWithPool({ stubs: 2 }) as unknown as {
+      paths: { features: { geometry: { coordinates: [number, number][] }; properties: object }[] };
+      connectors: { features: { geometry: { coordinates: [number, number][] } }[] };
+    };
+    const [one, two] = map.paths.features.slice(-2);
+    const middleOf = () =>
+      publishAsks(checkStoredDocument(map).preview, null, [], ZONE)
+        .levels.flatMap(({ walks }) => walks.map(({ label }) => label))
+        .slice(-3, -1);
+    const plain = middleOf();
+    // Points close together at one end change no line, and so not its middle.
+    for (const { geometry } of [one!, two!]) {
+      const [a, b] = [geometry.coordinates[0]!, geometry.coordinates.at(-1)!];
+      geometry.coordinates = [0, 0.05, 0.1, 1].map((n) => [
+        a[0] + (b[0] - a[0]) * n,
+        a[1] + (b[1] - a[1]) * n,
+      ]);
+    }
+    expect(plain[0]).toMatch(/its middle/);
+    expect(middleOf()).toEqual(plain);
+  });
+
+  it('tells apart two lifts that would read the same', () => {
+    const map = hallWithPool({ stubs: 1 }) as unknown as Record<
+      'paths' | 'connectors',
+      { features: { geometry: { coordinates: number[][] }; properties: Record<string, unknown> }[] }
+    >;
+    const upper = map.paths.features.find(({ properties }) => properties['ref'] === 'upper')!;
+    const [lift] = map.connectors.features;
+    const ends = map.paths.features.at(-1)!.geometry.coordinates;
+    map.paths.features.push({
+      ...upper,
+      geometry: { ...upper.geometry, coordinates: ends },
+      properties: { ...upper.properties, ref: 'upper-stub' },
+    });
+    ends.forEach((at, n) =>
+      map.connectors.features.push({
+        ...lift!,
+        geometry: { ...lift!.geometry, coordinates: [at, at] },
+        properties: { ...lift!.properties, ref: `lift-${String(n)}`, name: null },
+      }),
+    );
+    const { connectors } = publishAsks(checkStoredDocument(map).preview, null, [], ZONE);
+    expect(connectors.slice(1).map(({ label }) => label)).toEqual([
+      expect.stringMatching(/^Lift near Pool \(Ground and Level 1\): 21\.7 m south-east of Pool$/),
+      expect.stringMatching(/^Lift near Pool \(Ground and Level 1\): 39\.8 m east of Pool$/),
+    ]);
   });
 
   it('takes what is closed now from the server, whatever the clock of this computer says', () => {

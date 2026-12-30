@@ -344,7 +344,7 @@ Point D. A defibrillator has two ways. One is closed until 9 January. A publish 
 | Somebody who starts inside, at a kiosk or in a shop, can be cut off from an emergency place that the entrance still reaches. A one-way walk or a closure can do that | Both rules judge from the entrances. The line of a named place counts the public places without a way, with closures left out |
 | One tick for a floor can pass over a single wrong walk | Point C |
 | A line can move by up to 2 cm in each publish without a question, 1 m at most over 50 versions | The rounding of a stored position |
-| On a very large map (more than about 600 places in one invented grid) any changed way, however far off, names every emergency place with “We could not check”. The member confirms them all without learning which way changed | Comparing every way there takes too long. Whether people can walk to the place is still worked out, or the publish is refused |
+| On a very large map (more than about 850 places in one invented grid) any changed way, however far off, names every emergency place with “We could not check”. The member confirms them all without learning which way changed | Comparing every way there takes too long. Whether people can walk to the place is still worked out, or the publish is refused |
 | Any client can confirm everything without showing it to anybody, and what only the portal asks can be left out altogether | The server sees references, not a person |
 | Afterwards nobody can show which questions were asked and answered | Answer 5: the record stays as it is |
 | Somebody who is not signed in can make the API read 1.6 MB instead of 256 KB | Ten times a minute for each address |

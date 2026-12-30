@@ -1000,6 +1000,62 @@ describe('findWayfindingRouteV2: properties', () => {
     );
   });
 
+  it('finds the largest group among many places at corners and midway, on walks one way or both', () => {
+    const corner = (n: number): [number, number] => [
+      100 * Math.cos((n * Math.PI) / 3),
+      100 * Math.sin((n * Math.PI) / 3),
+    ];
+    const walks = fc.uniqueArray(
+      fc.record({
+        from: fc.nat({ max: 5 }),
+        to: fc.nat({ max: 5 }),
+        oneway: fc.constantFrom('no' as const, 'all' as const),
+        // Where along it places stand: at an end, or midway, two of them perhaps on one spot.
+        places: fc.array(fc.constantFrom(0, 0.3, 0.6, 1), { maxLength: 3 }),
+      }),
+      {
+        minLength: 3,
+        maxLength: 9,
+        selector: ({ from, to }) => `${String(Math.min(from, to))}-${String(Math.max(from, to))}`,
+      },
+    );
+    let several = 0;
+    fc.assert(
+      fc.property(walks, (drawn) => {
+        const kept = drawn.filter(({ from, to }) => from !== to);
+        const along = ({ from, to }: (typeof kept)[number], at: number): [number, number] => {
+          const [[x, y], [east, north]] = [corner(from), corner(to)];
+          return [x + (east - x) * at, y + (north - y) * at];
+        };
+        fc.pre(kept.some(({ places }) => places.length > 0));
+        const map = mapV2({
+          levels: [levelV2('g', 0, box(-150, -150, 150, 150))],
+          paths: kept.map((walk, n) =>
+            pathV2('g', [along(walk, 0), along(walk, 1)], { ref: `w${n}`, oneway: walk.oneway }),
+          ),
+          places: kept.flatMap((walk, n) =>
+            walk.places.map((at, m) => placeV2(`s${n}-${m}`, 'g', 'shop', 'Shop', along(walk, at))),
+          ),
+        });
+        const graph = buildWayfindingGraphV2(checkedForTest(map));
+        const refs = graph.places.map(({ ref }) => ref);
+        const asked = { profile: { kind: 'walk' as const } };
+        const reach = wayfindingReachV2(graph, { ...asked, from: refs });
+        const groups = refs.map((_, one) =>
+          refs.filter((_ref, other) => reach[one]?.has(other) && reach[other]?.has(one)),
+        );
+        const most = Math.max(0, ...groups.map((group) => group.length));
+        const largest = new Set(groups.flatMap((group) => (group.length === most ? group : [])));
+        const found = wayfindingLargestGroupV2(graph, { ...asked, counts: () => true });
+        expect(new Set(found)).toEqual(largest);
+        expect(found).toHaveLength(largest.size);
+        if (most > 1 && most < refs.length) several += 1;
+      }),
+      { numRuns: 500 },
+    );
+    expect(several).toBeGreaterThan(100);
+  });
+
   it('gives from one walk a way as quick as its own search, or the same reason, to every end', () => {
     fc.assert(
       fc.property(caseArb, (c) => {
@@ -1026,6 +1082,18 @@ describe('findWayfindingRouteV2: properties', () => {
         ];
         for (const from of [start, finish]) {
           const wayTo = wayfindingWaysFromV2(graph, { ...asked, from });
+          // With the doors already found the ways are the same, but for how far the next path is.
+          const known = wayfindingWaysFromV2(graph, {
+            ...asked,
+            from,
+            doors: wayfindingDoorsV2(graph) ?? undefined,
+          });
+          for (const to of ends) {
+            const [way, own] = [known(to), wayTo(to)];
+            if (way.kind === 'route' && own.kind === 'route') {
+              expect(way.route()).toEqual(own.route());
+            } else expect({ ...way, nearestPathM: null }).toEqual({ ...own, nearestPathM: null });
+          }
           for (const to of [...ends, ...ends]) {
             const [way, own] = [wayTo(to), findWayfindingRouteV2(graph, { ...asked, from, to })];
             if (way.kind === 'none' || own.kind === 'none') {

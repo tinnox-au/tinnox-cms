@@ -13,6 +13,7 @@ import type * as Confirms from '../../lib/wayfindingConfirms.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
+import '../../styles/index.css';
 import { PublishMapDialog } from './PublishMapDialog.tsx';
 import {
   hallWithPool,
@@ -163,7 +164,9 @@ describe('emergency places', () => {
     const pool = tick(screen, /^Pool \(Ground\), Defibrillator \(AED\)/);
     await expect
       .element(section(screen))
-      .toMatchTextContent('No defibrillator on this map can be reached without steps any more.');
+      .toMatchTextContent(
+        'No defibrillator on this map can be reached from an entrance without steps any more.',
+      );
     await confirm(screen);
     await held(screen);
     await pool.click();
@@ -227,7 +230,11 @@ it.each([
     );
     serve(hallWithPool(), hallWithPool({ without: ['west-b'] }));
     const screen = await show();
-    await screen.getByTestId(`wayfinding-publish-reopen-${closed[1]!.id}`).click();
+    // A closure to accept is a box as well.
+    const reopen = screen.getByTestId(`wayfinding-publish-reopen-${closed[1]!.id}`);
+    await expect.element(submit(screen)).toHaveAccessibleDescription('3 of 3 boxes not ticked');
+    await reopen.click();
+    await expect.element(submit(screen)).toHaveAccessibleDescription('2 of 3 boxes not ticked');
     await confirm(screen);
     // The way that goes is the longer one, which nobody is sent.
     expect(section(screen).query()).toBeNull();

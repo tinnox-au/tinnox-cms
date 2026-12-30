@@ -13,6 +13,7 @@ import {
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
 import {
+  WAYFINDING_ENTRANCE_KINDS,
   wayfindingMapMetres,
   wayfindingNoticeChanges,
   wayfindingNoticeRefuses,
@@ -86,12 +87,21 @@ const wordOf = (kind: WayfindingPlaceKindV2): string =>
  */
 export type ComparedWith = 'now' | 'last' | 'unread';
 
+/** What the words of an emergency place depend on besides the place itself. */
+interface WordsAbout {
+  readonly against?: ComparedWith;
+  /** From where it is judged who can get there. */
+  readonly from?: string;
+  /** Whether any closure is in force or to come: what is counted leaves them out. */
+  readonly closures?: boolean;
+}
+
 /** What happens to one emergency place, sentence by sentence. `was` and `will`: its use on each map. */
 export function emergencyWords(
-  { kind, changes, unsure, noWay, noSteps, lastOfKind, without, closed }: WayfindingEmergencyNotice,
+  { kind, changes, unsure, noWay, noSteps, lastOfKind, without }: WayfindingEmergencyNotice,
   was: WayfindingPlaceKindV2 | null,
   will: WayfindingPlaceKindV2 | null,
-  against: ComparedWith = 'now',
+  { against = 'now', from = 'from an entrance', closures = false }: WordsAbout = {},
 ): string[] {
   const has = (change: (typeof changes)[number]) => changes.includes(change);
   const lost = noSteps === 'lost';
@@ -100,15 +110,15 @@ export function emergencyWords(
   return [
     ...(noSteps !== null && lastOfKind
       ? [
-          `No ${wordOf(kind)} on this map can be reached without steps${lost && was === kind ? ' any more' : ''}.`,
+          `No ${wordOf(kind)} on this map can be reached ${from} without steps${lost && was === kind ? ' any more' : ''}.`,
         ]
       : []),
     ...(noSteps === null
       ? []
       : [
           lost
-            ? 'People who cannot use steps can no longer get there.'
-            : 'People who cannot use steps cannot get there.',
+            ? `People who cannot use steps can no longer get there ${from}.`
+            : `People who cannot use steps cannot get there ${from}.`,
           'A walk that was drawn again is not free of steps until someone marks it.',
           'If the way is shut only for a time, close it. Do not change the map.',
         ]),
@@ -136,7 +146,7 @@ export function emergencyWords(
     ...(has('moved') ? ['It moves.'] : []),
     ...(has('level') ? ['It changes to another level.'] : []),
     ...(has('way') ? ['A way to it changes.'] : []),
-    ...(noWay === 'before' ? [`Nobody can walk to it from an entrance, as on ${theirMap}.`] : []),
+    ...(noWay === 'before' ? [`Nobody can walk to it ${from}, as on ${theirMap}.`] : []),
     ...(unsure === null
       ? []
       : [
@@ -152,11 +162,10 @@ export function emergencyWords(
     ...(without === null || without.of === 0
       ? []
       : [
-          // Two ticks may stand here for one place: this one leaves out what is closed.
-          (closed.length === 0 ? '' : 'When nothing is closed: ') +
+          (closures ? 'When nothing is closed: ' : '') +
             (without.walk + without.stepFree === 0
-              ? `${closed.length === 0 ? 'Every' : 'every'} other public place has a way to it, also without steps.`
-              : `${closed.length === 0 ? 'Other' : 'other'} public places with no way to it on foot: ${String(without.walk)} of ${String(without.of)}. With no way without steps: ${String(without.stepFree)} of ${String(without.of)}.`),
+              ? `${closures ? 'every' : 'Every'} other public place has a way to it, also without steps.`
+              : `${closures ? 'other' : 'Other'} public places with no way to it on foot: ${String(without.walk)} of ${String(without.of)}. With no way without steps: ${String(without.stepFree)} of ${String(without.of)}.`),
         ]),
   ];
 }
@@ -180,46 +189,42 @@ export function closedOffWords(
 
 type Path = CheckedWayfindingMap['map']['paths']['features'][number];
 
-/**
- * Each of `walks`, all of one level, in words: with the way it goes where that is one way, and
- * where several would read the same, how long each is and where from the place beside it.
- */
-function walkLabels(
-  walks: readonly Path[],
-  names: ReturnType<typeof wayNames>,
-  { pointOf }: ReturnType<typeof wayfindingMapMetres>,
-): string[] {
-  const whole = (path: Path, facts: readonly string[] = []) => {
-    const leads = names.pathLeads(path);
-    const all = [...(leads === 'both ways' ? [] : [leads]), ...facts];
-    return `${names.path(path)}${all.length === 0 ? '' : `: ${all.join(', ')}`}`;
-  };
-  const labels = walks.map((path) => whole(path));
+type Line = readonly Readonly<WayfindingCoordinate>[];
+
+/** Labels, each that another of the list has as well with what `more` says of the way beside it. */
+function toldApart(labels: readonly string[], more: (index: number) => readonly string[]) {
   const said = new Map<string, number>();
   for (const label of labels) said.set(label, (said.get(label) ?? 0) + 1);
-  return walks.map((path, index) => {
-    const label = labels[index] ?? '';
-    if (said.get(label) === 1) return label;
-    const at = path.geometry.coordinates;
-    const line = at.map(pointOf);
-    const long = line.reduce((sum, { eastM, northM }, n) => {
-      const before = line[n - 1];
-      return before === undefined
-        ? 0
-        : sum + Math.hypot(eastM - before.eastM, northM - before.northM);
-    }, 0);
-    // Half way along the middle piece, where the picture has its number.
-    const [a, b] = [at[(at.length >> 1) - 1], at[at.length >> 1]];
-    if (a === undefined || b === undefined) return label;
-    const middle: WayfindingCoordinate = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const beside = names.nearestPlace(path.properties.level, middle);
-    return whole(path, [
-      `${long.toFixed(1)} m long`,
-      ...(beside === null
-        ? []
-        : [`its middle ${awayFrom(pointOf(beside.at), pointOf(middle))} of ${beside.name}`]),
-    ]);
+  return labels.map((label, index) => {
+    const facts = said.get(label) === 1 ? [] : more(index);
+    return facts.length === 0
+      ? label
+      : `${label}${label.includes('): ') ? ',' : ':'} ${facts.join(', ')}`;
   });
+}
+
+/** Where on `level` a point is, from the place nearest to it: "3.2 m north-east of Pool". */
+type Beside = (level: string, at: Readonly<WayfindingCoordinate>) => string | null;
+
+/** How long a walk is, and where half way along it is. */
+function lengthAndMiddle(
+  { geometry, properties: { level } }: Path,
+  { pointOf }: ReturnType<typeof wayfindingMapMetres>,
+  beside: Beside,
+): string[] {
+  const at: Line = geometry.coordinates;
+  const points = at.map(pointOf);
+  const pieces = points.slice(1).map(({ eastM, northM }, n) => {
+    const from = points[n] ?? { eastM, northM };
+    return Math.hypot(eastM - from.eastM, northM - from.northM);
+  });
+  const long = pieces.reduce((sum, piece) => sum + piece, 0);
+  let [n, left] = [0, long / 2];
+  while (n < pieces.length - 1 && left > (pieces[n] ?? 0)) left -= pieces[n++] ?? 0;
+  const [a, b, part] = [at[n], at[n + 1], left / (pieces[n] || 1)];
+  if (a === undefined || b === undefined) return [];
+  const middle = beside(level, [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part]);
+  return [`${long.toFixed(1)} m long`, ...(middle === null ? [] : [`its middle ${middle}`])];
 }
 
 /**
@@ -262,11 +267,23 @@ export function publishAsks(
   const { map } = checked;
   const [names, metres] = [wayNames(map), wayfindingMapMetres(map)];
   const asked = new Set(review.walks);
+  const beside: Beside = (level, at) => {
+    const place = names.nearestPlace(level, at);
+    return place === null
+      ? null
+      : `${awayFrom(metres.pointOf(place.at), metres.pointOf(at))} of ${place.name}`;
+  };
+  const led = (name: string, leads: string) =>
+    `${name}${leads === 'both ways' ? '' : `: ${leads}`}`;
   const levels = names.levels.flatMap(({ ref, name }): ConfirmLevel[] => {
     const paths = map.paths.features.filter(
       ({ properties }, index) => asked.has(index) && properties.level === ref,
     );
-    const labels = walkLabels(paths, names, metres);
+    const labels = toldApart(
+      paths.map((path) => led(names.path(path), names.pathLeads(path))),
+      (index) =>
+        paths.slice(index, index + 1).flatMap((path) => lengthAndMiddle(path, metres, beside)),
+    );
     const walks = paths.map((path, index) => ({
       key: wayKey(path),
       n: index + 1,
@@ -275,18 +292,31 @@ export function publishAsks(
     if (walks.length === 0) return [];
     return [{ ref, name, walks, tick: walks.length > WALKS_TICKED_EACH ? `level:${ref}` : null }];
   });
-  const connectors = review.connectors.flatMap((index) => {
-    const one = map.connectors.features[index];
-    if (one === undefined) return [];
-    const leads = names.connectorLeads(one);
-    const label = `${names.connector(one)}${leads === 'both ways' ? '' : `: ${leads}`}`;
-    return [{ key: wayKey(one), label }];
-  });
+  const risers = review.connectors.flatMap((index) => map.connectors.features[index] ?? []);
+  const riserLabels = toldApart(
+    risers.map((one) => led(names.connector(one), names.connectorLeads(one))),
+    (index) => {
+      const { geometry, properties } = risers[index] ?? {};
+      const [level, at] = [properties?.levels[0], geometry?.coordinates[0]];
+      const where = level === undefined || at === undefined ? null : beside(level, at);
+      return where === null ? [] : [where];
+    },
+  );
+  const connectors = risers.map((one, index) => ({
+    key: wayKey(one),
+    label: riserLabels[index] ?? '',
+  }));
 
   const byRef = (places: PublicPreview['places']) =>
     new Map(places.map((place) => [wayfindingRefKey(place.ref), place]));
   const [nextPlaces, seenPlaces] = [byRef(next.places), byRef(before?.places ?? [])];
   const labelOf = lostPlaceLabeller(next.places, before?.places ?? []);
+  // A map that shows no entrance is judged from the places that reach one another, the most of them.
+  const from = map.places.features.some(({ properties: { kind } }) =>
+    WAYFINDING_ENTRANCE_KINDS.includes(kind),
+  )
+    ? 'from an entrance'
+    : 'from the main part of the map';
   const lines = review.emergency.map((notice) => {
     const ref = wayfindingRefKey(notice.ref);
     const [will, was] = [nextPlaces.get(ref), seenPlaces.get(ref)];
@@ -295,7 +325,11 @@ export function publishAsks(
       ref,
       notice,
       label: `${place === undefined ? notice.name : labelOf(place)}${emergencyMark(notice.kind)}`,
-      says: emergencyWords(notice, was?.kind ?? null, will?.kind ?? null, against),
+      says: emergencyWords(notice, was?.kind ?? null, will?.kind ?? null, {
+        against,
+        from,
+        closures: open.length > 0,
+      }),
     };
   });
   const noWay = lines
