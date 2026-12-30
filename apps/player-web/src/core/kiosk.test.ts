@@ -98,6 +98,12 @@ function rig(
       driver.act(action);
       return self;
     },
+    /** One action by a finger that lands `ms` after what was last, and lifts `held` ms later. */
+    tap: (ms: number, action: WayfindingKioskAction, held = 150) => {
+      nowMs += ms;
+      driver.touch();
+      return self.after(held, action);
+    },
     /** Seconds going by, with every timer that runs. */
     wait: (seconds: number) => {
       for (let n = 0; n < seconds; n += 1) {
@@ -441,6 +447,65 @@ describe('what is closed (CMS-168)', () => {
     // This way is the first the visitor sees of that choice: nothing on it has changed.
     expect(at.drawn.at(-1)).not.toHaveProperty('changed');
     expect(at.said.at(-1)).toBe('some_closed');
+  });
+
+  it.each([true, false])(
+    'shows it when the press can do nothing any more: "Avoid steps", %s',
+    (on) => {
+      const at = onRoute();
+      if (!on) at.act({ kind: 'avoid_steps', on: true });
+      at.glass.finger = true;
+      at.driver.hear(BOTH, 'some_closed');
+      at.glass.finger = false;
+      at.act({ kind: 'avoid_steps', on });
+      expect(last(at)).toMatchObject([{ screen: 'route', route: null }, 'some_closed']);
+    },
+  );
+
+  it('drops a press whose finger landed within 100 ms after the change, however long it was down', () => {
+    for (const [action, screen] of [
+      [{ kind: 'back' }, 'route'],
+      [{ kind: 'done' }, 'rest'],
+    ] as const) {
+      const at = onRoute().wait(5);
+      at.driver.hear(SHORT, 'some_closed');
+      at.tap(KIOSK_ACTION_GAP_MS - 1, action);
+      expect(at.screen).toBe(screen);
+      // The next is taken: on the screen that it is meant for, and in the next session.
+      expect(at.tap(500, action.kind === 'done' ? OPEN : action).screen).toBe('find');
+    }
+    const late = onRoute().wait(5);
+    late.driver.hear(SHORT, 'some_closed');
+    expect(late.tap(KIOSK_ACTION_GAP_MS, { kind: 'back' }).screen).toBe('find');
+  });
+
+  it('forgets such a finger once it has left, before the warning and the next session', () => {
+    const late = () => {
+      const at = onRoute().wait(5);
+      at.driver.hear(SHORT, 'some_closed');
+      at.driver.touch();
+      return at;
+    };
+    // Its press on the warning's own button, of whose finger the drawing tells nothing.
+    const warned = late().wait(60);
+    expect(warned.drawn.at(-1)).toHaveProperty('warning.secondsLeft');
+    warned.after(500, { kind: 'stay' });
+    expect(warned.drawn.at(-1)).toMatchObject({ warning: null });
+    const next = late();
+    next.driver.end();
+    expect(next.after(500, OPEN).screen).toBe('find');
+    // While it is down it is not forgotten.
+    const held = late();
+    held.glass.finger = true;
+    held.wait(2).glass.finger = false;
+    expect(held.after(500, { kind: 'back' }).screen).toBe('route');
+  });
+
+  it('counts from the end of the drawing', () => {
+    const at = rig({ kiosk: twoWays(), drawMs: 150 }).act(OPEN).act(key('C')).act(CAFE).wait(5);
+    at.driver.hear(SHORT, 'some_closed');
+    at.after(1, { kind: 'back' });
+    expect(at.screen).toBe('route');
   });
 
   it('drops a press within 100 ms after the change, except "Done"', () => {

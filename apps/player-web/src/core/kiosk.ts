@@ -45,6 +45,9 @@ export interface KioskDriverDeps {
   readonly touched: () => boolean;
 }
 
+/** What is to be drawn of something heard: what a visitor sees change, or only the rest. */
+type Change = 'seen' | 'unseen' | null;
+
 export class KioskDriver {
   readonly #deps: KioskDriverDeps;
   /** The map round what is closed. */
@@ -57,6 +60,10 @@ export class KioskDriver {
   #stopTicks: (() => void) | null = null;
   #actedAtMs = -Infinity;
   #routedAtMs = -Infinity;
+  /** When something heard last changed what a visitor sees, counted from the end of the drawing. */
+  #changedAtMs = -Infinity;
+  /** The last finger landed right after that: it was aimed at the screen before. */
+  #isLate = false;
   #disposed = false;
 
   constructor(deps: KioskDriverDeps) {
@@ -70,16 +77,21 @@ export class KioskDriver {
     this.#guarded(() => {
       if (this.#deps.held()) return;
       const atMs = this.#deps.clock.now();
+      const isLate = this.#isLate || atMs - this.#changedAtMs < KIOSK_ACTION_GAP_MS;
       const routes = action.kind === 'place' || action.kind === 'avoid_steps';
       // "Done" is never dropped: it means the same on every screen and works nothing out, and a
       // visitor must always be able to clear what they looked for.
-      if (action.kind !== 'done' && atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;
+      if (action.kind !== 'done' && (isLate || atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS))
+        return;
       if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;
       // A new way goes round what is closed from its first moment. Any other press is taken for
       // the screen the visitor saw, and what was heard comes after it.
-      if (routes) this.#take();
+      const change = routes ? this.#take() : null;
+      const before = this.#state;
       try {
         this.#step({ kind: 'act', action, atMs });
+        // The press may do nothing any more: "Avoid steps" goes when no way is left.
+        if (this.#state === before) this.#show(change);
       } finally {
         // Counted from the end of the work: a tap that waited behind a route was meant for the
         // screen before it.
@@ -92,13 +104,15 @@ export class KioskDriver {
   /** A touch that hit no control, from the drawing. */
   touch(): void {
     this.#guarded(() => {
-      this.#step({ kind: 'touch', atMs: this.#deps.clock.now() });
+      const atMs = this.#deps.clock.now();
+      this.#isLate = atMs - this.#changedAtMs < KIOSK_ACTION_GAP_MS;
+      this.#step({ kind: 'touch', atMs });
     });
   }
 
   /**
-   * What is closed now, and what the screen says of it. At rest it shows at once; in a session once
-   * no finger is down, a second after it left at the latest (CMS-168).
+   * What is closed now, and what the screen says of it. At rest it shows at once; in a session with
+   * the next press or tick that finds no finger down, and so within a second of it (CMS-168).
    */
   hear(closed: WayfindingHeardClosures, notice: WayfindingPathsNotice | null): void {
     this.#guarded(() => {
@@ -150,32 +164,37 @@ export class KioskDriver {
   #rest(): void {
     this.#stopTicks?.();
     this.#stopTicks = null;
+    this.#isLate = false;
     this.#state = this.#kiosk.rest;
   }
 
-  /** Takes what was heard, unless a finger is down in a session. True when that is to be drawn. */
-  #take(): boolean {
+  /** Takes what was heard, unless a finger is down in a session. */
+  #take(): Change {
     const heard = this.#heard;
     const before = this.#state;
     const inSession = before !== this.#kiosk.rest;
-    if (heard === null || (inSession && this.#deps.touched())) return false;
+    if (heard === null || (inSession && this.#deps.touched())) return null;
     this.#heard = null;
     const next = this.#kiosk.withClosures(before, heard.closed);
     // What cannot be worked out leaves the ways as they are, and the screen says so.
     const notice = next === null ? 'may_not_know' : heard.notice;
     const other = notice !== this.#notice;
-    if (!other && (next === null || next.kiosk === this.#kiosk)) return false;
+    if (!other && (next === null || next.kiosk === this.#kiosk)) return null;
     this.#notice = notice;
     if (next !== null) {
       this.#kiosk = next.kiosk;
       this.#state = next.state;
     }
-    // A press that was on its way was meant for the screen before. Only a route says the notice.
+    // Only a route says the notice.
     const said = other && this.#kiosk.view(this.#state).screen === 'route';
-    if (this.#state !== before || said) {
-      this.#actedAtMs = this.#deps.clock.now();
-    }
-    return true;
+    return this.#state !== before || said ? 'seen' : 'unseen';
+  }
+
+  /** Draws what `#take` took. A press that is on its way then was meant for the screen before. */
+  #show(change: Change): void {
+    if (change === null) return;
+    this.refresh();
+    if (change === 'seen') this.#changedAtMs = this.#deps.clock.now();
   }
 
   /** The one way in for everything (I9): what is thrown inside is dropped here, unread. */
@@ -183,7 +202,7 @@ export class KioskDriver {
     if (this.#disposed) return;
     try {
       run();
-      if (this.#take()) this.refresh();
+      this.#show(this.#take());
     } catch {
       this.fault();
     }
@@ -200,6 +219,8 @@ export class KioskDriver {
       this.#state = next;
       this.#stopTicks ??= clock.every(TICK_MS, () => {
         this.#guarded(() => {
+          // It pressed nothing, and the drawing tells of no finger on the warning's own buttons.
+          if (!this.#deps.touched()) this.#isLate = false;
           this.#step({ kind: 'tick', atMs: clock.now() });
         });
       });
