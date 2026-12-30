@@ -9753,7 +9753,9 @@
           "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
           "title": "[B27.10] asks for an emergency place that goes on such a map too, also over a withdrawn one"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "2e9b9fae1c45f2c4d3c262b458a1e7768a255128eba12ef89f28a73dc7124251"
     },
     {
       "id": "publish-closed-off-not-asked",

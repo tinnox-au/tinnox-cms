@@ -329,6 +329,12 @@ describe('what a publish asks', () => {
     expect(labels()[0]).toBe(
       'Lift (Level 0 and Level 1): one way, to Level 1, on Level 1 20.0 m west of Library',
     );
+    // A ramp ends elsewhere than it begins: what is said is the point on the floor that is named.
+    const start = lift.geometry.coordinates[0]!;
+    lift.geometry.coordinates = [end, start];
+    other.geometry.coordinates = [start, end];
+    for (const { properties } of map.connectors.features) properties.kind = 'ramp';
+    expect(labels()[0]).toMatch(/, on Level 1 20\.0 m west of Library$/);
   });
 
   it('takes what is closed now from the server, whatever the clock of this computer says', () => {
