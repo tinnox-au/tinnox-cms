@@ -1,0 +1,368 @@
+// When a screen asks what is closed, and what it then says (CMS-168): the loop on scripted time,
+// with the server's answers the test's own (docs/wayfinding-kiosk-closures-design.md 3 and 5.2).
+import type { PlayerClosuresResponse, WayfindingPathsNotice } from '@tinnox/contracts';
+import type { WayfindingHeardClosures } from '@tinnox/domain';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MapClosures } from './closures.ts';
+import { PlayerFault, RevokedError } from './errors.ts';
+import { monotonicClock, sleep } from './timing.ts';
+
+const [MAP, OTHER] = ['map-1', 'map-2'];
+const NOTHING = { paths: [], connectors: [] };
+const HALL = { paths: ['hall'], connectors: [] };
+const LIFT = { paths: [], connectors: ['lift'] };
+
+type Answer = PlayerClosuresResponse | Error;
+const answer = (closed: WayfindingHeardClosures = NOTHING, kept = true, assetId = MAP) =>
+  ({ maps: [{ assetId, kept, ...closed }] }) as PlayerClosuresResponse;
+const fault = (status?: number, retryAfterMs: number | null = null) =>
+  new PlayerFault('network_error', 'no answer', {
+    ...(status === undefined ? {} : { status }),
+    retryAfterMs,
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** The clock of the player's timers, in whole ms: the scripted one starts at a fraction. */
+const ms = () => Math.round(monotonicClock.now());
+
+/** A player whose content holds `maps`, before a server that gives `answers`, the last for ever. */
+function rig(answers: (Answer | (() => Promise<Answer>))[], maps: string[] = [MAP]) {
+  const abort = new AbortController();
+  const start = ms();
+  const seconds = () => (ms() - start) / 1000;
+  /** When each question was asked, in seconds from the start. */
+  const asked: number[] = [];
+  /** What a test may change while the loop runs. */
+  const world = {
+    maps: maps as string[] | null,
+    online: true,
+    random: 0.5,
+    onRevoked: vi.fn<() => void>(),
+  };
+  const closures = new MapClosures({
+    ask: async () => {
+      asked.push(seconds());
+      const next = answers.length > 1 ? answers.shift() : answers[0];
+      const given = typeof next === 'function' ? await next() : next;
+      if (given instanceof Error) throw given;
+      return given!;
+    },
+    maps: () =>
+      world.maps === null ? Promise.reject(new Error('storage')) : Promise.resolve(world.maps),
+    online: () => world.online,
+    clock: {
+      now: ms,
+      every: (gap, run) => {
+        const timer = setInterval(run, gap);
+        return () => {
+          clearInterval(timer);
+        };
+      },
+    },
+    sleep,
+    random: () => world.random,
+    signal: abort.signal,
+    onRevoked: () => {
+      world.onRevoked();
+    },
+  });
+  closures.start();
+  return Object.assign(world, {
+    abort,
+    asked,
+    closures,
+    /** A map drawn on the screen, with what it hears and when. */
+    draw: (assetId = MAP) => {
+      const heard: [number, WayfindingHeardClosures, WayfindingPathsNotice | null][] = [];
+      const leave = closures.watch(assetId, (closed, notice) => {
+        heard.push([seconds(), closed, notice]);
+      });
+      return {
+        heard,
+        leave,
+        /** What it draws now. */
+        get now() {
+          return heard.at(-1)?.slice(1);
+        },
+      };
+    },
+    pass: (s: number) => vi.advanceTimersByTimeAsync(s * 1000),
+  });
+}
+/** An answer that takes `s` seconds. */
+const after = (s: number, given: Answer) => () =>
+  new Promise<Answer>((resolve) => setTimeout(resolve, s * 1000, given));
+
+describe('when a screen asks what is closed', () => {
+  it('asks at the start, then every minute, give or take 20 %', async () => {
+    const at = rig([answer()]);
+    await at.pass(60);
+    expect(at.asked).toEqual([0, 60]);
+    at.random = 0;
+    await at.pass(60);
+    expect(at.asked).toEqual([0, 60, 120]);
+    await at.pass(48);
+    at.random = 1;
+    expect(at.asked.at(-1)).toBe(168);
+    await at.pass(48 + 72);
+    expect(at.asked.slice(4)).toEqual([216, 288]);
+  });
+
+  it('asks nothing while no content holds a map, and at once when some does', async () => {
+    const at = rig([answer()], []);
+    await at.pass(200);
+    expect(at.asked).toEqual([]);
+    at.maps = [MAP];
+    at.closures.wake();
+    await at.pass(0);
+    expect(at.asked).toEqual([200]);
+  });
+
+  it('asks for a map that is still drawn when the new content has none', async () => {
+    const at = rig([answer()], []);
+    const { leave } = at.draw();
+    at.closures.wake();
+    await at.pass(60);
+    expect(at.asked.length).toBeGreaterThan(0);
+    leave();
+    const { length } = at.asked;
+    await at.pass(600);
+    expect(at.asked).toHaveLength(length);
+  });
+
+  it('asks at once when it is woken, but never twice within 5 seconds', async () => {
+    const at = rig([answer()]);
+    await at.pass(30);
+    at.closures.wake();
+    await at.pass(1);
+    at.closures.wake();
+    at.closures.wake();
+    await at.pass(60);
+    expect(at.asked).toEqual([0, 30, 35]);
+  });
+
+  it('asks one question at a time, and again after one during which it was woken', async () => {
+    const at = rig([after(8, answer()), answer()]);
+    await at.pass(1);
+    at.closures.wake();
+    await at.pass(6);
+    expect(at.asked).toEqual([0]);
+    await at.pass(1);
+    expect(at.asked).toEqual([0, 8]);
+    await at.pass(59);
+    expect(at.asked).toEqual([0, 8]);
+  });
+
+  it.each([
+    ['no network', fault()],
+    ['no such route', fault(404)],
+    ['too many questions', fault(429)],
+    ['a fault of the server', fault(500)],
+    ['what cannot be read', new PlayerFault('internal_error', 'unexpected response shape')],
+    ['an answer without the map', answer(NOTHING, true, OTHER)],
+    ['an answer without any map', { maps: [] }],
+  ])('asks again at growing distances after %s, up to a minute', async (_, given) => {
+    const at = rig([given]);
+    await at.pass(5 + 10 + 20 + 40 + 60 + 60);
+    expect(at.asked).toEqual([0, 5, 15, 35, 75, 135, 195]);
+  });
+
+  it('looks again soon when the store cannot say which maps there are', async () => {
+    const at = rig([answer()]);
+    at.maps = null;
+    at.closures.wake();
+    await at.pass(5);
+    at.maps = [MAP];
+    await at.pass(5);
+    expect(at.asked).toEqual([0, 10]);
+  });
+
+  it('counts the distance from the end of a question that failed', async () => {
+    const at = rig([after(10, fault()), after(10, fault()), answer()]);
+    await at.pass(35);
+    expect(at.asked).toEqual([0, 15, 35]);
+    await at.pass(60);
+    expect(at.asked).toEqual([0, 15, 35, 95]);
+  });
+
+  it('begins the distances again when it is woken: the network may have come', async () => {
+    const at = rig([fault()]);
+    await at.pass(200);
+    const before = at.asked.length;
+    at.closures.wake();
+    await at.pass(16);
+    expect(at.asked.slice(before)).toEqual([200, 205, 215]);
+  });
+
+  it('waits as long as the server says', async () => {
+    const at = rig([fault(429, 40_000), answer()]);
+    await at.pass(39);
+    expect(at.asked).toEqual([0]);
+    await at.pass(1);
+    expect(at.asked).toEqual([0, 40]);
+  });
+
+  it('asks nothing more once the screen is revoked, and says so once', async () => {
+    const at = rig([new RevokedError()]);
+    await at.pass(600);
+    expect(at.asked).toEqual([0]);
+    expect(at.onRevoked).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing more after an unpairing, and hears no answer that comes after it', async () => {
+    const at = rig([answer(), after(3, answer(HALL)), new RevokedError()]);
+    const map = at.draw();
+    await at.pass(61);
+    at.abort.abort();
+    await at.pass(30);
+    expect(at.asked).toEqual([0, 60]);
+    expect(map.now).toEqual([NOTHING, null]);
+    // Nor is a revocation told that comes after it.
+    const late = rig([after(3, new RevokedError())]);
+    await late.pass(1);
+    late.abort.abort();
+    await late.pass(600);
+    expect(late.asked).toEqual([0]);
+    expect(late.onRevoked).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a map on the screen hears', () => {
+  it('may not know before the first answer, and what is closed after it', async () => {
+    const at = rig([after(2, answer(HALL)), answer()]);
+    const map = at.draw();
+    expect(map.now).toEqual([NOTHING, 'may_not_know']);
+    await at.pass(3);
+    expect(map.now).toEqual([HALL, 'some_closed']);
+    // One that is drawn later begins with it.
+    expect(at.draw().heard).toEqual([[3, HALL, 'some_closed']]);
+    await at.pass(60);
+    expect(map.now).toEqual([NOTHING, null]);
+    expect(map.heard).toHaveLength(3);
+  });
+
+  it('says that some is closed for a lift too', async () => {
+    const at = rig([answer(LIFT)]);
+    const map = at.draw();
+    await at.pass(1);
+    expect(map.now).toEqual([LIFT, 'some_closed']);
+  });
+
+  it('gives each version of a map its own answer', async () => {
+    const both = { maps: [...answer(HALL).maps, ...answer(LIFT, false, OTHER).maps] };
+    const at = rig([both], [MAP, OTHER]);
+    const [one, two, none] = [at.draw(MAP), at.draw(OTHER), at.draw('map-3')];
+    await at.pass(1);
+    expect(one.now).toEqual([HALL, 'some_closed']);
+    expect(two.now).toEqual([LIFT, 'may_not_know']);
+    expect(none.now).toEqual([NOTHING, 'may_not_know']);
+  });
+
+  it('may not know once the answer is over 2 minutes old, and keeps what was closed', async () => {
+    const at = rig([answer(HALL), fault()]);
+    const map = at.draw();
+    await at.pass(120);
+    expect(map.now).toEqual([HALL, 'some_closed']);
+    await at.pass(1);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+    await at.pass(3600);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+    expect(map.heard).toHaveLength(3);
+  });
+
+  it('counts the 2 minutes from the question, not from its answer', async () => {
+    const at = rig([after(9, answer(HALL)), fault()]);
+    const map = at.draw();
+    await at.pass(121);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+  });
+
+  it.each([-1, 1])(
+    'counts them on a timer that the device’s clock cannot move: %s day',
+    async (days) => {
+      const at = rig([answer(HALL), fault()]);
+      const map = at.draw();
+      await at.pass(60);
+      vi.setSystemTime(Date.now() + days * 86_400_000);
+      await at.pass(60);
+      expect(map.now).toEqual([HALL, 'some_closed']);
+      await at.pass(1);
+      expect(map.now).toEqual([HALL, 'may_not_know']);
+    },
+  );
+
+  it('may not know within a second of the network going, and knows again when it is back', async () => {
+    const at = rig([answer(HALL)]);
+    const map = at.draw();
+    await at.pass(10);
+    at.online = false;
+    await at.pass(1);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+    at.online = true;
+    await at.pass(1);
+    expect(map.now).toEqual([HALL, 'some_closed']);
+  });
+
+  it('may not know once the map is no longer kept, though 2 minutes have not passed', async () => {
+    const at = rig([answer(HALL), answer(HALL, false)]);
+    const map = at.draw();
+    await at.pass(61);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+  });
+
+  it('goes by the last answer that held the map when a later one does not', async () => {
+    const at = rig([answer(HALL), { maps: [] }]);
+    const map = at.draw();
+    await at.pass(120);
+    expect(map.now).toEqual([HALL, 'some_closed']);
+    await at.pass(1);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+    // Also for what plays without being drawn at that moment.
+    map.leave();
+    await at.pass(600);
+    expect(at.draw().now).toEqual([HALL, 'may_not_know']);
+  });
+
+  it('forgets a map that nothing holds any more', async () => {
+    const at = rig([answer(HALL), { maps: [] }], [MAP]);
+    await at.pass(1);
+    at.maps = [OTHER];
+    await at.pass(60);
+    expect(at.draw().now).toEqual([NOTHING, 'may_not_know']);
+  });
+
+  it('hears no two changes within a second, however fast the network comes and goes', async () => {
+    const at = rig([answer(HALL), answer(LIFT)]);
+    const map = at.draw();
+    for (let n = 0; n < 1000; n += 1) {
+      await at.pass(0.07);
+      at.online = n % 3 !== 0;
+      at.closures.wake();
+    }
+    const times = map.heard.map(([s]) => s);
+    expect(times.length).toBeGreaterThan(20);
+    for (const [n, s] of times.entries()) {
+      if (n > 0) expect(s - times[n - 1]!).toBeGreaterThanOrEqual(0.999);
+    }
+  });
+
+  it('is told nothing once it has gone, and leaves no timer', async () => {
+    const at = rig([answer(HALL)]);
+    await at.pass(1);
+    const timers = vi.getTimerCount();
+    const map = at.draw();
+    map.leave();
+    expect(vi.getTimerCount()).toBe(timers);
+    at.online = false;
+    await at.pass(5);
+    expect(map.heard).toHaveLength(1);
+  });
+});

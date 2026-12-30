@@ -621,6 +621,16 @@ describe('what is closed (CMS-168)', () => {
     expect(at.faults).toEqual([]);
   });
 
+  it('says that the screen may not know when a name is not on this map, and closes the others', () => {
+    const at = onRoute();
+    const { paths, connectors } = SHORT;
+    at.driver.hear({ paths: [...paths, 'gone'], connectors }, 'some_closed');
+    expect(at.said.at(-1)).toBe('may_not_know');
+    expect(at.drawn.at(-1)).toMatchObject({ changed: true });
+    at.driver.hear(SHORT, 'some_closed');
+    expect(at.said.at(-1)).toBe('some_closed');
+  });
+
   it('is heard while a message holds the sessions, and not once the map has gone', () => {
     const at = onRoute();
     at.sessions.hold();

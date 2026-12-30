@@ -196,6 +196,8 @@ export interface WayfindingKiosk {
     state: WayfindingKioskState,
     closed: WayfindingHeardClosures,
   ): { readonly kiosk: WayfindingKiosk; readonly state: WayfindingKioskState } | null;
+  /** Whether it names something this map does not have, of lists that `withClosures` could use. */
+  lacks(closed: WayfindingHeardClosures): boolean;
 }
 
 export type WayfindingKioskResult =
@@ -825,6 +827,9 @@ function kioskOf(
           return null;
         }
       },
+      lacks: ({ paths, connectors }) =>
+        [...paths].some((ref) => graph.edgeIndex(ref) === undefined) ||
+        [...connectors].some((ref) => graph.connectorIndex(ref) === undefined),
     };
     return kiosk;
   };
