@@ -927,13 +927,12 @@ from: CMS-156
 from: CMS-155
 
 **Notes**
-- 30 Dec: The design is in pull request 446, checked by three independent agents and corrected. It waits for Michael's answers to its questions; nothing is built before that.
-- 30 Dec: 30 Dec: Michael accepted all eight recommendations ('Accept all'): Q1 to Q4 and Q7 to Q9 of the design in 446, and measuring on the bench Pi. The build starts: steps 0 to 8, one pull request each.
-- 30 Dec: 30 Dec: step 1 (the server's answer) is in review as pull request 450; the route search of step 2 is being corrected after its review.
-- 30 Dec: Michael accepted the limit of step 1 ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. Review by 30 March 2027. Step 1 (pull request 450) is merged.
-- 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.', because the first words can be untrue once a path has opened again.
-- 30 Dec: Step 2, the route search round closures (pull request 451), is merged after three reviews and two rounds of corrections. Step 4 (pull request 452) is being corrected; step 3 comes next.
-- 30 Dec: Correction: step 2 (pull request 451) is not merged yet; the note before this one was too early. It is checked, and waits for its automatic checks on the newest version.
+- 30 Dec: Michael accepted all eight recommendations of the design (pull request 446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
+- 30 Dec: Step 0, the speed test on the bench Pi, is done: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
+- 30 Dec: Step 1, the server's answer (450), is merged. Michael accepted its limit ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
+- 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
+- 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
+- 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
 
 ### CMS-169
 
