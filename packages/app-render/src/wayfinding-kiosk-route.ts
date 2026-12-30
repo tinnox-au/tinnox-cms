@@ -328,8 +328,7 @@ function fitSteps(
   const asked = found.stepsPage.page;
   const known = cuts.get(found.line);
   const told = notice !== null || (asked > 0 && known?.told === true);
-  const before = told ? (known?.pages.slice(0, asked) ?? []) : [];
-  const read = new Map(before.flat().map(({ key, from, lines }) => [key, from + lines]));
+  let before: readonly (readonly PagePart[])[] = [];
 
   /** What is said in front of the first step and behind the last. */
   let front = closedOf(route);
@@ -364,11 +363,18 @@ function fitSteps(
     });
     for (const parts of behind) add(JSON.stringify(parts), parts);
     steps.replaceChildren(...items.values());
-    left = [...items].flatMap(([key, el]) => {
-      const from = read.get(key) ?? 0;
-      const lines = Math.max(1, Math.round(el.offsetHeight / line)) - from;
-      return lines > 0 ? [{ key, from, lines }] : [];
-    });
+    // With all of it read, the last page that still says something is cut again for the room there
+    // is now: what it was cut for may have gone, and the room it had.
+    for (let kept = told ? asked : 0; ; kept -= 1) {
+      before = known?.pages.slice(0, kept) ?? [];
+      const read = new Map(before.flat().map(({ key, from, lines }) => [key, from + lines]));
+      left = [...items].flatMap(([key, el]) => {
+        const from = read.get(key) ?? 0;
+        const lines = Math.max(1, Math.round(el.offsetHeight / line)) - from;
+        return lines > 0 ? [{ key, from, lines }] : [];
+      });
+      if (left.length > 0 || kept <= 0) break;
+    }
     paging.remove();
     if (cutUp().length > 1) steps.before(paging);
     return cutUp();
@@ -376,13 +382,14 @@ function fitSteps(
 
   let pages = cut();
   const isStep = ({ key }: PagePart): boolean => !Number.isNaN(Number(key));
+  const isShown = ({ key }: PagePart): boolean => items.has(key);
   /**
    * The page that shows has few lines of steps; or, on a way to an emergency place, not all that
    * is new and the step after it.
    */
   const isShort = (): boolean => {
-    if (pages.length < 2) return false;
-    if (steps.clientHeight < LEAST_LINES * line) return true;
+    // A page has a line at least, also where there is no room for one.
+    if (steps.clientHeight < (pages.length < 2 ? 1 : LEAST_LINES) * line) return true;
     if (emergencyPlace(route.map, route.to.ref) === undefined) return false;
     const next = left.findIndex(isStep);
     const last = left[next];
@@ -442,7 +449,8 @@ function fitSteps(
     const { previous, next } = found.stepsPage;
     paging.replaceWith(
       ui.pagingRow(
-        previous === null || page === 0
+        // Not back to pages whose sentences have all gone: they would show this one again.
+        previous === null || !pages.slice(0, page).some((each) => each.some(isShown))
           ? null
           : control('steps-previous', previous, { flex: 'none' }, ['Previous steps']),
         '',

@@ -217,6 +217,7 @@ function drawScreen(
     }
   }
 
+  let said: WayfindingPathsNotice | null = null;
   /** Where the map was last drawn: a directory that changes is no reason to draw it again. */
   let mapAt = '';
 
@@ -224,7 +225,8 @@ function drawScreen(
     directory.stop();
     let layout = screenLayout(width, height);
     place(layout);
-    const giving = givingLayout(width, height, directory.measure(layout.u));
+    const line = said === null ? 0 : paths.offsetHeight + layout.u;
+    const giving = givingLayout(width, height, directory.measure(layout.u), line);
     if (giving !== null) {
       layout = giving;
       place(layout);
@@ -253,6 +255,7 @@ function drawScreen(
       drawn = false;
       stop();
       cannotShow(root);
+      resolveReady();
     }
     return true;
   }
@@ -268,11 +271,10 @@ function drawScreen(
   }
 
   let listed = view;
-  let said: WayfindingPathsNotice | null = null;
   function update(next: WayfindingScreenView, notice: WayfindingPathsNotice | null = null): void {
     if (disposed || (next === listed && notice === said)) return;
     [listed, said] = [next, notice];
-    layOut(() => {
+    const isLaidOut = layOut(() => {
       directory.stop();
       const fresh = directoryList(next, env.reducedMotion);
       directory.list.replaceWith(fresh.list);
@@ -284,6 +286,10 @@ function drawScreen(
         heading.after(paths);
       }
     });
+    if (isLaidOut) return;
+    // Told of the size again once there is one, also when it is the one from before.
+    observer.unobserve(root);
+    observer.observe(root);
   }
 
   return {

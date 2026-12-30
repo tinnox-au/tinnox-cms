@@ -78,13 +78,14 @@ afterEach(() => {
   }
 });
 
-async function mount(view: WayfindingScreenView, width = 1920, height = 1080) {
+async function mount(view: WayfindingScreenView, width = 1920, height = 1080, font?: string) {
   const host = document.createElement('div');
   host.style.setProperty('position', 'relative');
   host.style.setProperty('width', `${String(width)}px`);
   host.style.setProperty('height', `${String(height)}px`);
   document.body.append(host);
   const drawn = renderWayfinding({ ok: true, view }, { reducedMotion: true });
+  if (font !== undefined) drawn.element.style.setProperty('font-family', font);
   host.append(drawn.element);
   mounted.push({ drawn, host });
   await drawn.ready;
@@ -160,6 +161,56 @@ describe('the line about closed paths', () => {
   });
 });
 
+describe('the line about closed paths, in a box about as wide as it is high', () => {
+  /** What stands below the list of the first page, or below the box: '' where all of it is seen. */
+  const cutOff = (all: (id: string) => HTMLElement[]): string => {
+    const list = all('row')[0]?.closest('[data-wayfinding="directory"] > *');
+    const foot = Math.min(box(list).bottom, box(all('directory')[0]).bottom) + 1;
+    const rows = [...all('row'), ...all('emergency-rest'), ...all('paths')];
+    return rows
+      .filter((el) => box(el).bottom > foot)
+      .map((el) => el.textContent)
+      .join(' | ');
+  };
+  const LONG = 'Wentworth and Mortimer Homewares';
+  // The tallest row there is: an emergency place with no step-free way, and how many more there are.
+  const views: Record<string, WayfindingScreenView> = {
+    'one emergency place': viewOf([AED_BY_STEPS, ...SHOPS], { code: 'x' }),
+    'more emergency places than are listed': viewOf([AED_BY_STEPS, ...SHOPS], {
+      code: 'x',
+      emergencyNotListed: 4,
+    }),
+    'more places than are listed': viewOf([{ ...AED_BY_STEPS, name: LONG }, ...SHOPS], {
+      code: 'x',
+      directoryNotListed: 30,
+    }),
+  };
+  it.each([600, 1080, 2160])(
+    'cuts nothing that is whole without it, %i px high',
+    async (height) => {
+      let whole = 0;
+      for (const font of ['Arial', 'Verdana']) {
+        for (const part of [0.9, 0.97, 1, 1.03, 1.06, 1.1, 1.14]) {
+          for (const [name, view] of Object.entries(views)) {
+            const { drawn, host, all } = await mount(view, Math.round(part * height), height, font);
+            if (cutOff(all) === '') {
+              whole += 1;
+              for (const notice of NOTICES) {
+                drawn.update(view, notice);
+                expect(cutOff(all), `${font}, ${String(part)}, ${name}, ${notice}`).toBe('');
+              }
+            }
+            drawn.dispose();
+            host.remove();
+          }
+        }
+      }
+      // Most are whole without it, or this would hold nothing.
+      expect(whole).toBeGreaterThan(30);
+    },
+  );
+});
+
 describe('a directory that changes on the glass', () => {
   const nowBySteps = viewOf([row(1, { walkMinutes: 9, stepFreeMinutes: null }), row(2)]);
 
@@ -214,6 +265,14 @@ describe('a directory that changes on the glass', () => {
     expect(all('time')[0]?.textContent).toBe('9 min');
   });
 
+  it('keeps its rows when it changes while its box is hidden for a moment', async () => {
+    const { drawn, host, all } = await mount(viewOf([row(1), row(2)]));
+    host.hidden = true;
+    drawn.update(nowBySteps, 'some_closed');
+    host.hidden = false;
+    await expect.poll(() => all('time').map((el) => el.textContent)).toEqual(['9 min', '2 min']);
+  });
+
   it('is left alone once disposed, and where the map cannot be shown', async () => {
     const { drawn, written } = await mount(viewOf(SHOPS));
     drawn.dispose();
@@ -231,5 +290,16 @@ describe('a directory that changes on the glass', () => {
     drawn.update(bad, 'some_closed');
     expect(host.textContent).toBe('This map cannot be shown.');
     expect(drawn.drawn).toBe(false);
+  });
+
+  it('is ready after a fault too, when the player says what is closed before the first drawing', async () => {
+    const bad = { ...viewOf(SHOPS), directory: [null as unknown as WayfindingDirectoryRow] };
+    const drawn = renderWayfinding({ ok: true, view: viewOf(SHOPS) }, { reducedMotion: true });
+    const { host } = await mount(viewOf(SHOPS));
+    host.replaceChildren(drawn.element);
+    drawn.update(bad, 'may_not_know');
+    await drawn.ready;
+    expect(drawn.drawn).toBe(false);
+    drawn.dispose();
   });
 });
