@@ -91,6 +91,7 @@ Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`
 - Each map on the glass is told of a change at most once a second. So the half second without presses (section 6) ends however often answers and the network change, and the line changes by itself when an answer gets too old.
 - The age of an answer is counted from just before its question.
 - A map without touch keeps what it last became, so its next turn in a playlist works nothing out again.
+- A kept map without touch now holds its whole network of paths, as a kiosk always did. Measured on a Mac: 0.6 MB for the invented centre, 4 MB for a map of 2,000 paths, 35 MB for one of 19,000. Up to eight maps are kept, so eight of the largest would hold about 280 MB. This was not measured on a device.
 
 ## 4. Security
 
