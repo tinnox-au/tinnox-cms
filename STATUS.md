@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 263
+next_id: 264
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -61,6 +61,7 @@ None.
 | CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
+| CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
 
 ## To do
 
@@ -1529,3 +1530,6 @@ from: CMS-195
 - 30 Dec: 2: undo or remove pressed while a lost save is checked leaves the old version shown as Saved (new with 435). 3: 'Visitors could already see the room' is said of a room no visitor has seen.
 - 30 Dec: 4: removing or hiding one of two kiosks makes links and codes with no start, or an unknown one, begin at the kiosk left; nothing says so. 5 (older): 'can no longer be reached' is said falsely on maps with separate paths.
 - 30 Dec: Small: two places of one name are not told apart in a removal; hiding the last place of a category is not said. The files are in use by CMS-217 part 2: fix after it, or together with it.
+
+### CMS-263
+from: CMS-168
