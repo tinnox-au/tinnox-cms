@@ -1830,7 +1830,7 @@ IMDF asks for a venue's category and address, which a map does not hold, so the 
 
 ### 14.44 Phase 5, step 5.6: a map's places from a spreadsheet (2026-12-23)
 
-**Built** (Opus 5.6, to the directing session's brief). No migration, grant, residual, allow-list entry, `// shortcut:`, route or dependency: the CSV reader is our own. It stands on step 5.1's edits (`applyWayfindingPlaceEdits`) and on its `versionsSeen` check of the import route.
+**Built** (Opus 5.6, to the directing session's brief). No migration, grant, residual, allow-list entry, `// shortcut:`, route or dependency: the CSV reader is our own. It stands on step 5.1's edits (`applyWayfindingPlaceEdits`) and on its `versionsSeen` check of the import route. Since 30 December 2026 a list can also add hidden places (14.76); what this section says of places that are there still holds.
 
 - **The reader** (`readWayfindingPlaceList`, `packages/domain/src/wayfinding-place-list.ts`). Text into rows, or one plain refusal with the row's number. Commas, semicolons or tabs, whichever makes the header row name the most columns; quoted cells with quotes and line breaks in them; a byte order mark; CRLF, LF or CR. The columns are found by name, in any order. The cells themselves are read by `parseDelimitedText` (`delimited-text.ts`), moved out of the Directory app's `parseTable`, which now calls it: one tokenizer, not two. A quotation mark that is not closed in its own cell, so that later rows run into it, refuses the text with the row's number, here and in the Directory app's paste and import, which until now lost those rows without a word.
 - **The match** (`matchWayfindingPlaceList`). One answer for each row: it changes a place, says nothing new, fits no one place, or is refused.
@@ -1862,9 +1862,9 @@ A use is one of the format's place kinds by its own name ("accessible toilet"), 
 
 **Choices the plan left open** (Michael may overrule each):
 
-1. A list changes the name and the use, and nothing else. A differing room code, level or building is said beside the row and not taken: the code and the level are what a row is found by, so a wrong cell there would otherwise move or rename the wrong room.
+1. Of a place that is there, a list changes the name and the use, and nothing else. A differing room code, level or building is said beside the row and not taken: the code and the level are what a row is found by, so a wrong cell there would otherwise move or rename the wrong room.
 2. A row with a reference is matched by it alone. A reference the map does not have is "not matched"; the row's room code is not tried instead.
-3. By code, the row's building and level must fit exactly one level of the map, by name, short name or reference. A row with no reference and no code is never matched by its name.
+3. By code, the row's building and level must fit exactly one level of the map, by name, short name or reference. A row with no reference and no code is never matched by its name; with coordinates it can add a place (14.76).
 4. Two rows for one place are both refused, however each found it, also when the name of one cannot be used. A row that could not be read at all (choice 6, or a cell that is too long) does not count: its cells may be another row's.
 5. A blank cell changes nothing. A use the map does not know leaves the use as it is, with a note, and the row's name is still taken.
 6. A row with more cells than the header is refused: a comma without quotation marks has moved its cells. A quotation mark that is not closed in its own cell refuses the whole file, with its row; `"A" Block` and `"A, B" Block` on one line are plain text.
@@ -2557,7 +2557,7 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 | Two members at once | As in 14.43: the save is refused, and the new place goes along to the newest version. When that version has no such level, the editor says so |
 | An answer that is lost | The newest version is read: when it holds the reference with the same values, the place is saved and is not added again, and a change of it from then on is an ordinary edit. When it holds the reference with other values, the editor refuses the add and says so |
 
-**Left.** Adding places by a list, rooms and paths. (Removing a place was built on 29 December 2026; 14.74.) The category of a place that is saved cannot be changed here, as before. When the answer to a save is lost and the new place is changed again before the saved version is read, the two differ: the editor refuses the add, and the member must undo it and make that change anew on the saved place. **Open, for Michael:** the kind of a place that is already in the map can still be changed to a defibrillator, first aid or an assembly point (step 5.1), so a place can be added as a room, saved, and changed to one after that. Nothing refuses that; both looks before it reaches visitors say it. "Before you save" names every place the draft changes that is of an emergency kind, with the kind, hidden or not. The publish dialog gives the kind of every such place in its lists of places that become public, get another name, code or level, or move, and in the list of every place; one visitors see that changes its use is named with both uses, as before.
+**Left.** Adding rooms and paths. (Removing a place was built on 29 December 2026, 14.74; adding places by a list on 30 December 2026, 14.76.) The category of a place that is saved cannot be changed here, as before. When the answer to a save is lost and the new place is changed again before the saved version is read, the two differ: the editor refuses the add, and the member must undo it and make that change anew on the saved place. **Open, for Michael:** the kind of a place that is already in the map can still be changed to a defibrillator, first aid or an assembly point (step 5.1), so a place can be added as a room, saved, and changed to one after that. Nothing refuses that; both looks before it reaches visitors say it. "Before you save" names every place the draft changes that is of an emergency kind, with the kind, hidden or not. The publish dialog gives the kind of every such place in its lists of places that become public, get another name, code or level, or move, and in the list of every place; one visitors see that changes its use is named with both uses, as before.
 
 **Tests.** The edit and its refusals (contract and domain), the page's logic, and the editor as a member uses it, by click, tap and keyboard, with two accessibility scans. The journey `tests/e2e/27` adds a place, publishes it, finds it by search on the phone page and gets a route to it. The tap that adds a place, the finger that moves one and the swipe that scrolls the page are real touches of the test browser, not events the test makes up. Not verified: a screen reader, and a finger on a real phone.
 
@@ -2828,7 +2828,7 @@ In "Edit places", "Remove this place" takes a place out of the next version. Hid
 
 **Limits.** The publish dialog cannot name the room of a removed place: the place is no longer in the map, so only the editor says it. In a list downloaded earlier, a removed place is "not matched", and a list cannot remove places (14.44). Tried with invented maps in a browser. A real screen, a printed code and a screen reader were not tried.
 
-**Left.** Adding places by a list, part 2 of the card.
+**Left.** Nothing of the card: adding places by a list, its part 2, is 14.76.
 
 ### 14.75 What the review of several stops found on the phone page (CMS-261, 30 December 2026)
 
@@ -2847,3 +2847,21 @@ Michael, 30 December: fix the findings of the independent review of 14.72. The r
 - **Back from no route.** When a change of the way of travelling brings a route back, its first step is chosen and its level shown. A fix that brings the same route back leaves the map where it is.
 
 **Limits.** The page cannot know that a visitor stands at a stop: as before, Next stop can be pressed early. With GPS as the start it is now also offered when the first position is far from every path, and when a position cannot be used now although an earlier good one gave no route to the stop, as it was indoors before. Nothing moves without a press. The map's zoom is not changed when a route comes back, only its level. A double tap was tried with a mouse and with events like an iPhone's, not on a real phone; a screen reader was not tried.
+
+### 14.76 Adding places from a list (CMS-217, part 2, 30 December 2026)
+
+"Update from a list" (14.44) can also add places. No change to the API, the map format or the permissions, and a download stays the same, byte for byte.
+
+**Which rows add a place.** The list has two more columns: Latitude (or lat) and Longitude (or lon, lng, long), in decimal degrees with a dot. A row whose Reference is filled is only ever about that place. With Reference blank, the room code is looked up first, on the one level the row names; a code that is ambiguous or may have been shortened leaves the row out. A row that then fits no place adds one when it has a name, a known use, both coordinates and one certain level. The room code is optional. A list never moves a place: for a place that is there, the coordinates are ignored and the row says so.
+
+**What it checks.**
+
+- The position must be inside the level's outline, by the rule of adding by hand (14.65). Nothing is moved. The distance to a path is checked at Save, and a refusal names the row.
+- A defibrillator, first aid or an assembly point cannot be added, in the words used for adding by hand.
+- A new place is "already on the map" when a place of the same name (capitals and spaces do not count) on its level is within 1 m, by the name on the map or by the one the same list gives.
+- New rows that match each other that way are all left out. So are new rows with one room code on one level, also when one of them is refused for another reason.
+- Coordinates with fewer than five decimals get a note that the position may be 10 m off or more.
+
+**What the member sees.** New places have a view of their own, "New places", with their level, use and coordinates, each one hidden. Rows can be taken out one by one, and the ticked rows are saved together in one draft or not at all. Every new place is hidden and gets a random reference. The summary names each ticked row that makes a place that is there a defibrillator, first aid or an assembly point, or stops it being one, and the window then opens on Changes. A list may still do that, as before; the editor's own rules are in 14.43.
+
+**Limits.** A list cannot show, hide, remove or move a place, set categories or opening hours, or draw rooms or paths. The limits of 14.44 stay. A room code that a spreadsheet turned into a date is not recognised, so such a row can add a second, hidden place. Tried with invented lists in a browser, not with files saved by a real Excel, Numbers or Google Sheets, and not with a screen reader.

@@ -1,6 +1,10 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { WayfindingMapV2Schema } from '@tinnox/contracts';
+import {
+  isWayfindingEmergencyKind,
+  WayfindingMapV2Schema,
+  WayfindingPlaceEditSchema,
+} from '@tinnox/contracts';
 import { parseDelimitedText, type CellSeparator, type DelimitedText } from './delimited-text.ts';
 import {
   matchWayfindingPlaceList,
@@ -209,5 +213,72 @@ describe('a place list from a stranger', () => {
     const list = readWayfindingPlaceList(text);
     if (list.ok) matchWayfindingPlaceList(wayfindingV2Fixture(), list.rows);
     expect(performance.now() - started).toBeLessThan(5_000);
+  });
+});
+
+describe('coordinate columns in a place list', () => {
+  it('never throws on unfamiliar coordinates, delimiters or broken text', () => {
+    const map = wayfindingV2Fixture();
+    fc.assert(
+      fc.property(hostileText, hostileText, separatorArb, (lat, lon, by) => {
+        const header = ['Level', 'Name', 'Use', 'Latitude', 'Long'].join(by);
+        const row = ['L1', 'Studio', 'Room', lat, lon].join(by);
+        const list = readWayfindingPlaceList(`${header}\n${row}`);
+        if (list.ok) {
+          const result = matchWayfindingPlaceList(map, list.rows);
+          expect(result.map(({ row }) => row)).toEqual(list.rows.map(({ row }) => row));
+        } else expect(list.message).toMatch(/\.$/u);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it('only changes names or uses, and every addition is a valid hidden, non-emergency place', () => {
+    const map = wayfindingV2Fixture();
+    const cell = fc.string({ unit: 'binary', maxLength: 20 });
+    const line = fc
+      .tuple(
+        fc.constantFrom('', '', 'plant-room', 'reception', 'unknown'),
+        fc.constantFrom('GF', 'L1'),
+        fc.constantFrom('', '1.01', 'B-5'),
+        fc.oneof(cell, fc.constant('Lab')),
+        fc.oneof(
+          cell,
+          fc.constantFrom('room', 'office', 'defibrillator', 'first aid', 'assembly area'),
+        ),
+        fc.constantFrom('public', 'hidden', 'remove'),
+      )
+      .map((cells) =>
+        [...cells, '-30.00001', '135.00010'].map((c) => `"${c.replaceAll('"', '""')}"`).join(','),
+      );
+    fc.assert(
+      fc.property(fc.array(line, { maxLength: 15 }), (rows) => {
+        const list = readWayfindingPlaceList(
+          [
+            'Reference,Level,Code,Name,Use,Audience,Latitude,Longitude',
+            ...rows,
+            ',L1,,Certain addition,shop,public,-30.00001,135.00032',
+          ].join('\n'),
+        );
+        if (!list.ok) throw new Error('a quoted list must read');
+        const matches = matchWayfindingPlaceList(map, list.rows);
+        expect(matches.at(-1)?.outcome).toBe('add');
+        for (const match of matches) {
+          if (match.outcome === 'add') {
+            expect(match.to.audience).toBe('hidden');
+            expect(isWayfindingEmergencyKind(match.to.kind)).toBe(false);
+            expect(
+              WayfindingPlaceEditSchema.safeParse({ edit: 'add', ref: 'new', to: match.to })
+                .success,
+            ).toBe(true);
+          } else if ('change' in match) {
+            expect(Object.keys(match.change).every((key) => key === 'name' || key === 'kind')).toBe(
+              true,
+            );
+          }
+        }
+      }),
+      { numRuns: 300 },
+    );
   });
 });

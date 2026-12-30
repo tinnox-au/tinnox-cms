@@ -11,6 +11,7 @@ import {
   type WayfindingPlaceThing,
 } from '@tinnox/contracts';
 import {
+  WAYFINDING_EMERGENCY_ADD_REFUSAL,
   WAYFINDING_EMERGENCY_REMOVE_REFUSAL,
   wayfindingMapMetres,
   type CheckedWayfindingMap,
@@ -130,11 +131,7 @@ export function PlaceFields({
       <div className="tx-places__pair">
         <Field
           label="Kind"
-          hint={
-            add === null
-              ? undefined
-              : 'A defibrillator, a first aid room or an assembly point cannot be added here: in the wrong spot, one could cost a life. They come with the map file.'
-          }
+          hint={add === null ? undefined : WAYFINDING_EMERGENCY_ADD_REFUSAL}
           error={errors.get('kind')}
         >
           {(control) => (
