@@ -180,6 +180,8 @@ test('an Admin publishes the first version again after a second one, and an Edit
   await expect(
     page.getByRole('heading', { name: `Publish an earlier version of ${MAP_NAME}?` }),
   ).toBeVisible();
+  // The kiosk comes back, so somebody has to have walked to it.
+  await page.getByTestId('wayfinding-publish-walked').click();
   expect(await confirmPublish(page)).not.toContain('Visitor kiosk');
   const list = (await (await admin.api.get(`/api/wayfinding/maps/${mapId}/versions`)).json()) as {
     items: { status: string; importedAt: string }[];
