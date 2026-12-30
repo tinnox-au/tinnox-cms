@@ -1934,7 +1934,7 @@ describe('a hidden room that would come back with its place', () => {
     ]);
   });
 
-  it('asks again on a newer version where the room has another name or outline', () => {
+  it('asks again on a newer version where the room has another name, floor or outline', () => {
     const [before, renamed] = [yard('Key cupboard'), yard('Safe')];
     const accepted = { opened: before, edits: [show] };
     expect(said({ opened: yard('Key cupboard'), edits: [show] }, accepted)).toEqual([]);
@@ -1944,6 +1944,11 @@ describe('a hidden room that would come back with its place', () => {
       for (const at of ring!) if (at[0]! > 135.0003) at[0]! += 0.00001;
     });
     expect(said({ opened: wider, edits: [show] }, accepted)).toHaveLength(1);
+    const upstairs = yard('Key cupboard', (map) => {
+      const { levels } = map as unknown as Record<'levels', Loose['places']>;
+      levels.features[0]!.properties['name'] = 'Level 1';
+    });
+    expect(said({ opened: upstairs, edits: [show] }, accepted)).toHaveLength(1);
   });
 
   it('asks when a shown place is moved into a hidden room', () => {
