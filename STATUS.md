@@ -933,6 +933,7 @@ from: CMS-155
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
 - 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
 - 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
+- 30 Dec: Step 4, the portal's sentences (452), is merged with all checks green. Steps 1, 2 and 4 are in; step 3 is being built. Nothing is released.
 
 ### CMS-169
 

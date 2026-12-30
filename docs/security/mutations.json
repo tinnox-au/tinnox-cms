@@ -8313,8 +8313,8 @@
           "title": "[B28.6] leaves out a screen that was deleted, which keeps its last publication but is in no list and no push"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "e6d3f59344a1906dcf2aaea649f1f2833e38b674326fcc65b664cae09e2086db"
+      "failedOn": "2026-12-30",
+      "digest": "dbc5930e11d674dc13a1368ec6a6f535ab0c9fc34e248d10e59c6be37d8c4234"
     },
     {
       "id": "map-screens-isolation-off",
@@ -8342,8 +8342,8 @@
           "title": "[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens"
         }
       ],
-      "failedOn": "2026-12-25",
-      "digest": "716fcd83c1171177bf37f43a641df7581b4a474e38e5e950d74ed1ad6337eb3f"
+      "failedOn": "2026-12-30",
+      "digest": "b3d4f9c01f02644d0b05ac217ba7965ccb13c2668423d14a36854426931b095a"
     },
     {
       "id": "kiosk-session-logged",

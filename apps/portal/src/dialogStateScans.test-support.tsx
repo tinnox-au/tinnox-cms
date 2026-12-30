@@ -588,6 +588,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'Sends nothing: the choice goes into the draft of the layout, whose own Save makes the playlist.',
   'wayfinding map details dialog, public title read-only':
     'The details dialog for a reader who may not change the public title: the same write, scanned in its states as "wayfinding map details dialog".',
+  'delete wayfinding map dialog, with closures':
+    'The same delete, with what it says of closures: scanned in its states as "delete wayfinding map dialog".',
   'close part of a wayfinding map dialog':
     'The form before anything is chosen: the write is scanned in its states as "close part of a wayfinding map dialog, what it cuts off".',
   'wayfinding import dialog, faults listed':

@@ -184,7 +184,12 @@ const shows = async (locator: Locator, text: string) => {
 
 beforeEach(() => {
   api.listWayfindingApps.mockResolvedValue([]);
-  api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
+  api.getWayfindingMapScreens.mockResolvedValue({
+    current: 0,
+    older: 0,
+    olderScreens: [],
+    screens: [],
+  });
 });
 afterEach(async () => {
   // First: the closures card still on the page reads its list again, from a mock with no answer.
