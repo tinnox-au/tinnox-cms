@@ -502,7 +502,11 @@ describe('what is closed (CMS-168)', () => {
   });
 
   it('counts from the end of the drawing', () => {
-    const at = rig({ kiosk: twoWays(), drawMs: KIOSK_CHANGE_GAP_MS }).act(OPEN).act(key('C')).act(CAFE).wait(5);
+    const at = rig({ kiosk: twoWays(), drawMs: KIOSK_CHANGE_GAP_MS })
+      .act(OPEN)
+      .act(key('C'))
+      .act(CAFE)
+      .wait(5);
     at.driver.hear(SHORT, 'some_closed');
     at.after(1, { kind: 'back' });
     expect(at.screen).toBe('route');
