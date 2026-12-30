@@ -24,6 +24,7 @@ import {
   type WayfindingRouteResultV2,
   type WayfindingRouteV2,
 } from './wayfinding-route-v2.ts';
+import { hall } from './wayfinding-publish-review.test-support.ts';
 import {
   box,
   buildingV2,
@@ -998,6 +999,23 @@ describe('findWayfindingRouteV2: properties', () => {
       }),
       { numRuns: 500 },
     );
+  });
+
+  it('looks for no door again when it is given them, and takes those of its own graph alone', () => {
+    const map = checkedForTest(hall());
+    const [graph, other] = [buildWayfindingGraphV2(map), buildWayfindingGraphV2(map)];
+    const doors = wayfindingDoorsV2(graph)!;
+    const way = (given: typeof doors) =>
+      wayfindingWaysFromV2(graph, {
+        from: { kind: 'place', ref: 'front' },
+        profile: { kind: 'walk' },
+        doors: given,
+      })({ kind: 'place', ref: 'pool' }).kind;
+    expect(way(doors)).toBe('route');
+    const last = graph.placeIndex('pool');
+    const shut = doors.paths.map((near, index) => (index === last ? [] : near));
+    expect(way({ ...doors, paths: shut })).toBe('none');
+    expect(() => way(wayfindingDoorsV2(other)!)).toThrow(/doors are those of another graph/);
   });
 
   it('finds the largest group among many places at corners and midway, on walks one way or both', () => {

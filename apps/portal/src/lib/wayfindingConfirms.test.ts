@@ -191,9 +191,13 @@ describe('what a publish asks', () => {
 
   it('says from where it judges, and that it leaves out what is closed', () => {
     const says = (kind: string) => {
-      const next = hallWithPool({ steps: ['west', 'west-b'] }) as unknown as {
+      const next = hallWithPool() as unknown as {
         places: { features: { properties: { kind: string } }[] };
+        paths: { features: { properties: { ref: string | null; step_free: boolean } }[] };
       };
+      // The last walk to the pool: every other place still reaches the others without steps.
+      next.paths.features.find(({ properties }) => properties.ref === null)!.properties.step_free =
+        false;
       for (const { properties } of next.places.features) {
         if (properties.kind === 'entrance') properties.kind = kind;
       }
@@ -203,7 +207,7 @@ describe('what a publish asks', () => {
         .join(' ');
     };
     expect(says('entrance')).toContain('cannot get there from an entrance.');
-    expect(says('shop')).not.toContain('entrance');
+    expect(says('shop')).toContain('cannot get there from the main part of the map.');
     expect(says('entrance')).toContain('When nothing is closed: ');
   });
 

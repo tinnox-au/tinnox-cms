@@ -598,7 +598,7 @@ describe('a review that would take too long', () => {
       site(9_000, true, (n) => [n * 2 - 9_000, 3], [
         pathV2('g', line(80_000, -9_100, 9_100, bend), { ref: 'long' }),
       ]),
-    'twenty of 1,000 places beside one winding walk of 8,000 points': (bend) =>
+    'twenty of 1,000 places beside one winding walk of 48,000 points': (bend) =>
       site(
         1_000,
         true,
@@ -607,11 +607,11 @@ describe('a review that would take too long', () => {
           pathV2('g', line(2, -900, 0, 0), { ref: 'hall' }),
           pathV2(
             'g',
-            Array.from({ length: 8_000 }, (_, n): Metres => {
-              const [row, along] = [Math.floor(n / 60), n % 60];
+            Array.from({ length: 48_000 }, (_, n): Metres => {
+              const [row, along] = [Math.floor(n / 120), n % 120];
               return n === 0
                 ? [0, 0]
-                : [2 + (row % 2 === 0 ? along : 59 - along) * 0.03, row * 0.03 - 0.8];
+                : [2 + (row % 2 === 0 ? along : 119 - along) * 0.015, row * 0.015 - 0.8];
             }),
             { ref: 'coil' },
           ),
