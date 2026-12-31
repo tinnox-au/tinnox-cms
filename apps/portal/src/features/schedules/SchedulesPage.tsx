@@ -7,6 +7,7 @@ import { SCHEDULES_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
+import { pushThisLabel } from '../../lib/playlistsListActions.ts';
 import {
   DEFAULT_SCHEDULE_SORT,
   eventCountLabel,
@@ -16,7 +17,17 @@ import {
 import { duplicatedWords } from '../../lib/writeFailure.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import { CalendarDays, Copy, Ellipsis, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
+import {
+  CalendarDays,
+  Copy,
+  Ellipsis,
+  Monitor,
+  Plus,
+  RefreshCw,
+  SearchX,
+  Send,
+  Trash,
+} from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -34,6 +45,7 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../ui/index.ts';
+import { AssignToScreens } from '../shared/AssignToScreens.tsx';
 import {
   EditMenuItem,
   elementByTestId,
@@ -50,18 +62,21 @@ const NO_SCHEDULES: readonly ScheduleSummaryDto[] = [];
 
 /**
  * The schedules list (docs/portal-v2/stage-b.md, slice 3, section 7): search, sorting in the
- * browser, per schedule Edit, Duplicate and Delete, and "Create schedule", which asks for a
- * name and a default playlist and opens the editor.
+ * browser, per schedule Edit, Push this schedule, Duplicate and Delete, and "Create schedule",
+ * which asks for a name and a default playlist and opens the editor.
  */
 // shortcut: no grid, bulk selection or pagination; add when an organisation has over 100 schedules.
 export function SchedulesPage() {
   const toast = useToast();
   const canCreate = useCan('content.write');
   const canDelete = useCan('content.delete');
+  const canAssign = useCan('screen.assign');
+  const canPush = useCan('push.publish');
   const { state, reload } = useLoad(loadSchedules);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState>(DEFAULT_SCHEDULE_SORT);
   const [creating, setCreating] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<ScheduleSummaryDto | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ScheduleSummaryDto | null>(null);
   // The state a refresh was asked from; a new state, good or bad, ends the refresh.
   const [refreshFrom, setRefreshFrom] = useState<LoadState<ScheduleSummaryDto[]> | null>(null);
@@ -183,6 +198,16 @@ export function SchedulesPage() {
       )}
     >
       <EditMenuItem to={`/schedules/${schedule.id}`} readOnly={!canCreate} />
+      {canAssign && (
+        <MenuItem
+          icon={canPush ? Send : Monitor}
+          onSelect={() => {
+            setAssignTarget(schedule);
+          }}
+        >
+          {pushThisLabel('schedule', canPush)}
+        </MenuItem>
+      )}
       {canCreate && (
         <MenuItem
           icon={Copy}
@@ -231,6 +256,14 @@ export function SchedulesPage() {
         onClose={() => {
           setCreating(false);
         }}
+      />
+      <AssignToScreens
+        kind="schedule"
+        item={assignTarget}
+        onClose={() => {
+          setAssignTarget(null);
+        }}
+        onAssigned={reload}
       />
       <DeleteScheduleDialog
         schedule={deleteTarget}
@@ -353,7 +386,7 @@ export function SchedulesPage() {
             sort={sort}
             onSortChange={setSort}
             // Edit alone is the name's link: no menu without another action.
-            rowActions={canCreate || canDelete ? rowMenu : undefined}
+            rowActions={canAssign || canCreate || canDelete ? rowMenu : undefined}
             rowTestId={(schedule) => `schedules-row-${schedule.id}`}
             loading={loading || refreshing}
             empty={

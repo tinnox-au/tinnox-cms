@@ -1,4 +1,10 @@
-import type { ScheduleDto, ScheduleSummaryDto } from '@tinnox/contracts';
+import {
+  DisplayDtoSchema,
+  type DisplayDto,
+  type PushPlanResponse,
+  type ScheduleDto,
+  type ScheduleSummaryDto,
+} from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,19 +16,48 @@ import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
+import { display } from '../layouts/layoutEditor.test-support.tsx';
+import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
 import { SchedulesPage } from './SchedulesPage.tsx';
 
-const { listSchedules, getSchedule, duplicateSchedule, deleteSchedule, patchDisplay, push } =
-  vi.hoisted(() => ({
-    listSchedules: vi.fn<() => Promise<ScheduleSummaryDto[]>>(),
-    getSchedule: vi.fn<(id: string) => Promise<ScheduleDto>>(),
-    duplicateSchedule: vi.fn<(schedule: ScheduleDto) => Promise<ScheduleDto>>(),
-    deleteSchedule: vi.fn<(id: string) => Promise<void>>(),
-    patchDisplay: vi.fn(),
-    push: vi.fn(),
-  }));
+const {
+  listSchedules,
+  getSchedule,
+  duplicateSchedule,
+  deleteSchedule,
+  listDisplays,
+  listDisplayStatuses,
+  listTags,
+  patchDisplay,
+  getPushPlan,
+  push,
+} = vi.hoisted(() => ({
+  listSchedules: vi.fn<() => Promise<ScheduleSummaryDto[]>>(),
+  getSchedule: vi.fn<(id: string) => Promise<ScheduleDto>>(),
+  duplicateSchedule: vi.fn<(schedule: ScheduleDto) => Promise<ScheduleDto>>(),
+  deleteSchedule: vi.fn<(id: string) => Promise<void>>(),
+  listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
+  listDisplayStatuses: vi.fn<() => Promise<[]>>(() => Promise.resolve([])),
+  listTags: vi.fn<() => Promise<[]>>(() => Promise.resolve([])),
+  patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
+  getPushPlan: vi.fn<() => Promise<PushPlanResponse>>(() =>
+    Promise.resolve({ items: [], pendingCount: 0 }),
+  ),
+  push: vi.fn(),
+}));
 vi.mock('../../api/index.ts', () => ({
-  api: { listSchedules, getSchedule, duplicateSchedule, deleteSchedule, patchDisplay, push },
+  api: {
+    listSchedules,
+    getSchedule,
+    duplicateSchedule,
+    deleteSchedule,
+    listDisplays,
+    listDisplayStatuses,
+    listTags,
+    patchDisplay,
+    getPushPlan,
+    push,
+  },
 }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
@@ -57,15 +92,28 @@ function Address() {
   return <output aria-label="Address">{useLocation().pathname}</output>;
 }
 
+const openDialog = vi.fn<PushContextValue['openDialog']>();
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
 async function renderPage(items: ScheduleSummaryDto[], session = sessionFor('admin')) {
   listSchedules.mockResolvedValue(items);
   return render(
     <AuthenticatedProvider session={session}>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/schedules']}>
-          <SchedulesPage />
-          <Address />
-        </MemoryRouter>
+        <PushContext value={PUSH}>
+          <MemoryRouter initialEntries={['/schedules']}>
+            <SchedulesPage />
+            <Address />
+          </MemoryRouter>
+        </PushContext>
       </ToastProvider>
     </AuthenticatedProvider>,
   );
@@ -118,6 +166,55 @@ describe('SchedulesPage', () => {
     await expect.element(dialog).not.toBeVisible();
     await expect.element(actions).toHaveFocus();
     expect(deleteSchedule).not.toHaveBeenCalled();
+  });
+});
+
+describe('SchedulesPage: "Push this schedule" (CMS-268)', () => {
+  const PLAYING = {
+    id: ONE.id,
+    name: ONE.name,
+    defaultPlaylist: { id: ID(8), name: 'Lobby loop' },
+  };
+  const bare = (n: number) => display(n, 1920, 1080, null);
+  const withIt = (n: number): DisplayDto =>
+    DisplayDtoSchema.parse({ ...bare(n), assignedSchedule: PLAYING });
+
+  it('gives it to every ticked screen and asks for the push in the same press', async () => {
+    const screen = await renderPage([ONE]);
+    const looping = { ...bare(5), assignedPlaylist: { id: ID(8), name: 'Lobby loop' } };
+    listDisplays.mockResolvedValue([bare(4), looping, withIt(6)]);
+    patchDisplay.mockImplementation((id) => Promise.resolve({ ...withIt(4), id }));
+    await screen.getByRole('button', { name: 'Actions for Schedule 1' }).click();
+    await screen.getByRole('menuitem', { name: 'Push this schedule' }).click();
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Which screens should show “Schedule 1”?' }))
+      .toBeVisible();
+    const picker = screen.getByTestId('schedules-assign-picker');
+    await expect.element(picker.getByText('Has this schedule')).toBeVisible();
+    await picker.getByRole('checkbox', { name: 'All screens' }).click();
+    await expect
+      .element(picker.getByText(/^Each screen you tick gets this schedule/))
+      .toMatchTextContent(
+        /A screen that has a playlist or a layout gets this schedule instead\. Screens need player 0\.4\.0/,
+      );
+    listSchedules.mockResolvedValue([{ ...ONE, assignedDisplayCount: 3 }]);
+    await picker.getByRole('button', { name: 'Push to 3 screens' }).click();
+
+    await expect.poll(() => openDialog.mock.calls).toHaveLength(1);
+    const all = [ID(4), ID(5), ID(6)];
+    expect(openDialog).toHaveBeenCalledWith({
+      only: all,
+      preselect: all,
+      send: { kind: 'schedule', id: ONE.id },
+    });
+    await expect.element(picker).not.toBeVisible();
+    // Only those that did not have it are assigned, and the list counts them.
+    expect(patchDisplay.mock.calls).toEqual(
+      [ID(4), ID(5)].map((id) => [id, { assignedScheduleId: ONE.id }]),
+    );
+    await expect
+      .element(screen.getByTestId(`schedules-row-${ONE.id}`))
+      .toMatchTextContent(/3 screens/);
   });
 });
 
@@ -272,7 +369,7 @@ describe('SchedulesPage: duplicating a schedule (CMS-248)', () => {
   it.each([
     ['write only', writeOnly, ['Edit', 'Duplicate']],
     ['delete only', deleteOnly, ['Open', 'Delete']],
-    ['both', editor, ['Edit', 'Duplicate', 'Delete']],
+    ['every key of an Editor', editor, ['Edit', 'Push this schedule', 'Duplicate', 'Delete']],
   ] as const)('offers the permitted menu items with %s', async (_keys, session, expected) => {
     const screen = await renderPage([ONE], session);
     await openMenu(screen);

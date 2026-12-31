@@ -85,6 +85,7 @@ import { CreateScheduleDialog } from './features/schedules/CreateScheduleDialog.
 import { ScheduleEditor } from './features/schedules/ScheduleEditor.tsx';
 import { AddAlertAddressDialog } from './features/settings/AddAlertAddressDialog.tsx';
 import { TagFormDialog } from './features/settings/TagFormDialog.tsx';
+import type { AssignableItem } from './features/shared/AssignPicker.tsx';
 import { AssignToScreens } from './features/shared/AssignToScreens.tsx';
 import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
 import { TagsDialog } from './features/shared/TagsDialog.tsx';
@@ -754,9 +755,11 @@ function serveMoveDialog(held: HeldReads<unknown>) {
   );
 }
 
-/** "Push this playlist" of the playlists list or the layouts list, opened on the first row. */
+/** "Push this playlist" of the playlists, the schedules or the layouts list, opened on a row. */
 function AssignHost({ kind }: { readonly kind: keyof typeof ASSIGNED_ID }) {
-  const [item, setItem] = useState(kind === 'playlist' ? (PLAYLISTS[0] ?? null) : LAYOUT);
+  const [item, setItem] = useState<AssignableItem | null>(
+    { playlist: PLAYLISTS[0], schedule: SCHEDULES[0], layout: LAYOUT }[kind] ?? null,
+  );
   return (
     <AssignToScreens
       kind={kind}
@@ -802,7 +805,11 @@ function serveMediaPage(held: HeldReads<unknown>) {
 }
 
 /** The one key a PATCH of "Push this playlist" sends. */
-const ASSIGNED_ID = { playlist: 'assignedPlaylistId', layout: 'assignedLayoutId' } as const;
+const ASSIGNED_ID = {
+  playlist: 'assignedPlaylistId',
+  schedule: 'assignedScheduleId',
+  layout: 'assignedLayoutId',
+} as const;
 
 /** The screen picker of "Push this playlist": the screens, and a push plan without them. */
 function serveScreenPicker(held: HeldReads<unknown>) {
@@ -1137,7 +1144,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       field: (screen) => screen.getByTestId('schedule-name'),
       formRoot: (screen) => screen.getByTestId('schedule-editor'),
-      freeWhilePending: ['[data-testid="schedule-cancel"]', '[data-testid="schedule-menu"]'],
+      // "Push this schedule" acts on what is stored: it does not change the draft.
+      freeWhilePending: [
+        '[data-testid="schedule-cancel"]',
+        '[data-testid="schedule-menu"]',
+        '.tx-shared-assign__actions',
+      ],
       change: (screen) => screen.getByTestId('schedule-name').fill('Shop weekend'),
       changeAgain: (screen) => userEvent.type(screen.getByTestId('schedule-name'), ' 2'),
       read: (screen) => valueOf(screen.getByTestId('schedule-name')),
@@ -2151,7 +2163,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     },
   ],
   'features/shared/AssignToScreens.tsx': [
-    ...(['playlist', 'layout'] as const).map((kind): DraftSaveCase => ({
+    ...(['playlist', 'schedule', 'layout'] as const).map((kind): DraftSaveCase => ({
       form: 'form',
       name: `the ${kind}s list: assigning to screens`,
       patch: { sends: [ASSIGNED_ID[kind]], movedUnder: HELD_PICK },
@@ -2218,6 +2230,19 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
     {
+      kind: 'schedule' as const,
+      testId: 'schedule',
+      page: {
+        path: '/schedules/:id',
+        at: `/schedules/${SCHEDULE.id}`,
+        element: () => <ScheduleEditor initial={SCHEDULE} playlists={PLAYLISTS} />,
+        serve: (held: HeldReads<unknown>) => {
+          vi.mocked(api.getSchedule).mockResolvedValue(SCHEDULE);
+          serveScreenPicker(held);
+        },
+      },
+    },
+    {
       kind: 'layout' as const,
       testId: 'layout',
       page: {
@@ -2243,11 +2268,11 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         screen.getByTestId(`${testId}-assign`),
       ),
     formRoot: (screen) => screen.getByTestId(`${testId}-assign-picker`),
-    // Cancel and the menu of the layout's page are not part of this form.
+    // Cancel and the menu of the page are not part of this form.
     freeWhilePending: [
       '.tx-shared-picker-search',
-      '[data-testid="layout-cancel"]',
-      '[data-testid="layout-menu"]',
+      `[data-testid="${testId}-cancel"]`,
+      `[data-testid="${testId}-menu"]`,
     ],
     change: async (screen) => {
       await screen.getByTestId(`${testId}-assign`).click();

@@ -17,7 +17,7 @@ import { render } from 'vitest-browser-react';
 import { display, Host, parkedStatus, playlist } from '../../dialogScans.test-support.tsx';
 import { heldReads } from '../../hooks/heldReads.test-support.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import type { AssignableKind } from '../../lib/assignedContent.ts';
+import type { ContentKind } from '../../lib/assignedContent.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { LOCKED_LICENCE, WithSession } from '../../session/session.test-support.tsx';
 import { PushProvider } from '../push/PushContext.tsx';
@@ -241,7 +241,7 @@ function Editor({
   item = MENU,
   dirty = false,
 }: {
-  readonly kind?: AssignableKind;
+  readonly kind?: ContentKind;
   readonly item?: AssignableItem;
   readonly dirty?: boolean;
 }) {

@@ -2,7 +2,7 @@ import type { DisplayDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { api } from '../../api/index.ts';
 import type { AnyDraftSave } from '../../hooks/useDraftSave.ts';
-import type { AssignableKind } from '../../lib/assignedContent.ts';
+import type { ContentKind } from '../../lib/assignedContent.ts';
 import { rowsWithContent } from '../../lib/playlistEditor.ts';
 import {
   alreadyAssigned,
@@ -18,7 +18,7 @@ import { ASSIGN_ONLY, EMPTY_PLAYLIST_NOTE } from './pickerWords.ts';
 import { ScreenPickerDialog } from './ScreenPickerDialog.tsx';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 
-/** The playlist or the layout that is put on screens, as last saved. */
+/** The playlist, the schedule or the layout that is put on screens, as last saved. */
 export interface AssignableItem {
   readonly id: string;
   readonly name: string;
@@ -48,7 +48,7 @@ const loadPlan = (signal: AbortSignal) => api.getPushPlan(signal);
 export const idsOf = (displays: readonly DisplayDto[]) => displays.map((display) => display.id);
 
 export interface AssignPickerProps {
-  readonly kind: AssignableKind;
+  readonly kind: ContentKind;
   readonly item: AssignableItem | null;
   readonly open: boolean;
   readonly onClose: () => void;
@@ -59,7 +59,8 @@ export interface AssignPickerProps {
 }
 
 /**
- * The screens for a playlist or a layout, of its editor and of its list's row menu (CMS-268).
+ * The screens for a playlist, a schedule or a layout, of its editor and of its list's row menu
+ * (CMS-268).
  * "Push to 3 screens" asks for the assignment and the push in one press, and "Assign only" for
  * the first alone. The push plan is read afresh at each opening: a screen that has the content
  * and waits for its latest changes starts ticked, and one that a push would do nothing for says
