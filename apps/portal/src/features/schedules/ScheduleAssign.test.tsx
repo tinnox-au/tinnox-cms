@@ -3,13 +3,14 @@
  * playlists' and the layouts' (features/shared); here is what the schedule's own page does with them.
  */
 import '../../styles/index.css';
-import type {
-  DisplayDto,
-  PushPlanResponse,
-  PushPlanRow,
-  Role,
-  ScheduleDto,
-  ScheduleInput,
+import {
+  DisplayDtoSchema,
+  type DisplayDto,
+  type PushPlanResponse,
+  type PushPlanRow,
+  type Role,
+  type ScheduleDto,
+  type ScheduleInput,
 } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -71,7 +72,11 @@ const WEEK: ScheduleDto = {
 };
 const on = (count: number): ScheduleDto => ({ ...WEEK, assignedDisplayCount: count });
 const bare = (n: number) => display(n, 1920, 1080, null);
-const using = (n: number): DisplayDto => ({ ...bare(n), assignedSchedule: WEEK });
+const using = (n: number): DisplayDto =>
+  DisplayDtoSchema.parse({
+    ...bare(n),
+    assignedSchedule: { id: WEEK.id, name: WEEK.name, defaultPlaylist: LOOP },
+  });
 const row = (n: number, state: PushPlanRow['state'] = 'changes'): PushPlanRow => ({
   display: { id: ID(n), name: `Screen ${String(n)}` },
   playlist: LOOP,
@@ -179,6 +184,28 @@ describe('ScheduleEditor: "Push this schedule"', () => {
       .element(screen.getByTestId('schedule-fact-screens'))
       .toMatchTextContent(/1 screen/);
     expect(openDialog).not.toHaveBeenCalled();
+  });
+
+  it('keeps the count of a later save when the read from before it answers last', async () => {
+    listDisplays.mockResolvedValue([bare(1)]);
+    getPushPlan.mockResolvedValue(planOf());
+    patchDisplay.mockResolvedValue(using(1));
+    let answer: (read: ScheduleDto) => void = () => undefined;
+    getSchedule.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    replaceSchedule.mockResolvedValue({ ...on(2), name: 'Exam week', updatedAt: LATER });
+    const screen = await open();
+    await screen.getByTestId('schedule-assign').click();
+    const picker = screen.getByTestId('schedule-assign-picker');
+    await picker.getByRole('checkbox', { name: /^Screen 1/ }).click();
+    await picker.getByRole('button', { name: 'Assign only' }).click();
+    await expect.poll(() => getSchedule.mock.calls).toHaveLength(1);
+    await screen.getByTestId('schedule-name').fill('Exam week');
+    await screen.getByTestId('schedule-save').click();
+    const count = screen.getByTestId('schedule-fact-screens');
+    await expect.element(count).toMatchTextContent(/2 screens/);
+    answer(on(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect.element(count).toMatchTextContent(/2 screens/);
   });
 
   it.each([390, 1100])(

@@ -135,11 +135,16 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
       setSaved((held) => laterOf(held, fresh));
     }, []),
   );
-  // Only the count: an assignment must not bring in, unsaid, a version that someone else saved.
+  // Only the count: an assignment must not bring in, unsaid, a version that someone else saved. The
+  // answer to a later save has a later count.
   const rereadCount = useReread(
     readSchedule,
-    useCallback(({ assignedDisplayCount }: ScheduleDto) => {
-      setSaved((held) => ({ ...held, assignedDisplayCount }));
+    useCallback((fresh: ScheduleDto) => {
+      setSaved((held) =>
+        laterOf(held, fresh) === held
+          ? held
+          : { ...held, assignedDisplayCount: fresh.assignedDisplayCount },
+      );
     }, []),
   );
   const [errors, setErrors] = useState<ScheduleErrors>(NO_SCHEDULE_ERRORS);

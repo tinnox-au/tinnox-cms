@@ -1,8 +1,9 @@
-import type {
-  DisplayDto,
-  PushPlanResponse,
-  ScheduleDto,
-  ScheduleSummaryDto,
+import {
+  DisplayDtoSchema,
+  type DisplayDto,
+  type PushPlanResponse,
+  type ScheduleDto,
+  type ScheduleSummaryDto,
 } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -169,15 +170,20 @@ describe('SchedulesPage', () => {
 });
 
 describe('SchedulesPage: "Push this schedule" (CMS-268)', () => {
-  const PLAYING = { ...ONE, defaultPlaylist: { id: ID(8), name: 'Lobby loop' } };
+  const PLAYING = {
+    id: ONE.id,
+    name: ONE.name,
+    defaultPlaylist: { id: ID(8), name: 'Lobby loop' },
+  };
   const bare = (n: number) => display(n, 1920, 1080, null);
-  const withIt = (n: number): DisplayDto => ({ ...bare(n), assignedSchedule: PLAYING });
+  const withIt = (n: number): DisplayDto =>
+    DisplayDtoSchema.parse({ ...bare(n), assignedSchedule: PLAYING });
 
   it('gives it to every ticked screen and asks for the push in the same press', async () => {
     const screen = await renderPage([ONE]);
-    const looping = { ...bare(12), assignedPlaylist: { id: ID(8), name: 'Lobby loop' } };
-    listDisplays.mockResolvedValue([bare(11), looping, withIt(13)]);
-    patchDisplay.mockImplementation((id) => Promise.resolve({ ...withIt(11), id }));
+    const looping = { ...bare(5), assignedPlaylist: { id: ID(8), name: 'Lobby loop' } };
+    listDisplays.mockResolvedValue([bare(4), looping, withIt(6)]);
+    patchDisplay.mockImplementation((id) => Promise.resolve({ ...withIt(4), id }));
     await screen.getByRole('button', { name: 'Actions for Schedule 1' }).click();
     await screen.getByRole('menuitem', { name: 'Push this schedule' }).click();
     await expect
@@ -195,7 +201,7 @@ describe('SchedulesPage: "Push this schedule" (CMS-268)', () => {
     await picker.getByRole('button', { name: 'Push to 3 screens' }).click();
 
     await expect.poll(() => openDialog.mock.calls).toHaveLength(1);
-    const all = [ID(11), ID(12), ID(13)];
+    const all = [ID(4), ID(5), ID(6)];
     expect(openDialog).toHaveBeenCalledWith({
       only: all,
       preselect: all,
@@ -204,7 +210,7 @@ describe('SchedulesPage: "Push this schedule" (CMS-268)', () => {
     await expect.element(picker).not.toBeVisible();
     // Only those that did not have it are assigned, and the list counts them.
     expect(patchDisplay.mock.calls).toEqual(
-      [ID(11), ID(12)].map((id) => [id, { assignedScheduleId: ONE.id }]),
+      [ID(4), ID(5)].map((id) => [id, { assignedScheduleId: ONE.id }]),
     );
     await expect
       .element(screen.getByTestId(`schedules-row-${ONE.id}`))
