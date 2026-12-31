@@ -131,6 +131,21 @@ describe('PushDialog: opened to send at once', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it('counts only what the person ticked when they press after such a failed read', async () => {
+    push.mockImplementation((ids) => Promise.resolve(published(ids)));
+    const two = { only: [ID(1), ID(2)], preselect: [ID(1), ID(2)] };
+    const screen = await render(dialog(two));
+    await screen.rerender(dialog({ ...two, planError: new Error('offline') }));
+    await screen.rerender(dialog({ ...two, plan: LONG_PUSH_PLAN }));
+    await screen.getByTestId(`push-row-check-${ID(2)}`).click();
+    await screen.rerender(dialog({ ...two, plan: REASSIGNED }));
+    await screen.getByRole('button', { name: 'Push to 1 screen', exact: true }).click();
+    const summary = screen.getByTestId('push-summary');
+    await expect.element(summary).toMatchTextContent(/Pushed to 1 screen/);
+    await expect.element(summary).not.toMatchTextContent(/left out/);
+    expect(push.mock.calls.map(([ids]) => ids)).toEqual([[ID(1)]]);
+  });
+
   it('says so, and sends nothing, when nothing can be pushed to the chosen screens', async () => {
     const screen = await render(dialog({ only: [ID(2)], preselect: [ID(2)] }));
     await screen.rerender(dialog({ only: [ID(2)], preselect: [ID(2)], plan: MIXED }));
@@ -233,13 +248,11 @@ describe('PushDialog: opened to send at once', () => {
       await expect
         .element(said)
         .toMatchTextContent(/The push did not complete.*not known whether.*Retrying is safe/);
-      // No word of what the list shows now while it could not be read again.
       const tick = screen.getByTestId(`push-row-check-${ID(1)}`);
       const other = screen.getByTestId(`push-row-check-${ID(4)}`);
-      await screen.rerender(dialog({ ...two, plan: MIXED, planError: new Error('offline') }));
       await tick.click();
       await other.click();
-      await expect.element(said).not.toMatchTextContent(/Retrying|The list shows/);
+      await expect.element(said).not.toMatchTextContent(/Retrying/);
       await tick.click();
       await screen.getByRole('button', { name: 'Retry push to 1 screen' }).click();
       await expect.poll(() => push.mock.calls).toHaveLength(2);
@@ -296,6 +309,33 @@ describe('PushDialog: opened to send at once', () => {
     const [first, second] = push.mock.calls.map(([, key]) => key);
     expect(second).not.toBe(first);
   });
+
+  it.each([
+    ['was answered', false],
+    ['got no answer', true],
+  ])(
+    'pushes changes made after the list showed the push as new ones, when it %s',
+    async (_, lost) => {
+      push.mockImplementation((ids) => Promise.resolve(published(ids)));
+      if (lost) push.mockRejectedValueOnce(lostReply());
+      const one = { only: [ID(2)], preselect: [ID(2)] };
+      const screen = await render(dialog(one));
+      await screen.rerender(dialog({ ...one, plan: LONG_PUSH_PLAN }));
+      await expect.element(screen.getByTestId('push-outcome')).toBeVisible();
+      const at = { lastPushedAt: '2026-12-31T02:00:00.000Z' };
+      const read = planWith({ 2: { ...at, state: 'up_to_date' } });
+      await screen.rerender(dialog({ ...one, plan: read }));
+      const status = screen.getByTestId(`push-row-${ID(2)}`).getByTestId('push-row-status');
+      await expect.element(status).toHaveTextContent(lost ? 'Up to date' : 'Pushed');
+      await screen.rerender(dialog({ ...one, plan: planWith({ 2: { ...at, state: 'changes' } }) }));
+      await expect.element(status).toHaveTextContent('Changes waiting');
+      await screen.getByTestId(`push-row-check-${ID(2)}`).click();
+      await screen.getByRole('button', { name: 'Push to 1 screen', exact: true }).click();
+      await expect.poll(() => push.mock.calls).toHaveLength(2);
+      const [first, second] = push.mock.calls.map(([, key]) => key);
+      expect(second).not.toBe(first);
+    },
+  );
 
   it('does not show the answer for what was pushed beside what the screen was given since', async () => {
     push.mockImplementation((ids) => Promise.resolve(published(ids)));
