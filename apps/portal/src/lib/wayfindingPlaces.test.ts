@@ -1975,6 +1975,17 @@ describe('a hidden room that would come back with its place', () => {
       for (const at of ring!) if (at[0]! > 135.0003) at[0]! += 0.00001;
     });
     expect(said({ opened: wider, edits: [show] }, accepted)).toHaveLength(1);
+    const hollow = yard('Key cupboard', ({ areas }) => {
+      const [west, east, south, north] = [135.00025, 135.00026, -30.00003, -30.00002];
+      (areas.features[0]!.geometry.coordinates as number[][][]).push([
+        [west, south],
+        [west, north],
+        [east, north],
+        [east, south],
+        [west, south],
+      ]);
+    });
+    expect(said({ opened: hollow, edits: [show] }, accepted)).toHaveLength(1);
     const upstairs = yard('Key cupboard', (map) => {
       const { levels } = map as unknown as Record<'levels', Loose['places']>;
       levels.features[0]!.properties['name'] = 'Level 1';
@@ -2071,6 +2082,21 @@ describe('a hidden room that would come back with its place', () => {
     expect(roomsShown(draft, new Map()).size).toBe(1);
     expect(withoutRooms(draft, new Map())).toEqual([rename('kiosk', 'Pick up')]);
     expect(withoutRooms(draft, roomsShown(draft, new Map()))).toEqual(draft.edits);
+  });
+
+  it('leaves the show of a place at the same spot on another floor', () => {
+    const opened = yard('Key cupboard', (map) => {
+      twinAt(135.00029)(map);
+      map.places.features.at(-1)!.properties['level'] = 'upper';
+      const { levels, paths } = map as unknown as Record<'levels' | 'paths', Loose['places']>;
+      const [ground, path] = structuredClone([levels.features[0]!, paths.features[0]!]);
+      const upper = { ref: 'upper', ordinal: 1, name: 'Level 1', short_name: '1' };
+      Object.assign(ground.properties, upper);
+      Object.assign(path.properties, { level: 'upper' });
+      levels.features.push(ground);
+      paths.features.push(path);
+    });
+    expect(withoutRooms({ opened, edits: [show, showTwin] }, new Map())).toEqual([showTwin]);
   });
 
   it('looks again once a place is left out: a room round two of them may then have its old name', () => {
