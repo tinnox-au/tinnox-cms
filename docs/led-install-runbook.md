@@ -127,7 +127,7 @@ None of section 5 has been run on the bench: NovaLCT was not run (no Windows PC)
    It writes the file named after `--out` (`scripts/led-test-image.ts`; without `--out`, `led-test-768x448.png` in the current folder, which git ignores): black, a 1 px white border, corner squares (red top-left, green top-right, blue bottom-left, yellow bottom-right), a grey grid every 16 px and the size as text in the centre. A side is at most 8192 px, the largest image the portal accepts. On a very small wall (under about 13 px high, or about 35 px wide) the size text does not fit and is left out; the command says so.
 2. Upload it on **Media**. A PNG reaches the player byte for byte.
 3. Make a playlist with that one image, Fit **Contain**. An image exactly the size of its area is drawn at scale 1.
-4. On the screen's page, in the **Content** card, choose that playlist: **Assign playlist**, or **Change** and then **Choose a playlist…**.
+4. On the screen's page, in the **Content** card, choose that playlist: **Assign playlist**, or **Change** and then **Choose a playlist…**. Press **Assign only**: step 6 pushes it.
 5. Check the screen's **Working hours** tab. Outside its working hours the wall is black and the status reads **Standing by**, not **In sync**. Do the check inside working hours, or clear them for the visit, note what they were, and put them back in section 8.
 6. **Push to screens**, and wait for the status in the summary card to read **In sync**.
 

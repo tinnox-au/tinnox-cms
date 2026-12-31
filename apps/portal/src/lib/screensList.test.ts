@@ -42,6 +42,8 @@ import {
   showsPushMarker,
   statusFilterOf,
   toggleStatusFilter,
+  whatToShowNote,
+  whatToShowTitle,
   UNKNOWN_SITE_LABEL,
   WHOLE_CANVAS,
 } from './screensList.ts';
@@ -731,6 +733,13 @@ describe('assigning content', () => {
     );
     expect(assignedDoneText(null, 0)).toBe('No screen was changed.');
     expect(screensLabel(4)).toBe('4 screens');
+  });
+
+  it('asks what the screens should show, and says what a push changes', () => {
+    expect(whatToShowTitle([a])).toBe('What should “Screen 1” show?');
+    expect(whatToShowTitle([a, b, c])).toBe('What should these 3 screens show?');
+    expect(whatToShowNote('layout', 1)).toMatch(/^The screen gets the layout you choose/);
+    expect(whatToShowNote('playlist', 3)).toMatch(/^Each screen gets the playlist you choose/);
   });
 });
 

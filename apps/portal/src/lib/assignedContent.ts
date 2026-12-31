@@ -8,7 +8,7 @@ import { patchOf, type ChangedFields } from './patchOf.ts';
 
 export type ContentKind = 'playlist' | 'schedule' | 'layout';
 
-/** What "Push this playlist" puts on screens, from a list or an editor; a schedule has no such action. */
+/** What "Push this playlist" puts on screens, from a list or an editor; a schedule goes from a screen's page. */
 export type AssignableKind = Exclude<ContentKind, 'schedule'>;
 
 export interface ContentRef {

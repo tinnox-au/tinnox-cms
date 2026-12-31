@@ -190,7 +190,7 @@ export function defaultSelection(
 /** What the screens of a push that was asked for outside the dialog were chosen for. */
 export type AskedContent = Pick<ContentRef, 'kind' | 'id'>;
 
-/** Such a push: the playlist or layout, and the screens chosen for it. */
+/** Such a push: the playlist, schedule or layout, and the screens chosen for it. */
 export interface AskedPush extends AskedContent {
   readonly chosen: readonly string[];
 }
@@ -261,7 +261,10 @@ export function nothingSentNotice(
     ? {
         tone: 'ok',
         title: 'Already up to date',
-        text: 'The screens you chose were already given the latest version.',
+        text:
+          asked.chosen.length === 1
+            ? 'The screen was already given the latest version.'
+            : 'The screens you chose were already given the latest version.',
       }
     : { tone: 'warn', title: 'Nothing was pushed', text: leftOutLine(left) };
 }
@@ -774,7 +777,7 @@ export function nothingWaitingNotice(rows: readonly PushPlanRow[]): PushIdleNoti
   return {
     tone: 'info',
     title: 'No changes waiting',
-    text: 'No screen has content assigned yet. Assign a playlist, a schedule or a layout to a screen, then push.',
+    text: `${rows.length === 1 ? 'This screen has nothing' : 'No screen listed here has content'} assigned yet. Assign a playlist, a schedule or a layout to ${rows.length === 1 ? 'it' : 'a screen'}, then push.`,
   };
 }
 

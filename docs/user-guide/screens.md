@@ -40,6 +40,19 @@ Finish pairing a screen marked **Not paired** without creating a second entry.
 2. Open the player at that screen. Enter its current code in **Pairing code shown on the player** and select **Pair player**.
 3. Look for **Code accepted**. Check **Status** for a recent report. If it says **Nothing pushed**, [push a playlist to it](playlists.md#push-a-playlist-to-screens).
 
+## Choose what several screens show
+
+Send one playlist to the screens you tick.
+
+1. In **Screens**, tick the screens. **Search screens** and the tags help you find them, but ticked screens that a search or tag hides are left out. Clear the search and check the ticks before you go on.
+2. In the bar that appears, select **Assign content**. Choose a playlist. It replaces what those screens have now.
+3. Check the number on the button and select **Push to 2 screens**, or the button with your number of screens. The playlist is sent straight away.
+4. Read the result and select **Done**.
+
+For one screen, open the three-dot menu beside its name and choose **Assign content**. To send a layout to several screens, [start from the layout](layouts.md#put-the-layout-on-screens).
+
+Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push.
+
 ## Set working hours
 
 Choose when the screen shows its usual content. Outside these hours the player shows black. An emergency message can still appear.
@@ -48,7 +61,7 @@ Choose when the screen shows its usual content. Outside these hours the player s
 2. Turn off **Always on**. Tick the days you want and untick the closed days.
 3. Set each day’s start and end times in the time zone shown. The end must be later on the same day. An overnight [schedule event](schedules.md#run-an-event-past-midnight) still has to fit the working hours on both days.
 4. Select **Save working hours**. Check for **Working hours saved**.
-5. Select **Push to this screen**. Check the screen name, select **Push to 1 screen**, then **Done**.
+5. Select **Push to this screen**. Read the result and select **Done**.
 
 For content at any hour, turn **Always on** back on, save the hours and push again.
 

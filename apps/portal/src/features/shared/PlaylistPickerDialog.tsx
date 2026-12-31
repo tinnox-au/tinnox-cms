@@ -4,6 +4,7 @@ import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { countLabel, matchesSearch } from '../../lib/listView.ts';
 import { playlistSummaryLabel } from '../../lib/mediaName.ts';
+import { EMPTY_PLAYLIST_META } from '../../lib/screenWizard.ts';
 import type { SaveFailure, WriteErrorWords } from '../../lib/writeFailure.ts';
 import { CircleDashed, ListVideo, SearchX } from '../../ui/icons.ts';
 import {
@@ -18,13 +19,14 @@ import {
   SkeletonGroup,
   type ReturnFocus,
 } from '../../ui/index.ts';
+import { PickerButtons, type PickerPush } from './PickerButtons.tsx';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { PlaylistMosaic } from './PlaylistMosaic.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
-import { PICKER_WORDS } from './pickerWords.ts';
+import { ASSIGN_ONLY, PICKER_WORDS } from './pickerWords.ts';
 
 export interface PlaylistPickerDialogProps {
   readonly open: boolean;
@@ -43,6 +45,12 @@ export interface PlaylistPickerDialogProps {
   readonly description?: ReactNode;
   /** Default "Choose playlist". Say what happens: "Assign playlist", "Add to playlist". */
   readonly confirmLabel?: string;
+  /**
+   * Given, the main button pushes what is chosen too, and `onConfirm` is "Assign only" beside it,
+   * held for `currentId`. "No playlist" and a playlist without items cannot be pushed:
+   * `onConfirm` is then the one button, under `confirmLabel`.
+   */
+  readonly push?: PickerPush<PlaylistSummaryDto> | undefined;
   /**
    * The playlist that is chosen when the dialog opens, for example the one assigned now.
    * With `allowNone`, null starts on "No playlist".
@@ -89,6 +97,7 @@ export function PlaylistPickerDialog({
   title = 'Choose a playlist',
   description,
   confirmLabel = 'Choose playlist',
+  push,
   currentId = null,
   allowNone = false,
   noneHint,
@@ -120,19 +129,23 @@ export function PlaylistPickerDialog({
   const shown = playlists.filter((playlist) =>
     matchesSearch([playlist.name, playlist.description], query),
   );
-  const chosen = typeof choice === 'string' ? playlists.find((p) => p.id === choice) : undefined;
+  const searching = query.trim() !== '';
+  // Only a row in view counts: one that the search hides must not be sent by the main button.
+  const chosen = typeof choice === 'string' ? shown.find((p) => p.id === choice) : undefined;
   const canConfirm =
     state.status === 'ready' &&
     (chosen !== undefined
       ? (disabledReason?.(chosen) ?? null) === null
-      : choice === null && allowNone);
+      : choice === null && allowNone && !searching);
 
+  // Undefined for a choice that cannot be pushed.
+  const pushes = choice === null || chosen?.itemCount === 0 ? undefined : push;
   const confirm = () => {
     if (!canConfirm || busy) return;
-    onConfirm(chosen ?? null);
+    if (pushes !== undefined && chosen !== undefined) pushes.onConfirm(chosen);
+    else onConfirm(chosen ?? null);
   };
 
-  const searching = query.trim() !== '';
   return (
     <Dialog
       testId={testId}
@@ -140,7 +153,7 @@ export function PlaylistPickerDialog({
       onClose={onClose}
       returnFocus={returnFocus}
       title={title}
-      description={description}
+      description={pushes?.description ?? description}
       size="md"
       busy={busy}
       drafts={drafts}
@@ -158,15 +171,22 @@ export function PlaylistPickerDialog({
           <Button onClick={onClose} aria-disabled={busy || undefined}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
+          <PickerButtons
+            label={pushes?.label ?? confirmLabel}
+            onConfirm={confirm}
+            held={!canConfirm}
+            alternative={
+              pushes && {
+                label: ASSIGN_ONLY,
+                held: !canConfirm || choice === currentId,
+                onConfirm: () => {
+                  onConfirm(chosen ?? null);
+                },
+              }
+            }
             busy={busy}
-            aria-disabled={!canConfirm || undefined}
-            onClick={confirm}
-            data-testid={`${testId}-confirm`}
-          >
-            {confirmLabel}
-          </Button>
+            testId={testId}
+          />
         </>
       }
     >
@@ -264,7 +284,11 @@ export function PlaylistPickerDialog({
                       />
                     }
                     title={playlist.name}
-                    meta={playlistSummaryLabel(playlist)}
+                    meta={
+                      push !== undefined && playlist.itemCount === 0
+                        ? EMPTY_PLAYLIST_META
+                        : playlistSummaryLabel(playlist)
+                    }
                     testId={`${testId}-option`}
                     onChange={() => {
                       setChoice(playlist.id);

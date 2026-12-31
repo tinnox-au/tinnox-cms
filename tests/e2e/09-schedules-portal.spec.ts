@@ -320,7 +320,7 @@ test('assigning a playlist to the screen replaces its schedule, and the dialog s
   );
   await picker.getByTestId('screen-detail-playlist-picker-search').fill(lunchName);
   await picker.getByRole('radio', { name: lunchName }).check();
-  await picker.getByTestId('screen-detail-playlist-picker-confirm').click();
+  await picker.getByTestId('screen-detail-playlist-picker-alternative').click();
   await expect(picker).toBeHidden();
   await expect(notifications(page).getByText(`${lunchName} assigned`)).toBeVisible();
   await expect(page.getByTestId('screen-detail-open-schedule')).toHaveCount(0);

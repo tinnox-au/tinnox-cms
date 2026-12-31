@@ -360,7 +360,7 @@ test('a layout on a screen, and a playlist in a layout, cannot be deleted', asyn
   expect((await operator.api.get(`/api/playlists/${bandId}`)).status()).toBe(200);
 });
 
-test('assigning a playlist to the screen replaces its layout, and the dialog says so', async () => {
+test('"Push to this screen" puts a playlist in place of the layout in one press, and the dialog says so', async () => {
   const page = operator.page;
   await openScreenPage(page, displayId);
   await page.getByTestId('screen-detail-change-content').click();
@@ -372,9 +372,12 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
   );
   await picker.getByTestId('screen-detail-playlist-picker-search').fill(mainName);
   await picker.getByRole('radio', { name: mainName }).check();
-  await picker.getByTestId('screen-detail-playlist-picker-confirm').click();
+  await picker.getByRole('button', { name: 'Push to this screen' }).click();
   await expect(picker).toBeHidden();
-  await expect(notifications(page).getByText(`${mainName} assigned`)).toBeVisible();
+  await expect(page.getByTestId('push-summary')).toContainText('Pushed to 1 screen', {
+    timeout: 90_000,
+  });
+  await page.getByTestId('push-done').click();
   await expect(page.getByTestId('screen-detail-open-layout')).toHaveCount(0);
   expect(await assignedContent()).toMatchObject({
     assignedPlaylist: { id: mainId },
@@ -393,9 +396,8 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
 
 test('the layout is assigned and pushed from its own page', async () => {
   const page = operator.page;
-  // The screen plays the playlist the last test gave it, or the layout pushed before that would
-  // still be on it, with nothing waiting. The page stands where that test left it.
-  await operator.api.publish(mainId, displayId);
+  // The last test pushed the playlist, so the layout is a change again. The page stands where that
+  // test left it.
   await assignFromEditor(page, screenName, 'layout-assign-picker');
   await expect(notifications(page).getByText(`Layout assigned to ${screenName}`)).toBeVisible();
   expect(await assignedContent()).toMatchObject({

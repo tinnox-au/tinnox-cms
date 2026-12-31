@@ -13,6 +13,7 @@ import {
 } from '../../lib/playlistsListActions.ts';
 import { pushButtonLabel } from '../../lib/pushDialog.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { ASSIGN_ONLY } from './pickerWords.ts';
 import { ScreenPickerDialog } from './ScreenPickerDialog.tsx';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 
@@ -113,7 +114,7 @@ export function AssignPicker({
     },
     rowNote: (display: DisplayDto) => noteOf(display)?.note ?? null,
     alternative: {
-      label: 'Assign only',
+      label: ASSIGN_ONLY,
       held: (displays: readonly DisplayDto[]) => missing(displays).length === 0,
       onConfirm: (displays: readonly DisplayDto[]) => {
         onChosen({ displays: missing(displays), chosen: idsOf(displays), push: false });

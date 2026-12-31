@@ -132,6 +132,7 @@ const assignFailure = (error: ApiRequestError) => (
       failed: [{ item: display(1, { name: 'Lobby' }), error }],
       doneCount: 0,
       total: 1,
+      push: false,
     }}
     retrying={false}
     onRetry={nothing}

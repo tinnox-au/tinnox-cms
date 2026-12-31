@@ -1,5 +1,8 @@
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 
+/** The quieter button of a picker whose main one assigns and pushes in one press (CMS-268). */
+export const ASSIGN_ONLY = 'Assign only';
+
 /** What a picker says of a failed save when its caller gives no words of its own. */
 export const PICKER_WORDS: WriteErrorWords = {
   refused: 'The change was not saved',

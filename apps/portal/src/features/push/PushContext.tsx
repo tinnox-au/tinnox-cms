@@ -28,10 +28,10 @@ export interface PushRequest {
    */
   readonly preselect?: readonly string[];
   /**
-   * Push `preselect` at once: the person has already chosen the screens for this playlist or
-   * layout and pressed "Push to N screens". It is sent when the plan this opening reads arrives,
-   * to those that still have it, and reported here as every push is. Not after that read failed:
-   * the button is then pressed here.
+   * Push `preselect` at once: the person has already chosen the screens for this content, or this
+   * content for the screen, and pressed "Push to ...". It is sent when the plan this opening
+   * reads arrives, to those that still have it, and reported here as every push is. Not after
+   * that read failed: the button is then pressed here.
    */
   readonly send?: AskedContent;
   /** The earlier name of `preselect`; used when `preselect` is left out. */

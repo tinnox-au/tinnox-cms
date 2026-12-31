@@ -60,6 +60,8 @@ export interface AssignFailure {
   /** How many screens were changed, and how many were to be. */
   readonly doneCount: number;
   readonly total: number;
+  /** A push was asked for too: it did not follow. */
+  readonly push: boolean;
 }
 
 export interface AssignFailureNoticeProps {
@@ -79,7 +81,7 @@ export function AssignFailureNotice({
   onRetry,
   onDismiss,
 }: AssignFailureNoticeProps) {
-  const { playlist, failed, doneCount, total } = failure;
+  const { playlist, failed, doneCount, total, push } = failure;
   const done = assignedDoneText(playlist?.name ?? null, doneCount);
   // A screen whose answer was lost may have changed: never "not updated" for it (SCR-11).
   const words = bulkWords(bulkFailureTitle(failed.length, total, 'screen', 'updated'), 'screens');
@@ -107,7 +109,10 @@ export function AssignFailureNotice({
           )
         }
       >
-        <p>{done}</p>
+        <p>
+          {done}
+          {push && ' Nothing was pushed.'}
+        </p>
         <ul className="tx-screens-failures">
           {failed.map(({ item, error }) => {
             const described = describe(error);

@@ -1,0 +1,274 @@
+/**
+ * "Push to this screen" of the content card's pickers (CMS-268): one press assigns what was chosen
+ * and pushes it, with the real push dialog. "Assign only" keeps the push for later.
+ */
+import type {
+  DisplayDto,
+  LayoutDto,
+  PlaylistSummaryDto,
+  PushPlanResponse,
+  PushResponse,
+  ScheduleSummaryDto,
+} from '@tinnox/contracts';
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-react';
+import { ApiRequestError } from '../../../api/client.ts';
+import { display, Host, layout, playlist, schedule } from '../../../dialogScans.test-support.tsx';
+import type { ContentKind } from '../../../lib/assignedContent.ts';
+import { ID } from '../../../lib/mediaLibrary.test-support.ts';
+import { PushProvider } from '../../push/PushContext.tsx';
+import { ContentCard } from './ContentCard.tsx';
+import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
+
+const api = vi.hoisted(() => ({
+  patchDisplay: vi.fn<(id: string, patch: object) => Promise<DisplayDto>>(),
+  listPlaylists: vi.fn<() => Promise<PlaylistSummaryDto[]>>(),
+  listSchedules: vi.fn<() => Promise<ScheduleSummaryDto[]>>(),
+  listLayouts: vi.fn<() => Promise<LayoutDto[]>>(),
+  getPushPlan: vi.fn<() => Promise<PushPlanResponse>>(),
+  push: vi.fn<(displayIds: readonly string[], key: string) => Promise<PushResponse>>(),
+}));
+vi.mock('../../../api/index.ts', () => ({ api }));
+
+/** One of each kind: what a screen that has it shows, and what the pickers list. */
+const CONTENT = {
+  playlist: { assignedPlaylist: { id: ID(2), name: 'Playlist 2' } },
+  schedule: {
+    assignedSchedule: {
+      id: ID(3),
+      name: 'Schedule 3',
+      defaultPlaylist: { id: ID(8), name: 'Lobby loop' },
+    },
+  },
+  layout: {
+    assignedLayout: {
+      id: ID(4),
+      name: 'Layout 4',
+      mainPlaylist: { id: ID(8), name: 'Lobby loop' },
+    },
+  },
+} satisfies Record<ContentKind, Partial<DisplayDto>>;
+
+/** What the server holds: a PATCH changes it and the push plan reads it. */
+let stored: DisplayDto;
+const reread = vi.fn<() => void>();
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  stored = display(1);
+  api.listPlaylists.mockResolvedValue([playlist(2), { ...playlist(5), itemCount: 0 }]);
+  api.listSchedules.mockResolvedValue([schedule(3), schedule(6)]);
+  api.listLayouts.mockResolvedValue([layout(4), layout(7)]);
+  api.patchDisplay.mockImplementation((_id, patch) => {
+    const [key] = Object.keys(patch);
+    const kind = (['playlist', 'schedule', 'layout'] as const).find((one) =>
+      key?.toLowerCase().includes(one),
+    );
+    stored = display(1, kind && CONTENT[kind]);
+    return Promise.resolve(stored);
+  });
+  api.getPushPlan.mockImplementation(() =>
+    Promise.resolve({
+      items: [
+        {
+          display: { id: stored.id, name: stored.name },
+          playlist: stored.assignedPlaylist,
+          schedule: stored.assignedSchedule,
+          layout: stored.assignedLayout,
+          state: 'never_pushed' as const,
+          issues: [],
+          lastPushedAt: null,
+        },
+      ],
+      pendingCount: 1,
+    }),
+  );
+  api.push.mockImplementation((ids) =>
+    Promise.resolve({
+      results: ids.map((displayId) => ({
+        displayId,
+        outcome: 'published' as const,
+        publicationId: ID(9),
+        issues: [],
+      })),
+    }),
+  );
+});
+
+function Page({ start }: { readonly start: DisplayDto }) {
+  const [shown, setShown] = useState(start);
+  return (
+    <WithScreenDrafts display={shown} readOnly={false} onChanged={setShown} onReread={reread}>
+      {(drafts) => (
+        <ContentCard
+          display={shown}
+          assigned={{ status: 'loading' }}
+          onReloadAssigned={() => undefined}
+          form={drafts.content}
+        />
+      )}
+    </WithScreenDrafts>
+  );
+}
+
+const renderCard = (start: DisplayDto = stored) =>
+  render(
+    <Host>
+      <PushProvider>
+        <Page start={start} />
+      </PushProvider>
+    </Host>,
+  );
+
+describe('ContentCard: "Push to this screen"', () => {
+  it.each([
+    ['playlist', 'Playlist 2', { assignedPlaylistId: ID(2) }],
+    ['schedule', 'Schedule 3', { assignedScheduleId: ID(3) }],
+    ['layout', 'Layout 4', { assignedLayoutId: ID(4) }],
+  ] as const)('assigns a %s and pushes it in one press', async (kind, name, patch) => {
+    const screen = await renderCard();
+    await screen.getByTestId(`screen-detail-choose-${kind}`).click();
+    const picker = screen.getByRole('dialog', { name: 'What should “Screen 1” show?' });
+    await expect.element(picker).toMatchTextContent(new RegExp(`The screen gets the ${kind} you`));
+    const push = picker.getByRole('button', { name: 'Push to this screen' });
+    await expect.element(push).toHaveAttribute('aria-disabled', 'true');
+    await picker.getByRole('radio', { name: new RegExp(name) }).click();
+    await push.click();
+
+    await expect
+      .element(screen.getByTestId('push-summary'))
+      .toMatchTextContent(/Pushed to 1 screen/);
+    expect(api.patchDisplay.mock.calls).toEqual([[ID(1), patch]]);
+    expect(api.push.mock.calls.map(([ids]) => ids)).toEqual([[ID(1)]]);
+    // The PATCH answered with the screen as it is now.
+    expect(reread).not.toHaveBeenCalled();
+    // The push says what happened: no "assigned" beside it.
+    expect(screen.getByText(new RegExp(`${name} assigned`)).elements()).toHaveLength(0);
+
+    // "Assign ..." has gone: focus goes to "Change", which took its place.
+    await screen.getByTestId('push-done').click();
+    await expect.element(screen.getByTestId('screen-detail-change-content')).toHaveFocus();
+  });
+
+  it('only pushes what the screen has already, and reads the screen again', async () => {
+    stored = display(1, CONTENT.playlist);
+    const screen = await renderCard();
+    await screen.getByTestId('screen-detail-change-content').click();
+    await screen.getByRole('menuitem', { name: 'Choose a playlist…' }).click();
+    // Chosen when the picker opens, with nothing to assign.
+    await expect.element(screen.getByRole('radio', { name: /Playlist 2/ })).toBeChecked();
+    await expect
+      .element(screen.getByRole('button', { name: 'Assign only' }))
+      .toHaveAttribute('aria-disabled', 'true');
+    // Enter in the list presses the main button.
+    await userEvent.type(screen.getByRole('radio', { name: /Playlist 2/ }), '{Enter}');
+
+    await expect
+      .element(screen.getByTestId('push-summary'))
+      .toMatchTextContent(/Pushed to 1 screen/);
+    expect(api.patchDisplay).not.toHaveBeenCalled();
+    expect(api.push).toHaveBeenCalledOnce();
+    expect(reread).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['playlist', 'Playlist 2', 'Playlist 5'],
+    ['schedule', 'Schedule 3', 'Schedule 6'],
+    ['layout', 'Layout 4', 'Layout 7'],
+  ] as const)('never pushes a %s that the search hides', async (kind, current, other) => {
+    stored = display(1, CONTENT[kind]);
+    const screen = await renderCard();
+    await screen.getByTestId('screen-detail-change-content').click();
+    await screen.getByRole('menuitem', { name: `Choose a ${kind}…` }).click();
+    await expect.element(screen.getByRole('radio', { name: new RegExp(current) })).toBeChecked();
+    const push = screen.getByRole('button', { name: 'Push to this screen' });
+    const only = screen.getByRole('button', { name: 'Assign only' });
+    await expect.element(push).not.toHaveAttribute('aria-disabled');
+    await expect.element(only).toHaveAttribute('aria-disabled', 'true');
+
+    const search = screen.getByRole('searchbox', { name: `Search ${kind}s` });
+    await search.fill(other);
+    await expect.element(push).toHaveAttribute('aria-disabled', 'true');
+    // The keyboard's way: past "Clear search" to the one row that is left, which is not ticked.
+    await userEvent.type(search, '{Tab}{Tab}{Enter}');
+    await expect.element(screen.getByRole('radio', { name: new RegExp(other) })).toHaveFocus();
+    await search.clear();
+    await expect.element(push).not.toHaveAttribute('aria-disabled');
+    expect(api.push).not.toHaveBeenCalled();
+    expect(api.patchDisplay).not.toHaveBeenCalled();
+  });
+
+  it('pushes nothing of what someone else assigned since the page was read', async () => {
+    const shown = display(1, CONTENT.playlist);
+    stored = display(1, CONTENT.layout);
+    const screen = await renderCard(shown);
+    await screen.getByTestId('screen-detail-change-content').click();
+    await screen.getByRole('menuitem', { name: 'Choose a playlist…' }).click();
+    await screen.getByRole('button', { name: 'Push to this screen' }).click();
+    await expect
+      .element(screen.getByTestId('push-idle'))
+      .toMatchTextContent(/Nothing was pushed.*1 screen was left out/);
+    expect(api.push).not.toHaveBeenCalled();
+    expect(reread).toHaveBeenCalledOnce();
+  });
+
+  it('"Assign only" assigns and pushes nothing', async () => {
+    const screen = await renderCard();
+    await screen.getByTestId('screen-detail-choose-playlist').click();
+    await screen.getByRole('radio', { name: /Playlist 2/ }).click();
+    await screen.getByRole('button', { name: 'Assign only' }).click();
+    await expect
+      .element(screen.getByText('Nothing changes on the screen until you push.', { exact: true }))
+      .toBeVisible();
+    expect(api.patchDisplay).toHaveBeenCalledOnce();
+    expect(api.push).not.toHaveBeenCalled();
+    await expect.element(screen.getByTestId('push-dialog-body')).not.toBeInTheDocument();
+  });
+
+  it('pushes nothing when the assignment is refused, and keeps the choice', async () => {
+    api.patchDisplay.mockRejectedValue(
+      new ApiRequestError({ status: 409, code: 'conflict', message: 'Busy.', fromApi: true }),
+    );
+    const screen = await renderCard();
+    await screen.getByTestId('screen-detail-choose-playlist').click();
+    await screen.getByRole('radio', { name: /Playlist 2/ }).click();
+    const push = screen.getByRole('button', { name: 'Push to this screen' });
+    const only = screen.getByRole('button', { name: 'Assign only' });
+    await push.click();
+    await expect.element(screen.getByText('The playlist was not assigned')).toBeVisible();
+    await expect.element(screen.getByRole('radio', { name: /Playlist 2/ })).toBeChecked();
+    await only.click();
+    await expect.poll(() => api.patchDisplay.mock.calls.length).toBe(2);
+    await expect.element(only).not.toHaveAttribute('aria-busy');
+
+    // The button that is pressed now shows the save, not the one pressed before.
+    api.patchDisplay.mockReturnValue(new Promise(() => undefined));
+    await push.click();
+    await expect.element(push).toHaveAttribute('aria-busy', 'true');
+    await expect.element(only).not.toHaveAttribute('aria-busy');
+    expect(api.push).not.toHaveBeenCalled();
+  });
+
+  it('assigns an empty playlist only, and says that it cannot be pushed', async () => {
+    const screen = await renderCard();
+    await screen.getByTestId('screen-detail-choose-playlist').click();
+    await screen
+      .getByRole('radio', { name: /Playlist 5 No items · Cannot be pushed until it has items/ })
+      .click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Push to this screen' }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('dialog', { name: 'What should “Screen 1” show?' }))
+      .toMatchTextContent(/Nothing changes on the screen until you push\./);
+    // The dialog's button, not the card's of the same name behind it.
+    await screen.getByTestId('screen-detail-playlist-picker-confirm').click();
+    await expect
+      .element(screen.getByText('Nothing changes on the screen until you push.', { exact: true }))
+      .toBeVisible();
+    expect(api.patchDisplay).toHaveBeenCalledOnce();
+    expect(api.push).not.toHaveBeenCalled();
+  });
+});

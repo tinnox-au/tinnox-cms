@@ -33,6 +33,7 @@ import {
   SkeletonGroup,
 } from '../../ui/index.ts';
 import { Guidance } from './Guidance.tsx';
+import { PickerButtons } from './PickerButtons.tsx';
 import { OutsideSearch, PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { ScreenStatusPill } from './ScreenStatusPill.tsx';
 import { TagFilter } from './TagFilter.tsx';
@@ -173,8 +174,6 @@ export function ScreenPickerDialog({
   const [tagIds, setTagIds] = useState<ReadonlySet<string>>(new Set());
   // The ticks when the search or the tags last changed (`hiddenTicked`).
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  // Which button the save on its way came from, so that one shows it.
-  const [byAlternative, setByAlternative] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -234,10 +233,8 @@ export function ScreenPickerDialog({
 
   const confirm = () => {
     if (!canConfirm || busy) return;
-    setByAlternative(false);
     onConfirm(chosen);
   };
-  const alternativeHeld = alternative === undefined || !canConfirm || alternative.held(chosen);
 
   const statusById = state.status === 'ready' ? state.data.statusById : null;
   const fetchedAt = state.status === 'ready' ? state.fetchedAt : undefined;
@@ -304,30 +301,22 @@ export function ScreenPickerDialog({
           <Button onClick={onClose} aria-disabled={busy || undefined}>
             Cancel
           </Button>
-          {alternative !== undefined && (
-            <Button
-              variant="ghost"
-              busy={busy && byAlternative}
-              aria-disabled={alternativeHeld || busy || undefined}
-              onClick={() => {
-                if (alternativeHeld || busy) return;
-                setByAlternative(true);
-                alternative.onConfirm(chosen);
-              }}
-              data-testid={`${testId}-alternative`}
-            >
-              {alternative.label}
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            busy={busy && !byAlternative}
-            aria-disabled={!canConfirm || busy || undefined}
-            onClick={confirm}
-            data-testid={`${testId}-confirm`}
-          >
-            {label}
-          </Button>
+          <PickerButtons
+            label={label}
+            onConfirm={confirm}
+            held={!canConfirm}
+            alternative={
+              alternative && {
+                label: alternative.label,
+                held: !canConfirm || alternative.held(chosen),
+                onConfirm: () => {
+                  alternative.onConfirm(chosen);
+                },
+              }
+            }
+            busy={busy}
+            testId={testId}
+          />
         </>
       }
     >
