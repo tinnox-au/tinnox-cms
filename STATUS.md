@@ -1364,6 +1364,7 @@ from: CMS-206
 - 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
 - 31 Dec: Step 2b (462), the server's check, passed its last review. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
 - 31 Dec: Next: merge 462 after one last small push and green checks. Step 3 (463) is under review.
+- 31 Dec: Michael ('Yes, allow it'): the portal may run background workers from its own files, for the map check in step 4. The worker gets its own strict policy: only the portal's scripts, no connections.
 
 ### CMS-225
 from: CMS-206
@@ -1606,6 +1607,7 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 **Notes**
 - 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
 - 31 Dec: Step 1 (459) is merged. Step 2, Push this playlist and Push this layout (464), is open for review. Step 3, the same press from a screen's page and the Screens list, begins.
+- 31 Dec: Step 3, the same press from a screen's page and the Screens list (466), is open for review on top of step 2 (464). Michael asked for a code review by GPT-6.3-Astra of both before they merge; step 4 (schedules) starts after that.
 
 ### CMS-269
 
