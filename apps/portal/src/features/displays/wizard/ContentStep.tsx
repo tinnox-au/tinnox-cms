@@ -182,7 +182,7 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
 
         <section className="tx-screen-wizard__playlists" aria-labelledby={`${groupName}-title`}>
           <div className="tx-screen-wizard__playlists-head">
-            <h3 id={`${groupName}-title`} className="tx-caption">
+            <h3 id={`${groupName}-title`} className="tx-caption" aria-live="polite">
               {state.status === 'ready' && playlists.length > 0
                 ? searching
                   ? `${shown.length} of ${countLabel(playlists.length, 'playlist')}`
