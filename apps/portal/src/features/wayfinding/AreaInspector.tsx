@@ -98,165 +98,159 @@ export function AreaInspector({
   };
 
   return (
-    <>
-      <div
-        className="tx-places-list"
-        onKeyDown={(event) => {
-          if (open && event.key === 'Escape') close();
-        }}
-      >
-        <div>
-          <Button
-            ref={toggle}
-            size="sm"
-            aria-expanded={open}
-            aria-controls={open ? id : undefined}
-            trailingIcon={open ? ChevronUp : ChevronDown}
-            onClick={() => {
-              if (open) close();
-              else setOpen(true);
-            }}
-          >
-            Inspect rooms
-          </Button>
-        </div>
-        {open && (
-          <section className="tx-stack tx-stack--tight" id={id} aria-labelledby={`${id}-title`}>
-            <div>
-              <div className="tx-cluster tx-cluster--between">
-                <h3 id={`${id}-title`}>Saved outlines</h3>
-                <Button size="sm" variant="ghost" onClick={close}>
-                  Close
-                </Button>
-              </div>
-              <p className="tx-small tx-muted">
-                The list is as in the version you opened. Choose a room to see what your changes
-                make of it.
-              </p>
-            </div>
+    <div
+      className="tx-places-list"
+      onKeyDown={(event) => {
+        // Escape in the window for a room closes that window alone.
+        if (open && !changing.open && event.key === 'Escape') close();
+      }}
+    >
+      <div>
+        <Button
+          ref={toggle}
+          size="sm"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          trailingIcon={open ? ChevronUp : ChevronDown}
+          onClick={() => {
+            if (open) close();
+            else setOpen(true);
+          }}
+        >
+          Inspect rooms
+        </Button>
+      </div>
+      {open && (
+        <section className="tx-stack tx-stack--tight" id={id} aria-labelledby={`${id}-title`}>
+          <div>
             <div className="tx-cluster tx-cluster--between">
-              <SearchField
-                className="tx-places-outlines__search"
-                name="area-search"
-                label="Find a room or area"
-                placeholder="Name or reference…"
-                value={query}
-                onChange={(value) => {
-                  setQuery(value);
-                  changePage(1);
-                }}
-              />
-              {info.pageCount > 1 ? (
-                <Pagination
-                  info={info}
-                  onPageChange={changePage}
-                  label="Pages of rooms and areas"
-                />
-              ) : (
-                <p className="tx-small tx-muted" role="status">
-                  {areas.length === 0
-                    ? 'No rooms or areas on this level'
-                    : matches.length === 0
-                      ? 'No matches'
-                      : countLabel(matches.length, 'area')}
-                </p>
-              )}
+              <h3 id={`${id}-title`}>Saved outlines</h3>
+              <Button size="sm" variant="ghost" onClick={close}>
+                Close
+              </Button>
             </div>
-            {rows.length > 0 && (
-              <div className="tx-places-outlines">
-                <ul className="tx-places-list__rows" key={rows[0]?.ref}>
-                  {rows.map(({ ref, name, kind, audience }) => (
-                    <li key={ref}>
-                      <button
-                        ref={ref === selectedRef ? chosen : undefined}
-                        type="button"
-                        className="tx-places-list__row"
-                        aria-pressed={ref === selectedRef}
-                        onClick={() => {
-                          onSelect(ref);
-                        }}
-                      >
-                        <span>{name}</span>
-                        <span className="tx-places-list__meta">
-                          {[
-                            AREA_KIND_LABELS[kind],
-                            level,
-                            audience === 'hidden' ? 'Hidden' : null,
-                            ref,
-                          ]
-                            .filter(Boolean)
-                            .join(', ')}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="tx-cluster tx-cluster--between tx-places-outlines__choice">
-                  <div role="status">
-                    {selected === undefined ? (
-                      <p className="tx-muted">
-                        Choose a room or area to see its outline on the picture.
+            <p className="tx-small tx-muted">
+              The list is as in the version you opened. Choose a room to see what your changes make
+              of it.
+            </p>
+          </div>
+          <div className="tx-cluster tx-cluster--between">
+            <SearchField
+              className="tx-places-outlines__search"
+              name="area-search"
+              label="Find a room or area"
+              placeholder="Name or reference…"
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                changePage(1);
+              }}
+            />
+            {info.pageCount > 1 ? (
+              <Pagination info={info} onPageChange={changePage} label="Pages of rooms and areas" />
+            ) : (
+              <p className="tx-small tx-muted" role="status">
+                {areas.length === 0
+                  ? 'No rooms or areas on this level'
+                  : matches.length === 0
+                    ? 'No matches'
+                    : countLabel(matches.length, 'area')}
+              </p>
+            )}
+          </div>
+          {rows.length > 0 && (
+            <div className="tx-places-outlines">
+              <ul className="tx-places-list__rows" key={rows[0]?.ref}>
+                {rows.map(({ ref, name, kind, audience }) => (
+                  <li key={ref}>
+                    <button
+                      ref={ref === selectedRef ? chosen : undefined}
+                      type="button"
+                      className="tx-places-list__row"
+                      aria-pressed={ref === selectedRef}
+                      onClick={() => {
+                        onSelect(ref);
+                      }}
+                    >
+                      <span>{name}</span>
+                      <span className="tx-places-list__meta">
+                        {[
+                          AREA_KIND_LABELS[kind],
+                          level,
+                          audience === 'hidden' ? 'Hidden' : null,
+                          ref,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="tx-cluster tx-cluster--between tx-places-outlines__choice">
+                <div role="status">
+                  {selected === undefined ? (
+                    <p className="tx-muted">
+                      Choose a room or area to see its outline on the picture.
+                    </p>
+                  ) : (
+                    <div data-testid="area-details">
+                      <strong>{selected.name}</strong>
+                      <p>
+                        {AREA_KIND_LABELS[selected.kind]}, {level}
                       </p>
-                    ) : (
-                      <div data-testid="area-details">
-                        <strong>{selected.name}</strong>
-                        <p>
-                          {AREA_KIND_LABELS[selected.kind]}, {level}
-                        </p>
-                        <p>
-                          Reference <span translate="no">{selected.ref}</span>
-                        </p>
-                        <p>
-                          {AUDIENCE_LABELS[selected.audience]} ·{' '}
-                          {selected.corners.toLocaleString('en-AU')} corners
-                        </p>
-                        {now !== null &&
-                          (now.audience !== selected.audience ||
-                            (now.name ?? 'Unnamed') !== selected.name) && (
-                            <p data-testid="area-draft">
-                              With your changes: {now.name ?? 'Unnamed'},{' '}
-                              {AUDIENCE_LABELS[now.audience]}
-                            </p>
-                          )}
-                        {canEdit && fixed !== null && (
-                          <p className="tx-small tx-muted" data-testid="area-fixed">
-                            {fixed} To change it, change it in the map file, then import the map
-                            again.
+                      <p>
+                        Reference <span translate="no">{selected.ref}</span>
+                      </p>
+                      <p>
+                        {AUDIENCE_LABELS[selected.audience]} ·{' '}
+                        {selected.corners.toLocaleString('en-AU')} corners
+                      </p>
+                      {now !== null &&
+                        (now.audience !== selected.audience ||
+                          (now.name ?? 'Unnamed') !== selected.name) && (
+                          <p data-testid="area-draft">
+                            With your changes: {now.name ?? 'Unnamed'},{' '}
+                            {AUDIENCE_LABELS[now.audience]}
                           </p>
                         )}
-                      </div>
-                    )}
-                  </div>
-                  {selected !== undefined && canEdit && fixed === null && (
-                    <Button
-                      size="sm"
-                      aria-disabled={locked || undefined}
-                      onClick={() => {
-                        if (!locked) setChanging({ times: changing.times + 1, open: true });
-                      }}
-                      data-testid="area-change"
-                    >
-                      Change this room
-                    </Button>
-                  )}
-                  {selected !== undefined && (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        chosen.current?.focus();
-                        onSelect(null);
-                      }}
-                    >
-                      Clear choice
-                    </Button>
+                      {canEdit && fixed !== null && (
+                        <p className="tx-small tx-muted" data-testid="area-fixed">
+                          {fixed} To change it, change it in the map file, then import the map
+                          again.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
+                {selected !== undefined && canEdit && fixed === null && (
+                  <Button
+                    size="sm"
+                    aria-disabled={locked || undefined}
+                    onClick={() => {
+                      if (!locked) setChanging({ times: changing.times + 1, open: true });
+                    }}
+                    data-testid="area-change"
+                  >
+                    Change this room
+                  </Button>
+                )}
+                {selected !== undefined && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      chosen.current?.focus();
+                      onSelect(null);
+                    }}
+                  >
+                    Clear choice
+                  </Button>
+                )}
               </div>
-            )}
-          </section>
-        )}
-      </div>
-      {/* Not in the panel, which closes on Escape: that key closes this window alone. */}
+            </div>
+          )}
+        </section>
+      )}
       {selected !== undefined && now !== null && (
         <RoomDialog
           key={`${selected.ref}:${String(changing.times)}`}
@@ -271,6 +265,6 @@ export function AreaInspector({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
