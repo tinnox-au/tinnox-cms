@@ -967,6 +967,9 @@ describe('push card', () => {
     expect(pushNote('layout', [])).toBe(
       'No screen has this layout assigned directly. Screens that show it through a schedule are pushed with Push to screens.',
     );
+    // Nothing but a screen plays a schedule.
+    expect(pushNote('schedule', [])).toBeNull();
+    expect(pushNote('schedule', [], true)).toBe(PUSH_STATE_NOT_READ);
     expect(pushNote('playlist', [row(1, 'up_to_date')])).toBeNull();
     // Not known yet: nothing is said of it.
     expect(pushNote('playlist', null)).toBeNull();

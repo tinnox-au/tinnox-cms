@@ -11,7 +11,7 @@ import {
   CONTENT_KIND_LABEL,
   CONTENT_REPLACED_NOTE,
   contentHref,
-  LAYOUT_PLAYER_NOTE,
+  PLAYER_NOTE,
   type ContentKind,
   type ContentRef,
 } from '../../../lib/assignedContent.ts';
@@ -372,10 +372,8 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
           anyHasOtherContent([display], 'playlist') ? CONTENT_REPLACED_NOTE.playlist : null,
         )}
       />
-      <SchedulePickerDialog
-        {...picker('schedule', "Screens need player 0.4.0 or later to play a schedule's events.")}
-      />
-      <LayoutPickerDialog {...picker('layout', LAYOUT_PLAYER_NOTE)} />
+      <SchedulePickerDialog {...picker('schedule', PLAYER_NOTE.schedule)} />
+      <LayoutPickerDialog {...picker('layout', PLAYER_NOTE.layout)} />
     </Card>
   );
 }

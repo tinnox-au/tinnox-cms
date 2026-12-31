@@ -18,7 +18,7 @@ Tell the screen when to switch to another playlist.
 1. Under **Events**, select **Add event**. In the new event, choose a **Playlist**.
 2. Under **Days**, untick the days you don’t want. A new event starts with every day ticked.
 3. Enter **Start** and **End**. Check the am or pm setting if your computer shows one. The times follow the screen’s site.
-4. Select **Save**. [Push the schedule](#send-the-schedule-to-a-screen) to put the change on a screen.
+4. Select **Save**. [Push the schedule](#send-the-schedule-to-screens) to put the change on a screen.
 
 ## Run an event past midnight
 
@@ -65,9 +65,27 @@ Start with an existing timetable. The copy keeps the description, the default pl
 
 The copy starts with no screens assigned. Nothing is pushed.
 
-## Send the schedule to a screen
+## Send the schedule to screens
 
-Make the whole timetable the screen’s assigned content.
+Choose one screen or several, and send the whole timetable to them in one go. It replaces any playlist, layout or schedule assigned to those screens.
+
+1. In the saved schedule, find **Details** and select **Push this schedule**. If the button is grey, read the note under it. You may need to select **Save** first. You can also open the three-dot menu beside the schedule in **Schedules** and choose **Push this schedule** there.
+2. Read each screen’s name and current assignment. Tick the screens you want. Screens that already have this schedule and are waiting for its latest changes are ticked for you.
+3. Check the number on the button. Select **Push to 1 screen** for one screen or **Push to 2 screens** for two. The schedule is sent straight away.
+4. Read the result and select **Done**.
+5. Check the screens themselves at the time of an event.
+
+If a screen has something else assigned when the push reaches it, that screen is left out and the result says so.
+
+If a screen could not be assigned, nothing is sent. You’ll see its name and the reason instead of **Done**. The other screens you chose have the schedule now and keep playing what they have. Put the reason right, then select **Push this schedule** again. In **Schedules**, the result also has **Try again** and **Push now** when they can help. If it says that your role or licence no longer allows this, ask an **Owner**.
+
+Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push. The button is grey when every screen you ticked has this schedule already.
+
+If you change this schedule later, save it and select **Push this schedule** again.
+
+## Choose a schedule on a screen’s page
+
+Use this way when you’re already looking at one screen.
 
 1. Open **Screens** and select the screen name.
 2. Under **Content**, select **Assign schedule**. If the screen already has content, select **Change**, then **Choose a schedule…**.
@@ -76,7 +94,5 @@ Make the whole timetable the screen’s assigned content.
 5. Check the screen itself at the time of an event. **Assigned content preview** shows the default playlist even when an event is playing.
 
 Not ready to send it? Select **Assign only** instead. The screen keeps playing what it has until you push.
-
-If you change this schedule later, save it and [push the changes](playlists.md#push-saved-changes). You can keep the same assignment.
 
 [Contents](README.md) · [Next page — Screens](screens.md)

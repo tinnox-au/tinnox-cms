@@ -67,9 +67,9 @@ Not ready to send it? Select **Assign only** instead. The screens keep playing w
 
 Send the saved version to screens that already use it.
 
-For a playlist assigned directly, select **Push this playlist** in the playlist. If a [layout](layouts.md#put-the-layout-on-screens) uses it, select **Push this layout** in the layout. The screens with changes waiting are ticked for you. Untick any you want to leave alone, then select **Push to 1 screen** or the button with your number of screens. Read the result and select **Done**.
+For a playlist assigned directly, select **Push this playlist** in the playlist. If a [layout](layouts.md#put-the-layout-on-screens) uses it, select **Push this layout** in the layout. If a [schedule](schedules.md#send-the-schedule-to-screens) uses it, select **Push this schedule** in the schedule. The screens with changes waiting are ticked for you. Untick any you want to leave alone, then select **Push to 1 screen** or the button with your number of screens. Read the result and select **Done**.
 
-If a [schedule](schedules.md) uses it, or to send everything that is waiting:
+To send everything that is waiting:
 
 1. On **Dashboard**, select **Push to screens**.
 2. Under **Changes waiting**, check every tick. Other screens may already be ticked. Untick any you want to leave alone. In a long list, use **Search screens** to find the ones you want, then untick the screens under **Outside this search**. If there are several, **Select all** there unticks them together.
