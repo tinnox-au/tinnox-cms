@@ -54,6 +54,7 @@ import {
   reveals,
   startRevealLog,
   webLayerInfo,
+  type WebLayerInfo,
 } from './support/web-fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -181,11 +182,17 @@ async function playlistOnScreen(
 
 /** Waits until the main zone (or `zone`) reveals a web layer in state `state`, and returns it. */
 async function waitForWeb(state: string, zone = 0, timeout = 60_000) {
+  let info: WebLayerInfo | null | undefined;
   await expect
-    .poll(async () => (await webLayerInfo(player, zone))?.web ?? null, { timeout })
+    .poll(
+      async () => {
+        info = await webLayerInfo(player, zone);
+        return info?.web ?? null;
+      },
+      { timeout },
+    )
     .toBe(state);
-  const info = await webLayerInfo(player, zone);
-  if (info === null) throw new Error('the web layer went away');
+  if (info === null || info === undefined) throw new Error(`no web layer in state ${state}`);
   return info;
 }
 
@@ -482,7 +489,14 @@ test('a web item in one zone of a layout: the frame fills that zone, the band pl
 });
 
 test('the emergency message covers a frame: the frame is removed while it shows, no page loads under it, and the page comes back after the clear', async () => {
+  // The previous layout can still show the same menu after adoption. Only this playlist shows A.
+  await startRevealLog(player);
   await playlistOnScreen('emergency', [image('a', 4_000), web(pages.menu, 10_000)]);
+  await expect
+    .poll(async () => (await reveals(player)).some((r) => r.assetId === images.a.id), {
+      timeout: 90_000,
+    })
+    .toBe(true);
   await waitForWeb('frame', 0, 90_000);
   const heading = `ZZ web emergency ${runId}`;
   const since = await player.evaluate(() => Date.now());
