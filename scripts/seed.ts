@@ -35,6 +35,7 @@ import {
   seedStatement,
   type MigratorPool,
 } from '@tinnox/db/migrate';
+import { refuseClosed } from './lib/closed-organisation.ts';
 import { loadEnv, requireEnv } from './lib/env.ts';
 import type { IdpDirectory } from './lib/idp.ts';
 import { LicenceDiffersError, grantLicence, licenceContact } from './lib/provision.ts';
@@ -189,6 +190,7 @@ async function seedOrganisation(pool: MigratorPool, org: SeedOrg): Promise<Seede
       'INSERT INTO organization (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
       [org.orgId, org.orgName],
     );
+    await refuseClosed(tx, { lock: true });
     await tx.query(
       'INSERT INTO site (id, org_id, name, timezone) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING',
       [org.siteId, org.orgId, org.siteName, org.timezone],

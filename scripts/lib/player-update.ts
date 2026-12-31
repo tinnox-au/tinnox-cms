@@ -36,6 +36,7 @@ import {
   type TxEnd,
 } from '@tinnox/db';
 import { asDefiner, auditedInSql, type MigratorPool } from '@tinnox/db/migrate';
+import { refuseClosed } from './closed-organisation.ts';
 import { RefusedError, UsageError, lowerUuid, staffId, type StaffTerminal } from './provision.ts';
 
 export { RefusedError, UsageError };
@@ -527,6 +528,8 @@ async function displayUpdateRow(
   );
   if (display === undefined) throw new RefusedError('no display has this id, or it is deleted');
   const tx = await enterOrg(display.org_id);
+  // The organisation's row before the display's, as a deletion takes them (CMS-195).
+  await refuseClosed(tx, { lock: true });
   // Again inside the organisation, locked, so a deletion cannot commit before this change does.
   const live = await tx.query(
     'SELECT 1 FROM display WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL FOR SHARE',

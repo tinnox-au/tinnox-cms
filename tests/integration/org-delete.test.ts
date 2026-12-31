@@ -214,7 +214,7 @@ describe('deleting one of two organisations with a row in every table', () => {
       ['screens_and_messages', 8],
       ['publications', 4],
       ['screens', 3],
-      ['content', 14],
+      ['content', 16],
       ['maps_and_sites', 6],
       ['members', 2],
     ]);

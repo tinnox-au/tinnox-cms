@@ -4,16 +4,19 @@
  * table the database has, and a person at the terminal whose answers are written down.
  */
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { filesResultLine } from '@tinnox/contracts';
+import { filesResultLine, parseFilesResultLine, type FilesResult } from '@tinnox/contracts';
 import type { MigratorPool } from '@tinnox/db/migrate';
 import pg from 'pg';
 import { parseInvocation } from '../../scripts/lib/org-delete-args.ts';
 import { runInvocation, type Desk } from '../../scripts/lib/org-delete.ts';
 import {
+  apiEnvironment,
   asMigratorIn,
   createOrg,
+  developmentEnv,
   fixtureLicenceNumber,
   migratorUrl,
+  runApiEntryPoint,
   type TestOrg,
 } from './support.ts';
 
@@ -286,6 +289,20 @@ async function content(
         original_name, folder_id)
      VALUES ($1, $2, 'image', 'ready', 'image/png', 10, $3, 4, 4, $4, 'pixel.png', $5)`,
     [o.mediaId, o.orgId, 'ab'.repeat(32), o.storageKey, folder],
+  );
+  // A document of one page: the page points at it.
+  await q(
+    `WITH document AS (
+       INSERT INTO media
+         (org_id, kind, status, mime_type, bytes, sha256, width, height, storage_key, original_name,
+          page_count)
+       VALUES ($1, 'document', 'ready', 'application/pdf', 10, $2, 4, 4, $3, 'menu.pdf', 1)
+       RETURNING id)
+     INSERT INTO media
+       (org_id, kind, status, mime_type, bytes, sha256, width, height, storage_key, original_name,
+        document_id, page_number, is_page)
+     SELECT $1, 'image', 'ready', 'image/jpeg', 10, $2, 4, 4, $4, 'menu.pdf', id, 1, true FROM document`,
+    [o.orgId, 'cd'.repeat(32), `${o.orgId}/${randomUUID()}`, `${o.orgId}/${randomUUID()}`],
   );
   await q('INSERT INTO media_tag (media_id, tag_id, org_id) VALUES ($1, $2, $3)', [
     o.mediaId,
@@ -597,6 +614,59 @@ export async function serverLine(
     ...change,
   });
 }
+
+/** One server's disk: the media volume and the job exchange. */
+export interface Disk {
+  readonly mediaRoot: string;
+  readonly jobsDir: string;
+}
+
+/** Runs the file command as a person on the server does: its exit code, its output and its line. */
+export async function filesCommand(
+  disk: Disk,
+  org: { readonly orgId: string },
+  mode = 'delete',
+  ref = REF,
+): Promise<{ code: number | null; output: string; line: FilesResult | null }> {
+  const { code, output } = await runApiEntryPoint(
+    'src/org-files-delete.ts',
+    {
+      ...apiEnvironment(developmentEnv()),
+      NODE_ENV: 'development',
+      DATABASE_URL: process.env['TEST_DATABASE_URL'] ?? '',
+      MEDIA_ROOT: disk.mediaRoot,
+      MEDIA_JOBS_DIR: disk.jobsDir,
+    },
+    [org.orgId, ref, mode],
+  );
+  return { code, output: output.trim(), line: parseFilesResultLine(output.trim()) };
+}
+
+/** Ends the licence that createOrg gives, as licence-end does. */
+export async function endLicences(
+  admin: pg.Client,
+  org: { readonly orgId: string },
+): Promise<void> {
+  await admin.query('UPDATE licence_grant SET ends_at = clock_timestamp() WHERE org_id = $1', [
+    org.orgId,
+  ]);
+}
+
+/** The start on the owner's written request, which needs no notice and no 90 days. */
+export const startNow = (
+  pool: MigratorPool,
+  org: { readonly orgId: string; readonly name: string },
+): Promise<readonly string[]> =>
+  orgDelete(
+    pool,
+    person(org),
+    'start',
+    ...caseOf(org),
+    '--basis',
+    'written_request',
+    '--approved-by',
+    'kim',
+  );
 
 /** Writes a notice as `notice` would have, `days` ago, for the clock that runs now. */
 export async function noticedDaysAgo(
