@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { chai, describe, expect, it } from 'vitest';
 import type {
   WayfindingCoordinate,
   WayfindingMapV2,
@@ -12,6 +12,7 @@ import {
   findWayfindingRouteV2,
   type WayfindingEndV2,
   type WayfindingProfileV2,
+  type WayfindingRouteEndInfoV2,
   type WayfindingRouteRequestV2,
   type WayfindingRouteV2,
 } from './wayfinding-route-v2.ts';
@@ -532,7 +533,56 @@ describe('describeWayfindingRouteV2: properties', () => {
     );
   });
 
+  const METRES_PER_DEGREE = (6_371_008.8 * Math.PI) / 180;
+  const TIE_M = 1e-6;
+
+  // The first equally near point in drawing order wins (wayfinding-cases, "Ties"). At a
+  // junction the walk may take a different path, or no path at all, so match by distance.
+  function tieOnReversedPath(
+    map: WayfindingMapV2,
+    flips: readonly boolean[],
+    before: WayfindingRouteEndInfoV2,
+    after: WayfindingRouteEndInfoV2,
+  ): boolean {
+    if (before.level.ref !== after.level.ref) return false;
+    if (Math.abs(before.offPathM - after.offPathM) > TIE_M) return false;
+    const [lon, lat] = before.asked;
+    const distance = ([x, y]: WayfindingCoordinate) =>
+      Math.hypot(x - lon, y - lat) * METRES_PER_DEGREE;
+    if (Math.abs(distance(before.point) - distance(after.point)) > TIE_M) return false;
+    return map.paths.features.some(({ properties, geometry }, n) => {
+      if (flips[n % flips.length] !== true || properties.level !== before.level.ref) return false;
+      // Project onto each segment in degrees (equal both ways at the equator).
+      const hits: { distanceM: number; alongM: number }[] = [];
+      let along = 0;
+      geometry.coordinates.forEach(([x, y], i, points) => {
+        const a = points[i - 1];
+        if (a === undefined) return;
+        const dx = x - a[0];
+        const dy = y - a[1];
+        const length = Math.hypot(dx, dy);
+        if (length === 0) return;
+        const t = Math.max(0, Math.min(1, ((lon - a[0]) * dx + (lat - a[1]) * dy) / length ** 2));
+        hits.push({
+          distanceM: distance([a[0] + t * dx, a[1] + t * dy]),
+          alongM: (along + t * length) * METRES_PER_DEGREE,
+        });
+        along += length;
+      });
+      const nearest = Math.min(...hits.map((hit) => hit.distanceM));
+      if (Math.abs(nearest - before.offPathM) > CENTIMETRE_M) return false;
+      if (Math.abs(nearest - after.offPathM) > CENTIMETRE_M) return false;
+      const tied = hits.filter((hit) => hit.distanceM <= nearest + TIE_M);
+      // A shared bend is one place. A path can also visit the same coordinate twice.
+      const first = tied[0];
+      const last = tied.at(-1);
+      return first !== undefined && last !== undefined && last.alongM - first.alongM > TIE_M;
+    });
+  }
+
   it('reversing the direction a path is drawn in changes no step', () => {
+    // About five cases per million change at a tie. A second in one run is a failure.
+    let explained = 0;
     fc.assert(
       fc.property(caseArb, fc.array(fc.boolean(), { minLength: 20, maxLength: 20 }), (c, flips) => {
         const map = mapFor(c);
@@ -545,8 +595,18 @@ describe('describeWayfindingRouteV2: properties', () => {
         const after = directions(reversed, request);
         expect(after === null).toBe(before === null);
         if (before === null || after === null) return;
-        expect(after.steps.map(said)).toEqual(before.steps.map(said));
-        expectSameGeometry(before.steps, after.steps, (p) => [p[0], p[1]]);
+        try {
+          expect(after.steps.map(said)).toEqual(before.steps.map(said));
+          expectSameGeometry(before.steps, after.steps, (p) => [p[0], p[1]]);
+        } catch (error) {
+          if (!(error instanceof chai.AssertionError) || explained >= 1) throw error;
+          if (
+            !tieOnReversedPath(map, flips, before.route.start, after.route.start) &&
+            !tieOnReversedPath(map, flips, before.route.end, after.route.end)
+          )
+            throw error;
+          explained += 1;
+        }
       }),
     );
   });
@@ -558,7 +618,6 @@ describe('describeWayfindingRouteV2: properties', () => {
   // that rounding moves an angle over a short segment by up to about half a degree.
 
   const LATITUDES = [-35, 0, 60] as const;
-  const METRES_PER_DEGREE = (6_371_008.8 * Math.PI) / 180;
   const norm = (angle: number) => {
     let a = angle % 360;
     if (a > 180) a -= 360;

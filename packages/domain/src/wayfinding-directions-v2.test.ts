@@ -10,7 +10,7 @@ import {
   type WayfindingPathV2,
   type WayfindingPlaceV2,
 } from '@tinnox/contracts';
-import { WAYFINDING_V2_CHECKS } from './wayfinding-check-v2.ts';
+import { checkWayfindingMapV2, WAYFINDING_V2_CHECKS } from './wayfinding-check-v2.ts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   findWayfindingRouteV2,
@@ -1075,6 +1075,43 @@ describe('describeWayfindingRouteV2: the start and the arrival', () => {
       [room('start', 'Start', [-0.5, 0]), room('end', 'End', [29, 3])],
     );
     expect(bend.at(-1)?.side).toBe('left');
+  });
+
+  it('ends at the first equally near point in drawing order, just past a bend or at it', () => {
+    // Keep the property example at the equator. Approaching B from C, the projection
+    // onto BA is 0.607 mm past B and only 0.083 micrometres nearer the room than B.
+    const level = LEVEL();
+    const end = room('end', 'End Room', [-42.9, 55.7]);
+    const path = pathV2('f', [
+      [56.9, 15.6],
+      [-43.5, 53.6],
+      [43.6, -55.3],
+    ]);
+    for (const point of [
+      ...level.geometry.coordinates.flat(),
+      ...path.geometry.coordinates,
+      end.geometry.coordinates,
+    ]) {
+      point[1] = Math.round((point[1] + 30) * 1e7) / 1e7;
+    }
+    const walk = () => {
+      const checked = checkWayfindingMapV2(
+        mapV2({ levels: [level], places: [end], paths: [path] }),
+      );
+      if (!checked.ok) throw new Error(checked.faults.map(({ message }) => message).join());
+      return stepsOn(buildWayfindingGraphV2(checked.checked), {
+        from: { kind: 'position', level: 'f', lon: 135, lat: 0 },
+        to: place('end'),
+        profile: WALK,
+      });
+    };
+    const abc = walk();
+    expect(turnsOf(abc)).toEqual(['sharp_right']);
+    expect(abc.at(-1)?.side).toBe('left');
+    path.geometry.coordinates.reverse();
+    const cba = walk();
+    expect(turnsOf(cba)).toEqual([]);
+    expect(cba.at(-1)?.side).toBe('right');
   });
 
   it('says the destination is reached when it is on the path', () => {
