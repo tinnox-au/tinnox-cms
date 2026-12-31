@@ -1614,6 +1614,7 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 
 **Notes**
 - 31 Dec: PR 471 is open: the random test draws 800 cases instead of 600, so its own minimum no longer fails by chance. PR 470 makes CI print the first error. A search found no turn to the wrong side in about 3.4 million cases.
+- 31 Dec: PR 471 is merged. Answer to the question: no turn to the wrong side was found; the test could fail by its own minimum. Left: PR 470 (CMS-269), which makes CI print the first error; this card is done when that is merged. CMS-272 has the other random test.
 
 ### CMS-268
 
