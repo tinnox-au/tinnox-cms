@@ -938,13 +938,12 @@ from: CMS-155
 
 **Notes**
 - 30 Dec: Michael accepted all eight recommendations of the design (446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
-- 30 Dec: Step 0, speed test on the bench Pi: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
-- 30 Dec: Michael accepted the limit of the server's answer ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
-- 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
-- 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
+- 30 Dec: Michael accepted ('Yes') that a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
+- 30 Dec: Michael agreed ('Okay') to two kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
+- 30 Dec ('Accept all four') and 31 Dec ('allow'): 'Done clears this route from the screen.' may stand after the last step while a path is closed, or while the kiosk can't be sure. The Done button stays on every page; the lawyer is told.
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
-- 31 Dec: Steps 0 to 5 (450, 451, 452, 461, 468) are merged with all checks green: the player asks about once a minute. Step 6, the device remembers the last answer over a restart of the page, is next. Nothing is released.
-- 31 Dec: Michael ('allow'): 'Done clears this route from the screen.' may also move to the last page while the kiosk can't be sure which paths are closed. The lawyer is told.
+- 1 Jan: Steps 0 to 6 (450, 451, 452, 461, 468, 490) are merged with all checks green. The player asks about once a minute, and the device remembers the last answer over a restart of the page. Nothing is released.
+- 1 Jan: Next is step 7: tests on the bench Pi and the device release. The Pi needs Michael's yes first.
 
 ### CMS-169
 
