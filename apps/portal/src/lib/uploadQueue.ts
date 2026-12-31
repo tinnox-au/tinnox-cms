@@ -31,7 +31,7 @@ export function preflightMessage(
 ): string | null {
   if (file.size === 0) return 'The file is empty.';
   if (file.size > limits.maxUploadBytes) {
-    return `The file is ${formatBytes(file.size)}; the upload limit is ${formatBytes(limits.maxUploadBytes)}.`;
+    return `The file is over the upload limit of ${formatBytes(limits.maxUploadBytes)}.`;
   }
   return null;
 }

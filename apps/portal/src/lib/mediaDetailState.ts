@@ -90,6 +90,6 @@ export function pendingStateText(status: Exclude<MediaStatus, 'ready'>): Pending
       }
     : {
         title: 'This file was not accepted',
-        text: 'It cannot be shown on a screen or added to a playlist. Fix the file and upload it again, then delete this one.',
+        text: 'It cannot be shown on a screen or added to a playlist. Upload it again, then delete this one.',
       };
 }

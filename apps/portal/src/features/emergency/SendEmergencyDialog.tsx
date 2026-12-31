@@ -573,7 +573,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
               <dt>Screens</dt>
               <dd data-testid="emergency-send-screens">
                 {confirmed.scope === 'all'
-                  ? `All ${String(confirmed.count)} screens, and any screen added while it is up.`
+                  ? `${confirmed.count === 1 ? '1 screen' : `All ${String(confirmed.count)} screens`}, and any screen added while it is up.`
                   : `${String(confirmed.count)} ${confirmed.count === 1 ? 'screen' : 'screens'}: ${namesPreview(confirmed.names)}.`}
               </dd>
             </div>

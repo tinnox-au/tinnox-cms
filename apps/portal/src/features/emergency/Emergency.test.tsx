@@ -227,6 +227,19 @@ describe('the panel and its confirmation', () => {
     expect(api.triggerEmergency).not.toHaveBeenCalled();
   });
 
+  it('confirms all screens in the singular when the organisation has one screen', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    const screen = await renderShell('admin');
+    api.listDisplays.mockResolvedValue(SCREENS.slice(0, 1));
+    await screen.getByTestId('emergency-send').click();
+    await expect.element(screen.getByText(/Every screen of the organisation: 1 now/)).toBeVisible();
+    await screen.getByTestId('emergency-send-heading').fill('Fire');
+    await screen.getByTestId('emergency-send-review').click();
+    await expect
+      .element(screen.getByTestId('emergency-send-screens'))
+      .toMatchTextContent(/^1 screen, and any screen added while it is up\.$/);
+  });
+
   it('sends to the chosen screens, names them, and opens the status page', async () => {
     api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
     api.triggerEmergency.mockResolvedValue(detail());

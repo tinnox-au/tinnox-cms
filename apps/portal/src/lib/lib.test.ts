@@ -610,6 +610,14 @@ describe('upload queue', () => {
     expect(newEntry('a', { name: 'big.mp4', size: 5000 }, limits).status).toBe('rejected');
   });
 
+  it('names only the limit when a file is one byte over it', () => {
+    const size = DEFAULT_LIMITS.maxUploadBytes;
+    expect(preflightMessage({ size }, DEFAULT_LIMITS)).toBeNull();
+    expect(preflightMessage({ size: size + 1 }, DEFAULT_LIMITS)).toBe(
+      'The file is over the upload limit of 200 MB.',
+    );
+  });
+
   it('starts one upload at a time, in order, skipping rejected and cancelled entries', () => {
     let entries = [
       newEntry('a', { name: 'a', size: 0 }, limits),
