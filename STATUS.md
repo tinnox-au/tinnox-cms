@@ -115,7 +115,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-277 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | Michael 31 Dec | #479 | 31 Dec |
 | CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | Michael 31 Dec | #480 | 31 Dec |
 | CMS-273 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | Michael 31 Dec | #481 | 31 Dec |
 | CMS-275 | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | Michael 31 Dec | #482 | 31 Dec |
@@ -125,6 +124,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-277 | 31 Dec | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | #479 |
 | CMS-274 | 31 Dec | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | #478 |
 | CMS-270 | 31 Dec | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | #473 |
 | CMS-269 | 31 Dec | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
@@ -1687,6 +1687,11 @@ from: CMS-116
 
 **Evidence**
 The two integration parts of its own CI run took 15 and 14 minutes, under a limit that is now 35; before, one part could reach its 25-minute limit with every test passed
+
+### CMS-277
+
+**Evidence**
+The three sentences are on main in the agreed words, each held by a test, and the user guide matches; every check was green, end-to-end included
 
 ### CMS-278
 from: CMS-268
