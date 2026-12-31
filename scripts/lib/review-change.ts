@@ -106,7 +106,7 @@ export const RULES: readonly Rule[] = [
     paths: [
       /^infra\/(postgres|aws|deploy)\//,
       /^apps\/api\/src\/config\.ts$/,
-      /^scripts\/(seed|provision-member|player-update|org-feature|migrate)\.ts$/,
+      /^scripts\/(seed|provision-member|player-update|org-feature|org-delete|migrate)\.ts$/,
     ],
     sections: ['1. Three database roles'],
     judgements: [

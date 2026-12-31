@@ -1359,6 +1359,9 @@ const MIGRATOR_URL_READERS = [
   // CMS-18, docs/portal-v2/stage-c-web-pages.md section 4.2): it sets organization.web_pages_enabled,
   // which tinnox_app may not write, so it must connect as the migrator.
   'scripts/org-feature.ts',
+  // TINNOX's deletion of a departed customer's data, run from a controlled host (connectMigrator;
+  // CMS-195, docs/customer-deletion-design.md): it deletes what tinnox_app may not.
+  'scripts/org-delete.ts',
   // Writes the generated migrator URLs and passwords into the root .env; connects to nothing.
   'scripts/setup-dev.mjs',
 ];
@@ -1366,7 +1369,7 @@ const NO_MIGRATOR_URL = [
   {
     selector: textMatching('/MIGRATOR_URL/'),
     message:
-      'Only the offline tools in MIGRATOR_URL_READERS of eslint.config.js read the migrator URL (D4): the runner, the seed, provisioning, the player-update and org-feature tools and setup-dev. A new tool that must connect as tinnox_migrator calls connectMigrator from @tinnox/db/migrate and is added to that list with its reason.',
+      'Only the offline tools in MIGRATOR_URL_READERS of eslint.config.js read the migrator URL (D4): the runner, the seed, provisioning, the player-update, org-feature and org-delete tools and setup-dev. A new tool that must connect as tinnox_migrator calls connectMigrator from @tinnox/db/migrate and is added to that list with its reason.',
   },
 ];
 
@@ -1788,6 +1791,8 @@ export const UNSCOPED_HELPER_FILES = {
     'not before the organisation is known, but across all of them: poolAsTx for displayAlertOrgs, the list of organisations the licence notice job then enters one by one with readOrg and changeAsJob (docs/licence-email-phase-design.md sections 5.2 and 5.3, item 21)',
   'apps/api/src/copy-episodes.ts':
     'not before the organisation is known, but across all of them: poolAsTx for displayAlertOrgs, the list of organisations the copy episodes job then enters one by one with changeAsJob (docs/licence-copied-players-design.md section 6.4; accepted by Michael on 2026-12-26)',
+  'apps/api/src/org-files-delete.ts':
+    "not before the organisation is known, but a person's command on the server: poolAsTx for displayAlertOrgs, the database's own list of organisations, from which it takes the OrgId of the one it was given and then reads the marker of its deletion with readOrg (docs/customer-deletion-design.md section 8; agreed by Michael on 2026-12-30)",
   'apps/api/src/housekeeping.ts':
     'not before the organisation is known, but across all of them: poolAsTx for the purges of expired sessions, old pairing sessions, heartbeat history, play records and their totals (sessionPurgeExpired, pairingPurge, heartbeatLogPurge, playRecordPurge, playTotalPurge)',
   'apps/api/src/media/pipeline.ts':
@@ -1870,6 +1875,8 @@ export const STATEMENT_ISSUERS = {
     'the player-update commands (docs/linux-player-update-design.md section 14.2): playerUpdateStatement reads the audit action of a command from its row in PLAYER_UPDATE_COMMANDS, the table the audit-failure cases of tests/integration/player-update-tool.test.ts go through',
   'scripts/lib/org-feature.ts':
     'the org-feature command (CMS-18, docs/portal-v2/stage-c-web-pages.md section 4.2): orgFeatureStatement reads the audit action of the command from its row in ORG_FEATURE_COMMANDS, the table the audit-failure case of tests/integration/org-feature-tool.test.ts goes through',
+  'scripts/lib/org-delete.ts':
+    "the org-delete command (CMS-195, docs/customer-deletion-design.md section 4): each mode's statement is read from ORG_DELETE_AUDITS, the table of the audit actions a mode may write",
   'packages/db/src/migrate.ts':
     "the development seed's statement (step 20): seedStatement names no action, and changeOrgAsMigrator grants unaudited('development_seed') to that statement alone, by identity; the API cannot import this entry (AG-1.10), and only scripts/seed.ts names seedStatement (scripts/lib/legacy-transaction-lint.test.ts)",
 };
@@ -1920,6 +1927,8 @@ export const PRE_ORG_CHANGE_FILES = {
     "the player-update commands, run by TINNOX from a controlled host: a display command reads the display's organisation as tinnox_definer and enters it, and a release or channel command changes tables with no organisation and enters none; there is no operator",
   'scripts/lib/org-feature.ts':
     'the org-feature command, run by TINNOX from a controlled host (CMS-18): it is given an organisation id on the command line, reads that organisation as tinnox_definer to learn that it exists, and enters it to set its feature flag; there is no operator, and the OrgId comes from that read, never from the argument',
+  'scripts/lib/org-delete.ts':
+    'the org-delete command, run by TINNOX from a controlled host (CMS-195): its look-up, which writes nothing, reads the organisation it was given by id and name as tinnox_definer, and enters it to read the state of its deletion; there is no operator, and every later change runs through changeOrgAsMigrator with the OrgId of that read',
 };
 const PRE_ORG_OPENERS = ['changePreOrg'];
 
@@ -1963,9 +1972,22 @@ const DB_CALLER_FILES = DB_CALLERS.map((dir) =>
 
 // AG-2.1: the statements tinnox/no-query-off-transaction lets a file send off a transaction,
 // each with its reason. The rule takes a statement only when it is a string literal the pattern
-// matches, so an entry opens nothing else in its file. Empty since adoption plan step 22: the
-// alert check's session lock, the last entry, is taken by withSessionLock of @tinnox/db.
-export const QUERY_OFF_TRANSACTION = {};
+// matches, so an entry opens nothing else in its file. The alert check's session lock, once an
+// entry, is taken by withSessionLock of @tinnox/db since adoption plan step 22.
+export const QUERY_OFF_TRANSACTION = {
+  'scripts/lib/org-delete.ts': [
+    {
+      sql: '^VACUUM public\\.play_record, public\\.play_batch, public\\.play_quarter, public\\.play_day$',
+      reason:
+        "org-delete after a customer's plays are deleted (docs/customer-deletion-design.md section 4, step 6b): VACUUM cannot run in a transaction, takes no value and changes no data; without it each later publication delete reads the entries of the deleted plays",
+    },
+    {
+      sql: '^ANALYZE public\\.play_record, public\\.play_batch, public\\.play_quarter, public\\.play_day$',
+      reason:
+        'the second half of the same step: the planner learns that the plays are gone; it takes no value and changes no data',
+    },
+  ],
+};
 
 // AG-3.1, D25: the statements tinnox/no-raw-audit-insert lets a file write for itself, each with
 // its reason. Everything else returns its audit rows from its change, and changeOrg or

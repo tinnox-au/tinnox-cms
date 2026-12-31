@@ -402,6 +402,7 @@ describe(
       'apps/api/src/routes/licence-contacts.ts',
       'apps/api/src/routes/player.ts',
       'apps/api/src/routes/stripe-webhook.ts',
+      'scripts/lib/org-delete.ts',
       'scripts/lib/org-feature.ts',
       'scripts/lib/player-update.ts',
       'scripts/lib/provision.ts',
@@ -549,6 +550,7 @@ describe('the maker of an AuditStatement (SCR-34)', { timeout: 30_000 }, () => {
     'scripts/lib/provision.ts',
     'scripts/lib/player-update.ts',
     'scripts/lib/org-feature.ts',
+    'scripts/lib/org-delete.ts',
   ];
   const ISSUERS = [...LINTED_ISSUERS, 'packages/db/src/migrate.ts'];
 
