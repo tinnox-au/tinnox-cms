@@ -36,6 +36,7 @@ import {
   Select,
   Spinner,
   Truncate,
+  VisuallyHidden,
 } from '../../../ui/index.ts';
 import { AppPreview } from '../../apps/AppPreview.tsx';
 import { CanvasFrame } from '../../displays/detail/CanvasFrame.tsx';
@@ -246,6 +247,7 @@ function Preview({ items }: { readonly items: readonly DraftItem[] }) {
                 <span>
                   Item {current.position} of {items.length}
                   {current.page && ` · Page ${current.page}`}
+                  <VisuallyHidden>{', '}</VisuallyHidden>
                 </span>
                 <span>
                   {current.durationMs % 1000 === 0
