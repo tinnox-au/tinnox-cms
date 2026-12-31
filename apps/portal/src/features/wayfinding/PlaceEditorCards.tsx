@@ -9,7 +9,7 @@ import {
   placeTitle,
   versionLabel,
   type changeLines,
-  type DraftCheck,
+  type DraftFindings,
   type Effect,
   type newPlaceStart,
   type PlaceRow,
@@ -311,15 +311,40 @@ const EFFECT_TITLES: { readonly [T in Effect['tone']]: string } = {
 export function ChecksCard({
   baseId,
   check,
+  checking,
+  onCheckAgain,
 }: {
   readonly baseId: string;
-  readonly check: DraftCheck;
+  /** What the last check said, or null: there was none yet, or it could not be made. */
+  readonly check: DraftFindings | null;
+  /** The changes as they are now were not checked yet: `check` is of those before. */
+  readonly checking: boolean;
+  readonly onCheckAgain: () => void;
 }) {
   return (
     <Card as="section" aria-labelledby={`${baseId}-checks`}>
-      <CardHeader id={`${baseId}-checks`} title="Before you save" size="title" />
+      <CardHeader
+        id={`${baseId}-checks`}
+        title="Before you save"
+        size="title"
+        actions={
+          checking ? (
+            <span className="tx-small tx-muted" data-testid="places-checking">
+              Checking…
+            </span>
+          ) : undefined
+        }
+      />
       <div className="tx-places__fields" role="status" data-testid="places-checks">
-        {!check.ok && (
+        {check === null && !checking && (
+          <Banner tone="warn" title="Could not check these changes">
+            <p>The check did not finish, so they cannot be saved yet. Nothing is lost.</p>
+            <Button size="sm" onClick={onCheckAgain} data-testid="places-check-again">
+              Check again
+            </Button>
+          </Banner>
+        )}
+        {check?.ok === false && (
           <Banner tone="danger" title="These changes cannot be saved yet">
             <ul className="tx-places-notes" data-testid="places-refusals">
               {check.refusals.map((refusal, at) => (
@@ -328,7 +353,7 @@ export function ChecksCard({
             </ul>
           </Banner>
         )}
-        {check.ok &&
+        {check?.ok === true &&
           (['public', 'emergency', 'warning'] as const).map((tone) => {
             const effects = check.effects.filter((effect) => effect.tone === tone);
             return (
@@ -343,7 +368,7 @@ export function ChecksCard({
               )
             );
           })}
-        {check.ok && (
+        {check?.ok === true && (
           <MapFindings
             findings={check.warnings}
             label="New warnings of the map checker"
@@ -351,7 +376,7 @@ export function ChecksCard({
             testId="places-warnings"
           />
         )}
-        {check.ok && check.effects.length === 0 && check.warnings.length === 0 && (
+        {check?.ok === true && check.effects.length === 0 && check.warnings.length === 0 && (
           <p>The map checker found nothing against these changes.</p>
         )}
       </div>

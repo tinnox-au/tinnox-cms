@@ -17,6 +17,7 @@ import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useReread } from '../../hooks/useReread.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { findingsFromApi } from '../../lib/wayfinding.ts';
+import { draftChecker } from '../../lib/wayfindingDrawing.ts';
 import {
   addOf,
   changeLines,
@@ -37,7 +38,7 @@ import {
   startingVersions,
   withEdit,
   withoutRooms,
-  type DraftCheck,
+  type DraftFindings,
   type OpenedVersion,
   type PlaceRow,
   type RoomShown,
@@ -275,17 +276,29 @@ export function PlaceEditor({
   const [checked, setChecked] = useState<{
     readonly of: Edits;
     readonly on: OpenedVersion;
-    readonly check: DraftCheck;
+    /** Null: these edits could not be checked. */
+    readonly check: DraftFindings | null;
   } | null>(null);
+  const [checker] = useState(draftChecker);
+  useEffect(
+    () => () => {
+      checker.stop();
+    },
+    [checker],
+  );
+  const [checkAgain, setCheckAgain] = useState(0);
   useEffect(() => {
     if (pending.length === 0) return undefined;
     const timer = window.setTimeout(() => {
-      setChecked({ of: pending, on: opened, check: checkDraft(opened, pending, uses) });
+      const tell = (check: DraftFindings | null) => {
+        setChecked({ of: pending, on: opened, check });
+      };
+      checker.check({ opened, edits: pending, uses, tell });
     }, CHECK_AFTER_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [opened, pending, uses]);
+  }, [checker, opened, pending, uses, checkAgain]);
   // What the last check said stays while the next one waits, but never for another version, and
   // a save waits for the check of the very edits it sends.
   const check = pending.length > 0 && checked?.on === opened ? checked.check : null;
@@ -509,7 +522,10 @@ export function PlaceEditor({
 
   const save = () => {
     if (!savable || form.locked) return;
-    form.submit({ checked: check.checked, versionsSeen: opened.versionsSeen });
+    // The map that passed stays in the worker, so what is sent is checked once more, here.
+    const sure = checkDraft(opened, pending, uses);
+    if (sure.ok) form.submit({ checked: sure.checked, versionsSeen: opened.versionsSeen });
+    else setChecked({ of: pending, on: opened, check: sure });
   };
 
   return (
@@ -765,7 +781,17 @@ export function PlaceEditor({
               }}
             />
 
-            {check !== null && <ChecksCard baseId={baseId} check={check} />}
+            {pending.length > 0 && (
+              <ChecksCard
+                baseId={baseId}
+                check={check}
+                checking={!checkedNow}
+                onCheckAgain={() => {
+                  setChecked(null);
+                  setCheckAgain(checkAgain + 1);
+                }}
+              />
+            )}
           </div>
         </div>
       </div>

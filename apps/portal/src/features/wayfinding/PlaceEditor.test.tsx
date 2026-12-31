@@ -29,7 +29,8 @@ import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/sessio
 import { ShellContext, type ShellContextValue } from '../../shell/ShellContext.ts';
 import '../../styles/index.css';
 import { checkForEditing } from '../../lib/wayfinding.ts';
-import { checkDraft } from '../../lib/wayfindingPlaces.ts';
+import { draftChecker } from '../../lib/wayfindingDrawing.ts';
+import { checkDraft, findingsOf } from '../../lib/wayfindingPlaces.ts';
 import { touch, withTouch } from '../../touchScreen.test-support.ts';
 import { ToastProvider } from '../../ui/index.ts';
 import {
@@ -56,6 +57,7 @@ vi.mock('../../api/index.ts', () => ({ api }));
 vi.mock('../../shell/AccountMenu.tsx', () => ({ AccountMenu: () => null }));
 // As it is, and counted.
 vi.mock('../../lib/wayfindingPlaces.ts', { spy: true });
+vi.mock('../../lib/wayfindingDrawing.ts', { spy: true });
 
 const SHELL: ShellContextValue = {
   drawerMode: false,
@@ -854,6 +856,86 @@ describe('what a change does to others', () => {
 
 /** The version another member saves meanwhile. */
 const THEIRS = wayfindingVersion(4, { importedAt: '2026-12-20T03:00:00.000Z' });
+
+describe('a check that takes its time', () => {
+  usePortalDocument();
+
+  type Checker = ReturnType<typeof draftChecker>;
+  /** The editor with a checker that answers when the test says so. */
+  const slow = async () => {
+    const check = vi.fn<Checker['check']>();
+    const stop = vi.fn();
+    vi.mocked(draftChecker).mockReturnValue({ check, stop });
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(3));
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    const asked = async (times: number) => {
+      await expect.poll(() => check.mock.calls.length).toBe(times);
+      return check.mock.lastCall![0];
+    };
+    return { screen, asked, stop };
+  };
+  const held = (screen: Screen) =>
+    expect.element(screen.getByTestId('places-save')).toHaveAttribute('aria-disabled', 'true');
+  const NOTHING = 'The map checker found nothing against these changes.';
+
+  it('says so and holds Save until the very changes on the page have passed', async () => {
+    const { screen, asked } = await slow();
+    await screen.getByTestId('place-name').fill('Help desk');
+    const first = await asked(1);
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    await held(screen);
+    expect(textOf(screen.getByTestId('places-checks'))()).toBe('');
+    first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
+    await expect.element(screen.getByTestId('places-checking')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    // The member goes on typing: what was said stays to be read, and passes nothing more.
+    await screen.getByTestId('place-name').fill('Help');
+    await expect.element(screen.getByTestId('places-checking')).toBeVisible();
+    await held(screen);
+    await screen.getByTestId('places-save').click({ force: true });
+    const second = await asked(2);
+    // An answer of before is not taken for these changes.
+    first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
+    await held(screen);
+    second.tell(findingsOf(checkDraft(second.opened, second.edits, second.uses)));
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+    expect(api.importWayfindingVersion).toHaveBeenCalledOnce();
+    expect(sent('kiosk').place?.properties).toMatchObject({ name: 'Help' });
+  });
+
+  it('never passes changes that could not be checked, and checks them again when asked', async () => {
+    const { screen, asked, stop } = await slow();
+    await screen.getByTestId('place-name').fill('Help desk');
+    (await asked(1)).tell(null);
+    const checks = screen.getByTestId('places-checks');
+    await expect.poll(textOf(checks)).toContain('Could not check these changes');
+    expect(textOf(checks)()).not.toContain(NOTHING);
+    await held(screen);
+    await expectAccessible('page wayfinding places, not checked');
+    await screen.getByTestId('places-check-again').click();
+    const again = await asked(2);
+    expect(again.edits).toEqual([{ edit: 'name', ref: 'kiosk', to: 'Help desk' }]);
+    await expect.element(screen.getByTestId('places-checking')).toBeVisible();
+    again.tell({ ok: true, effects: [], warnings: [] });
+    await expect.poll(textOf(checks)).toContain(NOTHING);
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.unmount();
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it('sends nothing that does not pass once more in the page', async () => {
+    const { screen, asked } = await slow();
+    await screen.getByTestId('place-name').fill('');
+    (await asked(1)).tell({ ok: true, effects: [], warnings: [] });
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
+    await held(screen);
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+});
 
 describe('a hidden room that would come back with its place', () => {
   usePortalDocument();
@@ -2395,8 +2477,13 @@ describe('a floor plan under the drawing', () => {
     expect(canLeave()).toBe(false);
     await screen.getByTestId('places-save').click();
     await expect.element(screen.getByText(/Landed on/)).toBeVisible();
-    expect(network).toHaveBeenCalledOnce();
-    const [path, init] = network.mock.calls[0] ?? [];
+    // The first asks how the worker's file is sent, and says nothing of the map.
+    expect(network).toHaveBeenCalledTimes(2);
+    expect(network.mock.calls[0]).toEqual([
+      expect.stringMatching(/wayfindingDrawing\.worker\.ts/),
+      { method: 'HEAD', credentials: 'omit' },
+    ]);
+    const [path, init] = network.mock.calls[1] ?? [];
     expect(path).toBe(`/api/wayfinding/maps/${WID(101)}/versions?versionsSeen=1`);
     expect(init?.method).toBe('POST');
     expect(init?.headers).toEqual({
@@ -2786,7 +2873,8 @@ describe('inspecting saved outlines', () => {
       expect(checked.map).toMatchObject({
         areas: { features: [{ properties: { name: 'Help desk' } }] },
       });
-      expect(checkDraft).toHaveBeenCalledOnce();
+      // Once as the typing paused, and once more for what is sent.
+      expect(checkDraft).toHaveBeenCalledTimes(2);
       // StrictMode runs the initial read twice. Only the explicit save writes.
       for (const [name, request] of Object.entries(api)) {
         expect(request, name).toHaveBeenCalledTimes(

@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Connect, type Plugin } from 'vite';
 import { BUILD_META_NAME, buildIdOfFiles } from './src/lib/buildId.ts';
+import { WORKER_FILE, WORKER_POLICY } from './src/lib/workerPolicy.ts';
 
 // Operator portal. Its own origin (prototype-m0.md D7, D17): http://localhost:5173.
 // /api is proxied to the API so the session cookie is same-origin with the portal.
@@ -69,6 +70,26 @@ function contentSecurityPolicy(): Plugin {
 }
 
 /**
+ * Sends a worker's file with the workers' policy in place of the header above. Vite sets
+ * `SECURITY_HEADERS` as it writes the answer, after this, so the value is changed on its way.
+ */
+function workerPolicy(): Plugin {
+  const swap: Connect.NextHandleFunction = (request, response, next) => {
+    if (WORKER_FILE.test(new URL(request.url ?? '/', 'http://localhost').pathname)) {
+      const set = response.setHeader.bind(response);
+      response.setHeader = (name, value) =>
+        set(name, name === 'Content-Security-Policy' ? WORKER_POLICY : value);
+    }
+    next();
+  };
+  return {
+    name: 'tinnox-portal-worker-policy',
+    configureServer: (server) => void server.middlewares.use(swap),
+    configurePreviewServer: (server) => void server.middlewares.use(swap),
+  };
+}
+
+/**
  * Writes the build's id into the page it serves (EAX-10, adoption plan step 44a): the portal in a
  * browser compares its own id with the one the server's page carries now, and offers a reload
  * when they differ (src/lib/buildId.ts, src/shell/NewBuildNotice.tsx). The id is made from the
@@ -90,7 +111,7 @@ function buildIdMeta(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), contentSecurityPolicy(), buildIdMeta()],
+  plugins: [react(), contentSecurityPolicy(), workerPolicy(), buildIdMeta()],
   resolve: {
     alias: [
       // Every `zod` import in the bundle goes through src/zodJitless.ts, which stops zod

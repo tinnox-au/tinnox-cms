@@ -7,9 +7,10 @@ import {
   buildWayfindingGraphV2,
   findWayfindingRouteV2,
   type WayfindingGraphV2,
+  WAYFINDING_PLACE_EDIT_REFUSALS,
 } from '@tinnox/domain';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   inventedMap,
   withRoom,
@@ -28,7 +29,7 @@ import {
 } from './wayfinding.ts';
 import {
   changeLines,
-  checkDraft,
+  checkDraft as checkHere,
   editedRows,
   findPlaces,
   newPlaceEdit,
@@ -48,6 +49,7 @@ import {
   type OpenedVersion,
   type PlaceRow,
 } from './wayfindingPlaces.ts';
+import type { DrawingJob } from './wayfindingDrawing.ts';
 
 // The seam is this module: a stored document and edits in, what the editor shows out. The yard is
 // the invented one: a public gate and kiosk on a public path, a hidden plant room at the end of a
@@ -59,10 +61,83 @@ const rows = placeRows(map);
 const names = (list: readonly { readonly name: string }[]) => list.map(({ name }) => name);
 const rename = (ref: string, to: string): WayfindingPlaceEdit => ({ edit: 'name', ref, to });
 const NO_USES = { apps: [], links: [] };
+
+// Every draft this file checks also goes through the module of the worker (step 4 of the drawing
+// tools), copied on its way as the browser copies messages: it has to say the same.
+const inWorker: { onmessage?: (event: { data: DrawingJob }) => void; said?: unknown } = {};
+vi.stubGlobal(
+  'self',
+  Object.assign(inWorker, {
+    postMessage: (said: unknown) => {
+      inWorker.said = structuredClone(said);
+    },
+  }),
+);
+await import('./wayfindingDrawing.worker.ts');
+let held: OpenedVersion | null = null;
+const checkDraft: typeof checkHere = (on, edits, uses) => {
+  const { version, versionsSeen, check } = on;
+  const base = held === on ? null : { version, versionsSeen, document: check.checked.map };
+  held = on;
+  inWorker.onmessage?.({ data: structuredClone({ base, edits, uses }) });
+  const here = checkHere(on, edits, uses);
+  // All of it but the map.
+  expect(inWorker.said).toEqual({ ...here, checked: undefined });
+  return here;
+};
 function passed(check: DraftCheck) {
   if (!check.ok) throw new Error(JSON.stringify(check.refusals));
   return check;
 }
+
+describe('a check in the worker', () => {
+  it('refuses for each reason there is, as the check in the page does', () => {
+    type Layer = { features: { properties: object }[] };
+    const map = inventedMap() as { format: 2; levels: Layer; places: Layer };
+    const [gate] = map.places.features;
+    const aed = { ref: 'aed', kind: 'aed', name: 'Defibrillator' };
+    map.places.features.push({ ...gate!, properties: { ...gate!.properties, ...aed } });
+    const [ground] = map.levels.features;
+    const hidden = { ref: 'plant-floor', ordinal: 1, name: 'Plant floor', short_name: 'P' };
+    map.levels.features.push({
+      ...ground!,
+      properties: { ...ground!.properties, ...hidden, audience: 'hidden' },
+    });
+    const two = openVersion(wayfindingVersion(1), 1, map);
+    const add = (ref: string, level: string, lat = -30.00001): WayfindingPlaceEdit => ({
+      ...newPlaceEdit(level, [135.0001, lat]),
+      ref,
+    });
+    const named = (edit: WayfindingPlaceEdit, audience: 'public' | 'hidden' = 'hidden') =>
+      edit.edit === 'add' ? { ...edit, to: { ...edit.to, name: 'New', audience } } : edit;
+    const far = -29.99952;
+    const drafts: Record<string, readonly WayfindingPlaceEdit[]> = {
+      value_refused: [rename('kiosk', '')],
+      place_unknown: [rename('nowhere', 'Desk')],
+      place_exists: [named(add('kiosk', 'ground'))],
+      emergency_place: [{ edit: 'remove', ref: 'aed' }],
+      level_unknown: [named(add('new', 'attic'))],
+      edited_twice: [rename('kiosk', 'One'), { edit: 'remove', ref: 'kiosk' }],
+      level_hidden: [named(add('new', 'plant-floor'), 'public')],
+      outside_level: [named(add('new', 'ground', -29.9))],
+      far_from_path: [named(add('new', 'ground', far))],
+      door_hidden: [{ edit: 'audience', ref: 'plant', to: 'public' }],
+      nothing_public: ['kiosk', 'front-gate', 'aed'].map((ref) => ({
+        edit: 'audience',
+        ref,
+        to: 'hidden',
+      })),
+      map_refused: Array.from({ length: 250 }, (_, n) =>
+        named(add(`new-${String(n)}`, 'ground', far)),
+      ),
+    };
+    expect(Object.keys(drafts)).toEqual([...WAYFINDING_PLACE_EDIT_REFUSALS]);
+    for (const [code, edits] of Object.entries(drafts)) {
+      const check = checkDraft(two, edits, NO_USES);
+      expect(check.ok ? [] : check.refusals.map((refusal) => refusal.code), code).toContain(code);
+    }
+  });
+});
 
 describe('the places', () => {
   it('lists every place, the hidden ones too, and finds by name, code, level and kind together', () => {

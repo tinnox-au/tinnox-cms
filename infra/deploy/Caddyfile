@@ -74,6 +74,11 @@
 	import page_headers
 	handle /assets/* {
 		header Cache-Control "public, max-age=31536000, immutable"
+		# A worker takes its policy from its own file's answer, not from the page's <meta>
+		# policy. The portal's gets WORKER_POLICY of apps/portal/src/lib/workerPolicy.ts, word
+		# for word (its src/build-checks.test.ts reads this line); the player has no such file.
+		@worker path /assets/*.worker-*.js
+		header @worker Content-Security-Policy "default-src 'none'; script-src 'self'; worker-src 'none'; frame-ancestors 'none'"
 		file_server
 	}
 	handle {
