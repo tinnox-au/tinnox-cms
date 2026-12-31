@@ -91,8 +91,8 @@ jobs:
   quality-unit:
     name: Unit tests
     runs-on: ubuntu-24.04
-    # The slowest part: about 5 minutes of tests when the parts were made (19 December 2026).
-    timeout-minutes: 15
+    # The npm test step took 7m 09s to 10m 06s in six runs on 31 December 2026.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,7 +110,7 @@ jobs:
   quality-browser:
     name: Component and layout tests (Chromium)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -182,7 +182,7 @@ jobs:
       matrix:
         part: [1, 2]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
