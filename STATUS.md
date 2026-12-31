@@ -1139,6 +1139,7 @@ from: CMS-37
 **Notes**
 - 29 Dec: Michael 29 Dec: keep them cheap and small first, as there are no customers yet; scale up later. So today's defaults stay: 7 days of backups, 30 days of logs, 50 GB disk limit. Look again before the first external customer; the low-space warning is still to build.
 - 31 Dec: PR 474 is open: an e-mail alarm at under 5 GiB of free database space, made only where there is a data key. Nothing is deployed. The card stays open for the stack update, the test mail and the look at the numbers before the first external customer.
+- 31 Dec: PR 474 is merged: the low-space warning is in the template, not yet in AWS. Left for Michael: confirm the 5 GiB threshold, update the stack, send a test mail.
 
 ### CMS-194
 from: CMS-37
