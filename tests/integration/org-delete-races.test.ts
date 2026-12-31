@@ -10,18 +10,11 @@ import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
 import { waitForLockWaiters } from '@tinnox/db/testing';
 import type pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { DELETED } from '../../scripts/lib/org-delete-tables.ts';
 import {
   administrator,
-  caseOf,
-  countsOf,
   deletionRows,
   endLicences,
-  filesCommand,
-  HOST,
-  orgDelete,
-  person,
-  snapshot,
+  runToTheEnd,
   startNow,
 } from './org-delete.test-support.ts';
 import {
@@ -84,38 +77,9 @@ const verdict = (jobId: string) =>
     codec: null,
   }) as const;
 
-/** Runs the deletion to its end with the real file command, and looks for anything left. */
+/** Finishes the deletion on the application's own disk; its shared folders hold nothing either. */
 async function finishes(org: Customer): Promise<void> {
-  const line = async (): Promise<string> => {
-    const { output } = await filesCommand(t, org);
-    // The tool compares the host with that of its own connection: here a stand-in.
-    return output.replace(/host=\S+/, `host=${HOST}`);
-  };
-  await orgDelete(pool, person(org), 'run', ...caseOf(org), '--files-result', await line());
-  const { rows } = await admin.query<{ n: number }>(
-    'SELECT count(*)::int AS n FROM membership WHERE org_id = $1',
-    [org.orgId],
-  );
-  await orgDelete(
-    pool,
-    person(org),
-    'run',
-    ...caseOf(org),
-    '--accounts-handled',
-    String(rows[0]?.n),
-  );
-  const done = await orgDelete(
-    pool,
-    person(org),
-    'run',
-    ...caseOf(org),
-    '--files-result',
-    await line(),
-  );
-  expect(done[0]).toMatch(/^DATABASE DONE/);
-  const counts = countsOf(await snapshot(admin, org.orgId));
-  expect(DELETED.filter((table) => (counts[table] ?? 0) > 0)).toEqual([]);
-  expect(await readdir(join(t.mediaRoot, 'objects'))).not.toContain(org.orgId);
+  await runToTheEnd(admin, pool, org, t);
   for (const folder of [
     join(t.mediaRoot, '.tmp'),
     join(t.jobsDir, 'inbox'),

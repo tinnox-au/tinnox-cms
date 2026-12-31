@@ -9,7 +9,6 @@ import {
   access,
   link,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -18,7 +17,6 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
 import type pg from 'pg';
@@ -28,6 +26,7 @@ import {
   deleteWhole,
   filesCommand,
   fullOrg,
+  newDisk,
   REF,
   startNow,
   type FullOrg,
@@ -57,24 +56,10 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  const disk = await mkdtemp(join(tmpdir(), 'org-files-'));
-  disks.push(disk);
-  media = join(disk, 'media');
-  jobs = join(disk, 'jobs');
-  for (const folder of [
-    join(media, 'objects', target.orgId),
-    join(media, 'objects', other.orgId),
-    join(media, '.tmp'),
-    join(jobs, 'inbox'),
-    join(jobs, 'outbox'),
-  ]) {
-    await mkdir(folder, { recursive: true });
-  }
-  for (const org of [target, other]) {
-    // The object of the ready media row, and one no row names (RES-46).
-    await writeFile(join(media, 'objects', org.storageKey), org.name);
-    await writeFile(join(media, 'objects', org.orgId, randomUUID()), 'no row');
-  }
+  const disk = await newDisk(target, other);
+  media = disk.mediaRoot;
+  jobs = disk.jobsDir;
+  disks.push(join(media, '..'));
 });
 
 const folder = (org: FullOrg): string => join(media, 'objects', org.orgId);

@@ -11,7 +11,7 @@ import { settle } from '@tinnox/db';
 import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
 import { loadEnv, requireEnv } from './lib/env.ts';
 import { USAGE, UsageError, parseInvocation, type Invocation } from './lib/org-delete-args.ts';
-import { reportEnd, runInvocation } from './lib/org-delete.ts';
+import { RefusedError, reportEnd, runInvocation } from './lib/org-delete.ts';
 
 /** Returns the exit code (no process.exit, so nothing written to a pipe is lost). */
 async function main(argv: readonly string[]): Promise<number> {
@@ -33,7 +33,7 @@ async function main(argv: readonly string[]): Promise<number> {
   // An input that ends while a question waits would leave it waiting for ever.
   const gone = new AbortController();
   terminal.on('close', () => {
-    gone.abort(new Error('the terminal was closed before the question was answered'));
+    gone.abort();
   });
   let pool: MigratorPool | undefined;
   try {
@@ -42,7 +42,10 @@ async function main(argv: readonly string[]): Promise<number> {
     // connectMigrator refuses any other login before the command asks or reads anything.
     pool = await connectMigrator(url, { applicationName: 'tinnox-org-delete' });
     const work = runInvocation(pool, invocation, {
-      ask: (question) => terminal.question(question, { signal: gone.signal }),
+      ask: (question) =>
+        terminal.question(question, { signal: gone.signal }).catch(() => {
+          throw new RefusedError('the terminal was closed before the question was answered');
+        }),
       log: (line) => {
         console.log(line);
       },

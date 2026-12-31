@@ -6,8 +6,13 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { filesResultLine, parseFilesResultLine, type FilesResult } from '@tinnox/contracts';
 import type { MigratorPool } from '@tinnox/db/migrate';
+import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import pg from 'pg';
+import { expect } from 'vitest';
 import { parseInvocation } from '../../scripts/lib/org-delete-args.ts';
+import { DELETED } from '../../scripts/lib/org-delete-tables.ts';
 import { runInvocation, type Desk } from '../../scripts/lib/org-delete.ts';
 import {
   apiEnvironment,
@@ -621,6 +626,29 @@ export interface Disk {
   readonly jobsDir: string;
 }
 
+/** A new disk with each organisation's folder: the object of its media row, and one no row names. */
+export async function newDisk(...orgs: readonly FullOrg[]): Promise<Disk> {
+  const root = await mkdtemp(join(tmpdir(), 'org-files-'));
+  const disk = { mediaRoot: join(root, 'media'), jobsDir: join(root, 'jobs') };
+  for (const folder of [
+    join(disk.mediaRoot, 'objects'),
+    join(disk.mediaRoot, '.tmp'),
+    join(disk.jobsDir, 'inbox'),
+    join(disk.jobsDir, 'outbox'),
+  ]) {
+    await mkdir(folder, { recursive: true });
+  }
+  for (const org of orgs) await putFiles(disk, org);
+  return disk;
+}
+
+export async function putFiles(disk: Disk, org: FullOrg): Promise<void> {
+  const objects = join(disk.mediaRoot, 'objects');
+  await mkdir(join(objects, org.orgId), { recursive: true });
+  await writeFile(join(objects, org.storageKey), org.name);
+  await writeFile(join(objects, org.orgId, randomUUID()), 'an object no row names (RES-46)');
+}
+
 /** Runs the file command as a person on the server does: its exit code, its output and its line. */
 export async function filesCommand(
   disk: Disk,
@@ -640,6 +668,27 @@ export async function filesCommand(
     [org.orgId, ref, mode],
   );
   return { code, output: output.trim(), line: parseFilesResultLine(output.trim()) };
+}
+
+/** The file command's line as `run` takes it: the tool compares the host with a stand-in here. */
+export const lineFrom = async (disk: Disk, org: { readonly orgId: string }): Promise<string> =>
+  (await filesCommand(disk, org)).output.replace(/host=\S+/, `host=${HOST}`);
+
+/** Carries a started deletion to its end with the real file command, and looks for anything left. */
+export async function runToTheEnd(
+  admin: pg.Client,
+  pool: MigratorPool,
+  org: { readonly orgId: string; readonly name: string },
+  disk: Disk,
+): Promise<void> {
+  const run = (...more: string[]) => orgDelete(pool, person(org), 'run', ...caseOf(org), ...more);
+  await run('--files-result', await lineFrom(disk, org));
+  const members = countsOf(await snapshot(admin, org.orgId))['membership'];
+  await run('--accounts-handled', String(members));
+  expect((await run('--files-result', await lineFrom(disk, org)))[0]).toMatch(/^DATABASE DONE/);
+  const counts = countsOf(await snapshot(admin, org.orgId));
+  expect(DELETED.filter((table) => (counts[table] ?? 0) > 0)).toEqual([]);
+  expect(await readdir(join(disk.mediaRoot, 'objects'))).not.toContain(org.orgId);
 }
 
 /** Ends the licence that createOrg gives, as licence-end does. */
