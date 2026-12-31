@@ -136,11 +136,12 @@ Parameters:
     AllowedPattern: '^$|^[^@\s]+@[^@\s]+\.[^@\s]+$'
     ConstraintDescription: One e-mail address, or empty.
     Description: >-
-      Who is told when the media worker refuses every upload, and when it takes them again;
-      with DataKeyArn, also when a nightly snapshot fails or is missing. AWS first sends a link to this
-      address, and nothing else until it is opened. Empty - the alarm shows in CloudWatch
-      and tells nobody; not allowed together with DataKeyArn. It is stored in the stack,
-      not in this repository.
+      Who is told when the media worker refuses every upload and when it takes them again.
+      With DataKeyArn, also when a nightly snapshot fails or is missing, when the database
+      runs low on disk space and when it recovers. AWS first sends a link to this address
+      and nothing else until it is opened. With no address, the upload alarm shows in
+      CloudWatch only. DataKeyArn requires an address. Keep it in the stack and out of
+      this repository.
 
 Rules:
   AustraliaOnly:
@@ -865,6 +866,32 @@ Resources:
       ComparisonOperator: LessThanThreshold
       TreatMissingData: breaching
       AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+
+  # 5 GiB is 10% of the default 50 GiB limit. On a smaller disk the mail can come before
+  # RDS grows the disk by itself. That early warning is harmless. Missing data is no cause
+  # for alarm because this stack is created before the database exists.
+  DatabaseLowSpaceAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasDataKey
+    Properties:
+      AlarmName: !Sub 'tinnox-cms-${EnvironmentName}-database-low-space'
+      AlarmDescription: !Sub >-
+        The database of ${EnvironmentName} averaged less than 5 GiB free in each of three
+        consecutive five-minute periods. See infra/aws/README.md section 10, "The database
+        low-space alarm".
+      Namespace: AWS/RDS
+      MetricName: FreeStorageSpace
+      Dimensions:
+        - { Name: DBInstanceIdentifier, Value: !Sub 'tinnox-cms-${EnvironmentName}' }
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: 5368709120
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: missing
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+      OKActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
 
   # ------------------------------------------------------------------ DNS (optional)
   PortalRecord:

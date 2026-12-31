@@ -13,7 +13,7 @@
 // also the quarantine of flaky Vitest tests: in CI the unit, process and component projects try
 // a failed test again (CI_RETRIES), and one that passes only on a retry is red unless an entry
 // whose test starts with "[project] " lists it (vitestFlakyVerdict).
-import { stripVTControlCharacters } from 'node:util';
+import { inspect, stripVTControlCharacters } from 'node:util';
 import { CI_RETRIES } from './vitest-projects.ts';
 
 /** What a run did with one test. */
@@ -436,6 +436,18 @@ export interface VitestCase {
   hookFailed: boolean;
   /** It failed and then passed on a retry: TestCase.diagnostic().flaky. */
   flaky: boolean;
+  /** Why its failed tries failed: TestCase.result().errors, which Vitest keeps after a pass. */
+  errors: readonly VitestError[];
+}
+
+/** The parts of a Vitest TestError that say what went wrong; a thrown value may have none. */
+export interface VitestError {
+  name?: string;
+  message?: unknown;
+  diff?: string;
+  cause?: unknown;
+  /** The innermost call first. */
+  stacks?: readonly { file: string; line: number; column: number }[];
 }
 
 /** "[project] file > describe titles > title": how the findings and the allow-list name a test. */
@@ -579,6 +591,46 @@ function flakyMessage(test: VitestCase): string {
     ? ' A property test draws a new seed on every try (D11), so its first try may have found a failing case: the seed and the shrunk case are in the output above. Replay that seed before calling it flaky.'
     : '';
   return `${id} failed, then passed on a retry: a flaky test is a red run (U-15). Fix the race or the wait.${property} If it cannot be fixed in this change, quarantine it instead of running the job again: add ${entry} to the "entries" of ${ALLOW_FILE}.`;
+}
+
+/** The longest text printed of one message or diff: an element not found prints its whole page. */
+const MAX_ERROR_LENGTH = 4_000;
+
+const cut = (text: string): string =>
+  text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH)}\n(cut here)` : text;
+
+/** @param seen the errors above this one, so a cause that leads back to one ends there */
+function errorText(error: unknown, seen: ReadonlySet<unknown> = new Set()): string {
+  if (typeof error !== 'object' || error === null) return cut(String(error));
+  if (seen.has(error)) return '(an error shown above)';
+  const { name, message, diff, cause, stacks } = error as VitestError;
+  const parts = [
+    cut(typeof message === 'string' ? `${name ?? 'Error'}: ${message}` : inspect(error)),
+  ];
+  const at = stacks?.[0];
+  if (at !== undefined) parts.push(`at ${at.file}:${String(at.line)}:${String(at.column)}`);
+  if (diff !== undefined) parts.push(cut(diff));
+  if (cause !== undefined && cause !== null) {
+    parts.push(`Caused by ${errorText(cause, new Set([...seen, error]))}`);
+  }
+  return parts.join('\n');
+}
+
+/**
+ * Why each flaky test failed before it passed, one text per test. Vitest prints the errors of a
+ * test only when its last try failed, so without this a flaky test's log never says what went
+ * wrong, nor a property test's the seed that found it.
+ */
+export function flakyErrors(cases: readonly VitestCase[]): string[] {
+  return cases
+    .filter((test) => test.flaky)
+    .map((test) => {
+      const texts = test.errors.map(
+        (error, n) =>
+          `error ${String(n + 1)} of ${String(test.errors.length)}: ${stripVTControlCharacters(errorText(error))}`,
+      );
+      return [`${vitestId(test)} failed before it passed:`, ...texts].join('\n');
+    });
 }
 
 /**

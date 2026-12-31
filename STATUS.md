@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 272
+next_id: 275
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -62,6 +62,9 @@ None.
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec |
+| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec |
+| CMS-273 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | proposed | - | 31 Dec |
+| CMS-274 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | proposed | - | 31 Dec |
 
 ## To do
 
@@ -1135,6 +1138,8 @@ from: CMS-37
 
 **Notes**
 - 29 Dec: Michael 29 Dec: keep them cheap and small first, as there are no customers yet; scale up later. So today's defaults stay: 7 days of backups, 30 days of logs, 50 GB disk limit. Look again before the first external customer; the low-space warning is still to build.
+- 31 Dec: PR 474 is open: an e-mail alarm at under 5 GiB of free database space, made only where there is a data key. Nothing is deployed. The card stays open for the stack update, the test mail and the look at the numbers before the first external customer.
+- 31 Dec: PR 474 is merged: the low-space warning is in the template, not yet in AWS. Left for Michael: confirm the 5 GiB threshold, update the stack, send a test mail.
 
 ### CMS-194
 from: CMS-37
@@ -1506,6 +1511,8 @@ from: CMS-6
 **Notes**
 - 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and 37 smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
 - 28 Dec: From CMS-6: small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice.
+- 31 Dec: PR 472 is open: five of the small faults that PR 425 listed (Details, Canvas, Create app, Playback report, the playlist search of Add screen). The Pairing tab is left out on purpose. The card stays open for a person's listening pass.
+- 31 Dec: PR 472 is reviewed. Its CI is red only on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green.
 
 ### CMS-252
 from: CMS-102
@@ -1602,15 +1609,24 @@ from: CMS-259
 **Evidence**
 Merged. A fault of the test only: Vitest moved the false clock while text was typed. The test now moves the clock itself; the editor is unchanged.
 
+### CMS-266
+
+**Notes**
+- 31 Dec: PR 475 is open. The cause is proven in CI: with a one second delay in the player the old test fails with the same error, and the new one passes. It was the test, not the player.
+
+### CMS-267
+
+**Notes**
+- 31 Dec: PR 471 is open: the random test draws 800 cases instead of 600, so its own minimum no longer fails by chance. PR 470 makes CI print the first error. A search found no turn to the wrong side in about 3.4 million cases.
+- 31 Dec: PR 471 is merged. Answer to the question: no turn to the wrong side was found; the test could fail by its own minimum. Left: PR 470 (CMS-269), which makes CI print the first error; this card is done when that is merged. CMS-272 has the other random test.
+
 ### CMS-268
 
 **Notes**
-- 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
-- 31 Dec: Step 1 (459) is merged. Step 2, Push this playlist and Push this layout (464), is open for review. Step 3, the same press from a screen's page and the Screens list, begins.
-- 31 Dec: Step 3, the same press from a screen's page and the Screens list (466), is open for review on top of step 2 (464). Michael asked for a code review by GPT-6.3-Astra of both before they merge; step 4 (schedules) starts after that.
-- 31 Dec: Both GPT-6.3-Astra reviews found faults; the fixes are in PR 464 and PR 466 and are being checked again. Open for Michael: should a push also name the content it is for, so the server leaves out a screen someone else just changed (an API change the plan did not have)?
-- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request; no database or permission change.
-- 31 Dec: PR 469 is open: a push names what each screen was chosen for, and the server leaves out one that was given something else meanwhile. In review. PR 466 (step 3) is cleared by GPT-6.3-Astra; PR 464 (step 2) waits for its last look.
+- 30 Dec: Step 1 of 4, ticked screens always in view (459), is merged. Step 2, Push this playlist and Push this layout, is 464. Step 3, the same press from a screen's page and the Screens list, is 466, on top of 464.
+- 31 Dec: Michael asked for a code review by GPT-6.3-Astra of 464 and 466 before they merge; step 4 (schedules) starts after that.
+- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request (469); no database or permission change.
+- 31 Dec: GPT-6.3-Astra cleared 464, 466 and 469. 464 failed CI twice on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green. Michael is asked before 466 is merged.
 
 ### CMS-269
 
@@ -1621,5 +1637,22 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 ### CMS-270
 from: CMS-168
 
+**Notes**
+- 31 Dec: PR 473 is open: the test of the no-internet line now waits until the map is at rest. The second test (most likely the markers one) did not fail in 40 runs under load, and it has no fixed wait, so it is unchanged.
+
 ### CMS-271
 from: CMS-168
+
+### CMS-272
+from: CMS-267
+
+### CMS-273
+from: CMS-116
+
+**Notes**
+- 31 Dec: Cause, from the CI log: the test looks for the link's name on the whole page and also finds the title of the code window, which is still closing. Likely fix, not tried: match the name exactly, or look in the list only.
+
+### CMS-274
+
+**Notes**
+- 31 Dec: All 2,621 tests passed in both runs; the job was cancelled within a second of finishing. Part 2 took 14 to 24 minutes in the other runs. Options: a third part, a new balance of the parts, or a higher limit.
