@@ -45,17 +45,26 @@ export async function loadServedBuildId(
 /**
  * Whether the file of a worker is sent with the workers' policy. The browser gives a worker the
  * policy of its own file and none without one, so the page asks before it starts any. No answer
- * is a no.
+ * within five seconds is a no.
  */
 export async function servedWithWorkerPolicy(
   workerUrl: string,
   fetcher: FetchLike = fetchPage,
 ): Promise<boolean> {
+  const late = new AbortController();
+  const timer = setTimeout(() => {
+    late.abort();
+  }, 5_000);
   try {
-    const response = await fetcher(workerUrl, { method: 'HEAD', credentials: 'omit' });
-    const policy = response.headers.get('content-security-policy');
-    return response.ok && policy?.includes(WORKER_POLICY) === true;
+    const { ok, headers } = await fetcher(workerUrl, {
+      method: 'HEAD',
+      credentials: 'omit',
+      signal: late.signal,
+    });
+    return ok && headers.get('content-security-policy') === WORKER_POLICY;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }

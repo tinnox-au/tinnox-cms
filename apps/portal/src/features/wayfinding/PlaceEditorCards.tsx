@@ -328,11 +328,9 @@ export function ChecksCard({
         title="Before you save"
         size="title"
         actions={
-          checking ? (
-            <span className="tx-small tx-muted" data-testid="places-checking">
-              Checking…
-            </span>
-          ) : undefined
+          <span className="tx-small tx-muted" role="status" data-testid="places-checking">
+            {checking && 'Checking…'}
+          </span>
         }
       />
       <div className="tx-places__fields" role="status" data-testid="places-checks">
@@ -376,9 +374,12 @@ export function ChecksCard({
             testId="places-warnings"
           />
         )}
-        {check?.ok === true && check.effects.length === 0 && check.warnings.length === 0 && (
-          <p>The map checker found nothing against these changes.</p>
-        )}
+        {!checking &&
+          check?.ok === true &&
+          check.effects.length === 0 &&
+          check.warnings.length === 0 && (
+            <p>The map checker found nothing against these changes.</p>
+          )}
       </div>
     </Card>
   );

@@ -16,7 +16,11 @@ class SlowWorker {
   ended = false;
   onmessage: ((event: { data: DraftFindings }) => void) | null = null;
   onerror: (() => void) | null = null;
-  constructor() {
+  readonly url: string;
+  readonly options: WorkerOptions;
+  constructor(url: string, options: WorkerOptions) {
+    this.url = url;
+    this.options = options;
     if (SlowWorker.refuses) throw new DOMException('refused by the policy', 'SecurityError');
     SlowWorker.all.push(this);
   }
@@ -93,6 +97,8 @@ describe('checking a draft in a worker', () => {
     }
     expect(told).toEqual(['One', 'Two', 'Three'].map((name) => [name, answer(name)]));
     expect(SlowWorker.all).toHaveLength(1);
+    expect(SlowWorker.all[0]?.url).toBe(head.mock.calls[0]?.[0]);
+    expect(SlowWorker.all[0]?.options).toEqual({ type: 'module' });
     const jobs = SlowWorker.all[0]?.jobs ?? [];
     expect(jobs.map(({ base }) => base?.version.id ?? null)).toEqual([
       opened.version.id,
@@ -172,10 +178,7 @@ describe('without a worker', () => {
   it.each<[string, () => void]>([
     ['without a policy', () => servedWith(null)],
     ['with the page’s header alone', () => servedWith("frame-ancestors 'none'")],
-    [
-      'with one that lets it connect',
-      () => servedWith(`${WORKER_POLICY.slice(0, 18)}; connect-src *`),
-    ],
+    ['with one that lets it connect', () => servedWith(`${WORKER_POLICY}; connect-src *`)],
     ['as an error', () => servedWith(WORKER_POLICY, 404)],
     ['not at all', () => head.mockRejectedValue(new TypeError('Failed to fetch'))],
   ])('starts none whose file comes %s, and checks in the page', async (_how, serve) => {
@@ -189,6 +192,25 @@ describe('without a worker', () => {
       ['', here('')],
     ]);
     expect(here('').ok).toBe(false);
+  });
+
+  it('starts none whose file is asked for and never answered, and checks in the page', async () => {
+    head.mockImplementation(
+      (_url, init) =>
+        new Promise((_answer, refuse) => {
+          init?.signal?.addEventListener('abort', () => {
+            refuse(new DOMException('aborted', 'AbortError'));
+          });
+        }),
+    );
+    const { told, check } = started();
+    await check('One');
+    await check('');
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(told).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(told).toEqual([['', here('')]]);
+    expect(SlowWorker.all).toEqual([]);
   });
 
   it('checks in the page when the browser refuses to start one', async () => {

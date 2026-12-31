@@ -787,6 +787,8 @@ export function PlaceEditor({
                 check={check}
                 checking={!checkedNow}
                 onCheckAgain={() => {
+                  // The button goes with its message.
+                  draftRef.current?.focus();
                   setChecked(null);
                   setCheckAgain(checkAgain + 1);
                 }}

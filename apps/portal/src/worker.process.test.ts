@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page, type Worker as PageWorker } from 'playwright';
-import { build, preview, type PreviewServer } from 'vite';
+import { build, createServer as createDevServer, preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { inventedMap, wayfindingVersion } from './features/wayfinding/wayfinding.test-support.ts';
 import type { DrawingJob } from './lib/wayfindingDrawing.ts';
@@ -178,4 +178,47 @@ describe('[S25.2] the built portal’s worker', () => {
       );
     }
   });
+});
+
+describe('the development server’s worker', () => {
+  it('has the same policy, and is started by the portal’s own checker', async () => {
+    const dev = await createDevServer({
+      root: APP_DIR,
+      configFile: join(APP_DIR, 'vite.config.ts'),
+      logLevel: 'silent',
+      cacheDir: join(dir, 'vite-cache'),
+      server: { port: 0, strictPort: false, proxy: {}, ws: false },
+    });
+    try {
+      await dev.listen();
+      const at = originOf(dev.httpServer?.address() ?? null);
+      page = await (await browser.newContext()).newPage();
+      await page.route('**/blank', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+      );
+      await page.goto(`${at}/blank`);
+      const answers: (string | null | undefined)[] = [];
+      page.on('response', (response) => {
+        if (/\.worker\.ts/.test(response.url()) && response.request().method() === 'HEAD') {
+          answers.push(response.headers()['content-security-policy']);
+        }
+      });
+      const started = page.waitForEvent('worker', { timeout: 15_000 });
+      // As text: Vitest would rewrite the import() of a function.
+      const said = page.evaluate(`(async () => {
+        const { draftChecker } = await import('/src/lib/wayfindingDrawing.ts');
+        const { openVersion } = await import('/src/lib/wayfindingPlaces.ts');
+        const opened = openVersion(${JSON.stringify(wayfindingVersion(1))}, 1, ${JSON.stringify(inventedMap())});
+        const checker = draftChecker();
+        return new Promise((tell) => checker.check({
+          opened, edits: [{ edit: 'name', ref: 'kiosk', to: '' }], uses: { apps: [], links: [] }, tell,
+        }));
+      })()`);
+      expect((await started).url()).toContain('wayfindingDrawing.worker');
+      expect(await said).toMatchObject({ ok: false, refusals: [{ code: 'value_refused' }] });
+      expect(answers).toEqual([WORKER_POLICY]);
+    } finally {
+      await dev.close();
+    }
+  }, 40_000);
 });

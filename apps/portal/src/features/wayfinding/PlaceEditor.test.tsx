@@ -885,14 +885,18 @@ describe('a check that takes its time', () => {
     await screen.getByTestId('place-name').fill('Help desk');
     const first = await asked(1);
     await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    // Said by a screen reader as well.
+    await expect.element(screen.getByTestId('places-checking')).toHaveAttribute('role', 'status');
     await held(screen);
     expect(textOf(screen.getByTestId('places-checks'))()).toBe('');
     first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
-    await expect.element(screen.getByTestId('places-checking')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('places-checking')).toBeEmptyDOMElement();
     await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
-    // The member goes on typing: what was said stays to be read, and passes nothing more.
+    await expect.poll(textOf(screen.getByTestId('places-checks'))).toContain(NOTHING);
+    // The member goes on typing: nothing passes any more, and nothing says that it did.
     await screen.getByTestId('place-name').fill('Help');
-    await expect.element(screen.getByTestId('places-checking')).toBeVisible();
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    expect(textOf(screen.getByTestId('places-checks'))()).not.toContain(NOTHING);
     await held(screen);
     await screen.getByTestId('places-save').click({ force: true });
     const second = await asked(2);
@@ -916,6 +920,9 @@ describe('a check that takes its time', () => {
     await held(screen);
     await expectAccessible('page wayfinding places, not checked');
     await screen.getByTestId('places-check-again').click();
+    // The button is gone: the keyboard goes on at the changes, not at the top of the page.
+    await expect.element(screen.getByTestId('places-check-again')).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
     const again = await asked(2);
     expect(again.edits).toEqual([{ edit: 'name', ref: 'kiosk', to: 'Help desk' }]);
     await expect.element(screen.getByTestId('places-checking')).toBeVisible();
@@ -2481,7 +2488,7 @@ describe('a floor plan under the drawing', () => {
     expect(network).toHaveBeenCalledTimes(2);
     expect(network.mock.calls[0]).toEqual([
       expect.stringMatching(/wayfindingDrawing\.worker\.ts/),
-      { method: 'HEAD', credentials: 'omit' },
+      { method: 'HEAD', credentials: 'omit', signal: expect.any(AbortSignal) as unknown },
     ]);
     const [path, init] = network.mock.calls[1] ?? [];
     expect(path).toBe(`/api/wayfinding/maps/${WID(101)}/versions?versionsSeen=1`);
