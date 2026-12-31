@@ -18,7 +18,7 @@ import {
   TWO_LINES,
   type KioskControls,
 } from './wayfinding-kiosk-controls.ts';
-import { KIOSK, type KioskLayout } from './wayfinding-kiosk-layout.ts';
+import { KIOSK, KIOSK_LINE, type KioskLayout } from './wayfinding-kiosk-layout.ts';
 import {
   CATEGORY_FILLS,
   CATEGORY_NAMES,
@@ -157,7 +157,7 @@ function listItems(ui: KioskControls, find: WayfindingKioskFindView): (() => HTM
     });
   } else {
     if (list.group?.by === 'emergency') items.push(notice(WAYFINDING_EMERGENCY_NOTE));
-    list.rows.forEach(({ name, level, action }, index) => {
+    list.rows.forEach(({ name, level, landmark, action }, index) => {
       items.push(() => {
         const text = div({ 'min-width': '0', width: '100%' });
         const sign = emergencyPlace(find.map, action.ref);
@@ -166,7 +166,26 @@ function listItems(ui: KioskControls, find: WayfindingKioskFindView): (() => HTM
           mapText(level, NAME_MAX, { ...ONE_LINE, display: 'block', 'font-weight': '400' }),
         );
         text.append(fitted(mapText(name, NAME_MAX, { ...ONE_LINE, display: 'block' })));
-        if (what === null) text.append(where);
+        if (sign === undefined && landmark !== undefined) {
+          // Keep the level whole. If there isn't room for a few letters and the ellipsis,
+          // the entire hint wraps below the one visible line, including “near”.
+          const line = div({
+            display: 'flex',
+            'flex-wrap': 'wrap',
+            'max-height': `${String(KIOSK_LINE)}em`,
+            'white-space': 'pre',
+            'font-weight': '400',
+            overflow: 'hidden',
+          });
+          setStyles(where, { flex: 'none', 'max-width': '100%' });
+          const hint = div({ display: 'flex', flex: '1 0 auto' });
+          hint.append(
+            span(' · near ', { flex: 'none' }),
+            fitted(mapText(landmark, NAME_MAX, { ...ONE_LINE, width: '4em', flex: 'auto' })),
+          );
+          line.append(where, hint);
+          text.append(line);
+        } else if (what === null) text.append(where);
         else {
           // What it is, then its level: only the level's name gives way.
           const line = div({ display: 'flex', 'white-space': 'pre', 'font-weight': '400' });

@@ -15,11 +15,46 @@ import { WAYFINDING_LIMITS, type WayfindingCoordinate } from '@tinnox/contracts'
 // GPS fix's error, and it is far larger than the 1 cm the coordinates are kept to: a length is
 // good to that ratio, not to the centimetre.
 //
-// Not exported from the package index: the checker, the graph and the route finder share it.
+// The phone and the landmark search share bounds and straight-line distances about each pair.
 
 /** Mean radius of the Earth in metres (IUGG). */
 const EARTH_RADIUS_M = 6_371_008.8;
 const RADIANS = Math.PI / 180;
+
+/** Metres in one degree of latitude (the mean earth radius, 6 371 008.8 m). */
+export const METRES_PER_DEGREE = (EARTH_RADIUS_M * Math.PI) / 180;
+
+/** West-south and east-north corners, `[lon, lat]`. */
+export type Bounds = readonly [WayfindingCoordinate, WayfindingCoordinate];
+
+/** The box around `points`, or null when there are none. */
+export function boundsOf(points: Iterable<Readonly<WayfindingCoordinate>>): Bounds | null {
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [lon, lat] of points) {
+    west = Math.min(west, lon);
+    east = Math.max(east, lon);
+    south = Math.min(south, lat);
+    north = Math.max(north, lat);
+  }
+  return west > east
+    ? null
+    : [
+        [west, south],
+        [east, north],
+      ];
+}
+
+/** Straight-line metres between two coordinates near each other, on a flat earth about the pair. */
+export function distanceBetweenM(
+  a: Readonly<WayfindingCoordinate>,
+  b: Readonly<WayfindingCoordinate>,
+): number {
+  const latitude = (((a[1] + b[1]) / 2) * Math.PI) / 180;
+  return Math.hypot(
+    (a[0] - b[0]) * METRES_PER_DEGREE * Math.cos(latitude),
+    (a[1] - b[1]) * METRES_PER_DEGREE,
+  );
+}
 
 /** A point in degrees. */
 export interface WayfindingLonLat {

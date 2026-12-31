@@ -266,6 +266,68 @@ describe('Find', () => {
     expect(visitor().act(OPEN).type('  ').find.list).toMatchObject({ noMatch: false });
   });
 
+  it.each([
+    ['codes', { code: 'W1' }, { code: 'E2' }],
+    ['categories', { category: 'food' }, { category: 'health' }],
+  ] as const)('tells toilets apart even with different %s the kiosk omits', (_, west, east) => {
+    const map = twoLevelMap();
+    map.places.features.push(
+      placeV2('west', 'l1', 'toilet', 'Toilets', [30, 21], west),
+      placeV2('east', 'l1', 'toilet', 'Toilets', [235, 21], east),
+      placeV2('beans', 'l1', 'cafe', 'Bean Theory', [32, 21]),
+    );
+    const at = visitor(kioskOf({}, map)).act(OPEN).type('TOILETS');
+    const name = { map: 'Toilets' };
+    const level = { map: 'Level 1' };
+    expect(at.find.list).toStrictEqual({
+      of: 'places',
+      group: null,
+      more: false,
+      rows: [
+        { name, level, landmark: { map: 'Dentist' }, action: place('east') },
+        { name, level: { map: 'Ground' }, action: place('wc') },
+        { name, level, landmark: { map: 'Bean Theory' }, action: place('west') },
+      ],
+    });
+    expect(at.act(place('west')).route.to).toStrictEqual({
+      ref: 'west',
+      name,
+      level,
+      levelRef: 'l1',
+    });
+    expect(at.act(DONE, OPEN).type('BEAN').listed).toEqual(['Bean Theory']);
+  });
+
+  it('counts the kiosk’s own place for landmark names but never as a second listed row', () => {
+    const map = twoLevelMap();
+    // The other desk shares its name with the start. It is closer to the toilets than the café.
+    map.places.features.push(
+      placeV2('desk', 'g', 'information', 'Information desk', [31, 21]),
+      placeV2('other', 'g', 'toilet', 'Toilets', [32, 21]),
+    );
+    const at = visitor(kioskOf({}, map)).act(OPEN).type('INFO');
+    expect(at.find.list).toStrictEqual({
+      of: 'places',
+      group: null,
+      more: false,
+      rows: [
+        { name: { map: 'Information desk' }, level: { map: 'Ground' }, action: place('desk') },
+      ],
+    });
+    expect(at.act(DONE, OPEN).type('TOILETS').find.list).toMatchObject({
+      rows: [{ action: place('other'), landmark: { map: 'Corner Café' } }, { action: place('wc') }],
+    });
+  });
+
+  it('keeps the original list exactly when names are unique on each level', () => {
+    expect(visitor().act(OPEN).type('TOILETS').find.list).toStrictEqual({
+      of: 'places',
+      group: null,
+      more: false,
+      rows: [{ name: { map: 'Toilets' }, level: { map: 'Ground' }, action: place('wc') }],
+    });
+  });
+
   it('lists at most 30 matches and says that there are more', () => {
     const map = twoLevelMap();
     for (let n = 0; n < 31; n += 1) {
