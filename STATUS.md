@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 295
+next_id: 296
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | proposed | - | 1 Jan |
 | CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | proposed | - | 1 Jan |
+| CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | proposed | - | 1 Jan |
 
 ## To do
 
