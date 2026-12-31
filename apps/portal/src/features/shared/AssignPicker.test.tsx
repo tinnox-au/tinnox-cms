@@ -23,6 +23,7 @@ import { LOCKED_LICENCE, WithSession } from '../../session/session.test-support.
 import { PushProvider } from '../push/PushContext.tsx';
 import { AssignAndPush, AssignAndPushPicker } from './AssignAndPush.tsx';
 import { AssignPicker, type AssignableItem, type AssignRequest } from './AssignPicker.tsx';
+import { AssignToScreens } from './AssignToScreens.tsx';
 import { useAssignToScreens } from './useAssignToScreens.ts';
 
 const api = vi.hoisted(() => ({
@@ -348,8 +349,43 @@ describe('"Push this playlist", from the button to the screens', () => {
       .toHaveAttribute('aria-busy', 'true');
     answer(display(3, HAS));
     await expect
-      .element(screen.getByText(/Playlist assigned to 2 screens.*Nothing was pushed: your role or/))
+      .element(screen.getByText(/Playlist assigned to Screen 3.*Nothing was pushed: your role or/))
       .toBeVisible();
     expect(api.push).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['page', <Editor key="page" />],
+    [
+      'row menu',
+      <AssignToScreens
+        key="menu"
+        kind="playlist"
+        item={MENU}
+        onClose={() => undefined}
+        onAssigned={() => undefined}
+      />,
+    ],
+  ])(
+    'claims no assignment from the %s when every ticked screen had it and the licence ended',
+    async (from, start) => {
+      const page = (licence?: LicenceSummary) => (
+        <Host>
+          <WithSession role="owner" licence={licence}>
+            <PushProvider>{start}</PushProvider>
+          </WithSession>
+        </Host>
+      );
+      const screen = await render(page());
+      if (from === 'page') await screen.getByRole('button', { name: 'Push this playlist' }).click();
+      const push = screen.getByRole('button', { name: 'Push to 1 screen' });
+      await expect.element(push).toBeVisible();
+      await screen.rerender(page(LOCKED_LICENCE));
+      await push.click();
+      await expect.element(screen.getByText(/^Nothing was pushed: your role or/)).toBeVisible();
+      expect(screen.getByText(/Playlist assigned|assigned to/).elements()).toHaveLength(0);
+      expect(api.patchDisplay).not.toHaveBeenCalled();
+      expect(api.push).not.toHaveBeenCalled();
+    },
+  );
 });

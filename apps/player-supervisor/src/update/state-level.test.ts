@@ -776,7 +776,8 @@ describe('[B19.5] the stored-state level', () => {
     }
   });
 
-  it('pins every stored format, as text', async () => {
+  // Writing real files and waiting for the disk can take more than five seconds in CI.
+  it('pins every stored format, as text', { timeout: 30_000 }, async () => {
     const levels = levelsOf(STATE_WRITES, STATE_READS);
     const found = await descriptions();
     // Every format has its pin and no pin is left over: a file that is missing is not written

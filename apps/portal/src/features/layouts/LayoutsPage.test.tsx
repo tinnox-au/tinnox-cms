@@ -379,8 +379,12 @@ describe('LayoutsPage: "Push this layout"', () => {
     await picker.getByRole('checkbox', { name: /^Screen 13/ }).click();
     await picker.getByRole('button', { name: 'Push to 3 screens' }).click();
 
-    const result = screen.getByRole('dialog', { name: 'Assigned to 2 of 3 screens' });
+    // Of the two that lacked it; the third had it already.
+    const result = screen.getByRole('dialog', { name: 'Assigned to 1 of 2 screens' });
     await expect.element(result).toBeVisible();
+    await expect
+      .element(result.getByText(/was assigned to 1 screen\. 1 other screen had it already\./))
+      .toBeVisible();
     expect(patchDisplay.mock.calls).toEqual([
       [ID(11), { assignedLayoutId: ONE.id }],
       [ID(12), { assignedLayoutId: ONE.id }],
@@ -519,10 +523,10 @@ describe('LayoutsPage: "Push this layout"', () => {
     const picker = screen.getByTestId('layouts-assign-picker');
     await picker.getByRole('checkbox', { name: 'All screens' }).click();
     await picker.getByRole('button', { name: 'Assign only' }).click();
-    // The one that had it already is listed, and so counted.
+    // Both are listed; only the one that was assigned is counted as that.
     await expect
       .element(screen.getByTestId('layouts-assign-result').getByRole('status'))
-      .toMatchTextContent(/was assigned to 2 screens/);
+      .toMatchTextContent(/was assigned to 1 screen\. 1 other screen had it already\./);
     await screen.getByTestId('layouts-assign-push').click();
     expect(patchDisplay).toHaveBeenCalledOnce();
     const both = [ID(12), ID(13)];

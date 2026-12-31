@@ -151,12 +151,28 @@ signing in. It is not part of a production build.
 ```
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
 media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none';
-worker-src 'none'; base-uri 'self'; form-action 'self'
+worker-src 'self'; base-uri 'self'; form-action 'self'
 ```
 
 `vite dev` replaces it with a looser policy (inline script and style, websocket) because hot
 reload needs that; see `vite.config.ts`. The build fails if the meta element is missing or if an
 inline script appears in the built `index.html`.
+
+## The worker
+
+The check of a map that is being edited runs in a worker (`src/lib/wayfindingDrawing.worker.ts`),
+so that a large map does not stop the page. A worker started from a file takes its policy from
+that file's own answer and not from the page's `<meta>` policy, so `*.worker-<hash>.js` must be
+sent with this one (`src/lib/workerPolicy.ts`), in place of the page's:
+
+```
+default-src 'none'; script-src 'self'; worker-src 'none'; frame-ancestors 'none'
+```
+
+`vite dev`, `vite preview` and `infra/deploy/Caddyfile` do. The portal asks before it starts the
+worker; when the policy is missing the check runs in the page. The portal has no service worker:
+`worker-src 'self'` would allow one, and it would stay installed. `src/build-checks.test.ts` and
+`src/worker.process.test.ts` hold all of this.
 
 ## What the production reverse proxy must do
 
@@ -165,7 +181,7 @@ serves `dist/` in a hosted environment must send these response headers on every
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy` | The policy above plus `; frame-ancestors 'none'; upgrade-insecure-requests` |
+| `Content-Security-Policy` | The page's policy above plus `; frame-ancestors 'none'; upgrade-insecure-requests`; for a worker's file the worker's own |
 | `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` (HTTPS only; no plain HTTP listener other than a redirect) |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `same-origin` |

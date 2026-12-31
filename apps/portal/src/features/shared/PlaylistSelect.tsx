@@ -38,7 +38,8 @@ export function PlaylistSelect({
   openTestId,
   onChange,
 }: PlaylistSelectProps) {
-  const listed = value === '' || playlists.some((playlist) => playlist.id === value);
+  const selected = playlists.find((playlist) => playlist.id === value);
+  const name = selected?.name ?? knownNames.get(value) ?? 'Unknown playlist';
   return (
     <div className="tx-playlist-select">
       <Select
@@ -52,7 +53,7 @@ export function PlaylistSelect({
       >
         <option value="">Choose a playlist</option>
         {/* The list is capped; a playlist the schedule or layout already uses stays choosable. */}
-        {!listed && <option value={value}>{knownNames.get(value) ?? 'Unknown playlist'}</option>}
+        {value !== '' && selected === undefined && <option value={value}>{name}</option>}
         {playlists.map((playlist) => (
           <option key={playlist.id} value={playlist.id}>
             {playlist.name}
@@ -70,7 +71,7 @@ export function PlaylistSelect({
           data-testid={openTestId}
         >
           Open playlist
-          <VisuallyHidden>, in a new tab</VisuallyHidden>
+          <VisuallyHidden>{` ${name}, in a new tab`}</VisuallyHidden>
         </ButtonLink>
       )}
     </div>

@@ -10,7 +10,7 @@ import {
   layoutButtonName,
   layoutButtonText,
   layoutHref,
-  OPEN_LAYOUT,
+  openLayoutText,
   type ScheduleEventDraft,
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
@@ -53,7 +53,7 @@ export interface EventContent {
     /** That button's accessible name. */
     readonly name: string;
     /** The words of the link to the chosen layout. */
-    readonly open: typeof OPEN_LAYOUT;
+    readonly open: ReturnType<typeof openLayoutText>;
     /** Where "Open layout" leads; null while there is none to open. */
     readonly href: string | null;
     readonly note: string;
@@ -101,7 +101,7 @@ export function useEventContent({
       id: event.layout?.id ?? null,
       text: layoutButtonText(event.layout),
       name: layoutButtonName(event.layout),
-      open: OPEN_LAYOUT,
+      open: openLayoutText(event.layout),
       href: layoutHref(event.layout),
       note: EVENT_LAYOUT_NOTE,
       error: errors?.layoutId,
