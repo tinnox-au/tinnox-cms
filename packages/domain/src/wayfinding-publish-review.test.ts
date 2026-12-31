@@ -547,6 +547,11 @@ describe('a review that would take too long', () => {
     expect(walks.map((n) => next.paths.features[n]?.properties.ref)).toEqual(['direct']);
   });
 
+  /**
+   * What a review may work. It is there to catch one that takes minutes: at most 5 seconds alone on
+   * a Mac, twice that beside other tests, and up to about 16 on GitHub's machines.
+   */
+  const IN_TIME_MS = 30_000;
   // Maps a member may import on which the ways took minutes: none is among the largest.
   const site = (places: number, entrance: boolean, at: (n: number) => Metres, paths: Paths) =>
     mapV2({
@@ -678,8 +683,7 @@ describe('a review that would take too long', () => {
         connectorRefs: [],
       }));
       const { emergency } = wayfindingPublishReview(one, two, closures, NOW);
-      // Alone on a machine at most 5 seconds, and twice that beside other tests.
-      expect(workedMs() - started).toBeLessThan(15_000);
+      expect(workedMs() - started).toBeLessThan(IN_TIME_MS);
       expect(emergency.every(({ noWay }) => noWay === null)).toBe(true);
     },
     4 * WORKED_TEST_TIMEOUT_MS,
@@ -774,12 +778,11 @@ describe('a review that would take too long', () => {
       }));
       const started = workedMs();
       const { emergency } = wayfindingPublishReview(one, two, closures, NOW);
-      expect(workedMs() - started).toBeLessThan(15_000);
+      expect(workedMs() - started).toBeLessThan(IN_TIME_MS);
       // Too large to compare: every one is named, and that is said.
       expect(emergency).toHaveLength(986);
       expect(new Set(emergency.map(({ unsure }) => unsure))).toEqual(new Set(['too_large']));
     },
-    // Its work takes about 5 seconds, so longer on the clock of a loaded machine.
     4 * WORKED_TEST_TIMEOUT_MS,
   );
 
