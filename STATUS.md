@@ -490,6 +490,7 @@ from: CMS-84
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
 - 14 Dec: 14 Dec: PR 171 merged 13 Dec and released to test 13 Dec. Left: the fixes reach Linux devices only in the next player release; the corner not yet seen on the cabinet; Michael's choice a-d (resetting a revoked player without a pointer, PR 171 body)
+- 31 Dec: Checked in the code on 31 Dec: both halves are built and merged (PR 171). Left: a look at a real LED cabinet.
 
 ### CMS-98
 from: CMS-20
