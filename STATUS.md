@@ -1755,3 +1755,6 @@ from: CMS-270
 
 ### CMS-286
 from: CMS-264
+
+**Notes**
+- 1 Jan: 1 Jan: After a click on Change the item 'Choose a playlist…' did not appear for 15 seconds. PR 494 does not touch this page. First time seen; the test is from CMS-268. Cause not proven: likely the fault of CMS-264 again, by a page movement its repair does not cover
