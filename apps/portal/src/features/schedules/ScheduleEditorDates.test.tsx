@@ -277,6 +277,28 @@ describe('an event whose dates are over', () => {
     await expect.element(screen.getByRole('group', { name: 'Event 1 Ended' })).toBeVisible();
   });
 
+  // An accessibility scan needs a page that holds still: a clock that drew the event again each
+  // second changed its fields during every scan of a slow machine (CMS-269).
+  it('changes nothing on the page while it is not over', async () => {
+    const screen = await open(scheduleOf(NIGHT));
+    await expect.element(screen.getByTestId('schedule-event-0-end-date')).toBeVisible();
+    const row = screen.getByRole('group', { name: 'Event 1' }).element();
+    const changes: string[] = [];
+    const observer = new MutationObserver((records) => {
+      changes.push(...records.map(({ type, attributeName }) => `${type} ${attributeName ?? ''}`));
+    });
+    observer.observe(row, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    // Longer than two ticks of the page's clock (useNow.ts).
+    await new Promise((resolve) => setTimeout(resolve, 2_100));
+    observer.disconnect();
+    expect(changes).toEqual([]);
+  });
+
   it('is over by the zone of this computer, not by UTC', async () => {
     const resolved = new Intl.DateTimeFormat().resolvedOptions();
     vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
