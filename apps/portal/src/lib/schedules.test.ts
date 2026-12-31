@@ -10,6 +10,7 @@ import { sortRows } from './listView.ts';
 import { INCOMPLETE_DATE_TIME } from './mediaDetailDraft.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 import {
+  addedEventAnnouncement,
   DEFAULT_SCHEDULE_SORT,
   endsNextDay,
   EVENT_CONTENT_SLOT,
@@ -22,6 +23,7 @@ import {
   lastRunText,
   MAX_SCHEDULE_EVENTS,
   moveEvent,
+  movedEventAnnouncement,
   layoutButtonText,
   layoutHref,
   newEventDraft,
@@ -29,6 +31,7 @@ import {
   offersEventDates,
   offersEventLayouts,
   playlistsByName,
+  removedEventAnnouncement,
   SCHEDULE_SORT_ACCESSORS,
   scheduleDraftFromDto,
   scheduleErrorEntries,
@@ -355,6 +358,21 @@ describe('moving an event', () => {
     expect(moveEvent(events, 2, 1)).toBe(events);
     expect(moveEvent(events, 5, -1)).toBe(events);
     expect(moveEvent(events, 1, 0)).toBe(events);
+  });
+});
+
+describe('schedule event announcements', () => {
+  it('names the event by its original number and the content it shows', () => {
+    expect(addedEventAnnouncement(3)).toBe('Added event 3.');
+    expect(movedEventAnnouncement(2, 'Library events', 1, 3)).toBe(
+      'Moved event 2, Library events, to position 1 of 3.',
+    );
+    expect(removedEventAnnouncement(2, MENU.name)).toBe('Removed event 2, Menu and ticker.');
+  });
+
+  it('omits the name and its punctuation while nothing is chosen', () => {
+    expect(movedEventAnnouncement(2, undefined, 1, 3)).toBe('Moved event 2 to position 1 of 3.');
+    expect(removedEventAnnouncement(2, undefined)).toBe('Removed event 2.');
   });
 });
 
