@@ -1,4 +1,4 @@
-import type { AppDto, MediaListResponse, PlaylistDto } from '@tinnox/contracts';
+import type { AppDto, MediaDto, MediaListResponse, PlaylistDto } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -27,7 +27,7 @@ const BROCHURE = media(4, 'image', {
   pageCount: 3,
 });
 
-const PLAYLIST: PlaylistDto = {
+const playlistFor = (brochure: MediaDto): PlaylistDto => ({
   id: ID(7),
   name: 'Foyer loop',
   description: null,
@@ -35,18 +35,18 @@ const PLAYLIST: PlaylistDto = {
     {
       id: ID(3),
       position: 0,
-      documentId: BROCHURE.id,
+      documentId: brochure.id,
       pageDurationMs: 10_000,
       fit: 'contain',
       pageExceptions: [],
-      media: BROCHURE,
+      media: brochure,
     },
   ],
   transition: 'cut',
   shuffle: false,
   createdAt: T,
   updatedAt: T,
-};
+});
 
 const PUSH: PushContextValue = {
   plan: null,
@@ -58,15 +58,16 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-async function renderAsEditor() {
+async function renderAsEditor(brochure = BROCHURE) {
+  const playlist = playlistFor(brochure);
   listMedia.mockResolvedValue({
-    items: [BROCHURE],
+    items: [brochure],
     storage: { usedBytes: 0, limitBytes: 1_000_000 },
   });
   listApps.mockResolvedValue([]);
   const router = createMemoryRouter(
-    [{ path: '/playlists/:id', element: <PlaylistEditor initial={PLAYLIST} /> }],
-    { initialEntries: [`/playlists/${PLAYLIST.id}`] },
+    [{ path: '/playlists/:id', element: <PlaylistEditor initial={playlist} /> }],
+    { initialEntries: [`/playlists/${playlist.id}`] },
   );
   return render(
     <WithSession role="editor">
@@ -99,11 +100,28 @@ describe('PlaylistEditor: a document item (CMS-17)', () => {
     await expect.element(screen.getByTestId('playlist-editor-shuffle')).toBeDisabled();
   });
 
+  it('names the time controls and Pages button by document and position', async () => {
+    const screen = await renderAsEditor();
+    const tile = screen.getByTestId('playlist-editor-item');
+    await expect
+      .element(tile.getByRole('spinbutton'))
+      .toHaveAccessibleName('Time per page of Brochure at position 1');
+    for (const name of [
+      'Decrease time per page of Brochure at position 1',
+      'Increase time per page of Brochure at position 1',
+      'Pages of Brochure at position 1',
+    ]) {
+      await expect.element(tile.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+  });
+
   it('skips a page and gives another its own time in the Pages panel', async () => {
     const screen = await renderAsEditor();
     await screen.getByTestId('playlist-editor-item-pages').click();
     const dialog = screen.getByTestId('playlist-editor-pages-dialog');
-    await expect.element(dialog.getByRole('heading', { name: 'Pages of Brochure' })).toBeVisible();
+    await expect
+      .element(dialog.getByRole('heading', { name: 'Pages of Brochure', exact: true }))
+      .toBeVisible();
     expect(dialog.getByTestId('playlist-editor-page').elements()).toHaveLength(3);
 
     await dialog.getByRole('checkbox', { name: 'Skip page 1' }).click();
@@ -120,6 +138,37 @@ describe('PlaylistEditor: a document item (CMS-17)', () => {
     await expect
       .element(screen.getByTestId('playlist-editor-expanded-count'))
       .toHaveTextContent('Plays as 2 items on screens: each page of a document counts as one.');
+  });
+
+  it('distinguishes a wrong time from skipping every page and restores the total', async () => {
+    const screen = await renderAsEditor();
+    await screen.getByTestId('playlist-editor-item-pages').click();
+    const dialog = screen.getByTestId('playlist-editor-pages-dialog');
+    const total = dialog.getByTestId('playlist-editor-pages-total');
+    await dialog.getByRole('textbox', { name: /Own time for page 2/ }).fill('0');
+    await expect.element(total).toHaveTextContent('The total shows once every time is valid.');
+
+    for (const page of [1, 2, 3]) {
+      await dialog.getByRole('checkbox', { name: `Skip page ${String(page)}` }).click();
+    }
+    await expect.element(total).toHaveTextContent('0 of 3 pages');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect
+      .element(dialog.getByText('Every page is skipped. Play at least one page.'))
+      .toBeVisible();
+    await expect.element(total).toHaveTextContent('0 of 3 pages');
+    await dialog.getByRole('checkbox', { name: 'Skip page 1' }).click();
+    await expect.element(total).toHaveTextContent('1 of 3 pages, 10 s in all');
+  });
+
+  it('uses the singular total when the only page is skipped', async () => {
+    const screen = await renderAsEditor({ ...BROCHURE, pageCount: 1 });
+    await screen.getByTestId('playlist-editor-item-pages').click();
+    const dialog = screen.getByTestId('playlist-editor-pages-dialog');
+    await dialog.getByRole('checkbox', { name: 'Skip page 1' }).click();
+    await expect
+      .element(dialog.getByTestId('playlist-editor-pages-total'))
+      .toHaveTextContent('0 of 1 page');
   });
 
   it('focuses the first invalid page time on Apply', async () => {
