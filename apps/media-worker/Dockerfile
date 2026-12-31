@@ -53,9 +53,12 @@ ARG POPPLER_VERSION=26.12.0
 ARG POPPLER_SHA256=1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024
 RUN apk add --no-cache 'g++=15.2.0-r5' 'musl-dev=1.2.6-r5' fortify-headers cmake samurai pkgconf \
       boost-dev fontconfig-dev freetype-dev lcms2-dev libjpeg-turbo-dev libpng-dev openjpeg-dev \
-      openjpeg-tools zlib-dev
-ADD --checksum=sha256:${POPPLER_SHA256} \
-    https://poppler.freedesktop.org/poppler-${POPPLER_VERSION}.tar.xz /src/poppler.tar.xz
+      openjpeg-tools zlib-dev curl
+# ADD does not try again if poppler's or ffmpeg's server drops the connection.
+RUN curl -fsSL --proto '=https' --retry 6 --retry-all-errors \
+      --retry-max-time 180 --connect-timeout 20 --max-time 120 \
+      --create-dirs -o /src/poppler.tar.xz https://poppler.freedesktop.org/poppler-${POPPLER_VERSION}.tar.xz \
+ && echo "${POPPLER_SHA256}  /src/poppler.tar.xz" | sha256sum -c -
 # Hardened as Alpine's own package is: the compiler's defaults and these flags, checked copies
 # (fortify-headers, without which _FORTIFY_SOURCE does nothing on musl), and poppler's assertions,
 # which a Release build leaves out.
@@ -84,9 +87,11 @@ RUN tar -xJf /src/poppler.tar.xz -C /src --strip-components=1 \
 FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS ffprobe
 ARG FFMPEG_VERSION=8.1.4
 ARG FFMPEG_SHA256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
-RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r5' fortify-headers make zlib-dev
-ADD --checksum=sha256:${FFMPEG_SHA256} \
-    https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz /src/ffmpeg.tar.xz
+RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r5' fortify-headers make zlib-dev curl
+RUN curl -fsSL --proto '=https' --retry 6 --retry-all-errors \
+      --retry-max-time 180 --connect-timeout 20 --max-time 120 \
+      --create-dirs -o /src/ffmpeg.tar.xz https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz \
+ && echo "${FFMPEG_SHA256}  /src/ffmpeg.tar.xz" | sha256sum -c -
 RUN tar -xJf /src/ffmpeg.tar.xz -C /src --strip-components=1 \
  && cd /src \
  && ./configure --prefix=/usr --disable-everything --disable-autodetect --disable-iconv \

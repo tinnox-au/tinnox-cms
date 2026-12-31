@@ -158,27 +158,6 @@ export function libraryCountLabel(
   return filtering ? `${matched} of ${label}` : label;
 }
 
-const dayFormat = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short' });
-const dayYearFormat = new Intl.DateTimeFormat('en-AU', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
-const timeFormat = new Intl.DateTimeFormat('en-AU', { hour: 'numeric', minute: '2-digit' });
-
-/**
- * A compact local date and time for the Modified column: "16 Nov, 3:04 pm", with the year
- * once it is not the current one. The full timestamp with its time zone goes in the title.
- */
-export function modifiedLabel(iso: string, now: Date = new Date()): string {
-  const time = Date.parse(iso);
-  if (Number.isNaN(time)) return iso;
-  const date = new Date(time);
-  const day =
-    date.getFullYear() === now.getFullYear() ? dayFormat.format(date) : dayYearFormat.format(date);
-  return `${day}, ${timeFormat.format(date)}`;
-}
-
 export type LibraryEmptyState =
   /** The library holds nothing at all. */
   | 'library_empty'

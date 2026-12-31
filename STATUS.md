@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 280
+next_id: 286
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -62,8 +62,8 @@ None.
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec 2026 |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
-| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec 2026 |
-| CMS-279 | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | proposed | - | 31 Dec 2026 |
+| CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | proposed | - | 1 Jan |
+| CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | proposed | - | 1 Jan |
 
 ## To do
 
@@ -73,7 +73,6 @@ None.
 | CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec 2026 | - | 26 Dec 2026 |
-| CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | - | 28 Dec 2026 |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
 
 ## In progress
@@ -115,13 +114,20 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec 2026 | #127 | 8 Dec 2026 |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
-| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | Michael 31 Dec 2026 | #483 | 31 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
+| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | Michael 1 Jan | #491 | 1 Jan |
+| CMS-281 | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | Michael 1 Jan | #492 | 1 Jan |
+| CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | #493 | 1 Jan |
+| CMS-280 | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | Michael 1 Jan | #494 | 1 Jan |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
+| CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
+| CMS-279 | 1 Jan | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | #487 |
+| CMS-278 | 1 Jan | After Assign only, the result says how many screens were newly assigned and how many had the content already | #483 |
 | CMS-275 | 1 Jan | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | #482 |
 | CMS-277 | 31 Dec 2026 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | #479 |
 | CMS-276 | 31 Dec 2026 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | #480 |
@@ -1325,7 +1331,7 @@ from: CMS-206
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
 - 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Step 2b, the server's own check, is on CMS-224.
-- 31 Dec: Step 3 is merged (463): the editor asks, with the room's name, before a hidden room comes back with its place. Step 4, the map check in the background, is built and under review.
+- 31 Dec: Merged: step 3 (463), the editor asks, with the room's name, before a hidden room comes back with its place; step 4 (484), the map check runs in the background. Step 5, rename, hide or show an existing room, is being built. Nothing is released.
 
 ### CMS-217
 from: CMS-206
@@ -1371,7 +1377,7 @@ from: CMS-206
 - 30 Dec: Also accepted: publishing names every emergency place whose way changes, each with its own confirmation, and is refused if one loses every way on foot.
 - 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
 - 31 Dec: Step 2b (462), the server's check, is merged. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
-- 31 Dec: Next: step 3 (463), reviewed, merges when its checks pass; then step 4. Nothing is released.
+- 31 Dec: Steps 3 and 4 (463, 484) are merged. Step 5 is being built (CMS-216); the first steps for walks come after it. Nothing is released.
 - 31 Dec: Michael ('Yes, allow it'): the portal may run background workers from its own files, for the map check in step 4. The worker gets its own strict policy: only the portal's scripts, no connections.
 - 31 Dec: Michael ('Yes, add it'): the portal may list Playwright, the browser test tool, as a development tool for the test of that worker.
 
@@ -1705,7 +1711,37 @@ The three sentences are on main in the agreed words, each held by a test, and th
 ### CMS-278
 from: CMS-268
 
+**Evidence**
+Merged to main with every GitHub check on the pull request green, and GPT-6.3-Astra reviewed it with nothing to fix. Not tried on a real screen yet.
+
 ### CMS-279
 
 **Notes**
 - 31 Dec: apps/media-worker/Dockerfile fetches ffmpeg with a plain ADD, which failed here on one reset connection. Proposal: fetch it with retries, keeping the same checksum. The job on PR 480 is run again after this note; its code is not the cause
+
+**Evidence**
+Both downloads are tried again for about a minute; a wrong checksum stopped the build in a proof run, and the real build passed in CI. Every check was green, end-to-end included
+
+### CMS-281
+
+**Notes**
+- 1 Jan: In work: focus after 'Try again', and the number of screens a search finds. The error on a file's tags is left out: it needs more than 50 tags, which the list does not allow, and the change proposed would not help while the tag list is closed
+
+### CMS-282
+
+**Evidence**
+The LED installation guide is in docs/led-install-runbook.md and linked from the README. Its steps were compared with the bench record and the player's code. Every check was green, end-to-end included
+
+### CMS-283
+
+**Notes**
+- 1 Jan: Not a fault customers can meet: it needs two paths drawn over the same stretch, and the map checker refuses every such map. The random test draws such maps, so it can still fail, seen once in 386,439 cases
+- 1 Jan: Cause: two ways out of a junction have the same angle, and rounding in the 14th decimal decides which is 'sharper' (told() in wayfinding-directions-v2.ts). Likely fix: compare the angles with a tiny tolerance, or let the test draw no overlapping paths
+
+### CMS-284
+
+**Evidence**
+Merged with all checks passed; the layout test runs with a fixed date for files of this year and of last year
+
+### CMS-285
+from: CMS-270
