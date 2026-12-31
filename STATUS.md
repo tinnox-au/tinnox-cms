@@ -1328,12 +1328,10 @@ from: CMS-206
 
 **Notes**
 - 28 Dec: Design: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
-- 30 Dec: Michael agreed to build step 1, Inspect rooms (457): it only shows areas. Merged.
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
-- 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Step 2b, the server's own check, is on CMS-224.
-- 31 Dec: Merged: step 3 (463), the editor asks, with the room's name, before a hidden room comes back with its place; step 4 (484), the map check runs in the background. Step 5, rename, hide or show an existing room, is being built. Nothing is released.
-- 1 Jan: Step 5 (486), rename, hide or show an existing room: the independent review found two faults to fix before the merge (a double tap answers the question unread; a Hidden choice can be lost on a newer version). Being fixed.
+- 31 Dec: Merged: step 1, Inspect rooms (457, agreed by Michael); step 2, the publish window names every change (458); step 3 (463), a hidden room is asked about by name; step 4 (484), the map check runs in the background. Step 2b is on CMS-224. Nothing is released.
+- 1 Jan: Step 5 (486), rename, hide or show an existing room, is in review and not merged. A double tap and a lost Hidden choice are fixed. The second look found one rare new way to lose a Hidden choice, after a save whose answer was lost; being fixed.
 
 ### CMS-217
 from: CMS-206
