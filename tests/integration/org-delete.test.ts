@@ -93,7 +93,7 @@ describe('deleting one of two organisations with a row in every table', () => {
     ]);
   });
 
-  it('leaves the kept rows of the one, and every row of the other as it was', async () => {
+  it('[B31.4] leaves the kept rows of the one, and every row of the other as it was', async () => {
     await noticedDaysAgo(admin, target, 91);
     const before = await snapshot(admin, target.orgId);
     const untouched = await snapshot(admin, other.orgId);

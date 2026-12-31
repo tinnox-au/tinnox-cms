@@ -299,7 +299,7 @@ describe('the record of a deletion', () => {
     await set(o, NOTICE.replace('DEL-7', 'DEL-8'));
   });
 
-  it('goes only forward once started, one step at a time, and stays as it ended', async () => {
+  it('[B31.1] goes only forward once started, one step at a time, and stays as it ended', async () => {
     const o = await newOrg();
     await start(o);
     const refused = async (change: string) =>
@@ -370,7 +370,7 @@ describe('published content', () => {
       return assets.rowCount;
     });
 
-  it('goes in its own step once the files are recorded, and not before, after or beside it', async () => {
+  it('[B31.1] goes in its own step once the files are recorded, and not before, after or beside it', async () => {
     const o = await newOrg();
     const step = { ref: REF, step: 'publications' };
     const no = REFUSED('DELETE', 'publication_asset');
@@ -406,7 +406,9 @@ describe('published content', () => {
     for (const table of PUBLISHED.slice(0, 2)) {
       expect(
         await failure(
-          inTx(migrator, o.orgId, step, () => migrator.query(`UPDATE ${table} SET org_id = org_id`)),
+          inTx(migrator, o.orgId, step, () =>
+            migrator.query(`UPDATE ${table} SET org_id = org_id`),
+          ),
         ),
       ).toEqual(REFUSED('UPDATE', table));
     }
@@ -420,7 +422,7 @@ describe('published content', () => {
     }
   });
 
-  it('is not the runtime role’s to delete, whatever it sets, and a session that became the migrator gets nothing', async () => {
+  it('[B31.1] is not the runtime role’s to delete, whatever it sets, and a session that became the migrator gets nothing', async () => {
     const o = await newOrg();
     await start(o);
     await filesGone(o);
@@ -440,7 +442,7 @@ describe('published content', () => {
 });
 
 describe('the last active Owner', () => {
-  it('leaves in the transaction of the start, and in no other', async () => {
+  it('[B31.1] leaves in the transaction of the start, and in no other', async () => {
     const o = await newOrg();
     const settings = { ref: REF, step: 'start' };
     const leave = (s: { ref?: string; step?: string }, sql = LEAVE) =>

@@ -163,7 +163,7 @@ describe('a copy from before the start', () => {
     expect(await readdir(join(disk.mediaRoot, 'objects'))).toEqual([other.orgId]);
   });
 
-  it('is refused when its licence was ended under another case: this may be no copy', async () => {
+  it('[B31.2] is refused when its licence was ended under another case: this may be no copy', async () => {
     const { org, licence, offer } = await oldCopy('Restore: another case');
     const startedOn = await databaseNow();
     await provision(org, 'licence-end', 'DEL-999', '--licence', licence, '--now');
@@ -173,7 +173,7 @@ describe('a copy from before the start', () => {
     expect(await snapshot(admin, org.orgId)).toEqual(before);
   });
 
-  it('still needs a second person', async () => {
+  it('[B31.2] still needs a second person', async () => {
     const org = await fullOrg(admin, 'Restore: one person');
     await expect(
       orgDelete(

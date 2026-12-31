@@ -77,7 +77,7 @@ const close = (org: FullOrg): Promise<unknown> =>
     [org.orgId],
   );
 
-describe('the staff commands', () => {
+describe('[B31.5] the staff commands', () => {
   let org: FullOrg;
   let ids: { invite: string; email: string; licence: string };
   const idp: IdpDirectory = {
@@ -221,7 +221,7 @@ describe('the staff commands', () => {
 });
 
 describe('the hourly jobs', () => {
-  it('act for an open organisation and pass over a closed one that has the same rows', async () => {
+  it('[B31.5] act for an open organisation and pass over a closed one that has the same rows', async () => {
     const open = await fullOrg(admin, 'Open jobs', { lockedDays: null });
     const closed = await fullOrg(admin, 'Closed jobs', { lockedDays: null });
     for (const org of [open, closed]) {
@@ -281,7 +281,7 @@ describe('the hourly jobs', () => {
 });
 
 describe('what a closed organisation once held', () => {
-  it('answers like something that never existed: screens, files, map links and people', async () => {
+  it('[B31.5] answers like something that never existed: screens, files, map links and people', async () => {
     const name = `Closed answers ${randomUUID().slice(0, 8)}`;
     const org = await createOrg(name);
     const owner = await signIn(t, org);

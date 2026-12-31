@@ -1,7 +1,9 @@
 # Deleting a departed customer's data (CMS-195)
 
 Part 1, the design. Decided by Michael on 30 December 2026 (section 1). Checked against the
-code through migration 0043. Nothing here is built, and no part of this note orders a deletion.
+code through migration 0043. Part 2 built it (section 13; migration 0044): the command and the
+file command are tested with invented organisations and have never run on a server. No part of
+this note orders a deletion.
 
 A TINNOX person runs one command, `org-delete`, and follows one runbook (section 9). The command
 closes the customer first: its map links, sign-ins, screens and invites stop in one transaction.
@@ -744,16 +746,16 @@ The numbers are those of section 9.3 of the deployment plan. This note takes no 
 
 ## 11. Limits Michael accepted
 
-- Two typed staff codes do not prove that two people looked. This includes the basis `restore`: the
+- **RES-175.** Two typed staff codes do not prove that two people looked. This includes the basis `restore`: the
   tool cannot prove that it runs on a restored copy.
-- The server's line passes through a person's hands.
-- Files and database cannot be deleted in one step. A crash leaves a closed customer until staff
+- **RES-176.** The server's line passes through a person's hands.
+- **RES-177.** Files and database cannot be deleted in one step. A crash leaves a closed customer until staff
   resume.
-- Offline screens and copies outside TINNOX cannot be reached.
-- After a restore everything depends on the register.
-- A person who holds the staff database login can repeat the approved path by hand (SCR-26, T14).
+- **RES-178.** Offline screens and copies outside TINNOX cannot be reached.
+- **RES-179.** After a restore everything depends on the register.
+- **RES-180.** A person who holds the staff database login can repeat the approved path by hand (SCR-26, T14).
 
-Owner: Michael. Review: 15 March 2027, or before the first use if that is earlier. Part 2 enters them in
+Owner: Michael. Review: 15 March 2027, or before the first use if that is earlier. They are in
 `docs/security/controls.json` with this owner and date.
 
 Known residuals that also apply: RES-33, RES-46, RES-104, RES-136, RES-157, RES-164.
@@ -779,11 +781,14 @@ laptop container with 2 GB: the times say nothing about production.
 
 The migrator can still delete audit rows, as today, for a later retention tool. This command does not.
 
-**Only read, not tried:** the wrapper and the server steps, the screens and phone pages after a start,
-the payment race, the restore steps.
+**Only read, not tried on 30 December:** the wrapper and the server steps, the screens and phone pages
+after a start, the payment race, the restore steps.
 
-**Unverified until part 2 runs:** the command itself, its race with uploads and pairings, two operators
-at once, plays deleted in rounds, the time a large deletion takes in production, a restore drill.
+**Since part 2** tests hold the command, its races with uploads, pairings, sign-ins and payments, two
+operators at once, plays deleted in rounds, and the restore steps on a local database.
+
+**Still not tried:** the wrapper and the server steps on a server, what a real screen and an open phone
+page show after a start, the time a large deletion takes in production, a restore drill.
 
 ## 13. The build (part 2)
 

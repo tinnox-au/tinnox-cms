@@ -101,7 +101,7 @@ describe('org-files-delete', () => {
     expect((await command(target, 'delete')).line).toMatchObject({ removed: 0, absent: true });
   });
 
-  it('refuses without a started deletion, another case, an unknown id and a running check', async () => {
+  it('[B31.3] refuses without a started deletion, another case, an unknown id and a running check', async () => {
     await refuses(/has not started/, other, 'delete');
     await refuses(/under another case/, target, 'delete', 'DEL-9');
     await refuses(/no organisation with this id/, { orgId: randomUUID() }, 'delete');
@@ -132,14 +132,14 @@ describe('org-files-delete', () => {
     expect(await readdir(folder(target))).toHaveLength(2);
   });
 
-  it('refuses a link in place of the folder, also to another customer', async () => {
+  it('[B31.3] refuses a link in place of the folder, also to another customer', async () => {
     await rm(folder(target), { recursive: true });
     await symlink(folder(other), folder(target));
     await refuses(/not a directory of its own/, target, 'delete');
     expect(await readdir(folder(other))).toHaveLength(2);
   });
 
-  it('stops before anything is deleted at an entry that is not a media file', async () => {
+  it('[B31.3] stops before anything is deleted at an entry that is not a media file', async () => {
     const own = folder(target);
     const cases: [string, () => Promise<unknown>][] = [
       [randomUUID(), () => symlink(join(media, 'objects', other.storageKey), join(own, last()))],

@@ -1191,7 +1191,7 @@ command `apps/api/src/org-files-delete.ts` (CMS-195). What they do and why is in
 **No real customer is deleted until** the lawyer has answered (section 10 of that note), a
 restore drill has been done with the tool, a restored database can be updated without starting
 the service (a card of its own), Michael has named the place of the register of deletions, and
-he has looked at the limits again (RES-RANGE in `docs/security/controls.json`).
+he has looked at the limits again (section 11 of that note).
 
 The command runs from CloudShell. Each mode asks for the customer's exact name; `start` also
 asks for the id again:

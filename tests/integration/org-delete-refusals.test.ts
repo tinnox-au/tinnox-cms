@@ -106,7 +106,7 @@ describe('the target', () => {
     expect(await snapshot(admin, org.orgId)).toEqual(before);
   });
 
-  it('refuses a name that changed while the questions were asked', async () => {
+  it('[B31.2] refuses a name that changed while the questions were asked', async () => {
     const before = await fullOrg(admin, 'Renamed');
     await noticedDaysAgo(admin, before, 91);
     const desk = person(before);
@@ -131,7 +131,7 @@ describe('the target', () => {
     expect(await deletionRows(admin, before.orgId)).toEqual([]);
   });
 
-  it('refuses a table nobody decided about, and a schema it does not know', async () => {
+  it('[B31.2] refuses a table nobody decided about, and a schema it does not know', async () => {
     await admin.query('CREATE TABLE public.org_delete_test_new_table (id int)');
     try {
       await refuses(org, /org_delete_test_new_table/, 'plan', '--org', org.orgId);
@@ -151,7 +151,7 @@ describe('the target', () => {
 });
 
 describe('the notice', () => {
-  it('is refused with a licence that runs or starts later, and before 90 days', async () => {
+  it('[B31.2] is refused with a licence that runs or starts later, and before 90 days', async () => {
     const org = await fullOrg(admin, 'Notice refused', { lockedDays: 90 - 60 * SECOND });
     await refuses(org, /the first 90 days have not passed/, 'notice', ...caseOf(org));
     await licence(org, 10, 20);
@@ -201,7 +201,7 @@ describe('the notice', () => {
 });
 
 describe('the start', () => {
-  it('wants 90 days after the notice, by the database clock', async () => {
+  it('[B31.2] wants 90 days after the notice, by the database clock', async () => {
     const org = await fullOrg(admin, 'Young notice');
     await noticedDaysAgo(admin, org, 90 - 60 * SECOND);
     await refuses(org, /90 days after the notice/, 'start', ...caseOf(org), ...START, 'notice');
@@ -215,7 +215,7 @@ describe('the start', () => {
     );
   });
 
-  it('refuses after a renewal that has ended again: the notice covered an earlier clock', async () => {
+  it('[B31.2] refuses after a renewal that has ended again: the notice covered an earlier clock', async () => {
     const org = await fullOrg(admin, 'Renewed', { lockedDays: 400 });
     await noticedDaysAgo(admin, org, 200);
     await licence(org, -150, -95);
@@ -240,7 +240,7 @@ describe('the start', () => {
     await refuses(org, /covers an earlier clock/, 'start', ...caseOf(org), ...START, 'notice');
   });
 
-  it('refuses a licence that runs or starts later on every basis, and an open offer', async () => {
+  it('[B31.2] refuses a licence that runs or starts later on every basis, and an open offer', async () => {
     const org = await ready('Licence and offer');
     await admin.query('ALTER TABLE licence_offer DISABLE TRIGGER USER');
     await admin.query('UPDATE licence_offer SET withdrawn_at = NULL WHERE id = $1', [org.offerId]);
@@ -286,7 +286,7 @@ describe('the start', () => {
     );
   });
 
-  it('judges the media again after the doors are closed, and rolls everything back', async () => {
+  it('[B31.2] judges the media again after the doors are closed, and rolls everything back', async () => {
     const org = await ready('Late upload');
     const desk = person(org);
     const before = await snapshot(admin, org.orgId);
@@ -344,7 +344,7 @@ describe('the start', () => {
 });
 
 describe('a payment beside the start', () => {
-  it('that commits first blocks it, though the start was already waiting', async () => {
+  it('[B31.2] that commits first blocks it, though the start was already waiting', async () => {
     const org = await ready('Paid first');
     await admin.query('BEGIN');
     let refused: Promise<void>;
@@ -422,7 +422,7 @@ describe('once a deletion has started', () => {
     expect(await snapshot(admin, org.orgId)).toEqual(before);
   });
 
-  it("refuses the server's line when it does not fit, with nothing changed", async () => {
+  it("[B31.4] refuses the server's line when it does not fit, with nothing changed", async () => {
     const line = async (change: Parameters<typeof serverLine>[2], message: RegExp) => {
       await refuses(
         org,
@@ -441,7 +441,7 @@ describe('once a deletion has started', () => {
     await line({ at: new Date(Date.now() + DAY).toISOString() }, /from the future/);
   });
 
-  it('refuses another number of accounts than there are member rows', async () => {
+  it('[B31.4] refuses another number of accounts than there are member rows', async () => {
     const files = ['--files-result', await serverLine(admin, org)];
     await orgDelete(pool, person(org), 'run', ...caseOf(org), ...files);
     for (const n of ['1', '3']) {
@@ -456,7 +456,7 @@ describe('once a deletion has started', () => {
     }
   });
 
-  it('never ends while a row is left, and names its table', async () => {
+  it('[B31.4] never ends while a row is left, and names its table', async () => {
     // A row that arrives while the members go: after every group, before the end.
     await admin.query(`CREATE FUNCTION public.org_delete_test_late() RETURNS trigger LANGUAGE plpgsql
       AS $$ BEGIN INSERT INTO folder (org_id, name) VALUES (OLD.org_id, 'late'); RETURN NULL; END $$`);
