@@ -15,9 +15,7 @@ reviewed: never
 
 ## You decide
 
-| Id | Decision | With | Since |
-|---|---|---|---|
-| CMS-296 | Linux updater: a repair-mode state the launcher never leaves; fix in a new image or record as a residual? Before the first unattended site | Michael | 1 Jan |
+None.
 
 ## Waiting on others
 
@@ -284,6 +282,7 @@ None.
 | CMS-57 | Device Wi-Fi: Ethernet by default at sites; for a Wi-Fi site a per-device WPA2-only line in tinnox-setup.txt; automatic SAE recovery only if installers get it… | Michael, 8 Dec |
 | CMS-74 | Revise CMS-57: Yes: Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure on… | Michael, 8 Dec |
 | CMS-100 | Open sign-up: Yes: a named exception to DEC-13 for billing data held by Stripe outside Australia, stated in the privacy statement; a customer who cannot… | Michael, 26 Dec |
+| CMS-296 | Linux updater: Fix it in a new image, before the first unattended site | Michael, 1 Jan |
 
 ## Cards
 
