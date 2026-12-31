@@ -458,7 +458,8 @@ describe('what a publish asks', () => {
         asked += server.walks.length + server.emergency.length;
         closedOff += server.closedOff.length;
       }),
-      { numRuns: 150 },
+      // So many that the drawn halls close far more off than the floor below, about 90 on average.
+      { numRuns: 600 },
     );
     expect(asked).toBeGreaterThan(50);
     expect(closedOff).toBeGreaterThan(10);
