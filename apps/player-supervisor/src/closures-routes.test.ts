@@ -89,22 +89,25 @@ describe('the address of the last answer about closures', () => {
   });
 
   it('gives back what it was given, with its age, and to no cache', async () => {
-    expect(said(await get())).toEqual([200, { version: 1, closures: null }]);
-    expect(said(await put({ version: 1, ...KEPT }))).toEqual([200, { version: 2 }]);
+    const { version } = await held();
+    expect(said(await get())).toEqual([200, { version, closures: null }]);
+    expect(said(await put({ version, ...KEPT }))).toEqual([200, { version: version + 1 }]);
     nowMs += 90_000;
     const answer = await get();
-    expect(said(answer)).toEqual([200, { version: 2, closures: { ...KEPT, ageMs: 90_250 } }]);
+    const closures = { ...KEPT, ageMs: 90_250 };
+    expect(said(answer)).toEqual([200, { version: version + 1, closures }]);
     expect(answer.headers.get('cache-control')).toEqual(['no-store']);
   });
 
   it('takes nothing from, and gives nothing to, a pairing that is not the device’s', async () => {
     const other = closuresPath('c1d2e3f4-0a1b-4c2d-8e3f-405162738495');
+    const none = async () => [200, { version: (await held()).version, closures: null }];
     expect(said(await put(await now(), undefined, other))).toEqual([409, { error: 'not_current' }]);
     await put(await now());
-    expect(said(await get(undefined, other))).toEqual([200, { version: 2, closures: null }]);
+    expect(said(await get(undefined, other))).toEqual(await none());
     await store.markRevoked('2026-11-14T03:02:00.000Z');
     expect((await put(await now())).status).toBe(409);
-    expect(said(await get())).toEqual([200, { version: 3, closures: null }]);
+    expect(said(await get())).toEqual(await none());
   });
 
   it('[B28.8] keeps the later answer when a write that was held up ends after it', async () => {
@@ -159,10 +162,15 @@ describe('the address of the last answer about closures', () => {
       }
       maps.push(map);
     }
-    const largest = JSON.stringify(await now({ ageMs: 123_456.789, maps }));
-    expect(largest.length).toBeGreaterThan(PLAYER_CLOSURES_MAX_BYTES - 200);
-    expect((await put(largest)).status).toBe(200);
-    expect((await kept())?.maps).toEqual(maps);
+    // The last few bytes, with the quotes and the comma of one more reference.
+    left = PLAYER_CLOSURES_MAX_BYTES - JSON.stringify({ maps }).length;
+    maps.at(-1)!.paths.push('x'.repeat(left - 3));
+    expect(JSON.stringify({ maps })).toHaveLength(PLAYER_CLOSURES_MAX_BYTES);
+    // An age of days, as exact as the page's timer gives it.
+    expect((await put(await now({ ageMs: 123_456_789.12345678, maps }))).status).toBe(200);
+    const back = await get();
+    expect(JSON.parse(back.body)).toMatchObject({ closures: { maps } });
+    expect(back.body.length).toBeLessThanOrEqual(KEPT_CLOSURES_MAX_BYTES);
 
     const full = JSON.stringify(await now()).padEnd(KEPT_CLOSURES_MAX_BYTES, ' ');
     expect((await put(full)).status).toBe(200);
@@ -202,10 +210,12 @@ describe('the address of the last answer about closures', () => {
 
   it('[B28.8] writes no line for what goes well, and nothing of an answer for what does not', async () => {
     captured.lines.length = 0;
-    expect((await put(await now())).status).toBe(200);
+    const heldUp = await now();
+    expect((await put(heldUp)).status).toBe(200);
     await get();
     expect(captured.lines).toEqual([]);
     const next = await now();
+    expect((await put(heldUp)).status).toBe(409);
     await put(`${JSON.stringify(next)}}`);
     await put(next, undefined, closuresPath('c1d2e3f4-0a1b-4c2d-8e3f-405162738495'));
     await store.close();

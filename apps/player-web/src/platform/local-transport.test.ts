@@ -301,9 +301,10 @@ describe('the device’s memory of what is closed', () => {
     const { memory, sent } = over(() => answers.shift()!());
     await memory.read();
     await memory.keep(KEPT.maps, age, signal).catch(() => undefined);
-    await memory.keep([], () => 70, signal);
+    // The age is that of the moment the answer is sent, after the look.
+    await memory.keep([], () => sent.length, signal);
     expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'PUT', 'GET', 'PUT']);
-    expect(sent.at(-1)?.init.body).toBe(JSON.stringify({ version: 7, ageMs: 70, maps: [] }));
+    expect(sent.at(-1)?.init.body).toBe(JSON.stringify({ version: 7, ageMs: 3, maps: [] }));
   });
 
   it.each([

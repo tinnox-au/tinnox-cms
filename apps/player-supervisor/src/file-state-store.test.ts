@@ -132,12 +132,28 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
 
     it('[B28.8] comes back with its true age, however often it is read', async () => {
       expect(await kept()).toBeNull();
-      expect(await keep(REGISTRATION_ID, 700)).toBe(2);
+      expect(await keep(REGISTRATION_ID, 700)).not.toBeNull();
       nowMs += 60_000;
       expect(await kept()).toEqual({ ageMs: 60_700, maps: MAPS });
-      nowMs += 8 * 3_600_000;
-      expect((await kept())?.ageMs).toBe(28_860_700);
+      nowMs += 9 * 86_400_000;
+      expect(await kept()).toEqual({ ageMs: 777_660_700, maps: MAPS });
     });
+
+    it.each([-3_600_000, 3_600_000])(
+      '[B28.8] is no older and no younger when the clock of the device is moved by %i ms',
+      async (by) => {
+        await reopen();
+        await keep();
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + by });
+        try {
+          const { ageMs } = (await kept())!;
+          expect(ageMs).toBeGreaterThanOrEqual(0);
+          expect(ageMs).toBeLessThan(60_000);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
 
     it('is the last answer whole, also when that names fewer maps', async () => {
       await keep();
@@ -157,6 +173,16 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(
         await store.keepClosures(REGISTRATION_ID, { version: newer!, ageMs: 0, maps: MAPS }),
       ).not.toBeNull();
+    });
+
+    it('[B28.8] is never an answer that was held up over a restart of the supervisor', async () => {
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      await reopen({ elapsed: () => nowMs });
+      await keep(REGISTRATION_ID, 900, []);
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version, ageMs: 0, maps: MAPS }),
+      ).toBeNull();
+      expect(await kept()).toEqual({ ageMs: 900, maps: [] });
     });
 
     it('[B28.8] belongs to the pairing the device has now', async () => {

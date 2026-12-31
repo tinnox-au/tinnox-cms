@@ -38,6 +38,7 @@ const SOME = 'Some paths are closed for now. Follow the signs.';
 /** The way to the café, and the way there round what is closed. */
 const [STRAIGHT, ROUND] = [/· 30\sm\b/, /· 120\sm\b/];
 const UNSURE = 'This screen may not know which paths are closed. Follow the signs.';
+const SOON = { timeout: 10_000 };
 
 let home: SupervisorHome;
 let supervisor: SupervisorProcess;
@@ -73,8 +74,8 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-/** A visitor's way to the café: how far the screen says it is, and what it says of closures. */
-async function route(page: Page): Promise<string> {
+/** A visitor's way to the café, `far` as the screen says; and all the screen says then. */
+async function route(page: Page, far: RegExp): Promise<string> {
   await page.getByText('Touch to find your way').waitFor();
   await page.touchscreen.tap(PANEL.width / 2, PANEL.height / 2);
   for (const name of [/^C$/, /Yard café/]) {
@@ -85,7 +86,9 @@ async function route(page: Page): Promise<string> {
     await button.tap();
   }
   await page.getByText('Avoid steps').waitFor();
-  return page.locator('#stage').innerText();
+  const said = () => page.locator('#stage').innerText();
+  await expect.poll(said, SOON).toMatch(far);
+  return said();
 }
 
 it('[B28.8] leads round what was closed after a restart of the page, and says that it may not know', async () => {
@@ -112,6 +115,8 @@ it('[B28.8] leads round what was closed after a restart of the page, and says th
   expect(await state().activate(registrationId, manifest, at)).toBe(true);
 
   const api = { closures: 'closed' as 'closed' | 'down' | 'revoked', asked: 0 };
+  /** What the page sends to the server: its heartbeats, with its errors, and its reports. */
+  const sent: string[] = [];
   const context = await browser.newContext({ viewport: PANEL, screen: PANEL, hasTouch: true });
   await context.route('**/*', async (to) => {
     const { origin, pathname } = new URL(to.request().url());
@@ -125,6 +130,7 @@ it('[B28.8] leads round what was closed after a restart of the page, and says th
       'access-control-allow-headers': '*, authorization',
       'access-control-allow-methods': '*',
     };
+    if (origin === API) sent.push(to.request().postData() ?? '');
     if (origin !== API || api.closures === 'down') return to.abort();
     if (to.request().method() === 'OPTIONS') return to.fulfill({ status: 204, headers });
     if (!pathname.endsWith(ROUTES.playerClosures)) return to.abort();
@@ -136,11 +142,23 @@ it('[B28.8] leads round what was closed after a restart of the page, and says th
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   const kept = () => deviceClosures(transport(), registrationId).read();
+  /** Nothing of the answer is in the journal, the state's files, or what goes to the server. */
+  const leftNowhere = async (): Promise<void> => {
+    const dir = join(home.dataDir, 'state');
+    const files = await Promise.all(
+      (await readdir(dir)).map((name) => readFile(join(dir, name), 'utf8')),
+    );
+    expect(files.join()).toContain(registrationId);
+    expect(sent.join()).toContain('"errors"');
+    for (const place of [supervisor.journal(), ...files, ...sent]) {
+      expect(place).not.toContain('short');
+    }
+  };
 
   await page.goto(supervisor.origin);
   await page.getByText(SOME).waitFor();
-  expect(await route(page)).toMatch(ROUND);
-  await expect.poll(kept).toMatchObject({ maps: [{ assetId, paths: ['short'] }] });
+  await route(page, ROUND);
+  await expect.poll(kept, SOON).toMatchObject({ maps: [{ assetId, paths: ['short'] }] });
   const first = (await kept())!.ageMs;
 
   // The connection goes, then the page: twice, as after two nights.
@@ -148,32 +166,30 @@ it('[B28.8] leads round what was closed after a restart of the page, and says th
   for (const _night of [1, 2]) {
     await page.reload();
     await page.getByText(UNSURE).waitFor();
-    const drawn = await route(page);
-    expect(drawn).toMatch(ROUND);
+    const drawn = await route(page, ROUND);
     expect(drawn).toContain(UNSURE);
     expect(drawn).not.toContain(SOME);
   }
   expect((await kept())!.ageMs).toBeGreaterThan(first + 2_000);
 
   // The supervisor itself starts again: nothing is known, and the screen says no more than that.
+  await leftNowhere();
   const { port } = supervisor;
   await supervisor.stop();
   supervisor = await home.start(port);
   await page.reload();
   await page.getByText(UNSURE).waitFor();
-  const forgotten = await route(page);
-  expect(forgotten).toMatch(STRAIGHT);
-  expect(forgotten).toContain(UNSURE);
+  expect(await route(page, STRAIGHT)).toContain(UNSURE);
 
   // The connection is back; then the screen is revoked, and what it knew goes with it.
   api.closures = 'closed';
   await page.reload();
   await page.getByText(SOME).waitFor();
-  await expect.poll(kept).not.toBeNull();
+  await expect.poll(kept, SOON).not.toBeNull();
   api.closures = 'revoked';
   await page.reload();
-  await expect.poll(async () => (await state().getRegistration())?.revokedAt).toBeTruthy();
+  await expect.poll(async () => (await state().getRegistration())?.revokedAt, SOON).toBeTruthy();
   expect(await kept()).toBeNull();
-  expect(supervisor.journal()).not.toContain('closures');
+  await leftNowhere();
   await context.close();
 }, 120_000);

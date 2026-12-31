@@ -38,6 +38,7 @@
 // One thing is kept here and never written: what was closed on the screen's maps at the server's
 // last answer (docs/wayfinding-kiosk-closures-design.md 5.1). It belongs to the registration, and
 // the one queue decides between an answer and a revocation that arrive together.
+import { randomInt } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { UtcTimestampSchema, type Manifest, type PlayerError } from '@tinnox/contracts';
 import {
@@ -184,8 +185,11 @@ export class FileStateStore implements StateStore {
     readonly maps: KeptClosures['maps'];
     readonly askedAtMs: number;
   } | null = null;
-  /** Counts the changes of `#closures`: a write names the one it saw. */
-  #closuresVersion = 0;
+  /**
+   * Counts the changes of `#closures`: a write names the one it saw. From a random number, so
+   * that none a page learnt from the process before this one is right here.
+   */
+  #closuresVersion = randomInt(2 ** 40);
   /** The records as the file holds them: each is checked against its schema when it is read. */
   #records: StateRecords = {};
   /** The records as text, to notice a change that changes nothing. */

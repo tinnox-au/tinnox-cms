@@ -10187,6 +10187,120 @@
       ],
       "failedOn": "2027-01-01",
       "digest": "2e6f2937a37ce5bf8b3eea87584daf3055178cd5cdb83a9ad93be02a91c4ab69"
+    },
+    {
+      "id": "kept-closures-by-the-devices-clock",
+      "change": "The supervisor counts the age of what it keeps on the device's clock, which may be set back or forward meanwhile",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "options.elapsed ?? (() => performance.now())",
+          "replace": "options.elapsed ?? (() => Date.now())"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is no older and no younger when the clock of the device is moved by %i ms"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "kept-closures-counted-from-zero",
+      "change": "The numbers that a write names start again at 0 with the supervisor, so one that was held up over its restart can name the present one",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "#closuresVersion = randomInt(2 ** 40);",
+          "replace": "#closuresVersion = 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is never an answer that was held up over a restart of the supervisor"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "kept-closures-refused-into-the-log",
+      "change": "The supervisor logs the answer that it refuses because a later one has taken the place",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (version !== this.#closuresVersion) return null;\n",
+          "replace": "      if (version !== this.#closuresVersion) {\n        this.#log('closures_refused', { maps: JSON.stringify(maps) });\n        return null;\n      }\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] writes no line for what goes well, and nothing of an answer for what does not"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "kept-closures-forgotten-when-old",
+      "change": "A page that starts takes nothing that is older than two minutes, so after a night without a connection it leads through what was closed",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "if (!remembered || signal.aborted) return;",
+          "replace": "if (!remembered || signal.aborted || remembered.ageMs > FRESH_MS) return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is all that was closed on every map, and days later as well"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "kept-closures-without-the-lifts",
+      "change": "A page that starts takes the closed paths of what is remembered, and not the closed lifts and stairs",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "closed: { paths, connectors }, kept: false, atMs }",
+          "replace": "closed: { paths, connectors: [] }, kept: false, atMs }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is all that was closed on every map, and days later as well"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "kept-closures-stopped-by-one-failure",
+      "change": "One write to the supervisor that fails ends all the later ones, so it goes on holding an answer that is hours old",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "      .catch(() => undefined);\n  }\n",
+          "replace": "      .then(() => undefined);\n    this.#remembering.catch(() => undefined);\n  }\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is the next answer too after a read or a write that failed"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]
 }

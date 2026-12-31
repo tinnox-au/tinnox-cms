@@ -418,17 +418,19 @@ describe('what the device remembers for a page that starts again', () => {
   /** A memory that holds `held`, and what the page left in it. */
   function memoryOf(held: PlayerClosuresResponse | Error | null, ageMs = 0, s = 0) {
     const left: unknown[] = [];
+    const signals: AbortSignal[] = [];
     const memory: ClosuresMemory = {
       read: async () => {
         if (s > 0) await sleep(s * 1000);
         if (held instanceof Error) throw held;
         return held === null ? null : { ...held, ageMs };
       },
-      keep: async (maps, age) => {
+      keep: async (maps, age, signal) => {
         left.push({ maps, ageMs: age() });
+        signals.push(signal);
       },
     };
-    return { memory, left };
+    return { memory, left, signals };
   }
 
   it('[B28.8] is drawn with no connection, and never as sure: not even a second after the answer', async () => {
@@ -439,6 +441,18 @@ describe('what the device remembers for a page that starts again', () => {
     await at.pass(3600);
     expect(map.now).toEqual([HALL, 'may_not_know']);
     expect(map.heard).toHaveLength(2);
+  });
+
+  it('[B28.8] is all that was closed on every map, and days later as well', async () => {
+    const both = { maps: [...answer(HALL).maps, ...answer(LIFT, true, OTHER).maps] };
+    const at = rig([fault()], [MAP, OTHER], memoryOf(both, 60 * 3_600_000).memory);
+    await at.pass(1);
+    expect(at.draw(MAP).now).toEqual([HALL, 'may_not_know']);
+    expect(at.draw(OTHER).now).toEqual([LIFT, 'may_not_know']);
+
+    const { memory, left } = memoryOf(null);
+    await rig([both], [MAP, OTHER], memory).pass(1);
+    expect(left).toEqual([{ ...both, ageMs: 0 }]);
   });
 
   it('gives way to the server’s answer, also when it is read after that', async () => {
@@ -460,6 +474,25 @@ describe('what the device remembers for a page that starts again', () => {
     await late.pass(3);
     expect(drawn.now).toEqual([NOTHING, 'may_not_know']);
     expect(drawn.heard).toHaveLength(3);
+
+    // Also for a version that is not the published one, which the server is never sure of.
+    const older = rig(
+      [answer(NOTHING, false), fault()],
+      [MAP],
+      memoryOf(answer(HALL), 0, 4).memory,
+    );
+    await older.pass(9);
+    expect(older.draw().now).toEqual([NOTHING, 'may_not_know']);
+
+    // A map its answer left out has none yet: what is remembered of that one counts.
+    const partly = rig(
+      [answer(LIFT, true, OTHER)],
+      [MAP, OTHER],
+      memoryOf(answer(HALL), 0, 4).memory,
+    );
+    await partly.pass(5);
+    expect(partly.draw(MAP).now).toEqual([HALL, 'may_not_know']);
+    expect(partly.draw(OTHER).now).toEqual([LIFT, 'some_closed']);
 
     // Also when the content has dropped the map since, and the server says nothing of it.
     const dropped = rig(
@@ -501,9 +534,11 @@ describe('what the device remembers for a page that starts again', () => {
   });
 
   it('[B28.8] is each answer of the server as it came, with the time since its question', async () => {
-    const { memory, left } = memoryOf(answer(HALL), 7_000);
+    const { memory, left, signals } = memoryOf(answer(HALL), 7_000);
     const at = rig([after(3, answer(LIFT)), fault(), { maps: [] }], [MAP], memory);
     await at.pass(2);
+    // The clock of the device is set right meanwhile.
+    vi.setSystemTime(Date.now() + 3_600_000);
     // What the page has read is not written back: it would come back younger the next time.
     expect(left).toEqual([]);
     await at.pass(61);
@@ -511,6 +546,25 @@ describe('what the device remembers for a page that starts again', () => {
     // The question at 63 seconds failed; the next one was answered.
     await at.pass(5);
     expect(left.slice(1)).toEqual([{ maps: [], ageMs: 0 }]);
+    at.abort.abort();
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true, true]);
+  });
+
+  it('[B28.8] is the next answer too after a read or a write that failed', async () => {
+    const { memory, left } = memoryOf(new Error('starting'));
+    let fails = true;
+    const at = rig([answer(HALL), answer(LIFT)], [MAP], {
+      read: memory.read,
+      keep: async (...answered) => {
+        await memory.keep(...answered);
+        if (fails) throw new Error('no supervisor');
+      },
+    });
+    await at.pass(1);
+    expect(left).toEqual([{ ...answer(HALL), ageMs: 0 }]);
+    fails = false;
+    await at.pass(60);
+    expect(left.slice(1)).toEqual([{ ...answer(LIFT), ageMs: 0 }]);
   });
 
   it.each([
