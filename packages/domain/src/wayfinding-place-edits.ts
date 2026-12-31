@@ -406,9 +406,15 @@ function replay(base: CheckedWayfindingMap, edits: readonly WayfindingDrawingEdi
   refusals.push(...ofThose);
   // What a room did with its place is not said where an edit of its own then made it otherwise.
   const own = new Map(changes.map(({ room, now }) => [room.properties.ref, now.properties]));
-  const rooms = followed.rooms.filter(({ does, room: { properties } }) => {
+  const rooms = followed.rooms.filter(({ does, place, room: { properties } }) => {
     const now = own.get(properties.ref);
-    return now === undefined || (does === 'hidden' && now.audience === 'hidden');
+    if (now === undefined) return true;
+    return does === 'hidden'
+      ? now.audience === 'hidden'
+      : does === 'left' &&
+          place.properties.audience === 'hidden' &&
+          properties.audience === 'public' &&
+          now.audience === 'public';
   });
   return { map: after, places, removed, refusals, rooms, changes, setBy, indexOf, levelOf };
 }

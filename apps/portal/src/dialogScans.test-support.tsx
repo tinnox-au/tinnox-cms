@@ -1661,6 +1661,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               rooms={[
                 {
                   place: 'collection',
+                  renames: false,
                   name: 'Key cupboard',
                   message:
                     'Visitors would also see the room “Key cupboard” (Ground), which “Collection” stands in.',

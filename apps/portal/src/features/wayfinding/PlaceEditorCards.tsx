@@ -279,7 +279,7 @@ export function ChangesCard({
                       </span>
                     </>
                   )}
-                  {line.undoneWith !== undefined && ` Undone with “${line.undoneWith}”.`}
+                  {line.undoneWith !== undefined && ` Undone with “${line.undoneWith}” as well.`}
                 </span>
                 {waiting.has(line.key) && (
                   <Button
@@ -293,25 +293,23 @@ export function ChangesCard({
                     Keep my change
                   </Button>
                 )}
-                {line.undoneWith === undefined && (
-                  <Button
-                    size="sm"
-                    icon={Undo2}
-                    aria-label={
-                      line.edit.edit === 'add'
-                        ? `Undo adding ${line.place}`
-                        : line.edit.edit === 'remove'
-                          ? `Undo removing ${line.place}`
-                          : `Undo ${line.what.toLowerCase()} of ${line.place}`
-                    }
-                    aria-disabled={locked || undefined}
-                    onClick={() => {
-                      onUndo(new Set([line.key]));
-                    }}
-                  >
-                    Undo
-                  </Button>
-                )}
+                <Button
+                  size="sm"
+                  icon={Undo2}
+                  aria-label={
+                    line.edit.edit === 'add'
+                      ? `Undo adding ${line.place}`
+                      : line.edit.edit === 'remove'
+                        ? `Undo removing ${line.place}`
+                        : `Undo ${line.what.toLowerCase()} of ${line.place}`
+                  }
+                  aria-disabled={locked || undefined}
+                  onClick={() => {
+                    onUndo(new Set([line.key]));
+                  }}
+                >
+                  Undo
+                </Button>
               </li>
             ))}
           </ul>

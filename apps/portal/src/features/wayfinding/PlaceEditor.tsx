@@ -38,6 +38,7 @@ import {
   roomFixed,
   roomsReturning,
   roomsShown,
+  settledEdits,
   startingVersions,
   withEdit,
   withNamesCleared,
@@ -404,10 +405,11 @@ export function PlaceEditor({
     caret.current = null;
   }, [question]);
   /**
-   * Takes `next` as the draft, then does `then`. When it would show visitors a room that nobody
+   * Takes `to` as the draft, then does `then`. When it would show visitors a room that nobody
    * accepted, it asks first, and the draft stays as it is until the member says yes.
    */
-  const take = (next: Edits, then: () => void, cancel = CANCEL_CHANGE) => {
+  const take = (to: Edits, then: () => void, cancel = CANCEL_CHANGE) => {
+    const next = settledEdits(opened.check.checked, to);
     const shown = roomsShown({ opened, edits: next }, accepted.current);
     const rooms = roomsReturning(shown, accepted.current);
     if (rooms.length > 0) {
@@ -559,7 +561,7 @@ export function PlaceEditor({
           then: () => undefined,
           cancel: CANCEL_ON_NEWER,
         });
-      }
+      } else accepted.current = shown;
       setMadeOn((held) => (pending.length === 0 ? null : (held ?? rows)));
       setCarried(new Set(pending));
       setVersions(list);

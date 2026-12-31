@@ -1,5 +1,6 @@
 import {
   WayfindingAreaEditSchema,
+  wayfindingPlaceNameKey,
   wayfindingRefKey,
   type WayfindingAreaEdit,
   type WayfindingAreaKindV2,
@@ -119,8 +120,8 @@ export interface WayfindingRoomChange {
  * Sets what `edits` say of the rooms of `followed`: the map `base` with the draft's places, in
  * which the rooms have followed theirs. Each edit comes with its position in the draft.
  *
- * A room that the member showed or renamed, while the draft takes its place off the visitors' map,
- * stays HIDDEN and its edit is refused, until the edit names that place in `despite`.
+ * A room that the member showed, while the draft takes its place off the visitors' map and the room
+ * with it, stays HIDDEN and its edit is refused, until the edit names that place in `despite`.
  */
 export function withRoomEdits(
   base: WayfindingMap,
@@ -203,12 +204,27 @@ export function withRoomEdits(
   );
   const oldNames = new Map([...was].map(([key, { name }]) => [key, name]));
   /** The places the draft hides or removes: one it removes is still in `followed`, hidden. */
-  const gone = followed.places.features.flatMap(({ properties: { ref, audience } }) => {
-    const key = wayfindingRefKey(ref);
-    return audience === 'hidden' && was.get(key)?.audience === 'public' ? [key] : [];
-  });
+  const [gone, goneNames] = [new Set<string>(), new Set<string>()];
+  for (const { properties } of followed.places.features) {
+    const key = wayfindingRefKey(properties.ref);
+    const old = was.get(key);
+    if (properties.audience !== 'hidden' || old?.audience !== 'public') continue;
+    gone.add(key);
+    for (const { name } of [properties, old]) goneNames.add(wayfindingPlaceNameKey(name));
+  }
   const changes = [...taken].map(([n, its]): WayfindingRoomChange => {
     const [room, now] = [item(base.areas.features, n), item(areas, n)];
+    // A room that following its places left public anyway, as for another place in it, undoes no
+    // hide: unless it now has the name of a place that goes.
+    const [{ audience, name }, is] = [item(followed.areas.features, n).properties, now.properties];
+    const names = is.name !== null && is.name !== name;
+    if (
+      gone.size === 0 ||
+      is.audience === 'hidden' ||
+      (audience === 'public' && !(names && goneNames.has(wayfindingPlaceNameKey(is.name))))
+    ) {
+      return { room, now, despite: null };
+    }
     /** The place among these that leaves the room public. */
     const leaves = (places: readonly string[]) =>
       wayfindingRoomsLeftPublic(
@@ -217,8 +233,8 @@ export function withRoomEdits(
         new Set(places),
       ).find(({ why }) => why === 'hidden')?.place ?? null;
     const chosen = new Set(its.flatMap(({ edit }) => edit.despite.map(wayfindingRefKey)));
-    const place = leaves(gone.filter((key) => !chosen.has(key)));
-    if (place === null) return { room, now, despite: leaves(gone) };
+    const place = leaves([...gone].filter((key) => !chosen.has(key)));
+    if (place === null) return { room, now, despite: leaves([...gone]) };
     const hidden: Area = { ...now, properties: { ...now.properties, audience: 'hidden' } };
     areas[n] = hidden;
     refusals.push({

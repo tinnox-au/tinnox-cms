@@ -18,7 +18,7 @@ export function RoomReturnsDialog({
   onCancel,
 }: {
   readonly open: boolean;
-  readonly rooms: readonly Pick<RoomShown, 'place' | 'name' | 'message'>[];
+  readonly rooms: readonly Pick<RoomShown, 'place' | 'name' | 'renames' | 'message'>[];
   /** What the button that cancels says, and what it does. */
   readonly cancel: { readonly label: string; readonly words: string };
   readonly returnFocus: ReturnFocus;
@@ -31,14 +31,20 @@ export function RoomReturnsDialog({
   const asked = useId();
   // For a room the member changed by itself, the name is a field in the window before this one.
   const clears = onClearNames !== null && rooms.some(({ place, name }) => place && name !== null);
-  const [what, withName] =
-    rooms[0]?.place === null
+  const renames = rooms.every((room) => room.renames);
+  const [what, withName] = renames
+    ? ['Show it', 'Show this room name']
+    : rooms[0]?.place === null
       ? ['Show it', 'Show it with this room name']
       : ['Show both', 'Show both with this room name'];
   return (
     <ConfirmDialog
       open={open}
-      title={many ? 'Show these rooms to visitors?' : 'Show this room to visitors?'}
+      title={
+        many
+          ? 'Show these rooms to visitors?'
+          : `Show this room${renames ? ' name' : ''} to visitors?`
+      }
       confirmLabel={many ? 'Show these rooms too' : rooms[0]?.name === null ? what : withName}
       cancelLabel={cancel.label}
       other={
