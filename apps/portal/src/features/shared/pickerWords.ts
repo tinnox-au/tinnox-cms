@@ -1,5 +1,13 @@
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 
+/** The quieter button of a picker whose main one assigns and pushes in one press (CMS-268). */
+export const ASSIGN_ONLY = 'Assign only';
+/** Why that one is grey for what is assigned already. */
+export const ASSIGNED_NOW = 'Nothing to assign: this is assigned already.';
+/** Why a playlist without items gets no push button. */
+export const EMPTY_PLAYLIST_NOTE =
+  'This playlist has no items yet, so it cannot be pushed until it has some.';
+
 /** What a picker says of a failed save when its caller gives no words of its own. */
 export const PICKER_WORDS: WriteErrorWords = {
   refused: 'The change was not saved',

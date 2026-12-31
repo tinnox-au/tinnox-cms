@@ -8,7 +8,7 @@ import {
   type ScheduleEventDraft,
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
-import { useNow } from '../shared/useNow.ts';
+import { useOnTick } from '../shared/useNow.ts';
 
 export interface EventDatesOptions {
   readonly event: ScheduleEventDraft;
@@ -48,9 +48,12 @@ export function useEventDates({
   readOnly,
   onChange,
 }: EventDatesOptions): EventDates {
-  // Drawn again with the clock, so the mark appears while the page is open.
-  useNow(event.endDate !== '');
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const notesNow = () => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return eventDateNotes(event, index, localWallClock(Date.now(), zone));
+  };
+  // Drawn again once its last run is over, so the mark appears while the page is open.
+  useOnTick(() => notesNow().ended, event.endDate !== '');
 
   const field = (day: 'startDate' | 'endDate', error: string | undefined): EventDateField => {
     // A half-typed date reports '' and fires no change, so it is also read on blur, which comes
@@ -65,7 +68,7 @@ export function useEventDates({
     return { error, input: { value, onChange: read, onBlur: read } };
   };
 
-  const notes = eventDateNotes(event, index, localWallClock(Date.now(), zone));
+  const notes = notesNow();
   return {
     notes,
     endedNote: notes.ended ? guidanceText(SCHEDULE_EVENT_ENDED[event.kind], !readOnly) : null,

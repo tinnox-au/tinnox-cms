@@ -14,6 +14,8 @@ import {
 } from './wayfinding-documents.ts';
 import { wayfindingTestMap } from '../test/support.ts';
 
+const FIRST = { compared: null, closures: [], now: 0 };
+
 describe('jsonDepth', () => {
   it('counts arrays and objects, and nothing inside a string', () => {
     expect(jsonDepth('1', 16)).toBe(0);
@@ -58,7 +60,7 @@ describe('derivePublicText', () => {
   it('[B27.1] leaves the hidden features out', () => {
     const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
     if (!imported.ok) throw new Error('the test map is a checked map');
-    const result = derivePublicText(imported.document, null);
+    const result = derivePublicText(imported.document, FIRST);
     if (!result.ok) throw new Error(JSON.stringify(result));
     expect(imported.document).toContain('"store"');
     expect(result.publicDocument).not.toContain('"store"');
@@ -68,10 +70,13 @@ describe('derivePublicText', () => {
   });
 
   it('says which public paths stand as visitors have them now, and none it cannot compare', () => {
-    const publish = (map: unknown, published: string | null) => {
+    const publish = (map: unknown, published: string | null, live = true) => {
       const imported = checkImportText(JSON.stringify(map));
       if (!imported.ok) throw new Error('the test map is a checked map');
-      const result = derivePublicText(imported.document, published);
+      const result = derivePublicText(imported.document, {
+        ...FIRST,
+        compared: published === null ? null : { document: published, live },
+      });
       if (!result.ok) throw new Error(JSON.stringify(result));
       return result;
     };
@@ -83,12 +88,31 @@ describe('derivePublicText', () => {
     for (const published of [null, '{"format":2}', '{']) {
       expect(publish(map, published).sameWays).toEqual(none);
     }
+    // Withdrawn, visitors have none of it: no closure closes anything whole.
+    expect(publish(map, publicDocument, false).sameWays).toEqual(none);
     const renamed: unknown = JSON.parse(JSON.stringify(map).replaceAll('"corridor"', '"hall"'));
     expect(publish(renamed, publicDocument).sameWays).toEqual(none);
   });
 
+  it('says what the member has to confirm, also against a map that is withdrawn', () => {
+    const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
+    if (!imported.ok) throw new Error('the test map is a checked map');
+    const asks = (compared: { document: string; live: boolean } | null) => {
+      const result = derivePublicText(imported.document, { ...FIRST, compared });
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      return result;
+    };
+    const { publicDocument, asks: first } = asks(null);
+    expect(first).toMatchObject({ walks: ['corridor'], walksWithoutRef: 0, emergency: [] });
+    // One that today's checker does not pass says nothing of what visitors had: all is new.
+    expect(asks({ document: '{"format":2}', live: true }).asks).toEqual(first);
+    for (const live of [true, false]) {
+      expect(asks({ document: publicDocument, live }).asks.walks).toEqual([]);
+    }
+  });
+
   it('refuses a stored document the checker no longer passes', () => {
-    expect(derivePublicText('{"format":2}', null).ok).toBe(false);
+    expect(derivePublicText('{"format":2}', FIRST).ok).toBe(false);
   });
 });
 
@@ -96,7 +120,7 @@ describe('checkClosureText', () => {
   const published = (): string => {
     const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
     if (!imported.ok) throw new Error('the test map is a checked map');
-    const derived = derivePublicText(imported.document, null);
+    const derived = derivePublicText(imported.document, FIRST);
     if (!derived.ok) throw new Error('the test map has a public part');
     return derived.publicDocument;
   };

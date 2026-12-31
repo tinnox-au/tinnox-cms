@@ -16,7 +16,7 @@ import {
   type PushState,
   type SiteDto,
 } from '@tinnox/contracts';
-import { assignedContent, planRowContent } from './assignedContent.ts';
+import { assignedContent, planRowContent, type ContentKind } from './assignedContent.ts';
 import { countOf } from './bulkOutcome.ts';
 import type { SortAccessors } from './listView.ts';
 import { formatDimensions } from './mediaName.ts';
@@ -387,16 +387,36 @@ export function contentInset(
 // ---------------------------------------------------------------------------
 // Assigning content
 
+/** The title of a picker that pushes what is chosen: "What should these 3 screens show?". */
+export function whatToShowTitle(displays: readonly Pick<DisplayDto, 'name'>[]): string {
+  const [only] = displays;
+  const who =
+    only !== undefined && displays.length === 1
+      ? `“${only.name}”`
+      : `these ${countOf(displays.length, 'screen')}`;
+  return `What should ${who} show?`;
+}
+
+/** Under that title: what the press does. */
+export function whatToShowNote(kind: ContentKind, count: number): string {
+  return count === 1
+    ? `The screen gets the ${kind} you choose in place of what it has now. It changes when its player has downloaded and verified it.`
+    : `Each screen gets the ${kind} you choose in place of what it has now. A screen changes when its player has downloaded and verified it.`;
+}
+
 /**
  * The screens an assignment would change: those that do not have this playlist already. A
  * screen with a schedule or a layout has no playlist, so it counts for any playlist chosen (it
- * gets the playlist instead) and never for "no playlist".
+ * gets the playlist instead) and never for "no playlist". One of `unread` always counts: its last
+ * assignment got no answer, and what it says it has is from before that.
  */
 export function screensToAssign(
   displays: readonly DisplayDto[],
   playlistId: string | null,
+  unread: ReadonlySet<DisplayDto> = new Set(),
 ): DisplayDto[] {
   return displays.filter((display) => {
+    if (unread.has(display)) return true;
     const current = display.assignedPlaylist?.id ?? null;
     if (current === null || playlistId === null) return current !== playlistId;
     return idKey(current) !== idKey(playlistId);

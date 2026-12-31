@@ -14,6 +14,7 @@ import {
 } from '../../lib/playlistsListActions.ts';
 import { pushButtonLabel } from '../../lib/pushDialog.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { ASSIGN_ONLY, EMPTY_PLAYLIST_NOTE } from './pickerWords.ts';
 import { ScreenPickerDialog } from './ScreenPickerDialog.tsx';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 
@@ -93,8 +94,7 @@ export function AssignPicker({
       <>
         <strong className="tx-break">{item?.name}</strong>, as last saved,{' '}
         {assignNote(kind, chosen)}
-        {item?.itemCount === 0 &&
-          ' This playlist has no items yet, so it cannot be pushed until it has some.'}
+        {item?.itemCount === 0 && ` ${EMPTY_PLAYLIST_NOTE}`}
       </>
     ),
     confirmLabel: assignConfirmLabel,
@@ -119,7 +119,7 @@ export function AssignPicker({
     },
     rowNote: (display: DisplayDto) => noteOf(display)?.note ?? null,
     alternative: {
-      label: 'Assign only',
+      label: ASSIGN_ONLY,
       heldReason: (displays: readonly DisplayDto[]) =>
         missing(displays).length === 0
           ? `Nothing to assign: every screen you ticked has this ${kind} already.`

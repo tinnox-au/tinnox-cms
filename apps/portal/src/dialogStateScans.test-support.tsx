@@ -383,6 +383,7 @@ const WRITES: readonly Write[] = [
     scan: 'wayfinding publish dialog',
     endpoint: 'publishWayfindingMap',
     send: inOrder(async (screen) => {
+      await screen.getByRole('checkbox', { name: /^1\. Path between/ }).click();
       await screen.getByRole('checkbox', { name: /has walked the ways/ }).click();
       await screen.getByRole('checkbox', { name: /This map shows only/ }).click();
     }, click('Publish map')),
@@ -635,7 +636,9 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'screen picker dialog, ticked screens outside the search':
     'A picker: it reads, and the page sends what is chosen.',
   'playlist picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'playlist picker dialog, to push': 'A picker: it reads, and the page sends what is chosen.',
   'schedule picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'schedule picker dialog, to push': 'A picker: it reads, and the page sends what is chosen.',
   'layout picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'directory column dialog, remove':
     'A question about the editor’s draft, no write: the app is saved, in its states, by the editor.',

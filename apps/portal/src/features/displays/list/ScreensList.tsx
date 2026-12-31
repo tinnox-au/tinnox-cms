@@ -38,11 +38,14 @@ import {
   screensLabel,
   screensToAssign,
   toggleStatusFilter,
+  whatToShowNote,
+  whatToShowTitle,
   type ScreenListView,
   type ScreenRow,
   type ScreenStatusFilter,
 } from '../../../lib/screensList.ts';
 import { pairAgainLimit } from '../../../lib/licence.ts';
+import { PUSH_NOT_ALLOWED, pushButtonLabel } from '../../../lib/pushDialog.ts';
 import { revokeOutcomeText } from '../../../lib/screenDetail.ts';
 import {
   isWriteUnconfirmed,
@@ -138,9 +141,9 @@ interface AssignState {
 
 /** What the last assignment left to show: a refusal in the dialog, or the failure notice. */
 interface AssignDraft {
-  /** One screen was refused, or its answer lost: shown in the dialog, which stays open. */
+  /** One screen was refused: shown in the dialog, which stays open. */
   readonly dialogFailure: SaveFailure | null;
-  /** Several screens, some refused: the notice above the list, with "Try again". */
+  /** Several screens, some refused, or a lost answer: the notice above the list, "Try again". */
   readonly failure: AssignFailure | null;
 }
 
@@ -151,6 +154,11 @@ interface AssignRun {
   readonly playlist: { readonly id: string; readonly name: string } | null;
   /** One screen was chosen: a refusal is shown in the dialog. */
   readonly single: boolean;
+  /**
+   * Every chosen screen, to push to once each has the playlist; null for "Assign only" and for a
+   * retry: that runs on the page, which can be left or have the push dialog open when it answers.
+   */
+  readonly pushTo: readonly string[] | null;
   /** The notice whose screens are tried again; null for a press in the dialog. */
   readonly retryOf: AssignFailure | null;
 }
@@ -161,6 +169,17 @@ const NO_ASSIGN_RESULT: AssignDraft = { dialogFailure: null, failure: null };
 const assignResultOf = (stored: AssignDraft) => stored;
 const nothingUnsaved = () => false;
 
+/** An answer was lost, so a screen may have changed: the list is read again (SCR-11). */
+const answerLost = ({ failed }: AssignOutcome) =>
+  failed.some((failure) => isWriteUnconfirmed(failure.error));
+
+/**
+ * One screen was refused: the dialog stays open and says so. Not after a lost answer: what the
+ * dialog knows of the screen may be old by then.
+ */
+const staysOpen = (outcome: AssignOutcome, run: AssignRun) =>
+  run.single && run.retryOf === null && outcome.failed.length > 0 && !answerLost(outcome);
+
 /** What the dialog and the notice show once a run has answered. */
 function afterAssign(outcome: AssignOutcome, run: AssignRun): AssignDraft {
   if (run.retryOf !== null) {
@@ -168,12 +187,19 @@ function afterAssign(outcome: AssignOutcome, run: AssignRun): AssignDraft {
     return {
       dialogFailure: null,
       failure:
-        outcome.failed.length === 0 ? null : { ...run.retryOf, failed: outcome.failed, doneCount },
+        outcome.failed.length === 0
+          ? null
+          : {
+              ...run.retryOf,
+              failed: outcome.failed,
+              doneCount,
+              unsure: run.retryOf.unsure || answerLost(outcome),
+            },
     };
   }
   const first = outcome.failed[0];
   if (first === undefined) return NO_ASSIGN_RESULT;
-  if (run.single) return { dialogFailure: writeFailureOf(first.error), failure: null };
+  if (staysOpen(outcome, run)) return { dialogFailure: writeFailureOf(first.error), failure: null };
   return {
     dialogFailure: null,
     failure: {
@@ -181,6 +207,8 @@ function afterAssign(outcome: AssignOutcome, run: AssignRun): AssignDraft {
       failed: outcome.failed,
       doneCount: outcome.done.length,
       total: run.todo.length,
+      push: run.pushTo !== null,
+      unsure: answerLost(outcome),
     },
   };
 }
@@ -267,6 +295,9 @@ export function ScreensList() {
   const [selectedRaw, setSelected] = useState<ReadonlySet<string>>(new Set());
 
   const [assign, setAssign] = useState<AssignState>({ open: false, targets: [] });
+  // The list's copies of the screens whose assignment got no answer: what they say is assigned is
+  // from before it. A read, or an answer, puts a new copy in the list.
+  const [unread, setUnread] = useState<ReadonlySet<DisplayDto>>(new Set());
   // Assigning a playlist to the chosen screens: one save, a PATCH per screen one after another;
   // a screen that was refused is part of the answer, not a rejection (adoption plan step 41).
   const assignment = useDraftSave({
@@ -278,7 +309,8 @@ export function ScreensList() {
     save: ({ value }: Submitted<AssignDraft, AssignDraft, AssignRun>) =>
       runInSequence(value.todo, (display) =>
         sendChanges(
-          playlistAssignmentPatch(display, value.playlist?.id ?? null),
+          // Compared already, by screensToAssign.
+          playlistAssignmentPatch(null, value.playlist?.id ?? null),
           (patch) => api.patchDisplay(display.id, patch),
           display,
         ),
@@ -286,28 +318,41 @@ export function ScreensList() {
     draftAfterSave: (outcome, { value }) => afterAssign(outcome, value),
     // What is waiting to be pushed has changed, also when the page was left.
     onSavedAnywhere: (outcome) => {
-      const unsure = outcome.failed.some((failure) => isWriteUnconfirmed(failure.error));
-      if (outcome.done.length > 0 || unsure) refreshPush();
+      if (outcome.done.length > 0 || answerLost(outcome)) refreshPush();
     },
     onSaved: (outcome, { value }) => {
       if (outcome.done.length > 0) mergeDisplays(outcome.done.map((entry) => entry.result));
-      // A screen whose answer was lost may have changed too: the list is read again (SCR-11).
-      if (outcome.failed.some((failure) => isWriteUnconfirmed(failure.error))) reloadDisplays();
-      const { playlist } = value;
-      if (value.retryOf !== null) {
-        if (outcome.failed.length > 0) return;
-        const doneCount = value.retryOf.doneCount + outcome.done.length;
-        toast.success(assignedMessage(doneCount, playlist?.name ?? null), {
-          detail: assignedDetail(playlist?.name ?? null, doneCount),
-        });
+      if (answerLost(outcome)) {
+        const lost = new Set(
+          outcome.failed
+            .filter(({ error }) => isWriteUnconfirmed(error))
+            .map(({ item }) => item.id),
+        );
+        const listed = displays.status === 'ready' ? displays.data : [];
+        setUnread((known) => new Set(listed.filter((one) => lost.has(one.id) || known.has(one))));
+        reloadDisplays();
+      }
+      const { playlist, pushTo } = value;
+      if (value.retryOf === null && !staysOpen(outcome, value)) {
+        setAssign((state) => ({ ...state, open: false }));
+      }
+      if (outcome.failed.length > 0) return;
+      if (playlist !== null && pushTo !== null) {
+        if (canPush) {
+          openPushDialog({
+            only: pushTo,
+            preselect: pushTo,
+            send: { kind: 'playlist', id: playlist.id },
+          });
+        } else {
+          toast.info(assignedMessage(outcome.done.length, playlist.name), {
+            detail: PUSH_NOT_ALLOWED,
+          });
+        }
+        // A screen the list says has it was not assigned; someone else may have changed it since.
+        if (outcome.done.length < pushTo.length) reloadDisplays();
         return;
       }
-      if (outcome.failed.length > 0) {
-        // One screen: the refusal is shown in the dialog, which stays open.
-        if (!value.single) setAssign((state) => ({ ...state, open: false }));
-        return;
-      }
-      setAssign((state) => ({ ...state, open: false }));
       // "No playlist" leaves a schedule or a layout in place (the API clears only the kind it
       // is sent). The list's copy may predate one assigned elsewhere: then nothing was removed.
       const kept =
@@ -322,6 +367,13 @@ export function ScreensList() {
       if (kept?.kind !== undefined) {
         toast.info(`${kept.name} now has a ${kept.kind}`, {
           detail: `Its ${kept.kind} stays assigned. To remove it, use "Remove content" on the screen's page.`,
+        });
+        return;
+      }
+      if (value.retryOf !== null) {
+        const doneCount = value.retryOf.doneCount + outcome.done.length;
+        toast.success(assignedMessage(doneCount, playlist?.name ?? null), {
+          detail: assignedDetail(playlist?.name ?? null, doneCount),
         });
         return;
       }
@@ -471,10 +523,15 @@ export function ScreensList() {
     assignment.edit({ ...assignment.draft, dialogFailure: null });
   };
 
-  const confirmAssign = (playlist: PlaylistSummaryDto | null) => {
-    const targets = assign.targets;
-    const todo = screensToAssign(targets, playlist?.id ?? null);
-    if (todo.length === 0) {
+  // As the list has them now: it may have been read again since the dialog opened.
+  const assignTargets = assign.targets.map(
+    (target) => displayList?.find((display) => display.id === target.id) ?? target,
+  );
+
+  const confirmAssign = (playlist: PlaylistSummaryDto | null, push: boolean) => {
+    const targets = assignTargets;
+    const todo = screensToAssign(targets, playlist?.id ?? null, unread);
+    if (todo.length === 0 && !push) {
       // Every screen already has this choice: there is nothing to send and nothing to report.
       setAssign((state) => ({ ...state, open: false }));
       return;
@@ -485,6 +542,7 @@ export function ScreensList() {
       todo,
       playlist: playlist === null ? null : { id: playlist.id, name: playlist.name },
       single: targets.length === 1,
+      pushTo: push ? targets.map((display) => display.id) : null,
       retryOf: null,
     });
   };
@@ -496,13 +554,18 @@ export function ScreensList() {
       todo: failure.failed.map((entry) => entry.item),
       playlist: failure.playlist,
       single: false,
+      pushTo: null,
       retryOf: failure,
     });
   };
 
-  const assignTargets = assign.targets;
   const assignSingle = assignTargets.length === 1 ? (assignTargets[0] ?? null) : null;
-  const assignCurrentId = commonPlaylistId(assignTargets);
+  const assignCurrentId = assignTargets.some((display) => unread.has(display))
+    ? undefined
+    : commonPlaylistId(assignTargets);
+  const replacedNote = anyHasOtherContent(assignTargets, 'playlist')
+    ? ` ${CONTENT_REPLACED_NOTE.playlist}`
+    : '';
 
   // ---- Push, tags, revoke ---------------------------------------------------------------
 
@@ -1179,26 +1242,45 @@ export function ScreensList() {
             setAssign((state) => ({ ...state, open: false }));
           }}
           title={
-            assignSingle !== null || assignTargets.length === 0
-              ? 'Assign content'
-              : `Assign content to ${screensLabel(assignTargets.length)}`
+            canPush
+              ? whatToShowTitle(assignTargets)
+              : assignSingle !== null || assignTargets.length === 0
+                ? 'Assign content'
+                : `Assign content to ${screensLabel(assignTargets.length)}`
           }
           description={`${
             assignSingle !== null
-              ? `Choose the playlist for ${assignSingle.name}. Nothing changes on the screen until you push.`
+              ? // The title has the name when it asks what the screen should show.
+                `${canPush ? '' : `Choose the playlist for ${assignSingle.name}. `}Nothing changes on the screen until you push.`
               : 'Every chosen screen gets this playlist. Nothing changes on a screen until you push.'
-          }${anyHasOtherContent(assignTargets, 'playlist') ? ` ${CONTENT_REPLACED_NOTE.playlist}` : ''}`}
+          }${replacedNote}`}
           confirmLabel={
             assignSingle !== null || assignTargets.length === 0
               ? 'Assign playlist'
               : `Assign to ${screensLabel(assignTargets.length)}`
+          }
+          push={
+            canPush
+              ? {
+                  label:
+                    assignSingle !== null
+                      ? 'Push to this screen'
+                      : pushButtonLabel(assignTargets.length, false),
+                  description: `${whatToShowNote('playlist', assignTargets.length)}${replacedNote}`,
+                  onConfirm: (playlist) => {
+                    confirmAssign(playlist, true);
+                  },
+                }
+              : undefined
           }
           currentId={assignCurrentId}
           // shortcut: content cannot be removed from a screen with a schedule or a layout in the list; send all three ids null and say "Content removed" if operators ask.
           allowNone={assignSingle !== null && !anyHasOtherContent([assignSingle], 'playlist')}
           noneHint="The screen keeps what it was last given."
           disabledReason={(playlist) =>
-            screensToAssign(assignTargets, playlist.id).length > 0
+            // One that every screen has can still be pushed.
+            (canPush && playlist.itemCount > 0) ||
+            screensToAssign(assignTargets, playlist.id, unread).length > 0
               ? null
               : assignSingle !== null
                 ? 'Assigned to this screen now'
@@ -1207,7 +1289,9 @@ export function ScreensList() {
           drafts={[assignment]}
           failure={assignment.draft.dialogFailure}
           failureWords={ASSIGN_WORDS}
-          onConfirm={confirmAssign}
+          onConfirm={(playlist) => {
+            confirmAssign(playlist, false);
+          }}
           testId="screens-assign"
         />
 

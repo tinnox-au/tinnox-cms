@@ -31,6 +31,7 @@
  * So an action that nothing writes cannot stay in AUDIT_ACTIONS: it has no case that passes
  * step 3 (D3).
  */
+import { wayfindingConfirms } from '../support/wayfinding-confirms.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1613,6 +1614,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
           versionId,
           replacesVersionId: null,
           confirmation: 'public_and_safe_1',
+          confirms: wayfindingConfirms(wayfindingTestMap()),
         }),
       () => rowOf('wayfinding_map', id),
       200,
@@ -1625,6 +1627,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       versionId,
       replacesVersionId: null,
       confirmation: 'public_and_safe_1',
+      confirms: wayfindingConfirms(wayfindingTestMap()),
     });
     if (published.status !== 200) throw new Error(`arranging failed: ${published.status}`);
     return change(

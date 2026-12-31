@@ -110,6 +110,17 @@ export type WayfindingScreen =
   | { readonly ok: false; readonly reason: WayfindingScreenFailure };
 
 /**
+ * What a screen says of closed paths beside the times and the route it shows, which the player
+ * hands to the drawing (docs/wayfinding-kiosk-closures-design.md sections 5.2 and 6). A screen
+ * that is handed none says nothing of them.
+ */
+export type WayfindingPathsNotice =
+  /** Something on this map is closed, and times and routes go round it. */
+  | 'some_closed'
+  /** The last answer about it is old, or not of this map as it is now. */
+  | 'may_not_know';
+
+/**
  * A route to draw on the screen's map (phase 4: the touch kiosk), one line for each level it
  * crosses, in the view's metres.
  */

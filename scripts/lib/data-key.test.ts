@@ -391,6 +391,7 @@ describe('DataKeyArn in environment.yml and database.yml', () => {
       ).sort();
     expect(changed(environment)).toEqual([
       'DataVolume.Properties.KmsKeyId',
+      'DatabaseLowSpaceAlarm',
       'Server.Properties.BlockDeviceMappings[0].Ebs.KmsKeyId',
       'SnapshotFailedAlarm',
       'SnapshotMissingAlarm',
@@ -541,6 +542,42 @@ describe('DataKeyArn in environment.yml and database.yml', () => {
       expect(AlarmDescription).toBeDefined();
       // Every property: ActionsEnabled, for one, could silence the alarm.
       expect(rest).toEqual({ ...common, ...expected });
+    });
+  });
+
+  describe('the database low-space alarm', () => {
+    it('does not exist without a key, even with an e-mail address', () => {
+      for (const AlarmEmail of ['', 'alarms@example.com']) {
+        const resources = resolveResources(environment, { AlarmEmail });
+        expect(resources['DatabaseLowSpaceAlarm']).toBeUndefined();
+      }
+    });
+
+    it('mails on three periods below 5 GiB free and on recovery', () => {
+      const resources = resolveResources(environment, mailed);
+      const alarm = mapOf(resources['DatabaseLowSpaceAlarm']);
+      expect(alarm['Type']).toBe('AWS::CloudWatch::Alarm');
+      expect(alarm['Condition']).toBe('HasDataKey');
+      const rds = properties(resolveResources(database, withKey), 'Database');
+      const identifier = rds['DBInstanceIdentifier'];
+      expect(identifier).toEqual({ 'Fn::Sub': 'tinnox-cms-${EnvironmentName}' });
+      const { AlarmName, AlarmDescription, ...rest } = mapOf(alarm['Properties']);
+      expect(AlarmName).toBeDefined();
+      expect(AlarmDescription).toBeDefined();
+      expect(rest).toEqual({
+        Namespace: 'AWS/RDS',
+        MetricName: 'FreeStorageSpace',
+        Dimensions: [{ Name: 'DBInstanceIdentifier', Value: identifier }],
+        Statistic: 'Average',
+        Period: '300',
+        EvaluationPeriods: '3',
+        DatapointsToAlarm: '3',
+        Threshold: '5368709120',
+        ComparisonOperator: 'LessThanThreshold',
+        TreatMissingData: 'missing',
+        AlarmActions: [{ Ref: 'AlarmTopic' }],
+        OKActions: [{ Ref: 'AlarmTopic' }],
+      });
     });
   });
 });

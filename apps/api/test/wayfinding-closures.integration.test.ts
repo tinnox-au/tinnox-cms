@@ -5,6 +5,7 @@
  * tests/integration/cross-org.test.ts, each audit row's transaction in
  * tests/integration/audit-failure.test.ts, and the races in races.integration.test.ts.
  */
+import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import {
   ROUTES,
   WAYFINDING_CLOSURE_MAX_AHEAD_MS,
@@ -185,7 +186,12 @@ const publish = async (mapId: string, replaces: string | null, document = hall()
   const owner = await signIn(t, org);
   const answer = await owner.fetch(ROUTES.wayfindingMapPublish(mapId), {
     method: 'POST',
-    json: { versionId, replacesVersionId: replaces, confirmation: 'public_and_safe_1' },
+    json: {
+      versionId,
+      replacesVersionId: replaces,
+      confirmation: 'public_and_safe_1',
+      ...(replaces === null ? { confirms: wayfindingConfirms(document) } : {}),
+    },
   });
   expect(answer.status).toBe(200);
   return versionId;

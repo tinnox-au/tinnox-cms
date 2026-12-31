@@ -5,6 +5,7 @@
  * plans in prepared-statements.integration.test.ts, a lost COMMIT in
  * commit-outcome.integration.test.ts.
  */
+import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import { randomUUID } from 'node:crypto';
 import { PlayerClosuresResponseSchema, ROUTES } from '@tinnox/contracts';
 import { withOrg } from '@tinnox/db/testing';
@@ -111,7 +112,12 @@ async function publishVersion(
   const versionId = await importWayfindingVersion(operator, mapId, twoFloors());
   const answer = await operator.fetch(ROUTES.wayfindingMapPublish(mapId), {
     method: 'POST',
-    json: { versionId, replacesVersionId: replaces, confirmation: 'public_and_safe_1' },
+    json: {
+      versionId,
+      replacesVersionId: replaces,
+      confirmation: 'public_and_safe_1',
+      ...(replaces === null ? { confirms: wayfindingConfirms(twoFloors()) } : {}),
+    },
   });
   expect(answer.status, await answer.clone().text()).toBe(200);
   return { mapId, versionId };

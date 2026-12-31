@@ -43,3 +43,12 @@ function read(): number {
 export function useNow(ticking = true): number {
   return useSyncExternalStore(ticking ? subscribe : subscribeToNothing, read);
 }
+
+/**
+ * What `read` says of the present moment, asked once a second while `ticking` is true. The
+ * caller is drawn again only when the answer changes, so give an answer that rarely does, as a
+ * boolean: `useNow` in a form writes to its every field each second, though none of them changes.
+ */
+export function useOnTick(read: () => boolean, ticking = true): boolean {
+  return useSyncExternalStore(ticking ? subscribe : subscribeToNothing, read);
+}

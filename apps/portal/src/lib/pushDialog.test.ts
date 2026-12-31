@@ -1177,7 +1177,12 @@ describe('words', () => {
     const unassigned = nothingWaitingNotice([row(5, 'nothing_assigned')]);
     expect(unassigned?.tone).toBe('info');
     expect(unassigned?.text).toBe(
-      'No screen has content assigned yet. Assign a playlist, a schedule or a layout to a screen, then push.',
+      'This screen has nothing assigned yet. Assign a playlist, a schedule or a layout to it, then push.',
+    );
+    expect(
+      nothingWaitingNotice([row(5, 'nothing_assigned'), row(6, 'nothing_assigned')])?.text,
+    ).toBe(
+      'No screen listed here has content assigned yet. Assign a playlist, a schedule or a layout to a screen, then push.',
     );
     for (const notice of [upToDate, blocked, unassigned]) {
       expect(`${notice?.title} ${notice?.text}`.toLowerCase()).not.toMatch(
@@ -1238,6 +1243,16 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
       tone,
       title: tone === 'ok' ? 'Already up to date' : 'Nothing was pushed',
     });
+  });
+
+  it('says "already up to date" of one screen and of several', () => {
+    const rows = [row(1, 'up_to_date'), row(2, 'up_to_date')];
+    expect(nothingSentNotice(rows, chosen(1))?.text).toBe(
+      'The screen was already given the latest version.',
+    );
+    expect(nothingSentNotice(rows, chosen(1, 2))?.text).toBe(
+      'The screens you chose were already given the latest version.',
+    );
   });
 
   it('says nothing of that kind while a chosen screen can be pushed to', () => {
