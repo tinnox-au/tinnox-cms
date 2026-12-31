@@ -118,6 +118,9 @@ describe('screen settings tabs on a phone', () => {
       const advanced = tabs[7];
       if (advanced === undefined) throw new Error('no Advanced tab');
       await expect.element(advanced).toHaveFocus();
+      expect(advanced).toHaveAttribute('aria-disabled', 'true');
+      expect(advanced).toHaveAccessibleName('Advanced . Planned. Not available yet.');
+      expect(one('.tx-tab__note', advanced)).toHaveTextContent('Planned');
       await expect.poll(() => inView(list, advanced), { message: 'Advanced in view' }).toBe(true);
       await userEvent.type(page.getByRole('tab', { name: /^Advanced/ }), '{Home}');
       const overview = tabs[0];

@@ -36,25 +36,21 @@ export const SCREEN_STATUS_POLL_MS = 5000;
 
 // ---------- Tabs ----------
 
-/** The stages of docs/portal-v2/README.md, section 2, that bring a tab which is not built yet. */
-export type PlannedStage = 'B' | 'C';
-
 export interface ScreenDetailTab {
   readonly id: string;
   readonly label: string;
-  /** Null for a tab that exists; otherwise the stage that brings it. */
-  readonly plannedStage: PlannedStage | null;
+  readonly planned: boolean;
 }
 
 export const SCREEN_DETAIL_TABS = [
-  { id: 'overview', label: 'Overview', plannedStage: null },
-  { id: 'canvas', label: 'Canvas', plannedStage: null },
-  { id: 'sound', label: 'Sound', plannedStage: null },
-  { id: 'pairing', label: 'Pairing', plannedStage: null },
-  { id: 'tags', label: 'Tags', plannedStage: null },
-  { id: 'working-hours', label: 'Working hours', plannedStage: null },
-  { id: 'alerts', label: 'Alerts', plannedStage: null },
-  { id: 'advanced', label: 'Advanced', plannedStage: 'B' },
+  { id: 'overview', label: 'Overview', planned: false },
+  { id: 'canvas', label: 'Canvas', planned: false },
+  { id: 'sound', label: 'Sound', planned: false },
+  { id: 'pairing', label: 'Pairing', planned: false },
+  { id: 'tags', label: 'Tags', planned: false },
+  { id: 'working-hours', label: 'Working hours', planned: false },
+  { id: 'alerts', label: 'Alerts', planned: false },
+  { id: 'advanced', label: 'Advanced', planned: true },
 ] as const satisfies readonly ScreenDetailTab[];
 
 export type ScreenDetailTabId = (typeof SCREEN_DETAIL_TABS)[number]['id'];
@@ -72,11 +68,6 @@ export const SCREEN_DETAIL_OPEN_TABS = [
 export type ScreenDetailOpenTabId = (typeof SCREEN_DETAIL_OPEN_TABS)[number];
 
 export const DEFAULT_SCREEN_DETAIL_TAB: ScreenDetailOpenTabId = 'overview';
-
-/** Tooltip and accessible description of a tab that is not built yet. */
-export function plannedTabReason(stage: PlannedStage): string {
-  return `Planned for stage ${stage}`;
-}
 
 /**
  * The tab named by `?tab=`. Anything that is not a tab which can be opened (nothing, an

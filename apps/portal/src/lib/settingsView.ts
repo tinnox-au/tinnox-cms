@@ -168,8 +168,6 @@ export interface PlannedSetting {
   readonly id: PlannedSettingId;
   readonly title: string;
   readonly description: string;
-  /** The stage of docs/portal-v2/README.md that brings it; null when no stage names it yet. */
-  readonly stage: 'B' | 'C' | null;
 }
 
 export const PLANNED_SETTINGS: readonly PlannedSetting[] = [
@@ -178,20 +176,13 @@ export const PLANNED_SETTINGS: readonly PlannedSetting[] = [
     title: 'Working hours',
     // Worded as a fact for every role: a Viewer sees this card too and changes no hours (SCR-18).
     description: 'Default hours for new screens. Each screen has its own on its Working hours tab.',
-    stage: 'B',
   },
   {
     id: 'api-tokens',
     title: 'API tokens',
     description: 'Let other systems work with the CMS through tokens that can be revoked.',
-    stage: null,
   },
 ];
-
-/** "Planned for stage B"; "Planned for a later stage" when no stage names the setting. */
-export function plannedStageLabel(stage: PlannedSetting['stage']): string {
-  return stage === null ? 'Planned for a later stage' : `Planned for stage ${stage}`;
-}
 
 /* ---------- Refusals of the tag form ---------- */
 

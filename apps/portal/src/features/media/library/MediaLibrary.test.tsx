@@ -420,6 +420,15 @@ describe('MediaLibrary: Add to playlist', () => {
   });
 });
 
+it('keeps Audio disabled in Add media and says Planned once', async () => {
+  const screen = await renderLibrary([]);
+  await screen.getByTestId('media-library-add').click();
+  const audio = screen.getByRole('dialog').getByRole('tab', { name: /^Audio/ });
+  await expect.element(audio).toHaveAttribute('aria-disabled', 'true');
+  await expect.element(audio.getByText('Planned', { exact: true })).toBeVisible();
+  await expect.element(audio).toHaveAccessibleName('Audio. Planned. Not available yet.');
+});
+
 describe('MediaLibrary: keyboard focus', () => {
   it('returns focus to the ticked file when Clear removes the selection bar', async () => {
     const screen = await renderLibrary([]);

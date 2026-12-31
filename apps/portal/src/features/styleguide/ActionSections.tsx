@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PLANNED_REASON } from '../../lib/planned.ts';
 import {
   Avatar,
   Badge,
@@ -267,28 +268,28 @@ const ADD_MEDIA_TABS = [
     id: 'stock',
     label: 'Stock',
     disabled: true,
-    disabledReason: 'Planned, no stage set',
+    disabledReason: PLANNED_REASON,
     note: 'Planned',
   },
   {
     id: 'web',
     label: 'Web page',
     disabled: true,
-    disabledReason: 'Planned for stage C',
+    disabledReason: PLANNED_REASON,
     note: 'Planned',
   },
   {
     id: 'document',
     label: 'Document',
     disabled: true,
-    disabledReason: 'Planned for stage C',
+    disabledReason: PLANNED_REASON,
     note: 'Planned',
   },
   {
     id: 'audio',
     label: 'Audio',
     disabled: true,
-    disabledReason: 'Planned for stage C',
+    disabledReason: PLANNED_REASON,
     note: 'Planned',
   },
 ] as const;

@@ -1,12 +1,12 @@
 import { ABSOLUTE, type TagDto, type TagScope } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
+import { PLANNED_REASON } from './planned.ts';
 import {
   folderCountLabel,
   folderPath,
   folderItemsLabel,
   parseTagScope,
   PLANNED_SETTINGS,
-  plannedStageLabel,
   tagCountLabel,
   tagDeleteConsequence,
   tagFormNameProblem,
@@ -166,10 +166,10 @@ describe('deleting a tag', () => {
 });
 
 describe('planned settings', () => {
-  it('lists the two planned rows with their stage (Users and Alerts are built in stage C)', () => {
-    expect(PLANNED_SETTINGS.map((row) => [row.title, row.stage])).toEqual([
-      ['Working hours', 'B'],
-      ['API tokens', null],
+  it('lists the two planned settings', () => {
+    expect(PLANNED_SETTINGS.map((row) => [row.title, row.id])).toEqual([
+      ['Working hours', 'working-hours'],
+      ['API tokens', 'api-tokens'],
     ]);
     expect(new Set(PLANNED_SETTINGS.map((row) => row.id)).size).toBe(PLANNED_SETTINGS.length);
   });
@@ -180,10 +180,8 @@ describe('planned settings', () => {
     );
   });
 
-  it('names the stage', () => {
-    expect(plannedStageLabel('B')).toBe('Planned for stage B');
-    expect(plannedStageLabel('C')).toBe('Planned for stage C');
-    expect(plannedStageLabel(null)).toBe('Planned for a later stage');
+  it('says planned settings are unavailable', () => {
+    expect(PLANNED_REASON).toBe('Planned. Not available yet.');
   });
 });
 

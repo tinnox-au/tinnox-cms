@@ -5,10 +5,10 @@ import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { LICENCE_STATE_TONES, licenceStateLabel } from '../../lib/licence.ts';
+import { PLANNED_REASON } from '../../lib/planned.ts';
 import {
   folderCountLabel,
   PLANNED_SETTINGS,
-  plannedStageLabel,
   tagCountLabel,
   tagScopeWords,
   tagsOfScope,
@@ -170,7 +170,7 @@ function PeopleGroup() {
 /**
  * Settings (docs/portal-v2/stage-a.md, section 3.10): rows in groups, each with an icon, a
  * title, one line of description and the current value. A row is a link where a page exists
- * for it. Settings that are planned say which stage brings them and are not links.
+ * for it. Planned settings show their status without a link.
  */
 export function SettingsPage() {
   const session = useSession();
@@ -306,7 +306,7 @@ export function SettingsPage() {
               icon={PLANNED_ICONS[row.id]}
               title={row.title}
               description={row.description}
-              value={<StatusPill tone="neutral">{plannedStageLabel(row.stage)}</StatusPill>}
+              value={<StatusPill tone="neutral">{PLANNED_REASON}</StatusPill>}
               planned
               testId={`settings-row-${row.id}`}
             />
