@@ -2,15 +2,29 @@ import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
 import {
   WAYFINDING_METRES_PER_DEGREE as METRES_PER_DEGREE,
   wayfindingBoundsOf as boundsOf,
+  wayfindingBoxCentre as boxCentre,
   wayfindingDistanceBetweenM as distanceBetweenM,
+  wayfindingDistanceToEdgeM as distanceToEdgeM,
+  wayfindingPointInPolygon as pointInPolygon,
+  wayfindingSmallestAreaAt as smallestAreaAt,
   type CheckedWayfindingMap,
   type WayfindingBounds as Bounds,
+  type WayfindingRings as Rings,
 } from '@tinnox/domain';
 
 // Small sums for drawing: the box a map or a route fits in, and the accuracy circle as a polygon.
 // Distances near a site a few kilometres across, so a flat earth about the point is exact enough.
 
-export { boundsOf, distanceBetweenM, type Bounds };
+export {
+  boundsOf,
+  boxCentre,
+  distanceBetweenM,
+  distanceToEdgeM,
+  pointInPolygon,
+  smallestAreaAt,
+  type Bounds,
+  type Rings,
+};
 
 type PublicMap = CheckedWayfindingMap['map'];
 
@@ -79,44 +93,6 @@ export function recentreBounds(
   return diagonalM(withDot) > most ? base : withDot;
 }
 
-/** A polygon as GeoJSON gives it: the outer ring, then any holes, each `[lon, lat]`. */
-export type Rings = readonly (readonly Readonly<WayfindingCoordinate>[])[];
-
-/** True when `point` is inside the polygon (a point in a hole is outside), by crossings of a ray. */
-export function pointInPolygon(point: Readonly<WayfindingCoordinate>, rings: Rings): boolean {
-  const [x, y] = point;
-  let inside = false;
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-      const [xi, yi] = ring[i] ?? point;
-      const [xj, yj] = ring[j] ?? point;
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-    }
-  }
-  return inside;
-}
-
-/** The distance from `point` to the nearest edge of the polygon, in metres (flat earth about it). */
-export function distanceToEdgeM(point: Readonly<WayfindingCoordinate>, rings: Rings): number {
-  const perLon = METRES_PER_DEGREE * Math.cos((point[1] * Math.PI) / 180);
-  const xy = (p: Readonly<WayfindingCoordinate>): [number, number] => [
-    (p[0] - point[0]) * perLon,
-    (p[1] - point[1]) * METRES_PER_DEGREE,
-  ];
-  let best = Number.POSITIVE_INFINITY;
-  for (const ring of rings) {
-    for (let i = 1; i < ring.length; i += 1) {
-      const [ax, ay] = xy(ring[i - 1] ?? point);
-      const [bx, by] = xy(ring[i] ?? point);
-      const [dx, dy] = [bx - ax, by - ay];
-      const length2 = dx * dx + dy * dy;
-      const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length2));
-      best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
-    }
-  }
-  return best;
-}
-
 /** True when the circle of `radiusM` about `point` touches the polygon: inside it, or reaching an edge. */
 export function circleTouchesPolygon(
   point: Readonly<WayfindingCoordinate>,
@@ -155,53 +131,6 @@ export function widthEastWestM(rings: Rings): number {
   if (box === null) return 0;
   const middle = (box[0][1] + box[1][1]) / 2;
   return distanceBetweenM([box[0][0], middle], [box[1][0], middle]);
-}
-
-type PublicArea = PublicMap['areas']['features'][number];
-
-/**
- * The area of `level` a place at `point` belongs to, leaving out the kinds in `skip`: the one it
- * lies in, the smallest by its box when areas nest (a shop in its building); or, when it lies in
- * none, the nearest whose edge is within `nearM` metres (a shop's place is often its door, on the
- * corridor just outside it). Null when there is none.
- */
-export function smallestAreaAt(
-  map: PublicMap,
-  level: string,
-  point: Readonly<WayfindingCoordinate>,
-  skip: ReadonlySet<string> = new Set(),
-  nearM = 0,
-): PublicArea | null {
-  const key = wayfindingRefKey(level);
-  let best: PublicArea | null = null;
-  let bestSize = Infinity;
-  let nearest: PublicArea | null = null;
-  let nearestM = nearM;
-  for (const area of map.areas.features) {
-    if (wayfindingRefKey(area.properties.level) !== key || skip.has(area.properties.kind)) continue;
-    const rings = area.geometry.coordinates;
-    if (pointInPolygon(point, rings)) {
-      const box = boundsOf(rings[0] ?? []);
-      const size = box === null ? 0 : (box[1][0] - box[0][0]) * (box[1][1] - box[0][1]);
-      if (size < bestSize) {
-        best = area;
-        bestSize = size;
-      }
-    } else if (best === null && nearM > 0) {
-      const away = distanceToEdgeM(point, rings);
-      if (away <= nearestM) {
-        nearest = area;
-        nearestM = away;
-      }
-    }
-  }
-  return best ?? nearest;
-}
-
-/** The middle of a polygon's box: where a shop's label stands. */
-export function boxCentre(rings: Rings): WayfindingCoordinate | null {
-  const box = boundsOf(rings[0] ?? []);
-  return box === null ? null : [(box[0][0] + box[1][0]) / 2, (box[0][1] + box[1][1]) / 2];
 }
 
 /**
