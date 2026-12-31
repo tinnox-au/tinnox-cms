@@ -1324,13 +1324,12 @@ Merged 28 Dec 2026 with all required checks green; the picture stays in the brow
 from: CMS-206
 
 **Notes**
-- 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
-- 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
-- 30 Dec: Michael agreed to build step 1 of the design note, Inspect rooms: it only shows areas, nothing is changed. Outsourced, branch outsource/cms-216-inspect-rooms. Steps 2 to 15 still wait for his eight answers.
+- 28 Dec: Design: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
+- 30 Dec: Michael agreed to build step 1, Inspect rooms (457): it only shows areas. Merged.
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
-- 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Next is step 2b, the server's own check.
-- 30 Dec: Step 1, 'Inspect rooms' in Edit places (457), is reviewed and merged. Steps 3 and 4 no longer wait for it.
+- 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Step 2b, the server's own check, is on CMS-224.
+- 31 Dec: Step 3 is merged (463): the editor asks, with the room's name, before a hidden room comes back with its place. Step 4, the map check in the background, is built and under review.
 
 ### CMS-217
 from: CMS-206
