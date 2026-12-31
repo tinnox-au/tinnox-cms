@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { folderNameProblem } from '../../lib/folderChoice.ts';
 import { CircleExclamationPoint } from '../../ui/icons.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
-import { Button, Icon, TextInput, WriteErrorNotice } from '../../ui/index.ts';
+import { Button, Icon, TextInput, VisuallyHidden, WriteErrorNotice } from '../../ui/index.ts';
 import './shared.css';
 import type { FoldersResource, NewFolderForm as NewFolder } from './useFolders.ts';
 
@@ -117,7 +117,7 @@ export function NewFolderForm({
           Create folder
         </Button>
         <Button variant="ghost" aria-disabled={busy || heldBy || undefined} onClick={cancel}>
-          Cancel
+          Cancel<VisuallyHidden> new folder</VisuallyHidden>
         </Button>
       </div>
       {problem !== null && (
