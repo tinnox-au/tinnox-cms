@@ -128,14 +128,17 @@ export async function runDisplayAlerts(deps: DisplayAlertDeps): Promise<DisplayA
         try {
           // Read again here, not in one sendToRecipients (EAX-01): residual RES-82 in
           // docs/security/controls.json.
-          // An address removed since the claim gets nothing; one already handed to the
+          // An address removed since the claim gets nothing, nor does any of a customer whose
+          // deletion has started since (CMS-195); one already handed to the
           // server cannot be recalled. A staff address is not on alert_recipient: it is the
           // deployment's configuration, read at start-up, so there is nothing to read again.
           if (staff !== true) {
             const live = await readOrg(deps.db, orgId, (tx) =>
               tx.query(
                 `SELECT 1 FROM alert_recipient
-               WHERE org_id = app_org_id() AND email = $1 AND confirmed_at IS NOT NULL`,
+               WHERE org_id = app_org_id() AND email = $1 AND confirmed_at IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM organization
+                             WHERE id = app_org_id() AND deletion_started_at IS NULL)`,
                 [message.to],
               ),
             );
@@ -204,9 +207,14 @@ export function mailErrorCode(error: unknown): { errorCode: string | null } {
  */
 async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Change<OrgOutcome>> {
   const org = await tx.query<{ name: string }>(
-    'SELECT name FROM organization WHERE id = app_org_id()',
+    'SELECT name FROM organization WHERE id = app_org_id() AND deletion_started_at IS NULL',
   );
-  const orgName = org.rows[0]?.name ?? '';
+  const orgName = org.rows[0]?.name;
+  if (orgName === undefined) {
+    // Being deleted, or deleted (CMS-195): its rows go with it, and nobody is told.
+    const nothing = { offline: 0, online: 0, closed: 0, outbox: [] };
+    return { value: nothing, audit: unaudited('nothing_changed') };
+  }
   // shortcut: at most MAX_ALERT_RECIPIENTS (20) rows, so no LIMIT.
   const recipients = await tx.query<{ email: string }>(
     `SELECT email FROM alert_recipient
@@ -338,6 +346,7 @@ async function claimUpdateAlerts(
     `SELECT d.id, d.name, s.name AS site_name, h.version, du.alerted_result
      FROM display_update du
      JOIN display d ON d.id = du.display_id AND d.org_id = du.org_id
+     JOIN organization o ON o.id = d.org_id AND o.deletion_started_at IS NULL
      JOIN site s ON s.id = d.site_id AND s.org_id = d.org_id
      JOIN player_registration pr
        ON pr.display_id = d.id AND pr.org_id = d.org_id AND pr.revoked_at IS NULL

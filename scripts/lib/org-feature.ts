@@ -33,6 +33,7 @@ import {
   type TxEnd,
 } from '@tinnox/db';
 import { asDefiner, type MigratorPool } from '@tinnox/db/migrate';
+import { refuseClosed } from './closed-organisation.ts';
 import {
   RefusedError,
   UsageError,
@@ -203,6 +204,7 @@ export async function setFeature(pool: MigratorPool, args: SetArgs): Promise<Res
     );
     if (org === undefined) throw new RefusedError('no organisation has this id');
     const tx = await enterOrg(org.org_id);
+    await refuseClosed(tx, { lock: true });
     const organisation = `organisation ${args.orgId} (${quoted(org.name)})`;
     const state = args.enabled ? 'on' : 'off';
     // One conditional statement: it changes the row only when the flag differs, so "nothing

@@ -65,6 +65,7 @@ import { LAYOUT_PUBLICATION, layoutManifest } from './levels/seed-0038.ts';
 import { SOUND_DISPLAY } from './levels/seed-0039.ts';
 import { COPIES } from './levels/seed-0040.ts';
 import { ACCOUNT, OFFER, PAID } from './levels/seed-0043.ts';
+import { NOTIFIED, STARTED } from './levels/seed-0044.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -221,8 +222,8 @@ describe('the chain from 0004 to the newest migration', () => {
       media: 4,
       media_tag: 1,
       member_invite: 1,
-      membership: 9,
-      organization: 7,
+      membership: 11,
+      organization: 9,
       pairing_claim_failure: 0,
       pairing_session: 9,
       play_batch: 3,
@@ -625,6 +626,9 @@ describe('what each migration did to the seeded rows', () => {
           role: 'editor',
           display_name: 'Level 0013 Editor',
         },
+        // Created at 0044; the start of the deletion removed the second one.
+        owner(NOTIFIED.owner, null),
+        { ...owner(STARTED.owner, null), removed_at: expect.any(Date) as Date },
       ].sort((x, y) => (x.id < y.id ? -1 : 1)),
     );
     expect(await rows('SELECT id, status, role, email FROM member_invite')).toEqual([

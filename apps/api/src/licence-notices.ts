@@ -318,6 +318,7 @@ async function runForOrg(
   staff: StaffNews,
 ): Promise<void> {
   const decision = await readOrg(deps.db, orgId, (tx) => decide(tx, deps));
+  if (decision === null) return;
   const orgName = decision.facts.orgName;
   // Whether this run recorded a notice of the organisation as sent.
   let warned = false;
@@ -372,9 +373,8 @@ async function runForOrg(
   if (decision.unreachable === null) return;
   // An `ended` or `parked` notice this run handed over late is no longer missing by the time
   // staff's daily list is made. Read last: if this read throws, all else is done.
-  const { unreachable } = warned
-    ? await readOrg(deps.db, orgId, (tx) => decide(tx, deps))
-    : decision;
+  const last = warned ? await readOrg(deps.db, orgId, (tx) => decide(tx, deps)) : decision;
+  const unreachable = last?.unreachable ?? null;
   if (unreachable !== null) staff.unreachable.push({ orgId, orgName, reason: unreachable });
 }
 
@@ -424,11 +424,13 @@ interface ContactRow {
   confirm_links: number;
 }
 
-async function decide(tx: OrgReadTx, deps: LicenceNoticeDeps): Promise<Decision> {
+async function decide(tx: OrgReadTx, deps: LicenceNoticeDeps): Promise<Decision | null> {
   const now = deps.now.getTime();
   const org = await tx.query<{ name: string }>(
-    'SELECT name FROM organization WHERE id = app_org_id()',
+    'SELECT name FROM organization WHERE id = app_org_id() AND deletion_started_at IS NULL',
   );
+  // Being deleted, or deleted (CMS-195): no notice, no link, and no line on staff's list.
+  if (org.rows.length === 0) return null;
   const { rows: licences, grants, parking } = await readLicencesAndParking(tx, deps.now);
   // Those a payment wrote: the rule and the e-mail's text both read them (lastEndToldOf).
   const paid = licences.filter((row) => row.reason === 'payment').map(licenceGrantOf);

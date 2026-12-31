@@ -703,6 +703,47 @@
       "reason": "Built on 2026-12-27 (CMS-3, DEC-57), switched off and unproven on a server. Its tests exist (apps/data-fetcher, scripts/lib/release-data-fetcher.test.ts, the firewall sandbox) but carry no control id and have no recorded mutation; step W8 registers the threat, the ids and the mutations after the test server's proof."
     },
     {
+      "id": "B31.1",
+      "title": "Deleting a customer, the two rules of the database (0044): published content goes only for the login tinnox_migrator, in a transaction of an organisation whose deletion has started and whose files are recorded as gone, which names its case and its step; the last active Owner leaves only in the transaction of the start; the record of a deletion only goes forward. Everybody else gets the refusals of before",
+      "threats": [
+        "T32",
+        "T14"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B31.2",
+      "title": "Deleting a customer, the start: 90 days locked, the recorded notice of this case and 90 days after it, by the database clock, or a written request; no licence that runs or starts later, no open offer, no media in processing; the exact name twice, two staff codes, a schema the tool knows; everything judged again under the locks of the one transaction that closes the customer; after a restore, only a copy that knows of nothing later than the first start",
+      "threats": [
+        "T32"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B31.3",
+      "title": "Deleting a customer, its files: the file command works only for an organisation whose deletion the database says has started under this case, in the folder of that id, never through a link, and stops before it deletes anything when an entry is not a media file",
+      "threats": [
+        "T32"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B31.4",
+      "title": "Deleting a customer, the result: run takes a line of the server only for this database host, organisation and case, with the folder gone, at most an hour old; it says DATABASE DONE only when no row is left in a table that is to be emptied and the folder was looked at after the last of them went; the kept rows and every row of another customer stay as they were",
+      "threats": [
+        "T32"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B31.5",
+      "title": "A customer that is being deleted, or is deleted, stays closed: every staff command that names it refuses, the hourly jobs pass over it, and its old ids, media addresses, map links, screens and members get the answers that nothing gets",
+      "threats": [
+        "T32"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1511,7 +1552,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:624",
+      "source": "eslint.config.js:626",
       "controls": [
         "B4"
       ],
@@ -1675,7 +1716,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; reworded on 2026-12-27 for the seventh list, PAID_LICENCE_FILES, which Michael decided that day with \"Take all nine\" (docs/licence-stripe-design.md section 13)",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1777",
+      "source": "eslint.config.js:1782",
       "controls": [
         "B16"
       ],
@@ -1692,7 +1733,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:3080",
+      "source": "eslint.config.js:3104",
       "controls": [
         "B4"
       ],
@@ -1709,7 +1750,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1293",
+      "source": "eslint.config.js:1295",
       "controls": [
         "B3"
       ],
@@ -1743,7 +1784,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:799",
+      "source": "eslint.config.js:801",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1754,7 +1795,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:831",
+      "source": "eslint.config.js:833",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1765,7 +1806,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1169",
+      "source": "eslint.config.js:1171",
       "controls": [
         "B4",
         "B16"
@@ -1784,7 +1825,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1177",
+      "source": "eslint.config.js:1179",
       "controls": [
         "B4"
       ],
@@ -1801,7 +1842,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1174",
+      "source": "eslint.config.js:1176",
       "controls": [
         "B4"
       ],
@@ -1818,7 +1859,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1227",
+      "source": "eslint.config.js:1229",
       "controls": [
         "B4"
       ],
@@ -1835,7 +1876,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1106",
+      "source": "eslint.config.js:1108",
       "controls": [
         "B11"
       ],
@@ -1852,7 +1893,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1128",
+      "source": "eslint.config.js:1130",
       "threats": [
         "T4"
       ],
@@ -1866,7 +1907,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1040",
+      "source": "eslint.config.js:1042",
       "controls": [
         "B4"
       ],
@@ -1883,7 +1924,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:346",
+      "source": "eslint.config.js:348",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1905,7 +1946,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/test/catalogue/never-mapped.ts:13",
+      "source": "packages/db/test/catalogue/never-mapped.ts:16",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2174,7 +2215,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:299",
+      "source": "eslint.config.js:301",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2185,7 +2226,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2959",
+      "source": "eslint.config.js:2983",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2461,7 +2502,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1598",
+      "source": "eslint.config.js:1603",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2489,7 +2530,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1564",
+      "source": "eslint.config.js:1569",
       "controls": [
         "B16"
       ],
@@ -2503,7 +2544,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1491",
+      "source": "eslint.config.js:1496",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2611,7 +2652,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:181",
+      "source": "scripts/lib/provision.ts:182",
       "reviewBy": "2027-02-24"
     },
     {
@@ -3017,7 +3058,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "scripts/lib/player-update.ts:45",
+      "source": "scripts/lib/player-update.ts:46",
       "threats": [
         "T18"
       ],
@@ -3496,7 +3537,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-20 chat, asked \"Take Fable's two recommendations for trials?\": \"Yes, both\", which accepts the race between a trial and a licence as a residual, recorded in docs/security/controls.json, owner Michael, review 2027-03-12, with no lock over the licence rows in the licence commands; reworded on 2026-12-21, when Michael answered the e-mail phase's E3 questions with \"Take them all\" (point 4): the contact write locks the organisation's row, and a grant without --contact checks for a contact with an unlocked read, which fails safe; reworded again after Michael's \"Take all four\" of 2026-12-22 (the hold, point 3): a hold already announced still starts on its day; reworded on 2026-12-28 to what is left after item 35 of docs/licence-stripe-design.md, which Michael decided on 2026-12-26 (\"Start it with Opus 5.6 max effort ultracode\", point 3: staff licence commands and payments for the same customer take turns); these words with his yes of 2026-12-28 (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-12-20",
-      "source": "scripts/lib/provision.ts:664",
+      "source": "scripts/lib/provision.ts:667",
       "controls": [
         "B26.7",
         "B26.10"
@@ -3661,7 +3702,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-22 chat, shown the threat model's limit and the open item \"Decide whether the one-day mailbox window is registered as a residual in controls.json.\": \"yes\"; on 21 December he chose the one-day e-mail (\"email 1 day is good\"). Owner Michael and the review date are the register's usual ones, set by the session and reported to him",
       "acceptedOn": "2026-12-22",
-      "source": "docs/security/threat-model.md:348",
+      "source": "docs/security/threat-model.md:349",
       "controls": [
         "B1.1"
       ],
@@ -3828,7 +3869,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-29 chat, told that an AWS administrator can still use the key, disable it or change its policy, and that every backup depends on this one key until Melbourne copies exist, and asked \"Do you accept the data key's limits as a recorded residual?\": \"Accept and record\"",
       "acceptedOn": "2026-12-29",
-      "source": "infra/aws/README.md:1233",
+      "source": "infra/aws/README.md:1370",
       "controls": [
         "B13"
       ],
@@ -3845,7 +3886,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-30 chat with the directing session, shown eight answers in plain words, the sixth of them \"Both limits are accepted, with a review by 30 March 2027 at the latest (Q7)\", and asked \"Accept all eight recommendations for the kiosk closure check?\": \"Accept all\" (docs/wayfinding-kiosk-closures-design.md section 2)",
       "acceptedOn": "2026-12-30",
-      "source": "docs/security/threat-model.md:475",
+      "source": "docs/security/threat-model.md:476",
       "controls": [
         "B28.7"
       ],
@@ -3863,7 +3904,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-30 chat with the directing session, shown eight answers in plain words, the sixth of them \"Both limits are accepted, with a review by 30 March 2027 at the latest (Q7)\", and asked \"Accept all eight recommendations for the kiosk closure check?\": \"Accept all\" (docs/wayfinding-kiosk-closures-design.md section 2)",
       "acceptedOn": "2026-12-30",
-      "source": "docs/security/threat-model.md:476",
+      "source": "docs/security/threat-model.md:477",
       "controls": [
         "B27.9",
         "B28.7"
@@ -3881,7 +3922,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-30 chat with the directing session, told \"A dozen or more screens from two customers, with extreme numbers of closures and asking without pause, could delay closure news for other customers' kiosks. Those kiosks would keep giving routes and say they may not know what's closed\", and asked \"Accept this remaining limit, with the same review by 30 March 2027?\": \"Yes\"",
       "acceptedOn": "2026-12-30",
-      "source": "docs/security/threat-model.md:478",
+      "source": "docs/security/threat-model.md:479",
       "controls": [
         "B28.7"
       ],
@@ -3992,6 +4033,111 @@
         "T29"
       ],
       "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-175"
+      ],
+      "reason": "The two staff codes of a start are typed, not proven: one person can type both. The same holds for the basis restore: the tool cannot prove that it runs on a restored copy, only that the database knows of nothing later than the start time that was typed.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-30 chat, asked about the sixteen recommendations of docs/customer-deletion-design.md, the sixteenth of them that he owns these limits and looks at them again by 15 March 2027, or before the first use if that is earlier: \"Yes, agreed\"",
+      "acceptedOn": "2026-12-30",
+      "source": "docs/customer-deletion-design.md:749",
+      "controls": [
+        "B31.2"
+      ],
+      "threats": [
+        "T14",
+        "T32"
+      ],
+      "reviewBy": "2027-03-15"
+    },
+    {
+      "findings": [
+        "RES-176"
+      ],
+      "reason": "The line of the file command passes through a person's hands, from the server to the staff command. It is checked for host, organisation, case and time, and is not signed, so a person can write one.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-30 chat, asked about the sixteen recommendations of docs/customer-deletion-design.md, the sixteenth of them that he owns these limits and looks at them again by 15 March 2027, or before the first use if that is earlier: \"Yes, agreed\"",
+      "acceptedOn": "2026-12-30",
+      "source": "docs/customer-deletion-design.md:751",
+      "controls": [
+        "B31.4"
+      ],
+      "threats": [
+        "T32"
+      ],
+      "reviewBy": "2027-03-15"
+    },
+    {
+      "findings": [
+        "RES-177"
+      ],
+      "reason": "Files and database cannot be deleted in one step. A crash in between leaves a customer that is closed and half deleted until staff run the command again.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-30 chat, asked about the sixteen recommendations of docs/customer-deletion-design.md, the sixteenth of them that he owns these limits and looks at them again by 15 March 2027, or before the first use if that is earlier: \"Yes, agreed\"",
+      "acceptedOn": "2026-12-30",
+      "source": "docs/customer-deletion-design.md:752",
+      "controls": [
+        "B31.4"
+      ],
+      "threats": [
+        "T32"
+      ],
+      "reviewBy": "2027-03-15"
+    },
+    {
+      "findings": [
+        "RES-178"
+      ],
+      "reason": "Screens that are offline, copied players and copies outside TINNOX cannot be reached: they keep what they hold until a reset, or until they are next online. The runbook has staff ask the customer to switch its screens off and list those not seen since the start.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-30 chat, asked about the sixteen recommendations of docs/customer-deletion-design.md, the sixteenth of them that he owns these limits and looks at them again by 15 March 2027, or before the first use if that is earlier: \"Yes, agreed\"",
+      "acceptedOn": "2026-12-30",
+      "source": "docs/customer-deletion-design.md:754",
+      "controls": [
+        "B31.5"
+      ],
+      "threats": [
+        "T32",
+        "T8"
+      ],
+      "reviewBy": "2027-03-15"
+    },
+    {
+      "findings": [
+        "RES-179"
+      ],
+      "reason": "After a restore of the database or the disk a deleted customer is back, and only the register of deletions, kept by hand outside AWS and GitHub, says so. An entry that is missing there is a deletion that nobody repeats.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-30 chat, asked about the sixteen recommendations of docs/customer-deletion-design.md, the sixteenth of them that he owns these limits and looks at them again by 15 March 2027, or before the first use if that is earlier: \"Yes, agreed\"",
+      "acceptedOn": "2026-12-30",
+      "source": "docs/customer-deletion-design.md:755",
+      "controls": [
+        "B31.2"
+      ],
+      "threats": [
+        "T32"
+      ],
+      "reviewBy": "2027-03-15"
+    },
+    {
+      "findings": [
+        "RES-180"
+      ],
+      "reason": "A person who holds the staff database login can take the same steps by hand, in SQL, with one name and no questions asked. The two rules of 0044 keep out every other login and every slip, not that person (SCR-26, T14).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-30 chat, asked about the sixteen recommendations of docs/customer-deletion-design.md, the sixteenth of them that he owns these limits and looks at them again by 15 March 2027, or before the first use if that is earlier: \"Yes, agreed\"",
+      "acceptedOn": "2026-12-30",
+      "source": "docs/customer-deletion-design.md:756",
+      "controls": [
+        "B31.1"
+      ],
+      "threats": [
+        "T14",
+        "T32"
+      ],
+      "reviewBy": "2027-03-15"
     }
   ]
 }

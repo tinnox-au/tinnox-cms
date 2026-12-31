@@ -25,7 +25,15 @@ import { databaseOn, withOrg, type Pool } from '../src/testing.ts';
 import type { MigrationResult } from '../src/migrate.ts';
 import { MIGRATIONS, atLevel, type LevelDatabase } from './levels.ts';
 import { BEFORE_ALERTS_A, BEFORE_ALERTS_B } from './levels/seed-0013.ts';
-import { PG, appPool, asDefiner, pgCode, pgViolation, testOrgId } from './support.ts';
+import {
+  PG,
+  appPool,
+  asDefiner,
+  pgCode,
+  pgViolation,
+  testOrgId,
+  WITHOUT_DELETION,
+} from './support.ts';
 
 const TARGET = '0027_wayfinding_maps.sql';
 
@@ -84,8 +92,7 @@ const b: Org = {
 
 // The one column 0027 adds to a table that existed is left out, so the rest compares whole.
 const UNTOUCHED = {
-  organization:
-    "SELECT to_jsonb(t) - 'wayfinding_enabled' AS row FROM organization t ORDER BY t.id",
+  organization: `SELECT to_jsonb(t) - 'wayfinding_enabled' - ${WITHOUT_DELETION} AS row FROM organization t ORDER BY t.id`,
   site: 'SELECT to_jsonb(t) AS row FROM site t ORDER BY t.id',
   membership: 'SELECT to_jsonb(t) AS row FROM membership t ORDER BY t.id',
 } as const;

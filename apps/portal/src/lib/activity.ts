@@ -340,6 +340,38 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Adding a licence for a payment',
     icon: 'security',
   },
+  // The deletion of a departed customer (docs/customer-deletion-design.md). A customer reads the
+  // notice and its withdrawal; from the start on nobody can sign in.
+  'org.deletion_notice': {
+    done: 'Notice that this organisation will be deleted recorded by TINNOX',
+    attempt: 'Recording a deletion notice',
+    icon: 'security',
+  },
+  'org.deletion_notice_withdrawn': {
+    done: 'Deletion notice withdrawn by TINNOX',
+    attempt: 'Withdrawing a deletion notice',
+    icon: 'security',
+  },
+  'org.deletion_started': {
+    done: 'Deletion of this organisation started by TINNOX',
+    attempt: 'Starting the deletion of this organisation',
+    icon: 'security',
+  },
+  'org.deletion_step': {
+    done: 'Part of this organisation deleted by TINNOX',
+    attempt: 'Deleting part of this organisation',
+    icon: 'security',
+  },
+  'org.deletion_files': {
+    done: 'Media files of this organisation deleted by TINNOX',
+    attempt: 'Deleting the media files of this organisation',
+    icon: 'security',
+  },
+  'org.deleted': {
+    done: 'Data of this organisation deleted by TINNOX',
+    attempt: 'Deleting the data of this organisation',
+    icon: 'security',
+  },
   // The e-mail phase: TINNOX staff record who receives the licence notices.
   'org.licence_contact_set': {
     done: 'Licence contacts changed by TINNOX',
@@ -891,6 +923,12 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'org.licence_contact_confirm_issued':
     case 'org.licence_copies_seen':
     case 'org.licence_webhook_refused':
+    case 'org.deletion_notice':
+    case 'org.deletion_notice_withdrawn':
+    case 'org.deletion_started':
+    case 'org.deletion_step':
+    case 'org.deletion_files':
+    case 'org.deleted':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':

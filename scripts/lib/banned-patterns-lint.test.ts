@@ -623,6 +623,7 @@ describe('process.env outside the entry points and config modules', () => {
 
   it.each([
     'apps/api/src/main.ts',
+    'apps/api/src/org-files-delete.ts',
     'apps/api/src/alerts-once.ts',
     'apps/media-worker/src/main.ts',
     'scripts/lib/env.ts',

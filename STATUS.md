@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 287
+next_id: 297
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -63,8 +63,6 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | proposed | - | 1 Jan |
-| CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | proposed | - | 1 Jan |
-| CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | proposed | - | 1 Jan |
 
 ## To do
 
@@ -107,6 +105,16 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
+| CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | - | 1 Jan |
+| CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | - | 1 Jan |
+| CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | - | 1 Jan |
+| CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | - | 1 Jan |
+| CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | - | 1 Jan |
+| CMS-291 | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | Michael 1 Jan | - | 1 Jan |
+| CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
+| CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | - | 1 Jan |
+| CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | - | 1 Jan |
+| CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -116,6 +124,7 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
+| CMS-290 | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | Michael 1 Jan | #497 | 1 Jan |
 
 ## Done, last 14 days
 
@@ -273,6 +282,7 @@ None.
 | CMS-57 | Device Wi-Fi: Ethernet by default at sites; for a Wi-Fi site a per-device WPA2-only line in tinnox-setup.txt; automatic SAE recovery only if installers get it… | Michael, 8 Dec |
 | CMS-74 | Revise CMS-57: Yes: Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure on… | Michael, 8 Dec |
 | CMS-100 | Open sign-up: Yes: a named exception to DEC-13 for billing data held by Stripe outside Australia, stated in the privacy statement; a customer who cannot… | Michael, 26 Dec |
+| CMS-296 | Linux updater: Fix it in a new image, before the first unattended site | Michael, 1 Jan |
 
 ## Cards
 
@@ -1648,6 +1658,7 @@ No turn to the wrong side was found in a search of over three million cases; the
 - 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. No database or permission change.
 - 31 Dec: Merged: step 1, ticked screens always in view (459); step 2, Push this playlist and Push this layout (464); step 3, the same press from a screen's page and the Screens list (466); a push names its content (469). Not tried on a real screen yet.
 - 31 Dec: Step 4, Push this schedule to many screens, begins. It is the last step.
+- 1 Jan: Live on the test server since 1 Jan, with CMS-278: the deploy was green and the served portal has the new code. Still to do: push a playlist, a layout and a schedule to two or more real screens.
 
 **Evidence**
 All four steps are merged with every GitHub check green, and GPT-6.3-Astra reviewed 464, 466, 469 and 477. Not tried on a real screen yet.

@@ -9,12 +9,17 @@
 #
 #   infra/aws/provision.sh test player-update --help
 #   infra/aws/provision.sh test org-feature --help
+#   infra/aws/provision.sh test org-delete --help
 #
 # The first argument is the environment; everything after it goes to the tool unchanged.
 # After `player-update` it goes to TINNOX's player-update tool (scripts/player-update.ts,
 # docs/linux-player-update-design.md section 14.2) instead, and after `org-feature` to the
 # per-organisation feature switch (scripts/org-feature.ts, docs/portal-v2/stage-c-web-pages.md
-# section 4.2); neither uses your AWS credentials.
+# section 4.2), and after `org-delete` to the deletion of a departed customer's data
+# (scripts/org-delete.ts; follow the runbook in infra/aws/README.md section 6). None of the
+# three uses your AWS credentials. After a restore, `--restored-host <host>` directly after the
+# command (`org-delete --restored-host <host> plan`, `licence-end --restored-host <host>`) reaches
+# the restored database instead of the stack's, once the migrator's connection string names it.
 # A username is the person's e-mail address, and their account must exist in the user
 # pool first (Cognito console, or `aws cognito-idp admin-create-user`).
 #
@@ -31,7 +36,7 @@ set -Eeuo pipefail
 umask 077
 
 usage() {
-  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
   exit 64
 }
 
@@ -46,6 +51,16 @@ readonly here repository
 readonly STACK="tinnox-cms-$environment"
 readonly PARAMETERS="/tinnox-cms/$environment"
 readonly IMAGE=tinnox-cms-provision:local
+
+restored_host=''
+if [ "${2:-}" = --restored-host ]; then
+  restored_host=${3:-}
+  [[ $restored_host =~ ^[a-z0-9][a-z0-9.-]*$ ]] || usage
+  tool=$1
+  shift 3
+  set -- "$tool" "$@"
+fi
+readonly restored_host
 
 say() { printf '%s\n' "$*" >&2; }
 fail() {
@@ -65,10 +80,23 @@ output_of() {
   printf '%s' "$value"
 }
 
+migrator_url() {
+  aws ssm get-parameter --name "$PARAMETERS/migrator/DATABASE_MIGRATOR_URL" \
+    --with-decryption --query Parameter.Value --output text ||
+    fail "could not read the migrator's connection string from Parameter Store: your sign-in may not have the right to read it, or bootstrap.sh has not run for this environment; the AWS error is above"
+}
+
 instance=$(output_of "$STACK" ServerInstanceId)
 database_host=$(output_of "$STACK-database" DatabaseHost)
 database_port=$(output_of "$STACK-database" DatabasePort)
 issuer=$(output_of "$STACK-identity" Issuer)
+if [ -n "$restored_host" ]; then
+  # The host of postgresql://user:password@host:port/database; nothing else of it is kept.
+  named_host=$(migrator_url | sed 's#^.*@##; s#[:/?].*$##')
+  [ "$named_host" = "$restored_host" ] ||
+    fail "the migrator's connection string names another host than --restored-host: put the restored host in both connection strings first (infra/aws/README.md, \"Deleting a departed customer's data\")"
+  database_host=$restored_host
+fi
 
 say "Environment $environment, commit $(git -C "$repository" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 say 'Building the provisioning image from this checkout ...'
@@ -112,8 +140,8 @@ for _ in $(seq 1 30); do
 done
 [ "$opened" = 1 ] || fail "the port forward did not open: $(tail -n 3 "$work/forward.log" | tr '\n' ' ')"
 
-# Provisioning gets the issuer and your AWS credentials; the player-update and org-feature
-# tools only the migrator's connection string.
+# Provisioning gets the issuer and your AWS credentials; the other tools only the migrator's
+# connection string, and org-delete the name of the environment, which it shows.
 tool=(--env PROVISION_IDP_ISSUER --env AWS_ACCESS_KEY_ID --env AWS_SECRET_ACCESS_KEY
   --env AWS_SESSION_TOKEN "$image")
 if [ "$1" = player-update ]; then
@@ -122,12 +150,14 @@ if [ "$1" = player-update ]; then
 elif [ "$1" = org-feature ]; then
   shift
   tool=(--entrypoint node "$image" --disable-warning=ExperimentalWarning scripts/org-feature.ts)
+elif [ "$1" = org-delete ]; then
+  shift
+  tool=(--env "ORG_DELETE_ENVIRONMENT=$environment" --entrypoint node "$image"
+    --disable-warning=ExperimentalWarning scripts/org-delete.ts)
 fi
 status=0
 (
-  DATABASE_MIGRATOR_URL=$(aws ssm get-parameter --name "$PARAMETERS/migrator/DATABASE_MIGRATOR_URL" \
-    --with-decryption --query Parameter.Value --output text) ||
-    fail "could not read the migrator's connection string from Parameter Store: your sign-in may not have the right to read it, or bootstrap.sh has not run for this environment; the AWS error is above"
+  DATABASE_MIGRATOR_URL=$(migrator_url)
   eval "$(aws configure export-credentials --format env)"
   export DATABASE_MIGRATOR_URL PROVISION_IDP_ISSUER="$issuer"
   terminal=()

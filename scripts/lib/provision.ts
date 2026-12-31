@@ -73,6 +73,7 @@ import {
   type MigratorPool,
 } from '@tinnox/db/migrate';
 import { ROLE_LABELS, grantableRoles, licenceStateOf, sydneyDateOf } from '@tinnox/domain';
+import { CLOSED, isClosed, refuseClosed } from './closed-organisation.ts';
 import type { IdpAccount, IdpDirectory } from './idp.ts';
 import {
   RefusedError,
@@ -339,6 +340,7 @@ async function replaceContacts(
       'the organisation was not found inside its own transaction, so its licence contacts were not locked; nothing was written',
     );
   }
+  await refuseClosed(tx);
   const before = await contactEmails(tx);
   if (sameAddresses(before, emails)) return null;
   const removed = await tx.query(
@@ -591,6 +593,7 @@ export async function grantLicence(
       // The organisation's own id, from its row: never the argument (D25).
       const tx = await enterOrg(org.org_id);
       await takeLicenceTurn(tx);
+      await refuseClosed(tx);
       const now = await databaseNow(tx);
       const report = (trialSaid = false) =>
         licenceReport(tx, { id: args.orgId, name: org.name }, { trialSaid });
@@ -725,6 +728,7 @@ export async function licenceEnd(
       const org = await namedOrganisation(pool, pre, args);
       const tx = await enterOrg(org.org_id);
       await takeLicenceTurn(tx);
+      await refuseClosed(tx);
       const now = await databaseNow(tx);
       // Under row-level security: another organisation's licence is not found, as one never issued.
       const licence = (
@@ -908,6 +912,7 @@ export async function licenceOffer(
       const customerOrg = { id: args.orgId, name: org.name };
       const tx = await enterOrg(org.org_id);
       await takeLicenceTurn(tx);
+      await refuseClosed(tx);
       const now = await databaseNow(tx);
       const offers = await offerRows(tx);
       const licences = await licenceRows(tx);
@@ -1025,6 +1030,7 @@ export async function licenceOfferWithdraw(
       const org = await namedOrganisation(pool, pre, args);
       const tx = await enterOrg(org.org_id);
       await takeLicenceTurn(tx);
+      await refuseClosed(tx);
       const now = await databaseNow(tx);
       // Under row-level security: another organisation's offer is not found, as one never written.
       const offer = (await offerRows(tx)).find((row) => row.id === args.offerId);
@@ -1070,6 +1076,7 @@ export async function licenceCustomer(
       const org = await namedOrganisation(pool, pre, args);
       const tx = await enterOrg(org.org_id);
       await takeLicenceTurn(tx);
+      await refuseClosed(tx);
       const name = JSON.stringify(printable(org.name));
       const next = args.stripeCustomer;
       // The full version also refuses while a renewal of the organisation runs (design section 9).
@@ -1147,6 +1154,7 @@ export async function licenceList(
     return {
       value: {
         lines: [
+          ...((await isClosed(tx)) ? [`${CLOSED}. What is kept of it:`] : []),
           ...(await licenceReport(tx, { id: args.orgId, name: org.name })),
           ...(await copiedPlayerLines(tx)),
         ],
@@ -1315,6 +1323,7 @@ export async function fulfil(
     }
     const tx = await enterOrg(orgId);
     await lockOrgMembership(tx);
+    await refuseClosed(tx);
 
     const invite = (
       await tx.query<{
@@ -1481,6 +1490,7 @@ export async function setName(
     if (member === undefined) throw new RefusedError('no membership matches');
     const tx = await enterOrg(member.org_id);
     await lockOrgMembership(tx);
+    await refuseClosed(tx);
     const current = (
       await tx.query<{ display_name: string | null }>(
         `SELECT display_name FROM membership
@@ -1568,6 +1578,7 @@ export async function mfaReset(
     if (member === undefined) throw new RefusedError('this account has no active membership');
     const tx = await enterOrg(member.org_id);
     await lockOrgMembership(tx);
+    await refuseClosed(tx);
     const target = await tx.query(
       `SELECT 1 FROM membership WHERE id = $1 AND org_id = app_org_id() AND removed_at IS NULL
        FOR NO KEY UPDATE`,
@@ -1689,6 +1700,7 @@ export async function restoreOwner(
       if (member === undefined) throw new RefusedError('no membership has this id');
       const tx = await enterOrg(member.org_id);
       await lockOrgMembership(tx);
+      await refuseClosed(tx);
       const target = first(
         (
           await tx.query<{ role: string; removed: boolean; signed_in: boolean }>(
@@ -1782,6 +1794,7 @@ export async function restoreOwner(
     }
     const tx = await enterOrg(found.old.org_id);
     await lockOrgMembership(tx);
+    await refuseClosed(tx);
     const active = (
       await tx.query<{ id: string; role: string }>(
         `SELECT id, role FROM membership WHERE org_id = app_org_id() AND removed_at IS NULL

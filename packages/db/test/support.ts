@@ -344,6 +344,23 @@ export async function asSuperuser<T>(work: (client: pg.Client) => Promise<T>): P
   }
 }
 
+/**
+ * The columns 0044 adds to organization (migration-0044.integration.test.ts holds them). The test
+ * of an earlier migration leaves them out of its comparison: its upgrade applies 0044 too.
+ */
+export const DELETION_COLUMNS = [
+  'deletion_notice_ref',
+  'deletion_notice_at',
+  'deletion_notice_lock_at',
+  'deletion_ref',
+  'deletion_basis',
+  'deletion_started_at',
+  'deletion_files_at',
+  'deletion_done_at',
+] as const;
+/** The same as the text of a text[], for `to_jsonb(t) - '...'::text[]`. */
+export const WITHOUT_DELETION = `'{${DELETION_COLUMNS.join(',')}}'::text[]`;
+
 export const PG = {
   insufficientPrivilege: '42501',
   rlsViolation: '42501',

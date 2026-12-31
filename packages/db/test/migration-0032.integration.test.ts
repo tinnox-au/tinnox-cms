@@ -33,6 +33,7 @@ import {
   twoTransactions,
   waitForLockWaiters,
   type TestOrg,
+  WITHOUT_DELETION,
 } from './support.ts';
 
 const TARGET = '0032_play_totals.sql';
@@ -368,10 +369,13 @@ let before: Record<string, unknown[]>;
 /** Every row the migration reads or points at, whole. */
 async function untouched(): Promise<Record<string, unknown[]>> {
   const found: Record<string, unknown[]> = {};
-  for (const table of ['play_batch', 'play_record', 'organization']) {
+  for (const table of ['play_batch', 'play_record']) {
     found[table] = await asAdministrator(`SELECT * FROM ${table} ORDER BY id`);
   }
-  // Without the two columns 0039 adds, which this test's upgrade applies too.
+  // Without the columns 0044 and 0039 add, which this test's upgrade applies too.
+  found['organization'] = await asAdministrator(
+    `SELECT to_jsonb(t) - ${WITHOUT_DELETION} AS row FROM organization t ORDER BY t.id`,
+  );
   found['display'] = await asAdministrator(
     "SELECT to_jsonb(t) - '{sound_muted,sound_volume}'::text[] AS row FROM display t ORDER BY t.id",
   );

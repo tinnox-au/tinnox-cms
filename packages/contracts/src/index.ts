@@ -31,6 +31,7 @@ export * from './members.ts';
 export * from './alerts.ts';
 export * from './licence.ts';
 export * from './licence-payment.ts';
+export * from './deletion.ts';
 export * from './audit.ts';
 export * from './routes.ts';
 export * from './wayfinding.ts';
