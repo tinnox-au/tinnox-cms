@@ -45,7 +45,14 @@ afterEach(() => {
 
 async function page(zones = 1) {
   const root = document.createElement('div');
-  root.style.cssText = `position:fixed;left:0;top:0;width:${String(PANEL.width)}px;height:${String(PANEL.height)}px`;
+  for (const [name, value] of Object.entries({
+    position: 'fixed',
+    left: '0',
+    top: '0',
+    width: `${String(PANEL.width)}px`,
+    height: `${String(PANEL.height)}px`,
+  }))
+    root.style.setProperty(name, value);
   document.body.append(root);
   await frame.viewport(PANEL.width, PANEL.height);
   const stage = new DomStage(root);

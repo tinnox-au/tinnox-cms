@@ -16,7 +16,7 @@ import {
 } from '@tinnox/contracts';
 import { holdingManifest, type HoldingDisplay } from '@tinnox/domain';
 import { contractPairing, contractRegistration } from '@tinnox/player-state/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   DISPLAY_ID,
   EVERY_DAY,
@@ -978,7 +978,13 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
       assets,
       manifestVersion: 7,
     });
+    // Without a network the screen says that it may not know: not this computer's own network.
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     const { app } = mount(platform);
+    onTestFinished(async () => {
+      await app.reset();
+      online.mockRestore();
+    });
     await app.boot();
     return { app, state, platform, asked: () => asked.filter((url) => url.endsWith('/closures')) };
   }
@@ -995,7 +1001,6 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
     });
     expect(stage.textContent).toContain('2 min');
     expect(p.asked()).toHaveLength(1);
-    await p.app.reset();
   }, 12_000);
 
   it('is revoked by the answer to it, as by any other', async () => {
@@ -1020,7 +1025,6 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
     dispatchEvent(new Event('online'));
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(p.asked()).toEqual([]);
-    await p.app.reset();
   }, 12_000);
 });
 
