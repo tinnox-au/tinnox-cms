@@ -68,7 +68,7 @@ function LayoutField({ content, testId }: EventContentFieldProps) {
               data-testid={`${testId}-open-layout`}
             >
               {layout.open.text}
-              <VisuallyHidden>{layout.open.newTab}</VisuallyHidden>
+              <VisuallyHidden>{layout.open.hidden}</VisuallyHidden>
             </ButtonLink>
           )}
         </div>

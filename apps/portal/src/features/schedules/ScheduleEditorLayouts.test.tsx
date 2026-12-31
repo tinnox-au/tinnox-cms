@@ -197,7 +197,12 @@ describe('what a schedule event shows', () => {
       .element(layoutButton())
       .toHaveAccessibleDescription('The layout fills the whole screen for this event.');
     await expect
-      .element(screen.getByRole('link', { name: /^Open layout\s?, in a new tab$/ }))
+      .element(
+        screen.getByRole('link', {
+          name: 'Open layout Menu and ticker, in a new tab',
+          exact: true,
+        }),
+      )
       .toHaveAttribute('href', `/layouts/${MENU.id}`);
     await save();
     expect(sentContent()).toEqual([[null, MENU.id]]);
@@ -337,8 +342,14 @@ describe('what a schedule event shows', () => {
     await layoutButton().click({ force: true });
     await expect.element(screen.getByTestId('schedule-event-0-layout-picker')).not.toBeVisible();
     await expect
-      .element(screen.getByRole('link', { name: /^Open layout\s?, in a new tab$/ }))
+      .element(
+        screen.getByRole('link', {
+          name: 'Open layout Menu and ticker, in a new tab',
+          exact: true,
+        }),
+      )
       .toBeVisible();
+    expect(screen.getByTestId('schedule-editor-announcer').query()?.textContent ?? '').toBe('');
   });
 
   it('says of an event that is over that a push still checks its layout', async () => {

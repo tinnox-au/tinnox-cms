@@ -24,14 +24,17 @@ import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { scheduleCalendar } from '../../lib/scheduleCalendar.ts';
 import {
+  addedEventAnnouncement,
   firstEventControl,
   MAX_SCHEDULE_EVENTS,
   moveEvent,
+  movedEventAnnouncement,
   newEventDraft,
   NO_SCHEDULE_ERRORS,
   offersEventDates,
   offersEventLayouts,
   playlistsByName,
+  removedEventAnnouncement,
   scheduleDraftFromDto,
   scheduleErrorEntries,
   scheduleErrorsFromApi,
@@ -155,6 +158,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const summaryRef = useRef<HTMLDivElement>(null);
   /** The test id of the control that takes the focus once the list has been drawn again. */
   const focusRequest = useRef<string | null>(null);
+  const [announcement, setAnnouncement] = useState({ text: '', seq: 0 });
 
   const focusSummary = () => {
     // After the summary has rendered.
@@ -252,30 +256,43 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     setErrors(withoutEventError(errors, key, slot));
   };
 
+  const announce = (text: string) => {
+    setAnnouncement((previous) => ({ text, seq: previous.seq + 1 }));
+  };
+
+  const eventName = (event: ScheduleEventDraft) =>
+    event.kind === 'layout' ? event.layout?.name : knownNames.get(event.playlistId);
+
   const addEvent = () => {
     if (full || locked) return;
     const added = newEventDraft(crypto.randomUUID());
+    if (!form.edit({ ...draft, events: [...draft.events, added] })) return;
     focusRequest.current = firstEventControl(added, draft.events.length, withLayouts);
-    form.edit({ ...draft, events: [...draft.events, added] });
+    announce(addedEventAnnouncement(draft.events.length + 1));
   };
 
   const moveEventBy = (index: number, delta: -1 | 1) => {
+    const event = draft.events[index];
     const events = moveEvent(draft.events, index, delta);
-    if (events === draft.events || locked) return;
+    if (event === undefined || events === draft.events) return;
+    if (!form.edit({ ...draft, events })) return;
     // The same button of the same event, at its new place.
     focusRequest.current = `schedule-event-${String(index + delta)}-${delta < 0 ? 'up' : 'down'}`;
-    form.edit({ ...draft, events });
+    announce(movedEventAnnouncement(index + 1, eventName(event), index + delta + 1, events.length));
   };
 
   const removeEvent = (index: number) => {
-    if (locked) return;
-    const left = draft.events.length - 1;
+    const event = draft.events[index];
+    if (event === undefined) return;
+    const events = draft.events.filter((_, at) => at !== index);
+    if (!form.edit({ ...draft, events })) return;
+    const left = events.length;
     // The event that takes its place, else the one before it, else "Add event".
     focusRequest.current =
       left === 0
         ? 'schedule-add-event'
         : `schedule-event-${String(Math.min(index, left - 1))}-remove`;
-    form.edit({ ...draft, events: draft.events.filter((_, at) => at !== index) });
+    announce(removedEventAnnouncement(index + 1, eventName(event)));
   };
 
   const save = () => {
@@ -372,6 +389,13 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
         aria-busy={saving || undefined}
         data-testid="schedule-editor"
       >
+        <p
+          className="tx-visually-hidden"
+          aria-live="polite"
+          data-testid="schedule-editor-announcer"
+        >
+          <span key={announcement.seq}>{announcement.text}</span>
+        </p>
         {readOnly && <ReadOnlyNote>You can view this schedule. Editors make changes.</ReadOnlyNote>}
         <WriteErrorNotice
           failure={form.failure}

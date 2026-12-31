@@ -133,6 +133,26 @@ export function moveEvent(
   return next;
 }
 
+// The event number is its position before a move or removal.
+export function addedEventAnnouncement(eventNumber: number): string {
+  return `Added event ${String(eventNumber)}.`;
+}
+
+export function movedEventAnnouncement(
+  eventNumber: number,
+  name: string | undefined,
+  position: number,
+  count: number,
+): string {
+  const content = name === undefined ? '' : `, ${name},`;
+  return `Moved event ${String(eventNumber)}${content} to position ${String(position)} of ${String(count)}.`;
+}
+
+export function removedEventAnnouncement(eventNumber: number, name: string | undefined): string {
+  const content = name === undefined ? '' : `, ${name}`;
+  return `Removed event ${String(eventNumber)}${content}.`;
+}
+
 /** True when both times are set and the event runs past midnight into the next day. */
 export function endsNextDay(event: Pick<ScheduleEventDraft, 'start' | 'end'>): boolean {
   return event.start !== '' && event.end !== '' && storedEnd(event.end) < event.start;
@@ -178,7 +198,12 @@ export function layoutButtonName(layout: LayoutRef | null): string {
 }
 
 /** The link to the chosen layout: what is seen, then what only a screen reader adds. */
-export const OPEN_LAYOUT = { text: 'Open layout', newTab: ', in a new tab' } as const;
+export function openLayoutText(layout: LayoutRef | null) {
+  return {
+    text: 'Open layout',
+    hidden: layout === null ? '' : ` ${layout.name}, in a new tab`,
+  };
+}
 
 /** Where "Open layout" leads; null while there is none to open. */
 export function layoutHref(layout: LayoutRef | null): string | null {
