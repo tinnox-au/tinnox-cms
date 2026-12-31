@@ -13,7 +13,7 @@
 // also the quarantine of flaky Vitest tests: in CI the unit, process and component projects try
 // a failed test again (CI_RETRIES), and one that passes only on a retry is red unless an entry
 // whose test starts with "[project] " lists it (vitestFlakyVerdict).
-import { stripVTControlCharacters } from 'node:util';
+import { inspect, stripVTControlCharacters } from 'node:util';
 import { CI_RETRIES } from './vitest-projects.ts';
 
 /** What a run did with one test. */
@@ -440,12 +440,14 @@ export interface VitestCase {
   errors: readonly VitestError[];
 }
 
-/** The parts of a Vitest TestError that say what went wrong. */
+/** The parts of a Vitest TestError that say what went wrong; a thrown value may have none. */
 export interface VitestError {
   name?: string;
-  message: string;
+  message?: unknown;
   diff?: string;
-  cause?: VitestError;
+  cause?: unknown;
+  /** The innermost call first. */
+  stacks?: readonly { file: string; line: number; column: number }[];
 }
 
 /** "[project] file > describe titles > title": how the findings and the allow-list name a test. */
@@ -591,13 +593,26 @@ function flakyMessage(test: VitestCase): string {
   return `${id} failed, then passed on a retry: a flaky test is a red run (U-15). Fix the race or the wait.${property} If it cannot be fixed in this change, quarantine it instead of running the job again: add ${entry} to the "entries" of ${ALLOW_FILE}.`;
 }
 
-/** The longest text printed of one error: an element that is not found prints its whole page. */
+/** The longest text printed of one message or diff: an element not found prints its whole page. */
 const MAX_ERROR_LENGTH = 4_000;
 
-function errorText(error: VitestError): string {
-  const parts = [`${error.name ?? 'Error'}: ${error.message}`];
-  if (error.diff !== undefined) parts.push(error.diff);
-  if (error.cause !== undefined) parts.push(`Caused by ${errorText(error.cause)}`);
+const cut = (text: string): string =>
+  text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH)}\n(cut here)` : text;
+
+/** @param seen the errors above this one, so a cause that leads back to one ends there */
+function errorText(error: unknown, seen: ReadonlySet<unknown> = new Set()): string {
+  if (typeof error !== 'object' || error === null) return cut(String(error));
+  if (seen.has(error)) return '(an error shown above)';
+  const { name, message, diff, cause, stacks } = error as VitestError;
+  const parts = [
+    cut(typeof message === 'string' ? `${name ?? 'Error'}: ${message}` : inspect(error)),
+  ];
+  const at = stacks?.[0];
+  if (at !== undefined) parts.push(`at ${at.file}:${String(at.line)}:${String(at.column)}`);
+  if (diff !== undefined) parts.push(cut(diff));
+  if (cause !== undefined && cause !== null) {
+    parts.push(`Caused by ${errorText(cause, new Set([...seen, error]))}`);
+  }
   return parts.join('\n');
 }
 
@@ -610,12 +625,10 @@ export function flakyErrors(cases: readonly VitestCase[]): string[] {
   return cases
     .filter((test) => test.flaky)
     .map((test) => {
-      const texts = test.errors.map((error, n) => {
-        const text = stripVTControlCharacters(errorText(error));
-        const shown =
-          text.length > MAX_ERROR_LENGTH ? `${text.slice(0, MAX_ERROR_LENGTH)}\n(cut here)` : text;
-        return `error ${String(n + 1)} of ${String(test.errors.length)}: ${shown}`;
-      });
+      const texts = test.errors.map(
+        (error, n) =>
+          `error ${String(n + 1)} of ${String(test.errors.length)}: ${stripVTControlCharacters(errorText(error))}`,
+      );
       return [`${vitestId(test)} failed before it passed:`, ...texts].join('\n');
     });
 }
