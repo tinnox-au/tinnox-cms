@@ -30,7 +30,7 @@
     "26-wayfinding-portal.spec.ts": 5,
     "27-wayfinding-journey.spec.ts": 9,
     "28-wayfinding-screen.spec.ts": 5,
-    "29-wayfinding-kiosk.spec.ts": 4,
+    "29-wayfinding-kiosk.spec.ts": 5,
     "30-licence-hold.spec.ts": 7,
     "31-copied-player.spec.ts": 1,
     "31-schedule-layouts-player.spec.ts": 5
