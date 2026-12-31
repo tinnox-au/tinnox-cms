@@ -533,7 +533,7 @@ describe('LayoutsPage: "Push this layout"', () => {
     });
   });
 
-  it('says that a screen changed since, once the plan shows it with something else', async () => {
+  it('says no more of a screen the plan shows with something else than what was done', async () => {
     const row = (n: number, layout: { readonly id: string; readonly name: string }) => ({
       display: { id: ID(n), name: `Screen ${String(n)}` },
       playlist: { id: ID(8), name: 'Menu' },
@@ -561,9 +561,10 @@ describe('LayoutsPage: "Push this layout"', () => {
     await expect
       .element(screen.getByTestId(`layouts-assign-row-${ID(12)}`))
       .toMatchTextContent(/Assigned.*Changes waiting/);
+    // Not "Checking what is waiting" for ever; and the plan may be from before the assignment.
     await expect
       .element(screen.getByTestId(`layouts-assign-row-${ID(13)}`))
-      .toMatchTextContent(/Had it already.*Changed since/);
+      .toHaveTextContent('Screen 13 Had it already');
   });
 
   it('reads the push state of the layout that was assigned, and offers no push where it is blocked', async () => {
