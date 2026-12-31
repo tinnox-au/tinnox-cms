@@ -29,7 +29,8 @@ import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/sessio
 import { ShellContext, type ShellContextValue } from '../../shell/ShellContext.ts';
 import '../../styles/index.css';
 import { checkForEditing } from '../../lib/wayfinding.ts';
-import { checkDraft } from '../../lib/wayfindingPlaces.ts';
+import { draftChecker } from '../../lib/wayfindingDrawing.ts';
+import { checkDraft, findingsOf } from '../../lib/wayfindingPlaces.ts';
 import { touch, withTouch } from '../../touchScreen.test-support.ts';
 import { ToastProvider } from '../../ui/index.ts';
 import {
@@ -56,6 +57,7 @@ vi.mock('../../api/index.ts', () => ({ api }));
 vi.mock('../../shell/AccountMenu.tsx', () => ({ AccountMenu: () => null }));
 // As it is, and counted.
 vi.mock('../../lib/wayfindingPlaces.ts', { spy: true });
+vi.mock('../../lib/wayfindingDrawing.ts', { spy: true });
 
 const SHELL: ShellContextValue = {
   drawerMode: false,
@@ -854,6 +856,200 @@ describe('what a change does to others', () => {
 
 /** The version another member saves meanwhile. */
 const THEIRS = wayfindingVersion(4, { importedAt: '2026-12-20T03:00:00.000Z' });
+
+describe('a check that takes its time', () => {
+  usePortalDocument();
+
+  type Checker = ReturnType<typeof draftChecker>;
+  /** The editor with a checker that answers when the test says so. */
+  const slow = async () => {
+    const check = vi.fn<Checker['check']>();
+    const stop = vi.fn();
+    vi.mocked(draftChecker).mockReturnValue({ check, stop });
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(3));
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    const asked = async (times: number) => {
+      await expect.poll(() => check.mock.calls.length).toBe(times);
+      return check.mock.lastCall![0];
+    };
+    return { screen, asked, stop, check };
+  };
+  const held = (screen: Screen) =>
+    expect.element(screen.getByTestId('places-save')).toHaveAttribute('aria-disabled', 'true');
+  const NOTHING = 'The map checker found nothing against these changes.';
+
+  it('says so and holds Save until the very changes on the page have passed', async () => {
+    const { screen, asked } = await slow();
+    await screen.getByTestId('place-name').fill('Help desk');
+    const first = await asked(1);
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    await held(screen);
+    expect(textOf(screen.getByTestId('places-checks'))()).toBe('');
+    first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
+    await expect.poll(textOf(screen.getByTestId('places-checking'))).toBe('');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await expect.poll(textOf(screen.getByTestId('places-checks'))).toContain(NOTHING);
+    // The member goes on typing: nothing passes any more, and nothing says that it did.
+    await screen.getByTestId('place-name').fill('Help');
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    expect(textOf(screen.getByTestId('places-checks'))()).not.toContain(NOTHING);
+    await held(screen);
+    await screen.getByTestId('places-save').click({ force: true });
+    const second = await asked(2);
+    // An answer of before is not taken for these changes.
+    first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
+    await held(screen);
+    second.tell(findingsOf(checkDraft(second.opened, second.edits, second.uses)));
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+    expect(api.importWayfindingVersion).toHaveBeenCalledOnce();
+    expect(sent('kiosk').place?.properties).toMatchObject({ name: 'Help' });
+  });
+
+  it('never passes changes that could not be checked, and checks them again when asked', async () => {
+    const { screen, asked, stop } = await slow();
+    await screen.getByTestId('place-name').fill('Help desk');
+    (await asked(1)).tell(null);
+    const checks = screen.getByTestId('places-checks');
+    await expect.poll(textOf(checks)).toContain('Could not check these changes');
+    expect(textOf(checks)()).not.toContain(NOTHING);
+    await held(screen);
+    await expectAccessible('page wayfinding places, not checked');
+    await screen.getByTestId('places-check-again').click();
+    // The button is gone: the keyboard goes on at the changes, not at the top of the page.
+    await expect.element(screen.getByTestId('places-check-again')).not.toBeInTheDocument();
+    expect(document.activeElement).not.toBe(document.body);
+    const again = await asked(2);
+    expect(again.edits).toEqual([{ edit: 'name', ref: 'kiosk', to: 'Help desk' }]);
+    await expect.element(screen.getByTestId('places-checking')).toBeVisible();
+    again.tell({ ok: true, effects: [], warnings: [] });
+    await expect.poll(textOf(checks)).toContain(NOTHING);
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.unmount();
+    expect(stop).toHaveBeenCalled();
+  });
+
+  const CLEAN = { ok: true, effects: [], warnings: [] } as const;
+  const warned = (message: string) => ({
+    ...CLEAN,
+    effects: [{ key: 'one', tone: 'warning' as const, message }],
+  });
+
+  it('has a screen reader say what is new, and nothing at each pause in typing', async () => {
+    const { screen, asked, check } = await slow();
+    const name = screen.getByTestId('place-name');
+    /** What is read out by itself: “Checking…”, and what the check says. */
+    const readOut = () =>
+      [...document.querySelectorAll('[role="status"]')]
+        .map(({ textContent }) => textContent)
+        .filter((text) => text.includes('Checking…') || text.includes(NOTHING));
+    const seen = () =>
+      expect.poll(() => document.body.textContent.split(NOTHING).length, { interval: 10 });
+    const atOnce = () => check.mockImplementationOnce(({ tell }) => tell(CLEAN));
+    atOnce();
+    await name.fill('Help desk');
+    await seen().toBe(2);
+    expect(readOut()).toEqual([NOTHING]);
+    atOnce();
+    await name.fill('Help');
+    await seen().toBe(1);
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    expect(readOut()).toEqual([]);
+    await seen().toBe(2);
+    expect(readOut()).toEqual([]);
+    // One that takes a second is said, and so is what comes of it.
+    await name.fill('Hel');
+    const long = await asked(3);
+    await expect.poll(readOut, { timeout: 3_000 }).toEqual(['Checking…']);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    long.tell(CLEAN);
+    await expect.poll(readOut).toEqual([NOTHING]);
+    // So is that nothing is in the way any more.
+    check.mockImplementationOnce(({ tell }) => tell(warned('Something else stops.')));
+    await name.fill('He');
+    await expect.element(screen.getByText('Something else stops.')).toBeVisible();
+    atOnce();
+    await name.fill('H');
+    await expect.poll(readOut).toEqual([NOTHING]);
+  });
+
+  it('keeps what was found to be read while the next check of the same draft waits', async () => {
+    const { screen, asked } = await slow();
+    const [name, code] = [screen.getByTestId('place-name'), screen.getByTestId('place-code')];
+    const checks = screen.getByTestId('places-checks');
+    await name.fill('');
+    const first = await asked(1);
+    first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
+    await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
+    const refusal = textOf(checks)();
+    await code.fill('K1');
+    const second = await asked(2);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    expect(textOf(checks)()).toBe(refusal);
+    second.tell(warned('Something else stops.'));
+    await expect.poll(textOf(checks)).toContain('Something else stops.');
+    await code.fill('K2');
+    await asked(3);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    expect(textOf(checks)()).toContain('Something else stops.');
+  });
+
+  it('forgets what was found once no change is left', async () => {
+    const { screen, asked } = await slow();
+    const name = screen.getByTestId('place-name');
+    const checks = screen.getByTestId('places-checks');
+    const none = () => expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await name.fill('Help desk');
+    const first = await asked(1);
+    first.tell(warned('Of the undone change.'));
+    await expect.poll(textOf(checks)).toContain('Of the undone change.');
+    await name.fill('Visitor kiosk');
+    await none();
+    await name.fill('Help');
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    expect(textOf(checks)()).toBe('');
+    // Nor does an answer count that comes after the change was undone.
+    const second = await asked(2);
+    await name.fill('Visitor kiosk');
+    await none();
+    await name.fill('Desk');
+    second.tell(warned('Of the undone change.'));
+    await asked(3);
+    expect(textOf(checks)()).toBe('');
+  });
+
+  it('shows nothing found on the version before once another one is open', async () => {
+    const { screen, asked } = await slow();
+    api.importWayfindingVersion.mockReset();
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    await screen.getByTestId('place-name').fill('Help desk');
+    const checks = screen.getByTestId('places-checks');
+    (await asked(1)).tell(warned('Of the old version.'));
+    await expect.poll(textOf(checks)).toContain('Of the old version.');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [wayfindingVersion(4), yard()],
+      [DRAFT, yard()],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    const second = await asked(2);
+    expect(second.opened.version.id).toBe(wayfindingVersion(4).id);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    expect(textOf(checks)()).toBe('');
+  });
+
+  it('sends nothing that does not pass once more in the page', async () => {
+    const { screen, asked } = await slow();
+    await screen.getByTestId('place-name').fill('');
+    (await asked(1)).tell({ ok: true, effects: [], warnings: [] });
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
+    await held(screen);
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+});
 
 describe('a hidden room that would come back with its place', () => {
   usePortalDocument();
@@ -2395,8 +2591,13 @@ describe('a floor plan under the drawing', () => {
     expect(canLeave()).toBe(false);
     await screen.getByTestId('places-save').click();
     await expect.element(screen.getByText(/Landed on/)).toBeVisible();
-    expect(network).toHaveBeenCalledOnce();
-    const [path, init] = network.mock.calls[0] ?? [];
+    // The first asks how the worker's file is sent, and says nothing of the map.
+    expect(network).toHaveBeenCalledTimes(2);
+    expect(network.mock.calls[0]).toEqual([
+      expect.stringMatching(/wayfindingDrawing\.worker\.ts/),
+      { method: 'HEAD', credentials: 'omit', signal: expect.any(AbortSignal) as unknown },
+    ]);
+    const [path, init] = network.mock.calls[1] ?? [];
     expect(path).toBe(`/api/wayfinding/maps/${WID(101)}/versions?versionsSeen=1`);
     expect(init?.method).toBe('POST');
     expect(init?.headers).toEqual({
@@ -2786,7 +2987,8 @@ describe('inspecting saved outlines', () => {
       expect(checked.map).toMatchObject({
         areas: { features: [{ properties: { name: 'Help desk' } }] },
       });
-      expect(checkDraft).toHaveBeenCalledOnce();
+      // Once as the typing paused, and once more for what is sent.
+      expect(checkDraft).toHaveBeenCalledTimes(2);
       // StrictMode runs the initial read twice. Only the explicit save writes.
       for (const [name, request] of Object.entries(api)) {
         expect(request, name).toHaveBeenCalledTimes(
