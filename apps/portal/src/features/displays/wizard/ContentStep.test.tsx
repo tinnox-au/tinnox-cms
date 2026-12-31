@@ -127,6 +127,33 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+it('announces playlist matches politely while focus stays in Search playlists', async () => {
+  const screen = await openContentStep();
+  await answerPlaylists([
+    PLAYLIST,
+    ...Array.from({ length: 6 }, (_, index) => ({
+      ...PLAYLIST,
+      id: `00000000-0000-4000-8000-00000000000${index + 1}`,
+      name: `Menu ${index + 1}`,
+    })),
+  ]);
+  const search = screen.getByRole('searchbox', { name: 'Search playlists' });
+  const group = screen.getByRole('radiogroup');
+  await expect.element(group).toHaveAccessibleName('7 playlists');
+  const heading = screen.getByRole('heading', { name: '7 playlists' }).element();
+
+  await search.fill('Foyer');
+  await expect.element(search).toHaveFocus();
+  await expect.element(group).toHaveAccessibleName('1 of 7 playlists');
+  await expect.element(heading).toMatchTextContent('1 of 7 playlists');
+  await expect.element(heading).toHaveAttribute('aria-live', 'polite');
+
+  await search.fill('Missing');
+  await expect.element(search).toHaveFocus();
+  await expect.element(heading).toMatchTextContent('0 of 7 playlists');
+  await expect.element(heading).toHaveAttribute('aria-live', 'polite');
+});
+
 it.each(['button', 'row'])('focuses Finish after assigning from the %s', async (from) => {
   patchDisplay.mockResolvedValue(ASSIGNED);
   const screen = await openContentStep();

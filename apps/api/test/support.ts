@@ -41,6 +41,7 @@ import {
   type LayoutZoneInput,
   type MediaJobResult,
   type PlaylistItemInput,
+  type PushContent,
   type Role,
   type ScheduleDto,
   type ScheduleEventInput,
@@ -1653,10 +1654,11 @@ export function push(
   operator: Operator,
   displayIds: readonly string[],
   key: string = randomUUID(),
+  contents?: readonly PushContent[],
 ): Promise<Response> {
   return operator.fetch('/api/push', {
     method: 'POST',
-    json: { displayIds },
+    json: { displayIds, contents },
     headers: { 'idempotency-key': key },
   });
 }

@@ -1,9 +1,4 @@
-import type {
-  DisplayDto,
-  LayoutDto,
-  PlaylistSummaryDto,
-  ScheduleSummaryDto,
-} from '@tinnox/contracts';
+import type { DisplayDto } from '@tinnox/contracts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   guidanceText,
@@ -16,13 +11,14 @@ import {
   CONTENT_KIND_LABEL,
   CONTENT_REPLACED_NOTE,
   contentHref,
-  LAYOUT_PLAYER_NOTE,
+  PLAYER_NOTE,
   type ContentKind,
   type ContentRef,
 } from '../../../lib/assignedContent.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { pushRowFor } from '../../../lib/screenDetail.ts';
 import { isParkedPlanRow, presentPushRow, pushIssueText } from '../../../lib/screenStatusPush.ts';
+import { whatToShowNote, whatToShowTitle } from '../../../lib/screensList.ts';
 import type { WriteErrorWords } from '../../../lib/writeFailure.ts';
 import { useCan, useReadOnlyOrganisation } from '../../../session/AuthenticatedSession.tsx';
 import {
@@ -72,7 +68,7 @@ export interface ContentCardProps {
 }
 
 /** What a picker says of an assignment that did not go through; the screen is read again. */
-function assignWords(kind: 'playlist' | 'schedule' | 'layout'): WriteErrorWords {
+function assignWords(kind: ContentKind): WriteErrorWords {
   return {
     refused: `The ${kind} was not assigned`,
     unconfirmed: 'The assignment could not be confirmed',
@@ -91,11 +87,14 @@ const REMOVE_WORDS: WriteErrorWords = {
 /**
  * What is assigned to the screen (decision P2-05: assign, then push) and where the screen
  * stands between what is assigned and what it was last given. A screen has at most one of a
- * playlist, a schedule or a layout: assigning one takes the place of the others. Changing it
- * needs `screen.assign`; without it the card shows what is assigned and links to it.
+ * playlist, a schedule or a layout: assigning one takes the place of the others. A picker's main
+ * button assigns and pushes in one press for a role that may push, with "Assign only" beside it
+ * (CMS-268). Changing it needs `screen.assign`; without it the card shows what is assigned and
+ * links to it.
  */
 export function ContentCard({ display, assigned, onReloadAssigned, form }: ContentCardProps) {
   const canAssign = useCan('screen.assign');
+  const canPush = useCan('push.publish');
   const readOnlyOrganisation = useReadOnlyOrganisation();
   const contentNote = guidanceText(SCREEN_CONTENT_NOTE, canAssign, readOnlyOrganisation);
   /** The picker that is open. */
@@ -106,7 +105,6 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
    */
   const [sending, setSending] = useState<{ readonly hadContent: boolean } | null>(null);
   const busy = form.pending;
-  const playlist = display.assignedPlaylist;
   const schedule = display.assignedSchedule;
   const layout = display.assignedLayout;
   const content = assignedContent(display);
@@ -155,41 +153,19 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
     }
   }
 
-  /** Sends `chosen`: assigned in place of what the screen has, or null to remove it. */
-  const send = (chosen: ContentRef | null) => {
-    if (!form.edit(chosen) || !form.submit()) return;
+  /**
+   * Sends `chosen`: assigned in place of what the screen has, or null to remove it. With `push`
+   * the push dialog sends it on; what the screen has already is only pushed.
+   */
+  const send = (chosen: ContentRef | null, push: boolean) => {
+    if (!form.edit(chosen) || !form.submit({ push })) return;
     setSending({ hadContent: hasContent });
-  };
-
-  const assignPlaylist = (chosen: PlaylistSummaryDto | null) => {
-    if (chosen === null || chosen.id === playlist?.id) {
-      closePicker();
-      return;
-    }
-    // A playlist id alone also clears a schedule or a layout (the display patch contract).
-    send({ kind: 'playlist', id: chosen.id, name: chosen.name });
-  };
-
-  const assignSchedule = (chosen: ScheduleSummaryDto) => {
-    if (chosen.id === schedule?.id) {
-      closePicker();
-      return;
-    }
-    send({ kind: 'schedule', id: chosen.id, name: chosen.name });
-  };
-
-  const assignLayout = (chosen: LayoutDto) => {
-    if (chosen.id === layout?.id) {
-      closePicker();
-      return;
-    }
-    send({ kind: 'layout', id: chosen.id, name: chosen.name });
   };
 
   // Removing clears the assignment only: the screen keeps what it was last given.
   const removeContent = () => {
     if (!form.discard()) return;
-    send(null);
+    send(null, false);
   };
 
   const openPicker = (kind: ContentKind) => {
@@ -202,6 +178,39 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
     if (!form.discard()) return;
     focusActions.current = false;
     setPicking(null);
+  };
+  /** What the three pickers share. `note` ends the description. */
+  const picker = (kind: ContentKind, note: string | null) => {
+    const currentId = content?.kind === kind ? content.id : null;
+    const noted = (lead: string) => (note === null ? lead : `${lead} ${note}`);
+    return {
+      open: picking === kind,
+      onClose: closePicker,
+      title: canPush ? whatToShowTitle([display]) : 'Assign content',
+      // The title has the name when it asks what the screen should show.
+      description: noted(
+        `${canPush ? '' : `Choose the ${kind} for ${display.name}. `}Nothing changes on the screen until you push.`,
+      ),
+      confirmLabel: `Assign ${kind}`,
+      push: canPush
+        ? {
+            label: 'Push to this screen',
+            description: noted(whatToShowNote(kind, 1)),
+            onConfirm: ({ id, name }: Omit<ContentRef, 'kind'>) => {
+              send({ kind, id, name }, true);
+            },
+          }
+        : undefined,
+      currentId,
+      busy,
+      failure: form.failure,
+      failureWords: assignWords(kind),
+      onConfirm: (chosen: Omit<ContentRef, 'kind'> | null) => {
+        if (chosen === null || chosen.id === currentId) closePicker();
+        else send({ kind, id: chosen.id, name: chosen.name }, false);
+      },
+      testId: `screen-detail-${kind}-picker`,
+    };
   };
   // A picker shows the failure of its own save; a failed removal is shown on the card.
   const removeFailure = picking === null ? form.failure : null;
@@ -358,48 +367,13 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
       </div>
 
       <PlaylistPickerDialog
-        open={picking === 'playlist'}
-        onClose={closePicker}
-        title="Assign content"
-        description={`Choose the playlist for ${display.name}. Nothing changes on the screen until you push.${
-          anyHasOtherContent([display], 'playlist') ? ` ${CONTENT_REPLACED_NOTE.playlist}` : ''
-        }`}
-        confirmLabel="Assign playlist"
-        currentId={playlist?.id ?? null}
-        busy={busy}
-        failure={form.failure}
-        failureWords={assignWords('playlist')}
-        onConfirm={assignPlaylist}
-        testId="screen-detail-playlist-picker"
+        {...picker(
+          'playlist',
+          anyHasOtherContent([display], 'playlist') ? CONTENT_REPLACED_NOTE.playlist : null,
+        )}
       />
-
-      <SchedulePickerDialog
-        open={picking === 'schedule'}
-        onClose={closePicker}
-        title="Assign content"
-        description={`Choose the schedule for ${display.name}. Nothing changes on the screen until you push. Screens need player 0.4.0 or later to play a schedule's events.`}
-        confirmLabel="Assign schedule"
-        currentId={schedule?.id ?? null}
-        busy={busy}
-        failure={form.failure}
-        failureWords={assignWords('schedule')}
-        onConfirm={assignSchedule}
-        testId="screen-detail-schedule-picker"
-      />
-
-      <LayoutPickerDialog
-        open={picking === 'layout'}
-        onClose={closePicker}
-        title="Assign content"
-        description={`Choose the layout for ${display.name}. Nothing changes on the screen until you push. ${LAYOUT_PLAYER_NOTE}`}
-        confirmLabel="Assign layout"
-        currentId={layout?.id ?? null}
-        busy={busy}
-        failure={form.failure}
-        failureWords={assignWords('layout')}
-        onConfirm={assignLayout}
-        testId="screen-detail-layout-picker"
-      />
+      <SchedulePickerDialog {...picker('schedule', PLAYER_NOTE.schedule)} />
+      <LayoutPickerDialog {...picker('layout', PLAYER_NOTE.layout)} />
     </Card>
   );
 }

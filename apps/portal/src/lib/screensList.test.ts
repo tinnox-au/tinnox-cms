@@ -42,6 +42,8 @@ import {
   showsPushMarker,
   statusFilterOf,
   toggleStatusFilter,
+  whatToShowNote,
+  whatToShowTitle,
   UNKNOWN_SITE_LABEL,
   WHOLE_CANVAS,
 } from './screensList.ts';
@@ -674,6 +676,10 @@ describe('assigning content', () => {
     expect(screensToAssign([a, b, c, d], PLAYLIST.id).map((x) => x.id)).toEqual([ID(3), ID(4)]);
     expect(screensToAssign([a, c], null).map((x) => x.id)).toEqual([ID(1)]);
     expect(screensToAssign([c], null)).toEqual([]);
+    // Its last assignment got no answer: it may have something else than it says.
+    const ofUnread = (id: string | null) => screensToAssign([a, b, c], id, new Set([a, c]));
+    expect(ofUnread(PLAYLIST.id).map((x) => x.id)).toEqual([ID(1), ID(3)]);
+    expect(ofUnread(null).map((x) => x.id)).toContain(ID(3));
   });
 
   it('counts a screen with a schedule for any playlist, its default playlist included', () => {
@@ -731,6 +737,13 @@ describe('assigning content', () => {
     );
     expect(assignedDoneText(null, 0)).toBe('No screen was changed.');
     expect(screensLabel(4)).toBe('4 screens');
+  });
+
+  it('asks what the screens should show, and says what a push changes', () => {
+    expect(whatToShowTitle([a])).toBe('What should “Screen 1” show?');
+    expect(whatToShowTitle([a, b, c])).toBe('What should these 3 screens show?');
+    expect(whatToShowNote('layout', 1)).toMatch(/^The screen gets the layout you choose/);
+    expect(whatToShowNote('playlist', 3)).toMatch(/^Each screen gets the playlist you choose/);
   });
 });
 

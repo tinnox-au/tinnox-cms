@@ -13,12 +13,13 @@ import {
   SearchField,
   SkeletonGroup,
 } from '../../ui/index.ts';
+import { PickerButtons, type PickerPush } from './PickerButtons.tsx';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
-import { PICKER_WORDS } from './pickerWords.ts';
+import { ASSIGN_ONLY, ASSIGNED_NOW, PICKER_WORDS } from './pickerWords.ts';
 
 /** The props a thin picker (schedules, layouts) passes on unchanged. */
 export interface LibraryPickerProps<T> {
@@ -34,6 +35,11 @@ export interface LibraryPickerProps<T> {
   readonly description?: ReactNode;
   /** Say what happens: "Assign schedule". */
   readonly confirmLabel?: string;
+  /**
+   * Given, the main button pushes what is chosen too, and `onConfirm` is "Assign only" beside it,
+   * held for `currentId`.
+   */
+  readonly push?: PickerPush<T> | undefined;
   /** The item that is chosen when the dialog opens, for example the one assigned now. */
   readonly currentId?: string | null;
   /** The caller is saving: the dialog cannot be dismissed and the button shows it. */
@@ -74,6 +80,7 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
   title,
   description,
   confirmLabel,
+  push,
   currentId = null,
   busy = false,
   failure = null,
@@ -103,11 +110,12 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
 
   const items = state.status === 'ready' ? state.data : [];
   const shown = items.filter((item) => matchesSearch(searchTexts(item), query));
-  const chosen = choice === null ? undefined : items.find((item) => item.id === choice);
+  // Only a row in view counts: one that the search hides must not be sent by the main button.
+  const chosen = shown.find((item) => item.id === choice);
 
   const confirm = () => {
     if (chosen === undefined || busy) return;
-    onConfirm(chosen);
+    (push?.onConfirm ?? onConfirm)(chosen);
   };
 
   const count = (n: number) => countLabel(n, noun.singular, noun.plural);
@@ -118,7 +126,7 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
       open={open}
       onClose={onClose}
       title={title}
-      description={description}
+      description={push?.description ?? description}
       size="md"
       busy={busy}
       footerStart={
@@ -133,15 +141,22 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
           <Button onClick={onClose} aria-disabled={busy || undefined}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
+          <PickerButtons
+            label={push?.label ?? confirmLabel}
+            onConfirm={confirm}
+            held={chosen === undefined}
+            alternative={
+              push && {
+                label: ASSIGN_ONLY,
+                heldReason: chosen?.id === currentId ? ASSIGNED_NOW : null,
+                onConfirm: () => {
+                  if (chosen !== undefined) onConfirm(chosen);
+                },
+              }
+            }
             busy={busy}
-            aria-disabled={chosen === undefined || undefined}
-            onClick={confirm}
-            data-testid={`${testId}-confirm`}
-          >
-            {confirmLabel}
-          </Button>
+            testId={testId}
+          />
         </>
       }
     >

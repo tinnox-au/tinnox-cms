@@ -474,7 +474,7 @@ Expected:
 
 - [ ] The player **keeps playing the video**: the live content is a snapshot of the last push.
 - [ ] The screen page's **Push state** now reads **Changes waiting**. (Like every editor page, the screen page has no header **Push to screens** button; it has **Push to this screen**.) Open **Dashboard**: the header badge reads **1**. Go back to the screen page.
-- [ ] Press **Push to this screen**, push. Within a minute the player's round no longer includes the video; the switch happens at an item boundary, never mid-item, and there is no blank moment.
+- [ ] Press **Push to this screen**: it pushes at once and the window says "Pushed to 1 screen". Within a minute the player's round no longer includes the video; the switch happens at an item boundary, never mid-item, and there is no blank moment.
 - [ ] Overview: *Desired*, *Downloaded* and *Active* match again; the Screens list shows **In sync**.
 
 ### T9.5 The playlist editor's Push card
@@ -482,7 +482,8 @@ Expected:
 Open **Playlists → Main loop**.
 
 - [ ] The **Push** card lists `Reception TV` with "Last pushed …" and says 1 screen has this playlist assigned and all are up to date.
-- [ ] Change a duration and do **not** save: **Push now** is held, with the tooltip that the draft must be saved first. Discard the change.
+- [ ] Change a duration and do **not** save: **Push this playlist** is held, with the tooltip that the draft must be saved first. Discard the change.
+- [ ] Press **Push this playlist**: the picker asks "Which screens should show “Main loop”?" and `Reception TV` reads "Already up to date" and cannot be ticked. Close it, change a duration, save, and open it again: `Reception TV` is first, ticked, and reads "Has this playlist, changes waiting". Press **Push to 1 screen**: the push window opens, sends without a second press and says "Pushed to 1 screen". Put the duration back, save and push again.
 
 ---
 
@@ -583,19 +584,19 @@ Read the current site time (player diagnostics, *Local time there*). Call the ne
 
 1. In Event 1 choose **Playlist** `Lunch specials`, tick today only, Start `M`, End `M + 3 minutes`.
 2. **Save**.
-3. Open **Screens → Reception TV**, open the **Change** menu in the Content card, choose **Choose a schedule…**, pick `Weekday schedule`, **Assign schedule**.
-4. Push to this screen.
+3. Open **Screens → Reception TV**, open the **Change** menu in the Content card, choose **Choose a schedule…**, pick `Weekday schedule`, **Push to this screen**: one press assigns and pushes it.
 
 Expected:
 
 - [ ] Toast "Schedule saved" with the detail "Nothing changes on a screen until you push."
-- [ ] The schedule picker's description says screens need player 0.4.0 or later to play a schedule's events. Toast "Weekday schedule assigned".
+- [ ] The schedule picker's description says screens need player 0.4.0 or later to play a schedule's events. The push window opens by itself and says "Pushed to 1 screen".
 - [ ] The Content card now shows caption Schedule, `Weekday schedule`, "Default playlist: Main loop" and an **Open schedule** link. The preview caption says this is the default playlist of the schedule and events may show other playlists.
 - [ ] Before M: the player keeps playing `Main loop` (default). Player diagnostics *Schedule picks* reads "default playlist".
 - [ ] At M (within a minute, at the next item boundary): the player switches to `Lunch specials` (the Welcome text app, then the portrait image). *Schedule picks* reads "playlist 1 of 2" or similar.
 - [ ] At M + 3: the player returns to `Main loop`.
 - [ ] Overview tab: *Active item* carries the note "With a schedule, items are counted across all of its playlists, default playlist first."
 - [ ] The Screens list's Content column reads "Schedule: Weekday schedule". The push dialog row shows a calendar icon and "Schedule: Weekday schedule".
+- [ ] In **Schedules**, the row menu of `Weekday schedule` has **Push this schedule**, and so has the schedule's page under **Details**. Change the schedule's name and do not save: the button turns grey and the note says "Save the draft first. Only the saved schedule can be pushed." Put the name back, change the end of Event 1 to M + 4, save, and press the button: `Reception TV` starts ticked. Press **Push to 1 screen**: the push dialog sends by itself and says "Pushed to 1 screen".
 
 ### T11.4 Delete guards with a schedule
 
@@ -607,7 +608,7 @@ Expected:
 
 **Screens** list, row menu of `Reception TV` → **Assign content**.
 
-- [ ] The dialog says "A screen that has a schedule or a layout gets this playlist instead." and offers no **No playlist** option (content is removed on the screen's page instead). Cancel.
+- [ ] The dialog asks "What should “Reception TV” show?", says "A screen that has a schedule or a layout gets this playlist instead." and offers no **No playlist** option (content is removed on the screen's page instead). Cancel.
 
 Leave the schedule assigned for now; section 12 replaces it.
 
@@ -655,7 +656,7 @@ Open **Layouts**.
 
 ### T12.3 Assign and push the layout
 
-Open **Screens → Reception TV**, **Change → Choose a layout…**, pick `Lobby with ticker`, **Assign layout**, then push.
+Open **Screens → Reception TV**, **Change → Choose a layout…**, pick `Lobby with ticker`, **Assign only**, then press **Push to this screen** beside the More menu.
 
 Expected:
 
@@ -664,8 +665,8 @@ Expected:
 - [ ] After the push the player shows **two zones**: `Main loop` playing in the top 70 % and the **ticker scrolling** in a band along the bottom 30 %. The ticker text is sized to the band. No blank moment at the switch.
 - [ ] Overview tab: *Active item* carries the note "With a layout, this is the item in the main zone; other zones are not reported."
 - [ ] The Screens list reads "Layout: Lobby with ticker"; the push dialog row says "Layout: Lobby with ticker".
-- [ ] In **Layouts**, the row menu of `Lobby with ticker` has **Assign to screens**, and so has the layout's page under **Details**. In its picker `Reception TV` reads "Already has this layout" and cannot be ticked. Tick another screen and press **Assign to 1 screen**: the toast reads "Layout assigned to …" and **Details** names the screen with **Changes waiting**.
-- [ ] Change the layout's name and do not save: **Push now** turns grey and the note says "Save the draft first. Only the saved layout can be pushed." Put the name back and press **Push now**: the push dialog lists only the screens with this layout. Then give the other screen its former content back.
+- [ ] In **Layouts**, the row menu of `Lobby with ticker` has **Push this layout**, and so has the layout's page under **Details**. In its picker `Reception TV` reads "Already up to date" and cannot be ticked. Tick another screen and press **Assign only**: the toast reads "Layout assigned to …" and **Details** names the screen with **Changes waiting**.
+- [ ] Change the layout's name and do not save: **Push this layout** turns grey and the note says "Save the draft first. Only the saved layout can be pushed." Put the name back and press **Push this layout**: the other screen starts ticked. Press **Push to 1 screen**: the push dialog lists only that screen, sends by itself and says "Pushed to 1 screen". Then give the other screen its former content back and push it.
 
 ### T12.4 Change the layout, push again
 
@@ -713,7 +714,7 @@ Assign the layout `Lobby with ticker` to `Reception TV` again and push, so that 
 
 ### T13.1 A blocked screen
 
-1. On `Tiny strip`, assign the playlist `Empty playlist` (Content card → **Assign playlist**).
+1. On `Tiny strip`, assign the playlist `Empty playlist` (Content card → **Assign playlist**). Its row says "No items · Cannot be pushed until it has items", and the picker offers **Assign playlist** instead of **Push to this screen**.
 2. Open **Screens** and press **Push to screens** in the header (the screen page has no header push button).
 
 Expected:
@@ -728,15 +729,15 @@ Expected:
 
 ### T13.3 Bulk assign from the list
 
-1. **Screens** list: tick both screens, in the selection bar press **Assign content**, choose `Lunch specials`, **Assign to 2 screens**.
+1. **Screens** list: tick both screens, in the selection bar press **Assign content**, choose `Lunch specials`, **Assign only**.
 2. Open **Push to screens**.
 
 Expected:
 
-- [ ] The dialog says every chosen screen gets this playlist, and (because `Reception TV` has a layout) "A screen that has a schedule or a layout gets this playlist instead." Toast "Lunch specials assigned to 2 screens".
+- [ ] The dialog asks "What should these 2 screens show?", its main button is **Push to 2 screens**, and (because `Reception TV` has a layout) "A screen that has a schedule or a layout gets this playlist instead." Toast "Lunch specials assigned to 2 screens".
 - [ ] Both screens are in **Changes waiting** and ticked; **Select all** is offered. `Tiny strip` has no player, so pushing to it is allowed (a push hands content to the screen; the player collects it when paired). Press **Push to 2 screens**: "Pushed to 2 screens".
 - [ ] The player switches to `Lunch specials` (full frame, no band). `Reception TV` reads In sync; `Tiny strip` reads **Waiting for player** or **Not paired** in the status column and **Up to date** in push state.
-- [ ] Put `Reception TV` back on the layout `Lobby with ticker` (Content card → Change → Choose a layout…) and push, so the player shows the two zones again.
+- [ ] Put `Reception TV` back on the layout `Lobby with ticker` (Content card → Change → Choose a layout… → **Push to this screen**), so the player shows the two zones again.
 
 ---
 

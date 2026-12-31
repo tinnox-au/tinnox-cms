@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { api } from '../../api/index.ts';
 import { usePoll } from '../../hooks/usePoll.ts';
+import type { AskedContent } from '../../lib/pushDialog.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { PushDialog } from './PushDialog.tsx';
 
@@ -26,6 +27,18 @@ export interface PushRequest {
    * Left out, every listed screen with changes waiting is ticked.
    */
   readonly preselect?: readonly string[];
+  /**
+   * Push `preselect` at once: the person has already chosen the screens for this content, or this
+   * content for the screen, and pressed "Push to ...". It is sent when the plan this opening
+   * reads arrives, to those that still have it, and reported here as every push is. Not after
+   * that read failed: the button is then pressed here.
+   */
+  readonly send?: AskedContent;
+  /**
+   * What `preselect` were chosen for, when the push button is still to be pressed here: one that
+   * was given something else meanwhile is listed with it and starts unticked.
+   */
+  readonly content?: AskedContent;
   /** The earlier name of `preselect`; used when `preselect` is left out. */
   readonly displayIds?: readonly string[];
 }
@@ -176,6 +189,8 @@ export function PushProvider({ children }: { readonly children: ReactNode }) {
         onClose={close}
         only={opening.request.only}
         preselect={opening.request.preselect ?? opening.request.displayIds}
+        send={opening.request.send}
+        content={opening.request.content}
         plan={fresh ? planState.data : null}
         planLoadedAt={planState.loadedAt}
         planError={failed ? planState.error : null}

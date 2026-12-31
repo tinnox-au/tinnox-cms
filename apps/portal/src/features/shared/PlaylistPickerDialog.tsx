@@ -4,6 +4,7 @@ import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { countLabel, matchesSearch } from '../../lib/listView.ts';
 import { playlistSummaryLabel } from '../../lib/mediaName.ts';
+import { EMPTY_PLAYLIST_META } from '../../lib/screenWizard.ts';
 import type { SaveFailure, WriteErrorWords } from '../../lib/writeFailure.ts';
 import { CircleDashed, ListVideo, SearchX } from '../../ui/icons.ts';
 import {
@@ -18,13 +19,14 @@ import {
   SkeletonGroup,
   type ReturnFocus,
 } from '../../ui/index.ts';
+import { PickerButtons, type PickerPush } from './PickerButtons.tsx';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { PlaylistMosaic } from './PlaylistMosaic.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
-import { PICKER_WORDS } from './pickerWords.ts';
+import { ASSIGN_ONLY, ASSIGNED_NOW, EMPTY_PLAYLIST_NOTE, PICKER_WORDS } from './pickerWords.ts';
 
 export interface PlaylistPickerDialogProps {
   readonly open: boolean;
@@ -44,10 +46,17 @@ export interface PlaylistPickerDialogProps {
   /** Default "Choose playlist". Say what happens: "Assign playlist", "Add to playlist". */
   readonly confirmLabel?: string;
   /**
-   * The playlist that is chosen when the dialog opens, for example the one assigned now.
-   * With `allowNone`, null starts on "No playlist".
+   * Given, the main button pushes what is chosen too, and `onConfirm` is "Assign only" beside it,
+   * held for `currentId`. "No playlist" and a playlist without items cannot be pushed:
+   * `onConfirm` is then the one button, under `confirmLabel`.
    */
-  readonly currentId?: string | null;
+  readonly push?: PickerPush<PlaylistSummaryDto> | undefined;
+  /**
+   * The playlist that is chosen when the dialog opens, for example the one assigned now.
+   * With `allowNone`, null starts on "No playlist"; left out, or while it is not known, nothing is
+   * chosen.
+   */
+  readonly currentId?: string | null | undefined;
   /** Offers "No playlist" as the first choice. Default false. */
   readonly allowNone?: boolean;
   /** The second line of "No playlist": what choosing it means here. */
@@ -89,7 +98,8 @@ export function PlaylistPickerDialog({
   title = 'Choose a playlist',
   description,
   confirmLabel = 'Choose playlist',
-  currentId = null,
+  push,
+  currentId,
   allowNone = false,
   noneHint,
   busy: busyGiven = false,
@@ -102,13 +112,14 @@ export function PlaylistPickerDialog({
   const busy = busyGiven || savesPending(drafts);
   const groupName = useId();
   const { state, reload } = useLoadWhileOpen(open, loadPlaylists);
-  const [choice, setChoice] = useState<Choice>(currentId ?? (allowNone ? null : undefined));
+  const start: Choice = allowNone ? currentId : (currentId ?? undefined);
+  const [choice, setChoice] = useState(start);
   const [query, setQuery] = useState('');
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setChoice(currentId ?? (allowNone ? null : undefined));
+      setChoice(start);
       setQuery('');
     }
   }
@@ -120,19 +131,23 @@ export function PlaylistPickerDialog({
   const shown = playlists.filter((playlist) =>
     matchesSearch([playlist.name, playlist.description], query),
   );
-  const chosen = typeof choice === 'string' ? playlists.find((p) => p.id === choice) : undefined;
+  const searching = query.trim() !== '';
+  // Only a row in view counts: one that the search hides must not be sent by the main button.
+  const chosen = typeof choice === 'string' ? shown.find((p) => p.id === choice) : undefined;
   const canConfirm =
     state.status === 'ready' &&
     (chosen !== undefined
       ? (disabledReason?.(chosen) ?? null) === null
-      : choice === null && allowNone);
+      : choice === null && allowNone && !searching);
 
+  // Undefined for a choice that cannot be pushed.
+  const pushes = choice === null || chosen?.itemCount === 0 ? undefined : push;
   const confirm = () => {
     if (!canConfirm || busy) return;
-    onConfirm(chosen ?? null);
+    if (pushes !== undefined && chosen !== undefined) pushes.onConfirm(chosen);
+    else onConfirm(chosen ?? null);
   };
 
-  const searching = query.trim() !== '';
   return (
     <Dialog
       testId={testId}
@@ -140,7 +155,17 @@ export function PlaylistPickerDialog({
       onClose={onClose}
       returnFocus={returnFocus}
       title={title}
-      description={description}
+      description={
+        pushes?.description ??
+        // The row has it too, on one line that a phone cuts.
+        (push !== undefined && chosen?.itemCount === 0 ? (
+          <>
+            {description} {EMPTY_PLAYLIST_NOTE}
+          </>
+        ) : (
+          description
+        ))
+      }
       size="md"
       busy={busy}
       drafts={drafts}
@@ -158,15 +183,22 @@ export function PlaylistPickerDialog({
           <Button onClick={onClose} aria-disabled={busy || undefined}>
             Cancel
           </Button>
-          <Button
-            variant="primary"
+          <PickerButtons
+            label={pushes?.label ?? confirmLabel}
+            onConfirm={confirm}
+            held={!canConfirm}
+            alternative={
+              pushes && {
+                label: ASSIGN_ONLY,
+                heldReason: canConfirm && choice === currentId ? ASSIGNED_NOW : null,
+                onConfirm: () => {
+                  onConfirm(chosen ?? null);
+                },
+              }
+            }
             busy={busy}
-            aria-disabled={!canConfirm || undefined}
-            onClick={confirm}
-            data-testid={`${testId}-confirm`}
-          >
-            {confirmLabel}
-          </Button>
+            testId={testId}
+          />
         </>
       }
     >
@@ -264,7 +296,11 @@ export function PlaylistPickerDialog({
                       />
                     }
                     title={playlist.name}
-                    meta={playlistSummaryLabel(playlist)}
+                    meta={
+                      push !== undefined && playlist.itemCount === 0
+                        ? EMPTY_PLAYLIST_META
+                        : playlistSummaryLabel(playlist)
+                    }
                     testId={`${testId}-option`}
                     onChange={() => {
                       setChoice(playlist.id);

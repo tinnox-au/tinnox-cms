@@ -497,11 +497,18 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     }
   });
 
-  /** A push answered 200 with each screen's result. */
+  const PUSHED = [0, 1].map((index) => `${DISPLAY.slice(0, -1)}${String(index)}`);
+  const CONTENTS = PUSHED.map((displayId) => ({
+    displayId,
+    kind: 'playlist' as const,
+    id: DISPLAY,
+  }));
+
+  /** A push of `PUSHED` answered 200 with each screen's result. */
   const pushAnswer = (...issues: (string | null)[]) =>
     json(200, {
       results: issues.map((code, index) => ({
-        displayId: `${DISPLAY.slice(0, -1)}${String(index)}`,
+        displayId: PUSHED[index],
         outcome: code === null ? 'published' : 'rejected',
         publicationId: code === null ? '66666666-6666-4666-8666-666666666666' : null,
         issues: code === null ? [] : [{ path: 'playlist', message: 'Not this time.', code }],
@@ -512,7 +519,7 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     const { client, onLicenceRefused } = await signedIn(() =>
       pushAnswer('licence_required', 'licence_required'),
     );
-    const answer = await createEndpoints(client).push([DISPLAY], 'attempt-1');
+    const answer = await createEndpoints(client).push(PUSHED, 'push-attempt-0001', CONTENTS);
     expect(answer.results.map((result) => result.outcome)).toEqual(['rejected', 'rejected']);
     expect(onLicenceRefused).toHaveBeenCalledTimes(1);
     expect(onLicenceRefused).toHaveBeenCalledWith('licence_required');
@@ -520,17 +527,17 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
 
   it('reloads it once for a push to a parked screen, by its code, and for licence_required first', async () => {
     const parked = await signedIn(() => pushAnswer('screen_parked', null));
-    await createEndpoints(parked.client).push([DISPLAY], 'attempt-3');
+    await createEndpoints(parked.client).push(PUSHED, 'push-attempt-0003', CONTENTS);
     expect(parked.onLicenceRefused).toHaveBeenCalledTimes(1);
     expect(parked.onLicenceRefused).toHaveBeenCalledWith('screen_parked');
     const both = await signedIn(() => pushAnswer('screen_parked', 'licence_required'));
-    await createEndpoints(both.client).push([DISPLAY], 'attempt-4');
+    await createEndpoints(both.client).push(PUSHED, 'push-attempt-0004', CONTENTS);
     expect(both.onLicenceRefused).toHaveBeenCalledWith('licence_required');
   });
 
   it('does not reload it for a push whose screens were rejected for their content, or pushed', async () => {
     const { client, onLicenceRefused } = await signedIn(() => pushAnswer('playlist_empty', null));
-    await createEndpoints(client).push([DISPLAY], 'attempt-2');
+    await createEndpoints(client).push(PUSHED, 'push-attempt-0002', CONTENTS);
     expect(onLicenceRefused).not.toHaveBeenCalled();
   });
 

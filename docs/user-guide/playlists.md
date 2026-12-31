@@ -48,20 +48,30 @@ Keep the new order and times for the next push.
 1. Check **Playlist name** and **Sequence**. Keep at least one item in the list.
 2. Select **Save draft**. Wait for **Saved** before you leave the page. Screens keep playing the version they last received.
 
-## Assign a playlist to screens
+## Push a playlist to screens
 
-Choose which screens will use this playlist directly. This replaces any playlist, layout or schedule assigned to those screens. If you want to keep a layout or schedule, [push the changes](#push-saved-changes) without assigning the playlist again.
+Choose one screen or several, and send the playlist to them in one go. This replaces any playlist, layout or schedule assigned to those screens. If a screen shows the playlist through a layout or schedule you want to keep, [push the changes](#push-saved-changes) instead.
 
-1. In the saved playlist, find **Push** and select **Assign to screens**.
-2. Read each screen’s name and current assignment. Tick only the screens you want to change. To tick a group at once, select its tag, then **All 5 screens found** (your number may differ). Screens you ticked earlier stay ticked and are listed under **Outside this search**.
-3. Check the number on the button. Select **Assign to 1 screen** for one screen or **Assign to 2 screens** for two.
-4. Check the names listed under **Push**. Follow the steps below to send the playlist.
+1. In the saved playlist, find **Push** and select **Push this playlist**. You can also open the three-dot menu beside the playlist in **Playlists** and choose **Push this playlist** there.
+2. Read each screen’s name and current assignment. Tick the screens you want. Screens that already have this playlist and are waiting for its latest changes are ticked for you. To tick a group at once, select its tag, then **All 5 screens found** (your number may differ). Screens you ticked earlier stay ticked and are listed under **Outside this search**.
+3. Check the number on the button. Select **Push to 1 screen** for one screen or **Push to 2 screens** for two. The playlist is sent straight away.
+4. Read the result and select **Done**. In **Screens**, [check the latest report](screens.md#check-what-the-player-reported).
+
+If a screen has something else assigned when the push reaches it, that screen is left out and the result says so.
+
+If a screen could not be assigned, nothing is sent. You’ll see its name and the reason instead of **Done**. The other screens you chose have the playlist now and keep playing what they have. Put the reason right, then select **Push this playlist** again. In **Playlists**, the result also has **Try again** and **Push now** when they can help. If it says that your role or licence no longer allows this, ask an **Owner**.
+
+Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push. The button is grey when every screen you ticked has this playlist already.
 
 ## Push saved changes
 
-Send the saved version to the players you choose.
+Send the saved version to screens that already use it.
 
-1. For a playlist assigned directly, select **Push now** in the playlist. If a [layout](layouts.md#put-the-layout-on-screens) uses it, select **Push now** in the layout. If a [schedule](schedules.md) uses it, select **Push to screens** on **Dashboard**.
+For a playlist assigned directly, select **Push this playlist** in the playlist. If a [layout](layouts.md#put-the-layout-on-screens) uses it, select **Push this layout** in the layout. If a [schedule](schedules.md#send-the-schedule-to-screens) uses it, select **Push this schedule** in the schedule. The screens with changes waiting are ticked for you. Untick any you want to leave alone, then select **Push to 1 screen** or the button with your number of screens. Read the result and select **Done**.
+
+To send everything that is waiting:
+
+1. On **Dashboard**, select **Push to screens**.
 2. Under **Changes waiting**, check every tick. Other screens may already be ticked. Untick any you want to leave alone. In a long list, use **Search screens** to find the ones you want, then untick the screens under **Outside this search**. If there are several, **Select all** there unticks them together.
 3. Check the selected count. Select **Push to 1 screen** for one screen. For two, the button says **Push to 2 screens**.
 4. Read the result and select **Done**. In **Screens**, [check the latest report](screens.md#check-what-the-player-reported).

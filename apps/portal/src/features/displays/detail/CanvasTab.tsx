@@ -55,6 +55,7 @@ const RECT_FIELDS: readonly (readonly [PixelField, string])[] = [
   ['rectWidth', 'Content width (px)'],
   ['rectHeight', 'Content height (px)'],
 ];
+const RECT_PROBLEMS = [...RECT_FIELDS.map(([field]) => field), 'contentRect'] as const;
 
 /** The control an entry of the error summary moves focus to. Name and site are not on this tab. */
 const FOCUS_TARGET: Partial<Record<DisplayFormField, DisplayFormField>> = {
@@ -85,6 +86,7 @@ export interface CanvasTabProps {
 export function CanvasTab({ display, form }: CanvasTabProps) {
   const { limits } = useSession();
   const { values, rotation } = form.draft;
+  const ledWall = isLedWallLayout(values);
   const { dirty, locked, readOnly } = form;
   const saving = form.pending;
   const [errors, setErrors] = useState<DisplayFormErrors>({});
@@ -93,11 +95,27 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
 
   // While a save runs the form takes no changes (`form.edit` refuses): its answer replaces the
   // draft, so anything changed meanwhile would be lost without a word.
-  const change = (next: DisplayFormValues) => {
-    form.edit({ values: next, rotation });
+  const change = (next: DisplayFormValues, ...clear: readonly DisplayFormField[]) => {
+    if (!form.edit({ values: next, rotation })) return;
+    setErrors((previous) => {
+      const next = { ...previous };
+      for (const field of clear) delete next[field];
+      return next;
+    });
   };
-  const set = <K extends keyof DisplayFormValues>(key: K, value: DisplayFormValues[K]) => {
-    change({ ...values, [key]: value });
+  const set = <K extends keyof DisplayFormValues>(
+    key: K,
+    value: DisplayFormValues[K],
+    ...clear: readonly DisplayFormField[]
+  ) => {
+    change({ ...values, [key]: value }, ...clear);
+  };
+
+  // In the LED wall set-up the rectangle follows the canvas size.
+  const setSize = (size: Partial<Pick<DisplayFormValues, 'width' | 'height'>>) => {
+    const sides = (['width', 'height'] as const).filter((side) => side in size);
+    const rect: readonly DisplayFormField[] = ledWall ? RECT_PROBLEMS : ['contentRect'];
+    change(withCanvasSize(values, size), ...sides, ...rect);
   };
 
   const bind = (field: DisplayFormField) => (element: HTMLElement | null) => {
@@ -128,7 +146,6 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
 
   const items = canvasErrorItems(errors);
   const shape = previewShape(values);
-  const ledWall = isLedWallLayout(values);
   const canvasHint = `The output frame in pixels, between ${limits.minCanvasSidePx} and ${limits.maxCanvasSidePx} px per side.`;
 
   const pixelInput = (field: PixelField, label: string) => (
@@ -145,11 +162,10 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
           readOnly={locked}
           data-testid={`screen-detail-canvas-${field}`}
           onChange={(event) => {
-            // In the LED wall set-up the rectangle follows the canvas size.
             if (field === 'width' || field === 'height') {
-              change(withCanvasSize(values, { [field]: event.target.value }));
+              setSize({ [field]: event.target.value });
             } else {
-              set(field, event.target.value);
+              set(field, event.target.value, field, 'contentRect');
             }
           }}
         />
@@ -229,9 +245,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
                     aria-pressed={current}
                     aria-disabled={locked || undefined}
                     onClick={() => {
-                      change(
-                        withCanvasSize(values, { width: preset.width, height: preset.height }),
-                      );
+                      setSize({ width: preset.width, height: preset.height });
                     }}
                   >
                     {preset.label}
@@ -246,7 +260,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
                 aria-disabled={locked || undefined}
                 data-testid={`screen-detail-canvas-preset-${LED_WALL_PRESET.id}`}
                 onClick={() => {
-                  change(withLedWallLayout(values));
+                  change(withLedWallLayout(values), 'width', 'height', ...RECT_PROBLEMS);
                 }}
               >
                 {LED_WALL_PRESET.label}
@@ -263,7 +277,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
             hint={guidanceText(CANVAS_RECT_HINT, !readOnly)}
             data-testid="screen-detail-canvas-use-rect"
             onChange={(checked) => {
-              set('useContentRect', checked);
+              set('useContentRect', checked, ...RECT_PROBLEMS);
             }}
           />
           {values.useContentRect && (
@@ -290,7 +304,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
               data-testid="screen-detail-canvas-fit"
               onChange={(event) => {
                 const fit = FIT_MODES.find((mode) => mode === event.target.value);
-                if (fit !== undefined) set('defaultFit', fit);
+                if (fit !== undefined) set('defaultFit', fit, 'defaultFit');
               }}
             >
               {FIT_MODES.map((mode) => (

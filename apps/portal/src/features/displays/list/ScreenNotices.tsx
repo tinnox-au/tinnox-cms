@@ -60,6 +60,10 @@ export interface AssignFailure {
   /** How many screens were changed, and how many were to be. */
   readonly doneCount: number;
   readonly total: number;
+  /** A push was asked for too: it did not follow. */
+  readonly push: boolean;
+  /** An answer was lost, in this run or the one it tried again: a screen may have changed. */
+  readonly unsure: boolean;
 }
 
 export interface AssignFailureNoticeProps {
@@ -79,12 +83,15 @@ export function AssignFailureNotice({
   onRetry,
   onDismiss,
 }: AssignFailureNoticeProps) {
-  const { playlist, failed, doneCount, total } = failure;
-  const done = assignedDoneText(playlist?.name ?? null, doneCount);
+  const { playlist, failed, doneCount, total, push, unsure } = failure;
+  const says = [
+    // Never "No screen was changed" while one may have been.
+    unsure && doneCount === 0 ? null : assignedDoneText(playlist?.name ?? null, doneCount),
+    push ? 'Nothing was pushed.' : null,
+  ].filter((sentence) => sentence !== null);
   // A screen whose answer was lost may have changed: never "not updated" for it (SCR-11).
   const words = bulkWords(bulkFailureTitle(failed.length, total, 'screen', 'updated'), 'screens');
   const lost = failed.find(({ error }) => isWriteUnconfirmed(error));
-  const unsure = lost !== undefined;
   return (
     <div data-testid="screens-assign-failures">
       <Banner
@@ -107,7 +114,7 @@ export function AssignFailureNotice({
           )
         }
       >
-        <p>{done}</p>
+        {says.length > 0 && <p>{says.join(' ')}</p>}
         <ul className="tx-screens-failures">
           {failed.map(({ item, error }) => {
             const described = describe(error);

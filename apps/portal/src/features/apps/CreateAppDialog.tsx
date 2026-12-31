@@ -1,5 +1,5 @@
 import { ABSOLUTE, type AppCreate, type AppType } from '@tinnox/contracts';
-import { useId, type FormEvent } from 'react';
+import { useId, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -67,6 +67,7 @@ export function CreateAppDialog({ open, onClose, onReread }: CreateAppDialogProp
   const navigate = useNavigate();
   const toast = useToast();
   const formId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
   const types = offeredAppTypes(useSession().features.directory);
   const subject = useOpening(open);
   const form = useDraftSave({
@@ -97,6 +98,9 @@ export function CreateAppDialog({ open, onClose, onReread }: CreateAppDialogProp
     const invalid = nameProblem(name);
     if (invalid !== null) {
       form.edit({ ...draft, problem: invalid });
+      window.requestAnimationFrame(() => {
+        nameRef.current?.focus();
+      });
       return;
     }
     form.edit({ ...draft, problem: undefined });
@@ -171,6 +175,7 @@ export function CreateAppDialog({ open, onClose, onReread }: CreateAppDialogProp
           {(control) => (
             <TextInput
               {...control}
+              ref={nameRef}
               value={name}
               width="full"
               maxLength={ABSOLUTE.maxNameLength}

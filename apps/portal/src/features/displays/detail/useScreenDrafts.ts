@@ -12,6 +12,7 @@ import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/use
 import { assignedContent, assignmentPatch, type ContentRef } from '../../../lib/assignedContent.ts';
 import { displayFormFromDto, type DisplayFormValues } from '../../../lib/displayForm.ts';
 import { patchOf, sendChanges } from '../../../lib/patchOf.ts';
+import { PUSH_NOT_ALLOWED } from '../../../lib/pushDialog.ts';
 import {
   alertsDirty,
   sameTagIds,
@@ -34,7 +35,7 @@ import {
 import { soundProvenFrom, soundReport, soundSavedText } from '../../../lib/screenSound.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
 import { tagDeltaBetween } from '../../../lib/tagColours.ts';
-import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 
@@ -50,11 +51,16 @@ export type DetailsForm = DraftSave<ScreenDetailsValues, ScreenDetailsFields>;
 /** The Canvas tab as typed, sent as the fields its checks built. */
 export type CanvasForm = DraftSave<CanvasDraft, CanvasFields>;
 
+/** What a press on the content card asks for: `push` once the screen has it, or assign only. */
+export interface ContentRequest {
+  readonly push: boolean;
+}
+
 /**
  * The content card: what is to be assigned, a playlist, a schedule or a layout, or null for
  * "Remove content". It is set and sent in one press, from a picker or the Change menu.
  */
-export type ContentForm = DraftSave<ContentRef | null>;
+export type ContentForm = DraftSave<ContentRef | null, ContentRequest>;
 
 /** The Pairing tab: the code as typed, sent as the normalised code. */
 export type PairingForm = DraftSave<string, string>;
@@ -187,6 +193,7 @@ export function useScreenDrafts({
 }: ScreenDraftsOptions): ScreenDrafts {
   const toast = useToast();
   const push = usePush();
+  const mayPush = useCan('push.publish');
   const refreshSession = useRefreshSession();
   const name = display.name;
 
@@ -318,12 +325,19 @@ export function useScreenDrafts({
     draftOf: assignedContent,
     isDirty: contentDiffers,
     guard: 'pending',
-    save: ({ base, draft }: Submitted<DisplayDto, ContentRef | null, void>) =>
+    save: ({ base, draft }: Submitted<DisplayDto, ContentRef | null, ContentRequest>) =>
       sendChanges(assignmentPatch(base, draft), (patch) => api.patchDisplay(base.id, patch), base),
     // What is waiting to be pushed changes with the assignment, also when the page was left.
     onSavedAnywhere: push.refresh,
-    onSaved: (saved, { draft }) => {
+    onSaved: (saved, { base, draft, value }) => {
       onChanged(saved);
+      if (draft !== null && value.push) {
+        if (mayPush) push.openDialog({ only: [saved.id], preselect: [saved.id], send: draft });
+        else toast.info(`${draft.name} assigned`, { detail: PUSH_NOT_ALLOWED });
+        // What the page shows was not sent to be assigned; someone else may have changed it since.
+        if (saved === base) onReread();
+        return;
+      }
       toast.success(draft === null ? 'Content removed' : `${draft.name} assigned`, {
         detail: assignedDetail(draft?.name ?? null, 1),
       });

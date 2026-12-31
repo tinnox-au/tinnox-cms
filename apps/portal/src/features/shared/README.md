@@ -356,7 +356,8 @@ interface PlaylistPickerDialogProps {
   title?: string; // default "Choose a playlist"
   description?: ReactNode;
   confirmLabel?: string; // default "Choose playlist"; say what happens: "Assign playlist"
-  currentId?: string | null; // chosen when the dialog opens; with allowNone, null starts on "No playlist"
+  push?: { label; description; onConfirm }; // the main button pushes too; `onConfirm` above is then "Assign only" beside it
+  currentId?: string | null; // chosen when the dialog opens; with allowNone, null starts on "No playlist", and left out (not known) nothing is chosen
   allowNone?: boolean; // offers "No playlist" first; default false
   noneHint?: string; // second line of "No playlist"
   drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result: busy while its save is pending, and a reload asks first
@@ -408,9 +409,11 @@ const assign = useDraftSave({
 />;
 ```
 
-Loads `api.listPlaylists()` afresh each time it opens. A search field (name and description) over a radio list; each row shows the mosaic, the name and "3 items · 0:45". Focus starts in the search field; Tab reaches the list, arrows move the choice, Enter confirms. The current choice is scrolled into view. States: skeleton rows, load error with "Try again", "No playlists yet" with a link to Playlists, "No playlist matches" with "Clear search". The footer shows the count ("4 of 34 playlists" while searching).
+Loads `api.listPlaylists()` afresh each time it opens. A search field (name and description) over a radio list; each row shows the mosaic, the name and "3 items · 0:45". Focus starts in the search field; Tab reaches the list, arrows move the choice, Enter confirms. The current choice is scrolled into view. States: skeleton rows, load error with "Try again", "No playlists yet" with a link to Playlists, "No playlist matches" with "Clear search". The footer shows the count ("4 of 34 playlists" while searching). Only a row in view can be confirmed: while the search hides the chosen one, the buttons are held and Enter does nothing. The schedule and layout pickers do the same.
 
-Test ids: `shared-playlist-picker`, `-search`, `-none`, `-option` (each playlist radio; its `value` is the playlist id), `-confirm`.
+With `push` (CMS-268, for a role that holds `push.publish`) the main button is `push.label` ("Push to this screen", "Push to 3 screens") and `push.description` is shown in place of `description`, and "Assign only" beside it calls `onConfirm`, held for `currentId`: the screens have that already. "No playlist" and a playlist without items cannot be pushed, so for those `confirmLabel` is the one button, `description` is shown, and the empty one's row says "Cannot be pushed until it has items". The caller assigns first, then opens the push dialog with `send` (`features/push/README.md`), also for `currentId`: its latest changes may be waiting. A screen's page and the screens list do so, and read their screens again when a chosen one was not sent to be assigned because it has the content already: someone else may have changed it since. The schedule and layout pickers take the same `push`. `PickerButtons.tsx` draws the buttons of all four pickers.
+
+Test ids: `shared-playlist-picker`, `-search`, `-none`, `-option` (each playlist radio; its `value` is the playlist id), `-alternative` ("Assign only"), `-confirm`.
 
 Since stage B slice 4 a screen has at most one of a playlist, a schedule or a layout. A non-null `assignedPlaylistId` also takes a schedule or a layout off the screen, so say so in `description` when a target has one: `CONTENT_REPLACED_NOTE.playlist` in `lib/assignedContent.ts` ("A screen that has a schedule or a layout gets this playlist instead."), with `anyHasOtherContent(displays, 'playlist')` to decide. `{ assignedPlaylistId: null }` alone leaves a schedule or a layout in place, so do not offer `allowNone` for such a screen (the screens list does not); the screen page removes content with its own "Remove content" item, which sends all three ids as null. `lib/assignedContent.ts` (`assignedContent`, `planRowContent`, `contentHref`, `CONTENT_KIND_LABEL`) is the one place that says what a screen or a push-plan row is about.
 
@@ -428,6 +431,7 @@ interface SchedulePickerDialogProps {
   title?: string; // default "Choose a schedule"
   description?: ReactNode;
   confirmLabel?: string; // default "Choose schedule"; say what happens: "Assign schedule"
+  push?: { label; description; onConfirm }; // as on PlaylistPickerDialog
   currentId?: string | null; // chosen when the dialog opens
   busy?: boolean; // the caller is saving: not dismissable, button shows it
   failure?: SaveFailure | null; // the caller's form.failure, shown in the dialog by WriteErrorNotice
@@ -457,7 +461,7 @@ interface SchedulePickerDialogProps {
 
 A clone of `PlaylistPickerDialog` without the mosaic and without "none": content is removed from a screen on the screen's page. Loads `api.listSchedules()` afresh each time it opens. A search field (name, description and the default playlist's name) over a radio list; each row shows a calendar icon, the name and "Default: Reception loop · 2 events" (`scheduleSummaryLabel` in `lib/schedules.ts`). Keyboard, states and footer as in `PlaylistPickerDialog`: "No schedules yet" links to Schedules, "No schedule matches" offers "Clear search". Assigning a schedule takes a playlist off the screen (the API clears the other side).
 
-Test ids: `shared-schedule-picker`, `-search`, `-option` (each schedule radio; its `value` is the schedule id), `-confirm`.
+Test ids: `shared-schedule-picker`, `-search`, `-option` (each schedule radio; its `value` is the schedule id), `-alternative` ("Assign only"), `-confirm`.
 
 ## ScreenPickerDialog
 
@@ -470,8 +474,11 @@ interface ScreenPickerDialogProps {
   title?: string; // default "Choose a screen" / "Choose screens"
   description?: ReactNode | ((chosen: readonly DisplayDto[]) => ReactNode); // a function gets the screens chosen now
   confirmLabel?: string | ((count: number) => string); // default "Choose screen" / "Choose 3 screens"
-  initialSelectedIds?: readonly string[]; // display ids ticked when the dialog opens
+  initialSelectedIds?: readonly string[] | ((displays) => readonly string[]); // ticked when the dialog opens, and listed first
+  ready?: boolean; // false while the caller still reads what the props above and below depend on; default true
   disabledReason?: (display: DisplayDto) => string | null;
+  rowNote?: (display: DisplayDto) => string | null; // the row's second line instead of what it has assigned
+  alternative?: { label; onConfirm; heldReason }; // a quieter button that does something else with the same choice
   drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result, as on PlaylistPickerDialog
   busy?: boolean;
   failure?: SaveFailure | null;
@@ -497,16 +504,17 @@ interface ScreenPickerDialogProps {
 />
 ```
 
-Loads `api.listDisplays()` and `api.listDisplayStatuses()` afresh each time it opens. Each row: the screen's name, "Assigned: Reception loop", "Assigned: schedule Weekdays" (a screen with a schedule), "Assigned: layout Lobby split" (a screen with a layout) or "Nothing assigned", and its `ScreenStatusPill` with the time of the last report. Search matches the name, the description and the assigned playlist, schedule or layout. `description` may be a function of the chosen screens, because the picker loads the screens itself and the caller cannot otherwise know what they hold: `AssignToScreens` and `AssignPicker` use it to add `CONTENT_REPLACED_NOTE` once a ticked screen has content of another kind. Under the search are the screen tags as filter chips (`TagFilter`), when there are any. With `multiple`: an "All screens" box (or "All 5 screens found" while a search or a tag is on, "All 3 screens found that can be ticked" when some of those found cannot) with the mixed state, and "2 of 33 screens chosen" in the footer. Every ticked screen is chosen, whatever the search hides, so the ticked ones it hides are listed under "Outside this search" (`OutsideSearch` in `PickRow.tsx`, `hiddenTicked` in `lib/selection.ts`; the emergency panel and the push dialog do the same), with one box for them all when there are several, and the footer adds ", 1 outside this search"; one unticked there stays in its place until the search or the tags change; Space toggles a row and Enter does not confirm. Single: Enter on a chosen radio confirms. If only the statuses cannot be read, the screens are still listed and a warning says so with the error code. Other states as in `PlaylistPickerDialog` ("No screens yet" links to Add screen).
+Loads `api.listDisplays()` and `api.listDisplayStatuses()` afresh each time it opens. Each row: the screen's name, "Assigned: Reception loop", "Assigned: schedule Weekdays" (a screen with a schedule), "Assigned: layout Lobby split" (a screen with a layout) or "Nothing assigned", with "Parked." before it for a parked screen, and its `ScreenStatusPill` with the time of the last report. Search matches the name, the description and the assigned playlist, schedule or layout. `description` may be a function of the chosen screens, because the picker loads the screens itself and the caller cannot otherwise know what they hold: `AssignPicker` uses it to add `CONTENT_REPLACED_NOTE` once a ticked screen has content of another kind. Under the search are the screen tags as filter chips (`TagFilter`), when there are any. With `multiple`: an "All screens" box (or "All 5 screens found" while a search or a tag is on, "All 3 screens found that can be ticked" when some of those found cannot) with the mixed state, and "2 of 33 screens chosen" in the footer. Every ticked screen is chosen, whatever the search hides, so the ticked ones it hides are listed under "Outside this search" (`OutsideSearch` in `PickRow.tsx`, `hiddenTicked` in `lib/selection.ts`; the emergency panel and the push dialog do the same), with one box for them all when there are several, and the footer adds ", 1 outside this search"; one unticked there stays in its place until the search or the tags change; Space toggles a row and Enter does not confirm. Single: Enter on a chosen radio confirms. If only the statuses cannot be read, the screens are still listed and a warning says so with the error code. A function as `initialSelectedIds` is for a caller that replaces what the screens have: it gets them as the picker read them, and when they are read again a tick on a screen that has something else by then goes. Other states as in `PlaylistPickerDialog` ("No screens yet" links to Add screen).
 
-Test ids: `shared-screen-picker`, `-search`, `-tags`, `-all`, `-outside-all`, `-option` (each row's input; its `value` is the display id), `-count`, `-confirm`.
+Test ids: `shared-screen-picker`, `-search`, `-tags`, `-all`, `-outside-all`, `-option` (each row's input; its `value` is the display id), `-count`, `-alternative`, `-confirm`.
 
-## AssignToScreens and AssignAndPush
+## AssignPicker, AssignToScreens and AssignAndPush
 
-"Assign to screens" of a playlist and of a layout. Import both by their file path, not through `index.ts`: they read `usePush`, whose dialog imports `index.ts`.
+"Push this playlist", "Push this schedule" and "Push this layout" (CMS-268): one button, one picker, one press. Import all by their file path, not through `index.ts`: they read `usePush`, whose dialog imports `index.ts`.
 
-- `<AssignToScreens kind item onClose onAssigned />` is the row menu's: the picker, then a dialog with the result per screen, "Try again" and "Push now". Used by the playlists list and the layouts list. Test ids `playlists-assign-…` and `layouts-assign-…`.
-- `useAssignToScreens(kind, id, onAssigned?)` (its own file) is an editor's, called above its `EditorPage` and given to its `drafts`. `<AssignAndPush>` draws the two buttons, the reason that holds the push and the screens that failed; `<AssignPicker>` is the picker, outside any `<form>` of the page. Used by the playlist editor's push card and the layout editor. `onAssigned` gets how many screens a run is known to have assigned; it is called for a lost answer too. `keepsRoom` keeps the room of the longest reason, for a page where nothing may move as one comes. While the push plan cannot be read the same place says so.
+- `<AssignPicker>` is the picker of both. "Push to 3 screens" asks to assign the chosen screens that lack the content and to push to all of them; "Assign only" asks for the first alone. It reads the push plan afresh: a screen that has the content and waits for its latest changes starts ticked, as does an organisation's only screen unless it has content of another kind, and one that a push would do nothing for says why ("Already up to date", or why it is blocked) and cannot be ticked. The plan and the list of screens are read apart, so one starts ticked only where both say the same. A screen that shows the content through a layout or a schedule is never ticked for the person: ticking it replaces that layout or schedule. Without `push.publish`, and for an empty playlist, it stays "Assign to screens". The push itself is the push dialog's, opened with `send` once every screen has the content; while one could not be assigned, nothing is pushed. What the buttons do is settled when the picker opens: with `push.publish` lost since, the screens are assigned and it says that nothing was pushed, and why.
+- `<AssignToScreens kind item onClose onAssigned />` is the row menu's: the picker, then the push dialog, or after "Assign only" or a failure a dialog with the result per chosen screen, those that had it already too, "Try again" and "Push now". A screen whose answer was lost stays "Not confirmed" until a retry assigns it. Used by the playlists, schedules and layouts lists. Test ids `playlists-assign-…`, `schedules-assign-…` and `layouts-assign-…`.
+- `useAssignToScreens(kind, id, onAssigned?)` (its own file) is an editor's, called above its `EditorPage` and given to its `drafts`. `<AssignAndPush>` draws the button, the reason that holds it and the screens that failed; `<AssignAndPushPicker>` is the picker, outside any `<form>` of the page. Used by the playlist editor's push card, the schedule editor and the layout editor. `onAssigned` gets how many screens a run is known to have assigned; it is called for a lost answer too. `keepsRoom` keeps the room of the longest reason, for a page where nothing may move as one comes. While the push plan cannot be read the same place says so.
 
 The words are in `lib/playlistsListActions.ts` and `lib/playlistEditor.ts`, by kind.
 

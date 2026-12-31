@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DisplayIdSchema, PublicationIdSchema, UtcTimestampSchema } from './ids.ts';
+import { DisplayIdSchema, PublicationIdSchema, UtcTimestampSchema, UuidSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { PublishRejectionCodeSchema } from './playlist.ts';
 import { DisplayRefSchema, LayoutRefSchema, PlaylistRefSchema, ScheduleRefSchema } from './refs.ts';
@@ -162,10 +162,25 @@ export const PushPlanResponseSchema = z
   });
 export type PushPlanResponse = z.infer<typeof PushPlanResponseSchema>;
 
+/** What a display was chosen for: the playlist, schedule or layout assigned to it, by its id. */
+export const PushContentSchema = z
+  .object({
+    displayId: DisplayIdSchema,
+    kind: z.enum(['playlist', 'schedule', 'layout']),
+    id: UuidSchema,
+  })
+  .strict();
+export type PushContent = z.infer<typeof PushContentSchema>;
+
 /**
  * `POST /api/push`; requires the `Idempotency-Key` header (`IdempotencyKeySchema`).
  * Every id must be a display of the caller's organisation; otherwise the API
  * answers 404 and pushes nothing.
+ *
+ * `contents` says what each display had when the person chose to push to it. A display that has
+ * something else by the time the API holds its row is answered `reassigned` and keeps its
+ * publication (CMS-268). Without it, whatever is assigned by then is pushed: a portal page that
+ * was loaded before this field existed sends none.
  */
 export const PushRequestSchema = z
   .object({
@@ -176,8 +191,20 @@ export const PushRequestSchema = z
       .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, {
         message: 'a display may be listed only once',
       }),
+    contents: z.array(PushContentSchema).max(ABSOLUTE.maxPushDisplays).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ displayIds, contents }) => {
+      if (contents === undefined) return true;
+      const named = new Set(contents.map((content) => content.displayId.toLowerCase()));
+      return (
+        contents.length === displayIds.length &&
+        displayIds.every((id) => named.has(id.toLowerCase()))
+      );
+    },
+    { path: ['contents'], message: 'contents must name every listed display once' },
+  );
 export type PushRequest = z.infer<typeof PushRequestSchema>;
 
 /**
@@ -189,8 +216,16 @@ export type PushRequest = z.infer<typeof PushRequestSchema>;
  *   (`licence_required`, then for every display with content, an up-to-date one too); the
  *   previous publication stays current
  * - skipped: nothing is assigned
+ * - reassigned: something else is assigned than the request's `contents` name; nothing is made of
+ *   it, and the previous publication stays current
  */
-export const PUSH_OUTCOMES = ['published', 'unchanged', 'rejected', 'skipped'] as const;
+export const PUSH_OUTCOMES = [
+  'published',
+  'unchanged',
+  'rejected',
+  'skipped',
+  'reassigned',
+] as const;
 export const PushOutcomeSchema = z.enum(PUSH_OUTCOMES);
 export type PushOutcome = z.infer<typeof PushOutcomeSchema>;
 
@@ -234,8 +269,8 @@ export type PushResult = z.infer<typeof PushResultSchema>;
  * A repeat with the same Idempotency-Key is answered per display: a display that got a
  * publication under the key is answered `published` with that same publication, and no
  * second one is made. A display that stored nothing under the key the first time
- * (`unchanged`, `skipped` or `rejected`, or not reached before a failure) is decided again
- * as it stands now, so it may be published by the repeat, for example once a blocked
+ * (`unchanged`, `skipped`, `rejected` or `reassigned`, or not reached before a failure) is
+ * decided again as it stands now, so it may be published by the repeat, for example once a blocked
  * playlist has been fixed. Repeat a key only for the same intent while its outcome is
  * unknown (stage-a.md, 7.2).
  */

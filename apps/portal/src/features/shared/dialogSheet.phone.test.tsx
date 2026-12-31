@@ -9,6 +9,8 @@
  * - The header: the description runs the sheet's whole width, under the title and the close
  *   button, so it ends on the line the fields end on, and stays as close under the title as on
  *   a centred dialog.
+ * - A phone, upright or on its side: the whole dialog scrolls, with the buttons at its bottom
+ *   edge, so a title of many lines cannot push them out.
  * - Focus on open on a touch screen: a picker keeps focus on the dialog, so the keyboard does
  *   not rise over its list, and so does the emergency form, whose Heading has it with a mouse
  *   (CMS-111); a form whose one field is the whole task still focuses the field.
@@ -20,10 +22,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { box, one } from '../../appFrame.test-support.tsx';
-import { scanNamed } from '../../dialogScans.test-support.tsx';
+import { api } from '../../api/index.ts';
+import { display, Host, scanNamed } from '../../dialogScans.test-support.tsx';
 import { setPageWidth } from '../../testFrame.test-support.ts';
 import { withTouch } from '../../touchScreen.test-support.ts';
 import '../../styles/index.css';
+import { AssignToScreens } from './AssignToScreens.tsx';
 
 // Every endpoint is a mock that a scan's `serve` gives an answer (see dialogs.a11y.test.tsx).
 vi.mock('../../api/index.ts', () => {
@@ -166,6 +170,58 @@ describe('a dialog as a phone sheet', () => {
       expect(box(description).right, `the description ends where the fields end ${at}`).toBe(
         box(field).right,
       );
+      await cleanup();
+    }
+  });
+
+  it('keeps the buttons and the list within reach on a phone, under a title of many lines', async () => {
+    const scan = scanNamed('screen picker dialog, to push a playlist');
+    // Eight lines at 320 px, and too wide to share one.
+    const item = { id: scan.name, name: Array.from({ length: 15 }, () => 'W'.repeat(7)).join(' ') };
+    const noop = () => undefined;
+    // Ticked, it adds the sentence about what the layout replaces.
+    const scheduled = display(1, {
+      assignedSchedule: { id: 's', name: 'Weekdays', defaultPlaylist: { id: 'p', name: 'Loop' } },
+    });
+    for (const [width, height] of [
+      [320, 568],
+      [568, 320],
+      [568, 481],
+      [560, 600],
+      [560, 601],
+      [560, 180],
+      [320, 720],
+      [360, 844],
+    ] as const) {
+      await setPageWidth(width, height);
+      scan.serve?.();
+      vi.mocked(api.listDisplays).mockResolvedValue([scheduled, display(2), display(3)]);
+      const screen = await render(
+        <Host>
+          <AssignToScreens kind="layout" item={item} onClose={noop} onAssigned={noop} />
+        </Host>,
+      );
+      await screen.getByRole('checkbox', { name: 'All screens' }).click();
+      const at = `at ${String(width)} by ${String(height)} px`;
+      const reached = (element: Element) => {
+        const { left, top, width: wide, height: tall } = box(element);
+        return element.contains(document.elementFromPoint(left + wide / 2, top + tall / 2));
+      };
+      const push = screen.getByRole('button', { name: /^Push to/ }).element();
+      const dialog = one('dialog[open]');
+      expect(
+        getComputedStyle(dialog).overflowY === 'auto' || dialog.scrollHeight <= dialog.clientHeight,
+        `nothing is cut off ${at}`,
+      ).toBe(true);
+      // Lower than this the buttons scroll with the rest: they would cover the list.
+      const inSight = height >= 320;
+      expect(reached(push), `the push button ${at}`).toBe(inSight);
+      const last = screen.getByRole('checkbox').last().element();
+      last.scrollIntoView({ block: 'nearest' });
+      expect(reached(last), `the last screen ${at}`).toBe(true);
+      expect(reached(push), `the push button after scrolling ${at}`).toBe(inSight);
+      push.scrollIntoView({ block: 'nearest' });
+      expect(reached(push), `the push button, scrolled to ${at}`).toBe(true);
       await cleanup();
     }
   });

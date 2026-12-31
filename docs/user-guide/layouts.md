@@ -42,14 +42,19 @@ Select **Per cent** to see the same edges as percentages. The layout keeps these
 
 ## Put the layout on screens
 
-Choose which screens will use this layout. It replaces any playlist, layout or schedule assigned to those screens. Nothing changes on a screen until you push.
+Choose one screen or several, and send the layout to them in one go. It replaces any playlist, layout or schedule assigned to those screens.
 
-1. In the saved layout, find **Details** and select **Assign to screens**. You can also open the three-dot menu beside the layout in **Layouts** and choose **Assign to screens** there.
-2. Read each screen’s name and current assignment. Tick only the screens you want to change.
-3. Check the number on the button. Select **Assign to 1 screen** for one screen or **Assign to 2 screens** for two. If a screen could not be assigned, its name appears with the reason.
-4. Check the names beside **Screens** under **Details**. Select **Push now**. If the button is grey, read the note under it. You may need to select **Save** first.
-5. Check the ticked names. Select **Push to 1 screen** or the button with your number of screens, then **Done**.
-6. Check all the zones on the screens themselves.
+1. In the saved layout, find **Details** and select **Push this layout**. If the button is grey, read the note under it. You may need to select **Save** first. You can also open the three-dot menu beside the layout in **Layouts** and choose **Push this layout** there.
+2. Read each screen’s name and current assignment. Tick the screens you want. Screens that already have this layout and are waiting for its latest changes are ticked for you.
+3. Check the number on the button. Select **Push to 1 screen** for one screen or **Push to 2 screens** for two. The layout is sent straight away.
+4. Read the result and select **Done**.
+5. Check all the zones on the screens themselves.
+
+If a screen has something else assigned when the push reaches it, that screen is left out and the result says so.
+
+If a screen could not be assigned, nothing is sent. You’ll see its name and the reason instead of **Done**. The other screens you chose have the layout now and keep playing what they have. Put the reason right, then select **Push this layout** again. In **Layouts**, the result also has **Try again** and **Push now** when they can help. If it says that your role or licence no longer allows this, ask an **Owner**.
+
+Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push. The button is grey when every screen you ticked has this layout already.
 
 ## Choose a layout on a screen’s page
 
@@ -57,8 +62,9 @@ Use this way when you’re already looking at one screen.
 
 1. Open **Screens** and select the screen name. Find **Content**.
 2. If something is assigned, select **Change**, then **Choose a layout…**. If you see **Nothing assigned**, select **Assign layout**.
-3. Choose the layout and select **Assign layout**. Check the name under **Content**.
-4. Check **Assigned content preview**. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. A zone too small for its name shows its number or only its outline. It’s a mock-up, so check the screen itself after the push too.
-5. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
+3. Choose the layout and select **Push to this screen**. It’s sent straight away. Read the result and select **Done**.
+4. Check **Assigned content preview**. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. A zone too small for its name shows its number or only its outline. It’s a mock-up, so check the screen itself too.
+
+Want to see the preview before anything is sent? Select **Assign only** in step 3. When you’re happy with it, select **Push to this screen** under the preview.
 
 [Contents](README.md) · [Next page — Schedules](schedules.md)

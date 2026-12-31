@@ -107,11 +107,14 @@ describe('anyHasOtherContent', () => {
     expect(anyHasOtherContent([NOTHING, withLayout], 'layout')).toBe(false);
     expect(anyHasOtherContent([NOTHING, withPlaylist], 'layout')).toBe(true);
     expect(anyHasOtherContent([withSchedule, NOTHING], 'layout')).toBe(true);
+    expect(anyHasOtherContent([withSchedule, NOTHING], 'schedule')).toBe(false);
+    expect(anyHasOtherContent([withSchedule, withLayout], 'schedule')).toBe(true);
   });
 
   it('says what assigning does to them', () => {
     expect(CONTENT_REPLACED_NOTE).toEqual({
       playlist: 'A screen that has a schedule or a layout gets this playlist instead.',
+      schedule: 'A screen that has a playlist or a layout gets this schedule instead.',
       layout: 'A screen that has a playlist or a schedule gets this layout instead.',
     });
   });
@@ -138,6 +141,11 @@ describe('assignmentPatch (EAX-07, D24)', () => {
     expect(
       playlistAssignmentPatch({ ...NOTHING, assignedPlaylist: PLAYLIST }, PLAYLIST.id),
     ).toBeNull();
+  });
+
+  it('sends it whatever it is while what the screen has is not known', () => {
+    expect(playlistAssignmentPatch(null, PLAYLIST.id)).toEqual({ assignedPlaylistId: PLAYLIST.id });
+    expect(playlistAssignmentPatch(null, null)).toEqual({ assignedPlaylistId: null });
   });
 
   it('"Remove content" clears the kind the screen has, whichever it is', () => {

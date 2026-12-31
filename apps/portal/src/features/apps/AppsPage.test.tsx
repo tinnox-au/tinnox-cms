@@ -12,11 +12,12 @@ import { sessionFor, WithSession } from '../../session/session.test-support.tsx'
 import { ToastProvider } from '../../ui/index.ts';
 import { AppsPage } from './AppsPage.tsx';
 
-const { listApps, deleteApp } = vi.hoisted(() => ({
+const { listApps, createApp, deleteApp } = vi.hoisted(() => ({
   listApps: vi.fn<() => Promise<AppDto[]>>(),
+  createApp: vi.fn<() => Promise<AppDto>>(),
   deleteApp: vi.fn<(id: string) => Promise<void>>(),
 }));
-vi.mock('../../api/index.ts', () => ({ api: { listApps, deleteApp } }));
+vi.mock('../../api/index.ts', () => ({ api: { listApps, createApp, deleteApp } }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
   Page: ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
@@ -49,6 +50,20 @@ afterEach(() => {
 });
 
 describe('AppsPage', () => {
+  it('keeps Create app open and focuses an empty Name without creating an app', async () => {
+    const screen = await renderPage([ONE]);
+    await screen.getByTestId('apps-create').click();
+    const dialog = screen.getByRole('dialog', { name: 'Create app' });
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await name.fill('');
+    await dialog.getByRole('button', { name: 'Create app' }).click();
+    await expect.element(dialog).toBeVisible();
+    await expect.element(name).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(name).toHaveAccessibleDescription('Enter a name.');
+    await expect.element(name).toHaveFocus();
+    expect(createApp).not.toHaveBeenCalled();
+  });
+
   it('EAX-14: puts focus on the next app after a delete, else the previous one, else Create app', async () => {
     deleteApp.mockResolvedValue();
     const screen = await renderPage([ONE, TWO, THREE]);

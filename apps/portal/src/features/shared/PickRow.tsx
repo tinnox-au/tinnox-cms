@@ -18,7 +18,10 @@ export interface PickRowProps {
   readonly media?: ReactNode;
   /** The first line: what the row is. */
   readonly title: string;
-  /** The second line, plain text: it is cut short, so it must be readable in full as a `title`. */
+  /**
+   * The second line, plain text: it is cut short, so it must be readable in full as a `title`. A
+   * `disabledReason` in its place wraps: that row takes no focus, so nothing would show the rest.
+   */
   readonly meta?: string | null;
   /** Something at the far end, for example a status pill. */
   readonly end?: ReactNode;
@@ -35,14 +38,18 @@ function RowContent({
   disabled,
   disabledReason,
 }: Pick<PickRowProps, 'media' | 'title' | 'meta' | 'end' | 'disabled' | 'disabledReason'>) {
-  const second = disabled === true && disabledReason !== undefined ? disabledReason : meta;
+  const reason = disabled === true ? disabledReason : undefined;
   return (
     <span className="tx-shared-pickrow__content">
       {media !== undefined && <span className="tx-shared-pickrow__media">{media}</span>}
       <span className="tx-shared-pickrow__text">
         <Truncate className="tx-shared-pickrow__title">{title}</Truncate>
-        {second !== undefined && second !== null && second !== '' && (
-          <Truncate className="tx-shared-pickrow__meta">{second}</Truncate>
+        {reason !== undefined ? (
+          <span className="tx-shared-pickrow__meta tx-break">{reason}</span>
+        ) : (
+          meta !== undefined &&
+          meta !== null &&
+          meta !== '' && <Truncate className="tx-shared-pickrow__meta">{meta}</Truncate>
         )}
       </span>
       {end !== undefined && <span className="tx-shared-pickrow__end">{end}</span>}

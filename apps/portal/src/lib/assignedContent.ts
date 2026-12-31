@@ -8,9 +8,6 @@ import { patchOf, type ChangedFields } from './patchOf.ts';
 
 export type ContentKind = 'playlist' | 'schedule' | 'layout';
 
-/** What "Assign to screens" assigns, from a list or an editor; a schedule has no such action. */
-export type AssignableKind = Exclude<ContentKind, 'schedule'>;
-
 export interface ContentRef {
   readonly kind: ContentKind;
   readonly id: string;
@@ -38,6 +35,14 @@ export function assignedContent(
   return null;
 }
 
+/** Whether two are the same content, or both nothing. */
+export function sameContent(
+  a: Pick<ContentRef, 'kind' | 'id'> | null,
+  b: Pick<ContentRef, 'kind' | 'id'> | null,
+): boolean {
+  return a?.kind === b?.kind && a?.id === b?.id;
+}
+
 /**
  * What a push-plan row is about: its layout, else its schedule, else its playlist; null for
  * nothing assigned. A row of a layout or a schedule also carries a playlist (the main zone's
@@ -58,18 +63,22 @@ export function contentHref(kind: ContentKind, id: string): string {
 }
 
 /** The sentence an assign dialog adds when a screen it is about has content of another kind. */
-export const CONTENT_REPLACED_NOTE: Record<AssignableKind, string> = {
+export const CONTENT_REPLACED_NOTE: Record<ContentKind, string> = {
   playlist: 'A screen that has a schedule or a layout gets this playlist instead.',
+  schedule: 'A screen that has a playlist or a layout gets this schedule instead.',
   layout: 'A screen that has a playlist or a schedule gets this layout instead.',
 };
 
-/** What every dialog that assigns a layout says of the players. */
-export const LAYOUT_PLAYER_NOTE = 'Screens need player 0.5.0 or later to show a layout.';
+/** What every dialog that assigns a schedule or a layout says of the players. */
+export const PLAYER_NOTE: Record<Exclude<ContentKind, 'playlist'>, string> = {
+  schedule: "Screens need player 0.4.0 or later to play a schedule's events.",
+  layout: 'Screens need player 0.5.0 or later to show a layout.',
+};
 
 /** True when any of the screens has content of another kind: assigning `kind` replaces it. */
 export function anyHasOtherContent(
   displays: readonly Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>[],
-  kind: AssignableKind,
+  kind: ContentKind,
 ): boolean {
   return displays.some((display) => {
     const content = assignedContent(display);
@@ -92,16 +101,20 @@ const NOTHING_ASSIGNED: AssignmentFields = {
   assignedLayoutId: null,
 };
 
+/** What a screen has assigned when that is not known: no id, and not "nothing" either. */
+const UNKNOWN_ID = '';
+
 /**
  * The body that assigns the playlist `playlistId` to the screen, or null for none, or null when
  * the screen has that already. Null removes a playlist only: a schedule or a layout stays.
+ * `display` null: what the screen has is not known, so there is always a body.
  */
 export function playlistAssignmentPatch(
-  display: Assigned,
+  display: Assigned | null,
   playlistId: string | null,
 ): ChangedFields<Pick<AssignmentFields, 'assignedPlaylistId'>> | null {
   return patchOf(
-    { assignedPlaylistId: display.assignedPlaylist?.id ?? null },
+    { assignedPlaylistId: display === null ? UNKNOWN_ID : (display.assignedPlaylist?.id ?? null) },
     { assignedPlaylistId: playlistId },
   );
 }

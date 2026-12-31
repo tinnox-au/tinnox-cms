@@ -5,7 +5,7 @@ import { formatTimestamp } from '../../../lib/format.ts';
 import { pushSummary, rowsWithContent } from '../../../lib/playlistEditor.ts';
 import { Card, CardHeader, ErrorNotice, Skeleton, SkeletonGroup } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
-import { AssignAndPush, AssignPicker } from '../../shared/AssignAndPush.tsx';
+import { AssignAndPush, AssignAndPushPicker } from '../../shared/AssignAndPush.tsx';
 import { PushStatePill } from '../../shared/index.ts';
 import type { AssignForm } from '../../shared/useAssignToScreens.ts';
 import './playlistEditor.css';
@@ -14,20 +14,21 @@ export interface PushCardProps {
   /** The playlist as last saved: assigning and pushing act on it, not on the draft. */
   readonly playlist: PlaylistDto;
   readonly dirty: boolean;
-  /** "Assign to screens" and its save, kept by the page (`useAssignToScreens`). */
+  /** The choice of screens and its save, kept by the page (`useAssignToScreens`). */
   readonly assign: AssignForm;
 }
 
 /**
  * The screens that have this playlist assigned directly (not through a schedule or a layout),
  * with where each stands between what is assigned and what it was last given (`GET /api/push`,
- * read through `usePush`), then "Assign to screens" and "Push now" (`AssignAndPush`). Without
- * either, the card is the list alone.
+ * read through `usePush`), then "Push this playlist" (`AssignAndPush`). For a role without it,
+ * the card is the list alone.
  */
 export function PushCard({ playlist, dirty, assign }: PushCardProps) {
   const push = usePush();
   const rows = rowsWithContent(push.plan, { kind: 'playlist', id: playlist.id });
   const planKnown = push.plan !== null;
+  const item = { id: playlist.id, name: playlist.name, itemCount: playlist.items.length };
 
   return (
     <Card
@@ -110,16 +111,16 @@ export function PushCard({ playlist, dirty, assign }: PushCardProps) {
 
         <AssignAndPush
           kind="playlist"
-          id={playlist.id}
+          item={item}
           dirty={dirty}
           assign={assign}
           testId="playlist-editor"
         />
       </div>
 
-      <AssignPicker
+      <AssignAndPushPicker
         kind="playlist"
-        saved={playlist}
+        item={item}
         assign={assign}
         testId="playlist-editor-assign-picker"
       />

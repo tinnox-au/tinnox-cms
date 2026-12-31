@@ -9,6 +9,7 @@
 import {
   ABSOLUTE,
   isPushPending,
+  type PushContent,
   type PushIssue,
   type PushOutcome,
   type PushPlanRow,
@@ -22,6 +23,7 @@ import {
   presentPushState as presentSharedPushState,
 } from './screenStatusPush.ts';
 import { isApiRequestError, isOutcomeUnknown, isRoleRefusal } from '../api/client.ts';
+import { planRowContent, type ContentRef } from './assignedContent.ts';
 import { formatAge } from './format.ts';
 import { matchesSearch } from './listView.ts';
 
@@ -186,6 +188,142 @@ export function defaultSelection(
   return new Set(ids.filter((id) => wanted.has(idKey(id))));
 }
 
+/** What the screens of a push that was asked for outside the dialog were chosen for. */
+export type AskedContent = Pick<ContentRef, 'kind' | 'id'>;
+
+/** Said when a push that was asked for can no longer be made. */
+export const PUSH_NOT_ALLOWED =
+  'Nothing was pushed: your role or the organisation’s licence no longer allows it.';
+
+/** What a screen has assigned, as one value to compare; empty for nothing. */
+function contentKey(row: PushPlanRow): string {
+  const now = planRowContent(row);
+  return now === null ? '' : `${now.kind}:${idKey(now.id)}`;
+}
+
+/** The rows of a plan by lower-case display id. */
+type RowsById = ReadonlyMap<string, PushPlanRow>;
+
+/** The screen was given something else between two plans. */
+function givenElse(before: PushPlanRow | undefined, now: PushPlanRow | undefined): boolean {
+  return before !== undefined && now !== undefined && contentKey(before) !== contentKey(now);
+}
+
+/** The screens sent, by lower-case display id, with what is known of each (`sentAfter`). */
+type SentRows = ReadonlyMap<string, PushPlanRow | undefined>;
+
+/** What a row says of its screen's push, as one value to compare. */
+function stateKey({ state, lastPushedAt, issues }: PushPlanRow): string {
+  return JSON.stringify([state, lastPushedAt, issues]);
+}
+
+/**
+ * What a push of `before` was for is not what the plan shows `now`: the screen was given something
+ * else, or that push arrived, or ended, and the same content was changed or pushed again since.
+ */
+function overtaken(before: PushPlanRow | undefined, now: PushPlanRow | undefined): boolean {
+  if (before === undefined || now === undefined) return false;
+  if (givenElse(before, now)) return true;
+  // Read after the push (`sentAfter`): any difference is from later.
+  if (!isSelectable(before)) return stateKey(before) !== stateKey(now);
+  return now.state !== 'up_to_date' && now.lastPushedAt !== before.lastPushedAt;
+}
+
+/**
+ * `sent` once the plan shows `now`: without the screens `overtaken`. The others keep the row they
+ * were sent on until a plan shows them up to date or blocked, and that row from then on: the time
+ * of the push alone does not tell a change made after it was read.
+ */
+function sentAfter(sent: SentRows, now: RowsById): SentRows {
+  const next = new Map<string, PushPlanRow | undefined>();
+  for (const [id, before] of sent) {
+    const row = now.get(id);
+    if (overtaken(before, row)) continue;
+    next.set(id, row === undefined || isSelectable(row) ? before : row);
+  }
+  return next;
+}
+
+/** Such a push: the playlist, schedule or layout, and the screens chosen for it. */
+export interface AskedPush extends AskedContent {
+  readonly chosen: readonly string[];
+}
+
+function hasContent(row: PushPlanRow, asked: AskedContent): boolean {
+  const now = planRowContent(row);
+  return now?.kind === asked.kind && idKey(now.id) === idKey(asked.id);
+}
+
+/**
+ * The chosen screens the push may go to by itself: those that still have what they were chosen
+ * for. One that someone else gave other content meanwhile would publish that.
+ */
+export function askedIds(rows: readonly PushPlanRow[], asked: AskedPush): readonly string[] {
+  const wanted = idSet(asked.chosen);
+  return selectableIds(rows.filter((row) => hasContent(row, asked))).filter((id) =>
+    wanted.has(idKey(id)),
+  );
+}
+
+/**
+ * The chosen screens beside those `settled` that did not get what they were chosen for: blocked or
+ * parked, given something else meanwhile, or gone from the plan. One that is up to date needed none.
+ */
+function leftOut(
+  rows: readonly PushPlanRow[],
+  { chosen, ...asked }: AskedPush,
+  settled: readonly string[],
+): readonly string[] {
+  const upToDate = rows.filter((row) => hasContent(row, asked) && row.state === 'up_to_date');
+  const reached = idSet([...settled, ...upToDate.map((row) => row.display.id)]);
+  return chosen.filter((id) => !reached.has(idKey(id)));
+}
+
+/** Said of screens that were chosen and not sent; as they were then: they may be ready by now. */
+export function leftOutLine(count: number): string {
+  return `${was(count)} left out: ${count === 1 ? 'it was' : 'they were'} blocked, parked or no longer had what you pushed.`;
+}
+
+/**
+ * What a push of `ids` now reports as left out (`PushAttempt.held`), for the push that goes out by
+ * itself and for its retry: the screens above, but not one that was pushed before the retry, nor
+ * one that the person unticked. Any other push is of what the person ticked, and owes the rest no
+ * word: undefined.
+ */
+export function heldBy(
+  state: PushDialogState,
+  rows: readonly PushPlanRow[],
+  asked: AskedPush,
+  ids: readonly string[],
+  byItself: boolean,
+): readonly string[] | undefined {
+  if (!byItself && (state.lastAttempt?.held === undefined || !isRetryOf(state, ids)))
+    return undefined;
+  const pushed = [...state.results.values()]
+    .filter(({ outcome }) => outcome === 'published' || outcome === 'unchanged')
+    .map(({ displayId }) => displayId);
+  return leftOut(rows, asked, [...ids, ...pushed, ...state.unticked]);
+}
+
+/** What the dialog says when the push that was asked for has no screen to go to, else null. */
+export function nothingSentNotice(
+  rows: readonly PushPlanRow[],
+  asked: AskedPush,
+): PushIdleNotice | null {
+  if (askedIds(rows, asked).length > 0) return null;
+  const left = leftOut(rows, asked, []).length;
+  return left === 0
+    ? {
+        tone: 'ok',
+        title: 'Already up to date',
+        text:
+          asked.chosen.length === 1
+            ? 'The screen was already given the latest version.'
+            : 'The screens you chose were already given the latest version.',
+      }
+    : { tone: 'warn', title: 'Nothing was pushed', text: leftOutLine(left) };
+}
+
 /**
  * Drops ticks from screens that can no longer be pushed to (pushed meanwhile, blocked,
  * unassigned or deleted). Returns the same set when nothing had to go.
@@ -231,23 +369,38 @@ export function newPushKey(randomUUID: () => string): string {
  *   way through (409 `conflict`: screens pushed so far keep their new version, and a repeat
  *   with the same key carries on). The next attempt must send the same key.
  * - `refused`: the server clearly answered that it did nothing. The next attempt is a new
- *   intent with a new key.
+ *   intent with a new key. A 404 or 401 says so for one screen only, not for several.
  * - `role`: the member's role no longer allows pushing (403 `forbidden`). The role may have
  *   changed part of the way through: screens pushed before keep their new version. No retry.
  */
 export type PushFailureKind = 'unknown' | 'refused' | 'role';
 
-export function classifyPushFailure(error: unknown): PushFailureKind {
+export function classifyPushFailure(error: unknown, screens = 1): PushFailureKind {
   if (isOutcomeUnknown(error)) return 'unknown';
   if (isRoleRefusal(error)) return 'role';
-  if (isApiRequestError(error) && error.status === 409 && error.code === 'conflict') {
-    return 'unknown';
-  }
-  return 'refused';
+  if (!isApiRequestError(error)) return 'refused';
+  if (error.status === 409 && error.code === 'conflict') return 'unknown';
+  // A screen deleted, or a session ended, part of the way through (SCR-33 in
+  // docs/security/controls.json): those before it may have been pushed.
+  return screens > 1 && (error.status === 404 || error.status === 401) ? 'unknown' : 'refused';
+}
+
+/** How the request that ended `attempt` failed. */
+export function attemptFailure(attempt: PushAttempt): PushFailureKind {
+  return classifyPushFailure(attempt.failure, attempt.requestedIds.length - attempt.results.length);
 }
 
 /** The largest number of screens one request may carry; a larger push is sent in batches. */
 export const PUSH_BATCH_SIZE = ABSOLUTE.maxPushDisplays;
+
+/** What each of the screens has in the plan the person sees (`PushRequest.contents`). */
+export function contentsOf(rows: RowsById, ids: readonly string[]): readonly PushContent[] {
+  return ids.flatMap((displayId) => {
+    const row = rows.get(idKey(displayId));
+    const content = row === undefined ? null : planRowContent(row);
+    return content === null ? [] : [{ displayId, kind: content.kind, id: content.id }];
+  });
+}
 
 /** Splits the ids into batches of at most `size`, keeping their order. */
 export function batchIds(
@@ -296,6 +449,10 @@ export interface PushAttempt {
   readonly failure: unknown;
   /** The Idempotency-Key the attempt sent (`keyForPush`). Left out, the state's key. */
   readonly key?: string;
+  /** The screens that were asked for and not sent; undefined for a person's own push (`heldBy`). */
+  readonly held?: readonly string[] | undefined;
+  /** The plan it was sent on (`PushDialogState.rows`). */
+  readonly rows?: RowsById;
 }
 
 export interface PushDialogState {
@@ -304,8 +461,17 @@ export interface PushDialogState {
   /** True once the default selection was made for this opening; later plans only prune it. */
   readonly seeded: boolean;
   readonly selected: ReadonlySet<string>;
+  /** The screens the person unticked and did not tick again; not those a plan unticked. */
+  readonly unticked: ReadonlySet<string>;
   /** The latest answer per screen in this opening, by lower-case display id. */
   readonly results: ReadonlyMap<string, PushResult>;
+  /** The latest plan, to compare the next one with. */
+  readonly rows: RowsById;
+  /**
+   * The screens sent in this opening, without those `overtaken` since: their answer, and the key
+   * of their push, were for something else than what the plan shows now.
+   */
+  readonly sent: SentRows;
   /** The last finished attempt, for the summary. Null before the first. */
   readonly lastAttempt: PushAttempt | null;
   /**
@@ -321,7 +487,10 @@ export function openDialogState(key: string): PushDialogState {
     key,
     seeded: false,
     selected: new Set(),
+    unticked: new Set(),
     results: new Map(),
+    rows: new Map(),
+    sent: new Map(),
     lastAttempt: null,
     retry: false,
   };
@@ -329,26 +498,37 @@ export function openDialogState(key: string): PushDialogState {
 
 /**
  * Applies a push plan that has just arrived. The first plan of an opening sets the default
- * selection; a later one only removes ticks from screens that can no longer be pushed to,
- * so a refresh never ticks a screen the operator did not tick.
+ * selection; a later one only removes ticks, so a refresh never ticks a screen the operator did
+ * not tick: from screens that can no longer be pushed to, and from those given something else
+ * since the plan before. An answer that was `overtaken` goes too (`sent`).
  */
 export function withPlan(
   state: PushDialogState,
   rows: readonly PushPlanRow[],
   preselect?: readonly string[],
 ): PushDialogState {
+  const now = new Map(rows.map((row) => [idKey(row.display.id), row]));
   if (!state.seeded) {
-    return { ...state, seeded: true, selected: defaultSelection(rows, preselect) };
+    return { ...state, seeded: true, rows: now, selected: defaultSelection(rows, preselect) };
   }
-  const selected = pruneToSelectable(state.selected, rows);
-  return selected === state.selected ? state : { ...state, selected };
+  return {
+    ...state,
+    rows: now,
+    selected: pruneToSelectable(
+      state.selected,
+      rows.filter((row) => !givenElse(state.rows.get(idKey(row.display.id)), row)),
+    ),
+    sent: sentAfter(state.sent, now),
+  };
 }
 
+/** The person's ticks. */
 export function withSelection(
   state: PushDialogState,
   selected: ReadonlySet<string>,
 ): PushDialogState {
-  return { ...state, selected };
+  const before = [...state.unticked, ...state.selected];
+  return { ...state, selected, unticked: new Set(before.filter((id) => !selected.has(id))) };
 }
 
 /** Adds the answers to the ones already held; a newer answer for a screen replaces the older. */
@@ -362,11 +542,22 @@ export function mergeResults(
   return next;
 }
 
-export function resultFor(
-  results: ReadonlyMap<string, PushResult>,
-  displayId: string,
-): PushResult | undefined {
-  return results.get(idKey(displayId));
+/** The only answers that can be about a screen the plan shows up to date, or blocked. */
+const ANSWERS_BESIDE: Partial<Record<PushState, readonly PushOutcome[]>> = {
+  up_to_date: ['published', 'unchanged'],
+  blocked: ['rejected'],
+};
+
+/**
+ * The answer for a screen, while the plan shows nothing newer (`overtaken`) and nothing that the
+ * answer cannot be about (`ANSWERS_BESIDE`).
+ */
+export function resultFor(state: PushDialogState, displayId: string): PushResult | undefined {
+  const id = idKey(displayId);
+  const result = state.sent.has(id) ? state.results.get(id) : undefined;
+  const shown = state.sent.get(id)?.state;
+  const fitting = shown === undefined ? undefined : ANSWERS_BESIDE[shown];
+  return result !== undefined && fitting?.includes(result.outcome) === false ? undefined : result;
 }
 
 /**
@@ -384,32 +575,42 @@ export function afterAttempt(
   const answered = idSet(attempt.results.map((result) => result.displayId));
   const selected = new Set<string>();
   for (const id of state.selected) if (!answered.has(idKey(id))) selected.add(id);
-  const retry = attempt.failure !== null && classifyPushFailure(attempt.failure) === 'unknown';
+  const retry = attempt.failure !== null && attemptFailure(attempt) === 'unknown';
+  const requested = new Map(
+    attempt.requestedIds.map((id) => [idKey(id), attempt.rows?.get(idKey(id))]),
+  );
+  // An earlier answer for a screen is not this push's, also when this one got none.
+  const current = new Map([...state.results].filter(([id]) => !requested.has(id)));
   return {
     ...state,
     key: retry ? (attempt.key ?? state.key) : newKey(),
     selected,
-    results: mergeResults(state.results, attempt.results),
+    results: mergeResults(current, attempt.results),
+    // A plan can arrive while the push is on its way.
+    sent: sentAfter(new Map([...state.sent, ...requested]), state.rows),
     lastAttempt: attempt,
     retry,
   };
 }
 
 /**
- * The screens of the last attempt whose outcome is still unknown: sent, but not answered.
- * Empty unless the state is a retry.
+ * The screens of the last attempt whose outcome is still unknown: sent, but not answered, and
+ * not `overtaken` since. Empty unless the state is a retry.
  */
 function unansweredOfLastAttempt(state: PushDialogState): ReadonlySet<string> {
   const attempt = state.lastAttempt;
   if (!state.retry || attempt === null) return new Set();
   const answered = idSet(attempt.results.map((result) => result.displayId));
-  return idSet(attempt.requestedIds.filter((id) => !answered.has(idKey(id))));
+  return idSet(
+    attempt.requestedIds.filter((id) => !answered.has(idKey(id)) && state.sent.has(idKey(id))),
+  );
 }
 
 /**
  * True when pushing `ids` now repeats the intent whose outcome is unknown: every screen is
  * one that attempt sent and got no answer for. Unticking some of them keeps it the same
- * intent, narrowed; ticking any other screen makes it a new one.
+ * intent, narrowed; ticking any other screen, or one `overtaken` since, makes it a new one: the
+ * API would answer the old key with what it published before.
  */
 export function isRetryOf(state: PushDialogState, ids: readonly string[]): boolean {
   if (ids.length === 0) return false;
@@ -454,6 +655,10 @@ export interface PushAttemptSummary {
    */
   readonly rejectedParked: number;
   readonly skipped: number;
+  /** Given something else between the list the person saw and their turn in the push. */
+  readonly reassigned: number;
+  /** Their names: once the list is read again it shows what they were given, not that. */
+  readonly reassignedNames: readonly string[];
   /** Screens that were sent and got no answer, because a request failed. */
   readonly unanswered: number;
 }
@@ -488,6 +693,11 @@ export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
     rejectedForLicence: attempt.results.filter(rejectedForLicence).length,
     rejectedParked: attempt.results.filter(rejectedParked).length,
     skipped: count('skipped'),
+    reassigned: count('reassigned'),
+    reassignedNames: attempt.results.flatMap((result) => {
+      const row = attempt.rows?.get(idKey(result.displayId));
+      return result.outcome === 'reassigned' && row !== undefined ? [row.display.name] : [];
+    }),
     unanswered: attempt.requestedIds.filter((id) => !answered.has(idKey(id))).length,
   };
 }
@@ -499,16 +709,27 @@ export interface PushAttemptReport {
   readonly lines: readonly string[];
 }
 
+const NAME_LIST = new Intl.ListFormat('en-AU', { style: 'long', type: 'conjunction' });
+
+/** " (Foyer, Lobby and 3 more)", at most five names; nothing when none is known. */
+function naming(names: readonly string[]): string {
+  if (names.length === 0) return '';
+  const more = names.length > 5 ? [`${String(names.length - 5)} more`] : [];
+  return ` (${NAME_LIST.format([...names.slice(0, 5), ...more])})`;
+}
+
 function was(count: number): string {
   return count === 1 ? '1 screen was' : `${count} screens were`;
 }
 
 /**
  * The summary shown above the rows after an attempt, or null when no screen was answered
- * for (the request error is then the whole story). It states only what the API answered.
+ * for (the request error is then the whole story). It states what the API answered, and how many
+ * screens were asked for but not sent (`PushAttempt.held`).
  */
-export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | null {
-  const answered = summary.published + summary.unchanged + summary.rejected + summary.skipped;
+export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemptReport | null {
+  const answered =
+    summary.published + summary.unchanged + summary.rejected + summary.skipped + summary.reassigned;
   if (answered === 0) return null;
 
   const lines: string[] = [];
@@ -540,11 +761,7 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
     );
   }
   if (summary.unanswered > 0) {
-    lines.push(
-      `${was(summary.unanswered)} not answered for. ${
-        summary.unanswered === 1 ? 'It is' : 'They are'
-      } still ticked.`,
-    );
+    lines.push(`${was(summary.unanswered)} not answered for.`);
   }
   if (summary.unchanged > 0) {
     lines.push(`${was(summary.unchanged)} already up to date, so nothing new was made.`);
@@ -552,21 +769,35 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
   if (summary.skipped > 0) {
     lines.push(`${was(summary.skipped)} skipped: nothing is assigned.`);
   }
+  if (summary.reassigned > 0) {
+    lines.push(
+      `${was(summary.reassigned)} left out: ${summary.reassigned === 1 ? 'it' : 'they'} had been given something else${naming(summary.reassignedNames)}.`,
+    );
+  }
+  if (held > 0) {
+    lines.push(leftOutLine(held));
+  }
 
-  const complete = summary.published === summary.requested;
+  const asked = summary.requested + held;
+  const complete = summary.published === asked;
   if (complete) {
     return { tone: 'ok', title: `Pushed to ${screenCount(summary.published)}`, lines };
   }
   if (summary.published > 0) {
     return {
       tone: 'warn',
-      title: `Pushed to ${summary.published} of ${screenCount(summary.requested)}`,
+      title: `Pushed to ${summary.published} of ${screenCount(asked)}`,
       lines,
     };
   }
-  if (summary.rejected > 0 || summary.unanswered > 0) {
+  // Never "no screen": one that was not answered for may have been given it.
+  if (summary.unanswered > 0) {
+    return { tone: 'danger', title: 'Not every screen was answered for', lines };
+  }
+  if (summary.rejected > 0) {
     return { tone: 'danger', title: 'No screen was given a new version', lines };
   }
+  if (held + summary.reassigned > 0) return { tone: 'warn', title: 'Nothing was pushed', lines };
   return { tone: 'info', title: 'Nothing needed pushing', lines };
 }
 
@@ -587,6 +818,7 @@ const OUTCOME_PILL: { readonly [K in PushOutcome]: PushPill } = {
   unchanged: { label: 'Already up to date', tone: 'neutral' },
   rejected: { label: 'Rejected', tone: 'danger' },
   skipped: { label: 'Skipped', tone: 'neutral' },
+  reassigned: { label: 'Left out', tone: 'warn' },
 };
 
 export function presentPushOutcome(outcome: PushOutcome): PushPill {
@@ -597,7 +829,7 @@ export interface PushRowView {
   readonly pill: PushPill;
   /** True when the pill reports the answer of a push made in this opening of the dialog. */
   readonly answered: boolean;
-  /** Why the playlist cannot be pushed: from the answer when rejected, else from the plan. */
+  /** Why it cannot be pushed: from the plan, or from the answer when rejected and not blocked. */
   readonly issues: readonly PushIssue[];
   /**
    * The row offers to open its content: one of its issues is the content's to fix. Not for a
@@ -623,7 +855,8 @@ export function presentRow(row: PushPlanRow, result: PushResult | undefined): Pu
   return view(
     presentPushOutcome(result.outcome),
     true,
-    result.outcome === 'rejected' ? result.issues : row.issues,
+    // The reason of now, where the plan has one: it can differ from the one it was rejected for.
+    result.outcome === 'rejected' && row.state !== 'blocked' ? result.issues : row.issues,
   );
 }
 
@@ -666,7 +899,7 @@ export function nothingWaitingNotice(rows: readonly PushPlanRow[]): PushIdleNoti
   return {
     tone: 'info',
     title: 'No changes waiting',
-    text: 'No screen has content assigned yet. Assign a playlist, a schedule or a layout to a screen, then push.',
+    text: `${rows.length === 1 ? 'This screen has nothing' : 'No screen listed here has content'} assigned yet. Assign a playlist, a schedule or a layout to ${rows.length === 1 ? 'it' : 'a screen'}, then push.`,
   };
 }
 

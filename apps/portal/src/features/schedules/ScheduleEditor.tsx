@@ -66,8 +66,10 @@ import {
   useToast,
 } from '../../ui/index.ts';
 import { usePush } from '../push/PushContext.tsx';
+import { AssignAndPush, AssignAndPushPicker } from '../shared/AssignAndPush.tsx';
 import { PlaylistSelect } from '../shared/index.ts';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
+import { useAssignToScreens } from '../shared/useAssignToScreens.ts';
 import { DeleteScheduleDialog } from './DeleteScheduleDialog.tsx';
 import { ScheduleEventRow } from './ScheduleEventRow.tsx';
 import { ScheduleWeek } from './ScheduleWeek.tsx';
@@ -108,7 +110,8 @@ const scheduleChanged = (draft: ScheduleDraft, schedule: ScheduleDto): boolean =
  * Save in the header, Delete in its menu. Events are a plain list, not a grid and not a
  * dialog: the order is the priority, and "Move up" and "Move down" change it. The pure rules
  * (what changed, what is sent, the plain-words checks) are in `lib/schedules.ts`; the server
- * stays the authority. Without `content.write` (`useCanOnceGiven`) it is read-only:
+ * stays the authority. The Details card puts the stored schedule on screens and pushes it there,
+ * as the layout editor's does (CMS-268). Without `content.write` (`useCanOnceGiven`) it is read-only:
  * no Cancel or Save, no adding, moving or removing events, nothing submits; Delete stays for a
  * role that holds `content.delete`.
  */
@@ -122,10 +125,26 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const { manifestV8: datesOn, manifestV9: layoutsOn } = useSession().features;
 
   const [saved, setSaved] = useState(initial);
+  const readSchedule = useCallback(
+    (signal: AbortSignal) => api.getSchedule(initial.id, signal),
+    [initial.id],
+  );
   const reread = useReread(
-    useCallback((signal: AbortSignal) => api.getSchedule(initial.id, signal), [initial.id]),
+    readSchedule,
     useCallback((fresh: ScheduleDto) => {
       setSaved((held) => laterOf(held, fresh));
+    }, []),
+  );
+  // Only the count: an assignment must not bring in, unsaid, a version that someone else saved. The
+  // answer to a later save has a later count.
+  const rereadCount = useReread(
+    readSchedule,
+    useCallback((fresh: ScheduleDto) => {
+      setSaved((held) =>
+        laterOf(held, fresh) === held
+          ? held
+          : { ...held, assignedDisplayCount: fresh.assignedDisplayCount },
+      );
     }, []),
   );
   const [errors, setErrors] = useState<ScheduleErrors>(NO_SCHEDULE_ERRORS);
@@ -181,6 +200,14 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   });
   const { draft, dirty, locked } = form;
   const saving = form.pending;
+  const assign = useAssignToScreens('schedule', saved.id, (assigned) => {
+    // Counted at once: a read that fails shows nothing.
+    setSaved((held) => ({
+      ...held,
+      assignedDisplayCount: held.assignedDisplayCount + assigned,
+    }));
+    rereadCount();
+  });
 
   const options = useMemo(() => playlistsByName(playlists), [playlists]);
   const knownNames = useMemo(() => usedPlaylistNames(saved, playlists), [saved, playlists]);
@@ -272,7 +299,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
 
   return (
     <EditorPage
-      drafts={[form]}
+      drafts={[form, assign]}
       title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
       back={SCHEDULES_BACK}
       status={
@@ -450,6 +477,14 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
                   <Fact label="Created" time={saved.createdAt} />
                   <Fact label="Updated" time={saved.updatedAt} />
                 </Facts>
+                <AssignAndPush
+                  kind="schedule"
+                  item={saved}
+                  dirty={dirty}
+                  assign={assign}
+                  keepsRoom
+                  testId="schedule"
+                />
               </div>
             </Card>
 
@@ -551,6 +586,12 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
           </Card>
         </div>
       </form>
+      <AssignAndPushPicker
+        kind="schedule"
+        item={saved}
+        assign={assign}
+        testId="schedule-assign-picker"
+      />
       <DeleteScheduleDialog
         schedule={deleting}
         onClose={() => {

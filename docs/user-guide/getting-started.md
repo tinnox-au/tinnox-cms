@@ -64,15 +64,14 @@ Give the screen a list to play. One picture is enough.
 
 ## Send the picture to one screen
 
-Choose the destination, then send the saved playlist. **Assign** replaces the screen’s previous choice in the portal. **Push** sends the change to the player.
+Choose the screen and send the saved playlist to its player. It replaces what the screen had before.
 
-1. In the playlist’s **Push** section, select **Assign to screens**.
-2. Tick just **Library foyer**, or the screen you’re using. Select **Assign to 1 screen**.
+1. In the playlist’s **Push** section, select **Push this playlist**.
+2. Tick just **Library foyer**, or the screen you’re using. If it’s your only screen, it’s already ticked.
 
-   ![Foyer welcome is ready to assign. Only Library foyer is ticked and the button says Assign to 1 screen.](images/assign.png)
+   ![Foyer welcome is ready to push. Only Library foyer is ticked and the button says Push to 1 screen.](images/push-this-playlist.png)
 
-3. Select **Push now**. In **Push to screens**, check the screen and playlist names. Untick any other screens.
-4. Select **Push to 1 screen**. When you see **Pushed to 1 screen**, select **Done**.
+3. Select **Push to 1 screen**. When you see **Pushed to 1 screen**, select **Done**.
 
 ## Check the picture
 

@@ -1,8 +1,10 @@
 import type { PushPlanResponse, PushPlanRow, PushState } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../api/client.ts';
+import type { AskedContent } from './pushDialog.ts';
 import {
   alreadyAssigned,
+  alreadyHasNote,
   assignConfirmLabel,
   assignNote,
   assignPushView,
@@ -21,8 +23,11 @@ import {
   isInUseRefusal,
   mergeDeleteRetry,
   moreNamesLine,
+  pushThisLabel,
+  pushThisNote,
   refusalNames,
   screenWording,
+  startTicked,
 } from './playlistsListActions.ts';
 
 const PLAYLIST = '11111111-1111-4111-8111-111111111111';
@@ -316,6 +321,7 @@ describe('assigning a playlist to screens', () => {
       'The playlist was not assigned to any of the 4 screens',
     );
     expect(assignResultTitle('layout', 3, 0)).toBe('Layout assigned');
+    expect(assignResultTitle('layout', 1, 1, true)).toBe('Some changes could not be confirmed');
     expect(assignResultTitle('layout', 0, 4)).toBe(
       'The layout was not assigned to any of the 4 screens',
     );
@@ -347,9 +353,117 @@ describe('assigning a playlist to screens', () => {
   it('says what is true now, and that a push is still needed', () => {
     expect(assignResultNote('Foyer loop', 0)).toBeNull();
     expect(assignResultNote('Foyer loop', 1)).toBe(
-      '“Foyer loop” is now assigned to 1 screen. Nothing changes on a screen until you push.',
+      '“Foyer loop” was assigned to 1 screen. Nothing changes on a screen until you push.',
     );
     expect(assignResultNote('Foyer loop', 2)).toContain('assigned to 2 screens');
+  });
+});
+
+describe('"Push this playlist": choosing the screens', () => {
+  /** The screens of a plan as the list of screens gives them. */
+  const listed = ({ items }: PushPlanResponse) =>
+    items.map(({ display, playlist, schedule, layout }) => {
+      const main = playlist ?? { id: PLAYLIST, name: 'Loop' };
+      return {
+        id: display.id,
+        assignedPlaylist: schedule === null && layout === null ? playlist : null,
+        assignedSchedule: schedule && { ...schedule, defaultPlaylist: main },
+        assignedLayout: layout && { ...layout, mainPlaylist: main },
+      };
+    });
+  const parked = (id: string): PushPlanRow => ({
+    ...row(id, 'blocked', PLAYLIST),
+    issues: [{ code: 'screen_parked', path: 'playlist', message: 'This screen is parked.' }],
+  });
+
+  it('names the button by what the press does', () => {
+    expect(pushThisLabel('playlist', true)).toBe('Push this playlist');
+    expect(pushThisLabel('layout', true)).toBe('Push this layout');
+    expect(pushThisLabel('schedule', true)).toBe('Push this schedule');
+    expect(pushThisLabel('layout', false)).toBe('Assign to screens');
+  });
+
+  it('says that ticked screens lose what they have, also content of another kind', () => {
+    const none = { assignedPlaylist: null, assignedSchedule: null, assignedLayout: null };
+    const loop = { ...none, assignedPlaylist: { id: PLAYLIST, name: 'Loop' } };
+    expect(pushThisNote('playlist', [none, loop])).toBe(
+      'Each screen you tick gets this playlist in place of what it has now. A screen changes when its player has downloaded and verified it.',
+    );
+    expect(pushThisNote('layout', [loop])).toContain(
+      'A screen that has a playlist or a schedule gets this layout instead. Screens need player 0.5.0',
+    );
+    expect(pushThisNote('schedule', [loop])).toContain(
+      'A screen that has a playlist or a layout gets this schedule instead. Screens need player 0.4.0',
+    );
+  });
+
+  it.each([
+    ['changes', 'Has this playlist, changes waiting', false],
+    ['never_pushed', 'Has this playlist, not pushed yet', false],
+    ['up_to_date', 'Already up to date', true],
+    ['nothing_assigned', 'Has this playlist', false],
+  ] as const)('says of a screen that has it already, in the state %s: %s', (state, note, held) => {
+    expect(alreadyHasNote('playlist', row(A, state, PLAYLIST))).toEqual({ note, held });
+  });
+
+  it('says why a push would do nothing for one that is blocked or parked', () => {
+    const blocked = {
+      ...row(A, 'blocked', PLAYLIST),
+      issues: [{ code: 'media_not_ready', path: '', message: 'A video is still being prepared.' }],
+    } as PushPlanRow;
+    expect(alreadyHasNote('layout', blocked)).toEqual({
+      note: 'Has this layout. Blocked: A video is still being prepared.',
+      held: true,
+    });
+    expect(alreadyHasNote('playlist', parked(A))).toEqual({
+      note: 'Has this playlist. Parked: nothing new can be pushed to it',
+      held: true,
+    });
+  });
+
+  it('lets a screen that has it be ticked when the push plan is not known', () => {
+    expect(alreadyHasNote('playlist', undefined)).toEqual({
+      note: 'Has this playlist',
+      held: false,
+    });
+    expect(startTicked(null, ASSIGNED, [])).toEqual([]);
+  });
+
+  it('ticks the screens that wait for its latest changes, and no screen that has something else', () => {
+    const items = plan(
+      row(A, 'changes', PLAYLIST),
+      row(B, 'never_pushed', PLAYLIST),
+      row(C, 'up_to_date', PLAYLIST),
+      row('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'changes', OTHER_PLAYLIST),
+      // It plays the playlist through a layout: ticked, it would lose the layout.
+      row('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'changes', PLAYLIST, null, C),
+    );
+    expect(startTicked(items, ASSIGNED, listed(items))).toEqual([A, B]);
+  });
+
+  it('ticks the only screen of an organisation, unless it is parked or has content of another kind', () => {
+    const ticked = (only: PushPlanRow, content: AskedContent = ASSIGNED) =>
+      startTicked(plan(only), content, listed(plan(only)));
+    expect(ticked(row(A, 'up_to_date', OTHER_PLAYLIST))).toEqual([A]);
+    expect(ticked(row(A, 'nothing_assigned', null))).toEqual([A]);
+    expect(ticked(parked(A))).toEqual([]);
+    expect(ticked(row(A, 'changes', PLAYLIST, B))).toEqual([]);
+    expect(ticked(row(A, 'changes', PLAYLIST, null, C))).toEqual([]);
+    expect(ticked(row(A, 'up_to_date', PLAYLIST), { kind: 'layout', id: C })).toEqual([]);
+  });
+
+  it('ticks none that the list shows with something else than the plan', () => {
+    const scheduled = listed(plan(row(A, 'changes', PLAYLIST, B)));
+    const both = plan(row(A, 'changes', PLAYLIST), row(B, 'changes', PLAYLIST));
+    const second = listed(plan(row(B, 'changes', PLAYLIST)));
+    expect(startTicked(both, ASSIGNED, [...scheduled, ...second])).toEqual([B]);
+    // Nor the only screen, whichever of the two is older, nor one of two that the plan lacks.
+    expect(startTicked(plan(row(A, 'nothing_assigned', null)), ASSIGNED, scheduled)).toEqual([]);
+    expect(startTicked(plan(row(A, 'changes', PLAYLIST)), ASSIGNED, scheduled)).toEqual([]);
+    const free = listed(plan(row(A, 'nothing_assigned', null)));
+    expect(
+      startTicked(plan(row(A, 'nothing_assigned', null)), ASSIGNED, [...free, ...second]),
+    ).toEqual([]);
   });
 });
 
@@ -456,6 +570,9 @@ describe('wording', () => {
       deleteFailureText(usedByLayouts(['Menu band']), 0).hint ?? '',
       failureText(inUse(['Foyer'])).message,
       assignConfirmLabel(0),
+      pushThisLabel('playlist', true),
+      pushThisNote('playlist', []),
+      alreadyHasNote('playlist', row(A, 'changes', PLAYLIST)).note,
       assignConfirmLabel(2),
       assignResultTitle('playlist', 1, 1),
       assignResultTitle('playlist', 0, 2),

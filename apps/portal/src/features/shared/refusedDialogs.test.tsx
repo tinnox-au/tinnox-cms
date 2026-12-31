@@ -132,6 +132,8 @@ const assignFailure = (error: ApiRequestError) => (
       failed: [{ item: display(1, { name: 'Lobby' }), error }],
       doneCount: 0,
       total: 1,
+      push: false,
+      unsure: false,
     }}
     retrying={false}
     onRetry={nothing}
@@ -163,6 +165,7 @@ describe.each(REFUSALS)('refused by %s for every item', (_why, status, code) => 
     vi.mocked(api.listDisplays).mockResolvedValue([lobby]);
     vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
     vi.mocked(api.listTags).mockResolvedValue([]);
+    vi.mocked(api.getPushPlan).mockResolvedValue({ items: [], pendingCount: 0 });
     vi.mocked(api.patchDisplay).mockRejectedValue(refusalOf(status, code));
     const screen = await render(
       <MemoryRouter>
@@ -181,7 +184,7 @@ describe.each(REFUSALS)('refused by %s for every item', (_why, status, code) => 
       </MemoryRouter>,
     );
     await screen.getByRole('checkbox', { name: /Lobby/ }).click();
-    await screen.getByRole('button', { name: 'Assign to 1 screen' }).click();
+    await screen.getByRole('button', { name: 'Push to 1 screen' }).click();
     await expect.element(screen.getByText(/Refused by the API/).first()).toBeVisible();
     expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
   });

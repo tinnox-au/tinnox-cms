@@ -92,13 +92,14 @@ const DISPLAY: DisplayDto = {
 };
 
 const refreshPush = vi.fn<() => void>();
+const openPush = vi.fn<PushContextValue['openDialog']>();
 
 const PUSH: PushContextValue = {
   plan: null,
   planError: null,
   pendingCount: null,
   refresh: refreshPush,
-  openDialog: () => undefined,
+  openDialog: openPush,
   openPush: () => undefined,
   refreshPending: () => undefined,
 };
@@ -314,6 +315,36 @@ describe('ScreenDetail: "Delete screen"', () => {
     await expect.element(screen.getByRole('menuitem', { name: 'Refresh status' })).toBeVisible();
     expect(screen.getByRole('menuitem', { name: 'Delete screen' }).query()).toBeNull();
     expect(screen.getByRole('separator').query()).toBeNull();
+  });
+});
+
+describe('ScreenDetail: "Push to this screen" (CMS-268)', () => {
+  it('sends what the page shows as assigned in one press, and reads the screen again', async () => {
+    getPlaylist.mockReturnValue(new Promise(() => undefined));
+    const onReload = vi.fn<() => void>();
+    const content = { id: ID(20), name: 'Weekdays' };
+    const defaultPlaylist = { id: ID(21), name: 'Loop' };
+    const { screen } = await renderDetail('owner', {
+      display: { ...DISPLAY, assignedSchedule: { ...content, defaultPlaylist } },
+      onReload,
+    });
+    await screen.getByTestId('screen-detail-push').click();
+    expect(openPush.mock.calls).toEqual([
+      [
+        {
+          only: [DISPLAY.id],
+          preselect: [DISPLAY.id],
+          send: { kind: 'schedule', ...content },
+        },
+      ],
+    ]);
+    expect(onReload).toHaveBeenCalledOnce();
+  });
+
+  it('asks for no push while nothing is assigned: the push dialog says so', async () => {
+    const { screen } = await renderDetail('owner');
+    await screen.getByTestId('screen-detail-push').click();
+    expect(openPush.mock.calls).toEqual([[{ only: [DISPLAY.id], preselect: [DISPLAY.id] }]]);
   });
 });
 

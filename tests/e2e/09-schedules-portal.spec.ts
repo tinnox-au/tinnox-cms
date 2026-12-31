@@ -1,8 +1,8 @@
 /**
  * Stage B, slice 3 in the real portal (docs/portal-v2/stage-b.md, slice 3, sections 7 and 8):
  * an operator creates a schedule through the UI only, builds its events by keyboard, assigns
- * it on a screen's page, pushes it, and is told why a schedule in use and a playlist a
- * schedule uses cannot be deleted. Playlists, the app they hold and the screen are set up
+ * it on a screen's page, pushes it, sends it again from its own page, and is told why a schedule
+ * in use and a playlist a schedule uses cannot be deleted. Playlists, the app they hold and the screen are set up
  * through the API. What a player does with the schedule is the journey of 10.
  */
 import { randomUUID } from 'node:crypto';
@@ -320,7 +320,7 @@ test('assigning a playlist to the screen replaces its schedule, and the dialog s
   );
   await picker.getByTestId('screen-detail-playlist-picker-search').fill(lunchName);
   await picker.getByRole('radio', { name: lunchName }).check();
-  await picker.getByTestId('screen-detail-playlist-picker-confirm').click();
+  await picker.getByTestId('screen-detail-playlist-picker-alternative').click();
   await expect(picker).toBeHidden();
   await expect(notifications(page).getByText(`${lunchName} assigned`)).toBeVisible();
   await expect(page.getByTestId('screen-detail-open-schedule')).toHaveCount(0);
@@ -333,6 +333,54 @@ test('assigning a playlist to the screen replaces its schedule, and the dialog s
   // Free again, the schedule can be deleted from its editor.
   await page.goto(`${PORTAL_URL}/schedules/${scheduleId}`);
   await expect(page.getByTestId('schedule-fact-screens')).toHaveText('Not assigned');
+});
+
+test('the schedule is sent to a screen from its own page, with one press', async () => {
+  const page = operator.page;
+  // The screen has the playlist of the last test: once that is pushed, the schedule is a change.
+  await page.goto(`${PORTAL_URL}/schedules`);
+  expect(await pushFromHeader(page, [displayId])).toMatch(/Pushed to 1 screen/);
+
+  // Held while the draft is unsaved: only the saved schedule can be pushed.
+  await page.goto(`${PORTAL_URL}/schedules/${scheduleId}`);
+  const push = page.getByTestId('schedule-assign');
+  await page.getByTestId('schedule-name').fill(`${scheduleName} draft`);
+  await expect(push).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('schedule-push-hold')).toHaveText(
+    'Save the draft first. Only the saved schedule can be pushed.',
+  );
+  await page.getByTestId('schedule-name').fill(scheduleName);
+  await expect(page.getByTestId('schedule-push-hold')).toHaveCount(0);
+
+  await push.click();
+  const picker = page.getByTestId('schedule-assign-picker');
+  await picker.getByTestId('schedule-assign-picker-search').fill(screenName);
+  await picker.getByRole('checkbox', { name: screenName }).check();
+  await expect(picker).toContainText(
+    'A screen that has a playlist or a layout gets this schedule instead.',
+  );
+  await picker.getByRole('button', { name: 'Push to 1 screen' }).click();
+  const body = page.getByTestId('push-dialog-body');
+  await expect(body.getByTestId(`push-row-${displayId}`)).toContainText(
+    `Schedule: ${scheduleName}`,
+  );
+  await expect(body.getByTestId('push-summary')).toContainText('Pushed to 1 screen', {
+    timeout: 90_000,
+  });
+  await page.getByTestId('push-done').click();
+  await expect(body).toBeHidden();
+  await expect(page.getByTestId('schedule-fact-screens')).toHaveText('1 screen');
+  expect(await assignedContent()).toMatchObject({
+    assignedPlaylist: null,
+    assignedSchedule: { id: scheduleId },
+    assignedLayout: null,
+  });
+
+  // A later test deletes this schedule, so the screen gives it up again.
+  const freed = await operator.api.patch(`/api/displays/${displayId}`, {
+    assignedScheduleId: null,
+  });
+  expect(freed.status(), await freed.text()).toBe(200);
 });
 
 test('the schedules pages fit a phone without sideways scrolling', async () => {

@@ -1,5 +1,5 @@
 import type { PushPlanResponse, PushPlanRow, PushResult } from '@tinnox/contracts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
@@ -12,13 +12,19 @@ import {
 } from '../../lib/assignedContent.ts';
 import {
   afterAttempt,
+  askedIds,
   isRetryOf,
   keyForPush,
+  attemptFailure,
   batchIds,
-  classifyPushFailure,
+  contentsOf,
+  defaultSelection,
   groupRows,
+  heldBy,
   lastPushedLabel,
+  leftOutLine,
   newPushKey,
+  nothingSentNotice,
   nothingWaitingNotice,
   openDialogState,
   presentRow,
@@ -36,10 +42,13 @@ import {
   withPlan,
   withSelection,
   withTimeout,
+  type AskedContent,
   type PushAttempt,
   type PushDialogState,
   type PushGroup,
   type PushGroupId,
+  type PushIdleNotice,
+  PUSH_NOT_ALLOWED,
 } from '../../lib/pushDialog.ts';
 import { pushIssueText } from '../../lib/screenStatusPush.ts';
 import {
@@ -93,6 +102,10 @@ export interface PushDialogProps {
   readonly only?: readonly string[] | undefined;
   /** Tick exactly these screens, where they have changes waiting. */
   readonly preselect?: readonly string[] | undefined;
+  /** Push to them as soon as the plan arrives, where they still have this (`PushRequest.send`). */
+  readonly send?: AskedContent | undefined;
+  /** What they were chosen for, when the press is still to come (`PushRequest.content`). */
+  readonly content?: AskedContent | undefined;
   /** The push plan, read at or after the moment the dialog opened; null until it arrives. */
   readonly plan: PushPlanResponse | null;
   /** `Date.now()` when `plan` arrived. */
@@ -164,6 +177,8 @@ export function PushDialog({
   onClose,
   only,
   preselect,
+  send,
+  content = send,
   plan,
   planLoadedAt,
   planError,
@@ -182,16 +197,18 @@ export function PushDialog({
   // report, but no longer offers a push (a control the role lacks is hidden).
   const canPush = useCan('push.publish');
 
+  const asked = content && { ...content, chosen: preselect ?? [] };
   // Each plan that arrives is applied once: the first seeds the default selection for the
   // screens the caller asked for, a later one only drops ticks that can no longer be pushed.
   const [appliedPlan, setAppliedPlan] = useState<PushPlanResponse | null>(null);
   if (plan !== null && plan !== appliedPlan) {
     setAppliedPlan(plan);
-    setState((current) =>
-      current.seeded
-        ? withPlan(current, plan.items)
-        : withPlan(current, scopeRows(plan.items, only), preselect),
-    );
+    setState((current) => {
+      if (current.seeded) return withPlan(current, plan.items);
+      const inScope = scopeRows(plan.items, only);
+      const ticked = asked ? askedIds(inScope, asked) : defaultSelection(inScope, preselect);
+      return withPlan(current, plan.items, [...ticked]);
+    });
   }
 
   const items = plan?.items ?? NO_ROWS;
@@ -206,13 +223,21 @@ export function PushDialog({
   const sendIds = selectedInOrder(rows, state.selected);
   const outside = selectedInOrder(hidden, state.selected).length;
   const attempt = state.lastAttempt;
-  const report = attempt === null ? null : reportAttempt(summariseAttempt(attempt));
-  const idle = attempt === null ? nothingWaitingNotice(rows) : null;
+  const left = attempt?.held?.length ?? 0;
+  const report = attempt === null ? null : reportAttempt(summariseAttempt(attempt), left);
   const loading = plan === null && planError === null;
+  const nothing = (): PushIdleNotice | null => {
+    if (send === undefined || asked === undefined) return nothingWaitingNotice(rows);
+    if (!canPush) return { tone: 'warn', title: 'Nothing was pushed', text: PUSH_NOT_ALLOWED };
+    return nothingSentNotice(items, asked);
+  };
+  const idle = attempt === null && plan !== null ? nothing() : null;
 
-  const push = () => {
+  const push = (byItself = false) => {
     if (busy || !canPush || sendIds.length === 0) return;
     const requestedIds = sendIds;
+    const held = asked && heldBy(state, items, asked, requestedIds, byItself);
+    const { rows: sentOn } = state;
     const key = keyForPush(state, requestedIds, freshKey);
     setBusy(true);
     void (async () => {
@@ -222,14 +247,15 @@ export function PushDialog({
       // the API holds per screen, so a retry after a failure cannot push a screen twice.
       for (const batch of batchIds(requestedIds)) {
         try {
-          const answer = await withTimeout(api.push(batch, key), PUSH_TIMEOUT_MS, pushTimedOut);
+          const sending = api.push(batch, key, contentsOf(sentOn, batch));
+          const answer = await withTimeout(sending, PUSH_TIMEOUT_MS, pushTimedOut);
           results.push(...answer.results);
         } catch (error) {
           failure = error;
           break;
         }
       }
-      const finished: PushAttempt = { requestedIds, results, failure, key };
+      const finished: PushAttempt = { requestedIds, results, failure, key, held, rows: sentOn };
       const nextKey = freshKey();
       setState((current) => afterAttempt(current, finished, () => nextKey));
       // What is waiting has changed, or may have: the rows and the header count follow the API.
@@ -240,6 +266,15 @@ export function PushDialog({
       setBusy(false);
     })();
   };
+
+  // Asked for already (`PushRequest.send`): sent once, when the plan of this opening arrives.
+  // Closed before that, or the plan could not be read: not sent.
+  const toSend = useRef(send !== undefined);
+  useEffect(() => {
+    if (!toSend.current || loading) return;
+    toSend.current = false;
+    if (open && plan !== null) push(true);
+  });
 
   const refresh = () => {
     if (busy || refreshing) return;
@@ -264,6 +299,14 @@ export function PushDialog({
   // Why the push button does nothing, while it is the button shown and the list is loaded.
   const hint =
     done || busy || plan === null ? null : pushBlockedReason(selectableCount, sendIds.length);
+
+  const idleNotice = idle !== null && (
+    <div data-testid="push-idle">
+      <Banner tone={idle.tone} title={idle.title} live={send === undefined ? 'off' : 'polite'}>
+        <p>{idle.text}</p>
+      </Banner>
+    </div>
+  );
 
   const section = (group: PushGroup, searchHides = false) => (
     <GroupSection
@@ -320,9 +363,11 @@ export function PushDialog({
               <Button
                 variant="primary"
                 icon={Send}
-                busy={busy}
+                busy={busy || (send !== undefined && loading)}
                 aria-disabled={sendIds.length === 0 || undefined}
-                onClick={push}
+                onClick={() => {
+                  push();
+                }}
                 data-testid="push-submit"
               >
                 {pushButtonLabel(sendIds.length, isRetryOf(state, sendIds))}
@@ -354,7 +399,8 @@ export function PushDialog({
             )}
             {attempt.failure !== null && (
               <div data-testid="push-error">
-                <AttemptError attempt={attempt} />
+                <AttemptError attempt={attempt} retries={isRetryOf(state, sendIds)} />
+                {report === null && left > 0 && <p className="tx-small">{leftOutLine(left)}</p>}
               </div>
             )}
           </div>
@@ -367,7 +413,9 @@ export function PushDialog({
             error={planError}
             title="The list of screens could not be loaded"
             onRetry={refresh}
-          />
+          >
+            {send !== undefined && <p>Nothing was pushed.</p>}
+          </ErrorNotice>
         )}
 
         {plan !== null && (
@@ -381,7 +429,8 @@ export function PushDialog({
             )}
 
             {items.length === 0 ? (
-              <div data-testid="push-empty">
+              <div className="tx-stack" data-testid="push-empty">
+                {idleNotice}
                 <EmptyState
                   variant="inline"
                   icon={Monitor}
@@ -440,13 +489,7 @@ export function PushDialog({
                   />
                 </div>
 
-                {idle !== null && (
-                  <div data-testid="push-idle">
-                    <Banner tone={idle.tone} title={idle.title}>
-                      <p>{idle.text}</p>
-                    </Banner>
-                  </div>
-                )}
+                {idleNotice}
 
                 {rows.length === 0 && (
                   <EmptyState variant="inline" icon={Monitor} title="No screens to show">
@@ -496,8 +539,15 @@ export function PushDialog({
 }
 
 /** The failure of a whole request, with what it means for the screens. */
-function AttemptError({ attempt }: { readonly attempt: PushAttempt }) {
-  const kind = classifyPushFailure(attempt.failure);
+function AttemptError({
+  attempt,
+  retries,
+}: {
+  readonly attempt: PushAttempt;
+  /** The push button repeats this attempt: screens it got no answer for are still ticked. */
+  readonly retries: boolean;
+}) {
+  const kind = attemptFailure(attempt);
   if (kind === 'role') {
     // The role may have changed part of the way through, so never "Nothing was pushed".
     return (
@@ -518,7 +568,11 @@ function AttemptError({ attempt }: { readonly attempt: PushAttempt }) {
       />
       <p className="tx-small tx-muted">
         {unknown
-          ? 'It is not known whether every ticked screen was given a new version. Retrying is safe: the same request key is sent again, so no screen is given a second version.'
+          ? `It is not known whether every screen was given a new version.${
+              retries
+                ? ' Retrying is safe: the same request key is sent again, so no screen is given a second version.'
+                : ''
+            }`
           : attempt.results.length === 0
             ? 'Nothing was pushed by this request.'
             : 'The screens listed as pushed keep their new version. Nothing was pushed to the others.'}
@@ -611,7 +665,7 @@ function GroupSection({
               key={row.display.id}
               row={row}
               groupId={pushGroupOfRow(row)}
-              result={resultFor(state.results, row.display.id)}
+              result={resultFor(state, row.display.id)}
               checked={state.selected.has(row.display.id)}
               disabled={disabled}
               now={now}
@@ -654,6 +708,14 @@ function PushRow({
   readonly onNavigate: () => void;
 }) {
   const view = presentRow(row, result);
+  // A link leaves the dialog: not while a push is on its way, or its result would never be seen.
+  const leave = {
+    'aria-disabled': disabled || undefined,
+    onClick: (event: MouseEvent) => {
+      if (disabled) event.preventDefault();
+      else onNavigate();
+    },
+  };
   const lastPushed = lastPushedLabel(row, now);
   const content = planRowContent(row);
   const name = <span className="tx-push-row__name">{row.display.name}</span>;
@@ -725,19 +787,14 @@ function PushRow({
             variant="secondary"
             size="sm"
             to={contentHref(content.kind, content.id)}
-            onClick={onNavigate}
+            {...leave}
           >
             Open {content.kind}
             <span className="tx-visually-hidden"> {content.name}</span>
           </ButtonLink>
         )}
         {groupId === 'nothing_assigned' && (
-          <ButtonLink
-            variant="secondary"
-            size="sm"
-            to={`/screens/${row.display.id}`}
-            onClick={onNavigate}
-          >
+          <ButtonLink variant="secondary" size="sm" to={`/screens/${row.display.id}`} {...leave}>
             Open screen
             <span className="tx-visually-hidden"> {row.display.name}</span>
           </ButtonLink>

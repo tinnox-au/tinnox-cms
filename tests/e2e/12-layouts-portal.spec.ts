@@ -360,7 +360,7 @@ test('a layout on a screen, and a playlist in a layout, cannot be deleted', asyn
   expect((await operator.api.get(`/api/playlists/${bandId}`)).status()).toBe(200);
 });
 
-test('assigning a playlist to the screen replaces its layout, and the dialog says so', async () => {
+test('"Push to this screen" puts a playlist in place of the layout in one press, and the dialog says so', async () => {
   const page = operator.page;
   await openScreenPage(page, displayId);
   await page.getByTestId('screen-detail-change-content').click();
@@ -372,9 +372,12 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
   );
   await picker.getByTestId('screen-detail-playlist-picker-search').fill(mainName);
   await picker.getByRole('radio', { name: mainName }).check();
-  await picker.getByTestId('screen-detail-playlist-picker-confirm').click();
+  await picker.getByRole('button', { name: 'Push to this screen' }).click();
   await expect(picker).toBeHidden();
-  await expect(notifications(page).getByText(`${mainName} assigned`)).toBeVisible();
+  await expect(page.getByTestId('push-summary')).toContainText('Pushed to 1 screen', {
+    timeout: 90_000,
+  });
+  await page.getByTestId('push-done').click();
   await expect(page.getByTestId('screen-detail-open-layout')).toHaveCount(0);
   expect(await assignedContent()).toMatchObject({
     assignedPlaylist: { id: mainId },
@@ -393,9 +396,8 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
 
 test('the layout is assigned and pushed from its own page', async () => {
   const page = operator.page;
-  // The screen plays the playlist the last test gave it, or the layout pushed before that would
-  // still be on it, with nothing waiting. The page stands where that test left it.
-  await operator.api.publish(mainId, displayId);
+  // The last test pushed the playlist, so the layout is a change again. The page stands where that
+  // test left it.
   await assignFromEditor(page, screenName, 'layout-assign-picker');
   await expect(notifications(page).getByText(`Layout assigned to ${screenName}`)).toBeVisible();
   expect(await assignedContent()).toMatchObject({
@@ -412,7 +414,7 @@ test('the layout is assigned and pushed from its own page', async () => {
   await expect(screens).toContainText('Changes waiting');
 
   // Held while the draft is unsaved: only the saved layout can be pushed.
-  const push = page.getByTestId('layout-push-now');
+  const push = page.getByTestId('layout-assign');
   await page.getByTestId('layout-name').fill(`${layoutName} draft`);
   await expect(push).toHaveAttribute('aria-disabled', 'true');
   await expect(page.getByTestId('layout-push-hold')).toHaveText(
@@ -421,12 +423,18 @@ test('the layout is assigned and pushed from its own page', async () => {
   await page.getByTestId('layout-name').fill(layoutName);
   await expect(page.getByTestId('layout-push-hold')).toHaveCount(0);
 
-  // The dialog opens on the screens with this layout: here the one screen.
+  // The screen that waits for the layout starts ticked, and one press sends it: the push dialog
+  // opens on the screens that were chosen and says the result.
   await push.click();
+  const picker = page.getByTestId('layout-assign-picker');
+  await expect(picker.getByRole('checkbox', { name: screenName })).toBeChecked();
+  await expect(picker.getByTestId('layout-assign-picker-alternative')).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await picker.getByRole('button', { name: 'Push to 1 screen' }).click();
   const body = page.getByTestId('push-dialog-body');
   await expect(body.getByTestId(`push-row-${displayId}`)).toContainText(`Layout: ${layoutName}`);
-  await expect(body.locator('[data-testid^="push-row-check-"]')).toHaveCount(1);
-  await page.getByTestId('push-submit').click();
   await expect(body.getByTestId('push-summary')).toContainText('Pushed to 1 screen', {
     timeout: 90_000,
   });

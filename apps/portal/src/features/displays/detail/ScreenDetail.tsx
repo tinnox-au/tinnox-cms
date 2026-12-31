@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { releaseAll } from '../../../hooks/useDraftSave.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
+import { assignedContent } from '../../../lib/assignedContent.ts';
 import { writeFailureOf } from '../../../lib/writeFailure.ts';
 import {
   endPairingWords,
@@ -271,7 +272,14 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               status={status.state}
               onReloadStatus={reloadStatus}
               onPush={() => {
-                push.openDialog({ only: [display.id] });
+                push.openDialog({
+                  only: [display.id],
+                  preselect: [display.id],
+                  // Nothing to send with nothing assigned: the dialog says so.
+                  send: assignedContent(display) ?? undefined,
+                });
+                // Someone else may have changed the content since: then nothing is sent.
+                onReload();
               }}
               onRevoke={() => {
                 askRevoke('summary');

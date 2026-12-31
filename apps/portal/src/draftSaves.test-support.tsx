@@ -85,6 +85,7 @@ import { CreateScheduleDialog } from './features/schedules/CreateScheduleDialog.
 import { ScheduleEditor } from './features/schedules/ScheduleEditor.tsx';
 import { AddAlertAddressDialog } from './features/settings/AddAlertAddressDialog.tsx';
 import { TagFormDialog } from './features/settings/TagFormDialog.tsx';
+import type { AssignableItem } from './features/shared/AssignPicker.tsx';
 import { AssignToScreens } from './features/shared/AssignToScreens.tsx';
 import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
 import { TagsDialog } from './features/shared/TagsDialog.tsx';
@@ -754,9 +755,11 @@ function serveMoveDialog(held: HeldReads<unknown>) {
   );
 }
 
-/** "Assign to screens" of the playlists list or the layouts list, opened on the first row. */
+/** "Push this playlist" of the playlists, the schedules or the layouts list, opened on a row. */
 function AssignHost({ kind }: { readonly kind: keyof typeof ASSIGNED_ID }) {
-  const [item, setItem] = useState(kind === 'playlist' ? (PLAYLISTS[0] ?? null) : LAYOUT);
+  const [item, setItem] = useState<AssignableItem | null>(
+    { playlist: PLAYLISTS[0], schedule: SCHEDULES[0], layout: LAYOUT }[kind] ?? null,
+  );
   return (
     <AssignToScreens
       kind={kind}
@@ -801,14 +804,19 @@ function serveMediaPage(held: HeldReads<unknown>) {
   );
 }
 
-/** The one key a PATCH of "Assign to screens" sends. */
-const ASSIGNED_ID = { playlist: 'assignedPlaylistId', layout: 'assignedLayoutId' } as const;
+/** The one key a PATCH of "Push this playlist" sends. */
+const ASSIGNED_ID = {
+  playlist: 'assignedPlaylistId',
+  schedule: 'assignedScheduleId',
+  layout: 'assignedLayoutId',
+} as const;
 
-/** A screen picker of "Assign to screens": the screens and their statuses. */
+/** The screen picker of "Push this playlist": the screens, and a push plan without them. */
 function serveScreenPicker(held: HeldReads<unknown>) {
   vi.mocked(api.listDisplays).mockResolvedValue([DISPLAY]);
   vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
   vi.mocked(api.listTags).mockResolvedValue([]);
+  vi.mocked(api.getPushPlan).mockResolvedValue({ items: [], pendingCount: 0 });
   vi.mocked(api.patchDisplay).mockImplementation(
     (...args) => held.read(...args) as Promise<DisplayDto>,
   );
@@ -1136,7 +1144,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       field: (screen) => screen.getByTestId('schedule-name'),
       formRoot: (screen) => screen.getByTestId('schedule-editor'),
-      freeWhilePending: ['[data-testid="schedule-cancel"]', '[data-testid="schedule-menu"]'],
+      // "Push this schedule" acts on what is stored: it does not change the draft.
+      freeWhilePending: [
+        '[data-testid="schedule-cancel"]',
+        '[data-testid="schedule-menu"]',
+        '.tx-shared-assign__actions',
+      ],
       change: (screen) => screen.getByTestId('schedule-name').fill('Shop weekend'),
       changeAgain: (screen) => userEvent.type(screen.getByTestId('schedule-name'), ' 2'),
       read: (screen) => valueOf(screen.getByTestId('schedule-name')),
@@ -1172,8 +1185,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       field: (screen) => screen.getByTestId('layout-name'),
       formRoot: (screen) => screen.getByTestId('layout-editor'),
-      // "Preview on" chooses the screen shape the zones are drawn on, and "Assign to screens" and
-      // "Push now" act on what is stored: none of them changes the draft.
+      // "Preview on" chooses the screen shape the zones are drawn on, and "Push this layout" acts
+      // on what is stored: neither changes the draft.
       freeWhilePending: [
         '[data-testid="layout-cancel"]',
         '[data-testid="layout-menu"]',
@@ -2150,7 +2163,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     },
   ],
   'features/shared/AssignToScreens.tsx': [
-    ...(['playlist', 'layout'] as const).map((kind): DraftSaveCase => ({
+    ...(['playlist', 'schedule', 'layout'] as const).map((kind): DraftSaveCase => ({
       form: 'form',
       name: `the ${kind}s list: assigning to screens`,
       patch: { sends: [ASSIGNED_ID[kind]], movedUnder: HELD_PICK },
@@ -2170,10 +2183,10 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         if (failed.length > 0) return [...failed].map((name) => name.textContent).join(', ');
         return chosenRows(screen.getByTestId(`${kind}s-assign-picker-option`));
       },
-      // The picker's button, until the result replaces the picker with its "Try again".
+      // "Assign only", until the result replaces the picker with its "Try again".
       saveButton: (screen) =>
         either(
-          screen.getByTestId(`${kind}s-assign-picker-confirm`),
+          screen.getByTestId(`${kind}s-assign-picker-alternative`),
           screen.getByTestId(`${kind}s-assign-retry`),
         ),
       answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
@@ -2217,6 +2230,19 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
     {
+      kind: 'schedule' as const,
+      testId: 'schedule',
+      page: {
+        path: '/schedules/:id',
+        at: `/schedules/${SCHEDULE.id}`,
+        element: () => <ScheduleEditor initial={SCHEDULE} playlists={PLAYLISTS} />,
+        serve: (held: HeldReads<unknown>) => {
+          vi.mocked(api.getSchedule).mockResolvedValue(SCHEDULE);
+          serveScreenPicker(held);
+        },
+      },
+    },
+    {
       kind: 'layout' as const,
       testId: 'layout',
       page: {
@@ -2242,11 +2268,11 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         screen.getByTestId(`${testId}-assign`),
       ),
     formRoot: (screen) => screen.getByTestId(`${testId}-assign-picker`),
-    // Cancel and the menu of the layout's page are not part of this form.
+    // Cancel and the menu of the page are not part of this form.
     freeWhilePending: [
       '.tx-shared-picker-search',
-      '[data-testid="layout-cancel"]',
-      '[data-testid="layout-menu"]',
+      `[data-testid="${testId}-cancel"]`,
+      `[data-testid="${testId}-menu"]`,
     ],
     change: async (screen) => {
       await screen.getByTestId(`${testId}-assign`).click();
@@ -2256,7 +2282,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     // The ticks while the picker is open; the screens that failed once the card lists them.
     read: (screen) =>
       failedNames(screen) ?? chosenRows(screen.getByTestId(`${testId}-assign-picker-option`)),
-    // The picker's button, and "Assign to screens" once the picker has closed.
+    // The picker's button, and "Push this playlist" once the picker has closed.
     saveButton: (screen) =>
       either(
         screen.getByTestId(`${testId}-assign-picker-confirm`),
