@@ -116,7 +116,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | #493 | 1 Jan |
 | CMS-280 | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | Michael 1 Jan | #494 | 1 Jan |
 
 ## Done, last 14 days
@@ -130,6 +129,7 @@ None.
 | CMS-278 | 1 Jan | After Assign only, the result says how many screens were newly assigned and how many had the content already | #483 |
 | CMS-275 | 1 Jan | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | #482 |
 | CMS-272 | 1 Jan | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | #491 |
+| CMS-250 | 1 Jan | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | #493 |
 | CMS-277 | 31 Dec 2026 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | #479 |
 | CMS-276 | 31 Dec 2026 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | #480 |
 | CMS-274 | 31 Dec 2026 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | #478 |
@@ -1515,6 +1515,9 @@ from: CMS-181
 
 **Notes**
 - 28 Dec: The kiosk's rows show name and level only. The phone's rule ('near <landmark>') is in docs/wayfinding-plan.md section 14.71. The screen directory already shows the walking time, which would be the simplest difference.
+
+**Evidence**
+The kiosk list says 'Level 1 · near Bean Theory' by the phone page's rule. A long landmark is cut, the level never. Rows were drawn and looked at. Every check was green, end-to-end included. Screens show it after the next player release
 
 ### CMS-251
 from: CMS-6
