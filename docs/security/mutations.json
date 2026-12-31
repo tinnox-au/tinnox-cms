@@ -9850,7 +9850,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "094949638f67a24652a0f493e46498b8b7a2870d63aa40ebcf665e6a9ddfc6a7"
+      "digest": "0093858fb69025d1d990a64e3768660fb7b5b878907da07619850c64a315554d"
     },
     {
       "id": "kept-closures-for-any-pairing",
@@ -10002,7 +10002,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "1c6e8d4bc12d822cb6c03475d4ed46d3aa7f2225fda8f78a1a8f1952f006ea6f"
+      "digest": "79e65c603a2083f2c2f5a65b019a13b5cd46c318b64f1ad43ae424263d8f0d00"
     },
     {
       "id": "kept-closures-in-the-log",
@@ -10025,7 +10025,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "142b646b5f48796f3194a8e0793a50f90c8a88f98729460501846f1c80dd4d4a"
+      "digest": "b70e3f29a40e40fcbf421355bb40811e7de72005398b3c1446cba701814cdcce"
     },
     {
       "id": "kept-closures-as-sure",
@@ -10101,7 +10101,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "8b2c69d3943155e2a78fa09065086e9a68ae35723e02cf5be06555a075e9a8eb"
+      "digest": "2c5f80c49a0abad84f8ecc43bffb3ee6355be2362ce549f4afa047574a70dee9"
     },
     {
       "id": "kept-closures-believed",
@@ -10167,7 +10167,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "c6775cdf9e31b2694b6b3577b5eb9e57373c01beac24d513d02278f052225d74"
+      "digest": "7f591d2edb0fe0e5d504032292e9adae8ed919a9856ee4a3b2c79ddcccc380b2"
     },
     {
       "id": "kept-closures-never-read",
@@ -10186,7 +10186,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "2e6f2937a37ce5bf8b3eea87584daf3055178cd5cdb83a9ad93be02a91c4ab69"
+      "digest": "fe4c999314eb461db1729732f9bc24f60258a987e6933d2940f589bb732962f1"
     },
     {
       "id": "kept-closures-by-the-devices-clock",
@@ -10205,7 +10205,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "e246fef6338f39711c7e12e14cb4f70eabb266a7fa6116294b15920fd5cf7a83"
     },
     {
       "id": "kept-closures-counted-from-zero",
@@ -10224,7 +10224,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "bb988ec473edf53820a525e24fb51684e2f3b169a0a9546f0050f81c366bc23f"
     },
     {
       "id": "kept-closures-refused-into-the-log",
@@ -10243,7 +10243,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "68a069da31abade90ce0079ce0483ae92098c12eec4535a3962e168b01a4ff49"
     },
     {
       "id": "kept-closures-forgotten-when-old",
@@ -10262,7 +10262,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "357628e9ca09a044ba18117200bbe93c501123e7b8a10e4c98c230bf4737d3a2"
     },
     {
       "id": "kept-closures-without-the-lifts",
@@ -10281,7 +10281,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "a2f7e0824ecca3a265dc8cd182c8109166d04864a30d71c563597ea0c04108e4"
     },
     {
       "id": "kept-closures-stopped-by-one-failure",
@@ -10300,7 +10300,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "0eecb29acb36a25fa77aecaab3fb14676e4d5adfe2def53bcf40b181370785b4"
     }
   ]
 }
