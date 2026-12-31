@@ -103,6 +103,7 @@ describe('DetailsCard: as an Editor', () => {
     await screen.getByTestId('screen-detail-details-save').click();
     await expect.element(name).toHaveAttribute('aria-invalid', 'true');
     await expect.element(description).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(name).toHaveFocus();
 
     await name.fill(DISPLAY.name);
     await expect.element(name).not.toHaveAttribute('aria-invalid');

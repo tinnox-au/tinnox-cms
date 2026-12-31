@@ -127,6 +127,25 @@ describe('CanvasTab: as an Editor', () => {
     await expect.element(summary).not.toBeInTheDocument();
   });
 
+  it('clears the field and bounds errors when Content width is edited', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    const rectWidth = screen.getByTestId('screen-detail-canvas-rectWidth');
+    const save = screen.getByTestId('screen-detail-canvas-save');
+    await screen.getByTestId('screen-detail-canvas-use-rect').click();
+    await screen.getByTestId('screen-detail-canvas-rectHeight').fill('480');
+    await rectWidth.fill('');
+    await save.click();
+    await expect.element(rectWidth).toHaveAttribute('aria-invalid', 'true');
+
+    await rectWidth.fill('2000');
+    await expect.element(rectWidth).not.toHaveAttribute('aria-invalid');
+    await save.click();
+    await expect.element(screen.getByRole('button', { name: /^Content rectangle:/ })).toBeVisible();
+
+    await rectWidth.fill('400');
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('clears only the Width error when Width is edited', async () => {
     const screen = await renderEditor(vi.fn(), vi.fn());
     const width = screen.getByTestId('screen-detail-canvas-width');
@@ -143,6 +162,22 @@ describe('CanvasTab: as an Editor', () => {
     await expect
       .element(screen.getByRole('alert'))
       .toMatchTextContent('One field needs attention.');
+  });
+
+  it('clears both width errors when the LED wall width changes', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    const width = screen.getByTestId('screen-detail-canvas-width');
+    const rectWidth = screen.getByTestId('screen-detail-canvas-rectWidth');
+    await screen.getByRole('button', { name: 'LED wall' }).click();
+    await width.fill('');
+    await screen.getByTestId('screen-detail-canvas-save').click();
+    await expect.element(width).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(rectWidth).toHaveAttribute('aria-invalid', 'true');
+
+    await width.fill('1280');
+    await expect.element(width).not.toHaveAttribute('aria-invalid');
+    await expect.element(rectWidth).not.toHaveAttribute('aria-invalid');
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
   });
 
   it('clears errors for the fields each preset sets', async () => {
