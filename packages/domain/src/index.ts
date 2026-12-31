@@ -33,6 +33,11 @@ export {
 export * from './wayfinding-check-v2.ts';
 export { inPolygon } from './wayfinding-metres.ts';
 export * from './wayfinding-place-edits.ts';
+export {
+  wayfindingAreaKey,
+  wayfindingRoomFixed,
+  type WayfindingRoomChange,
+} from './wayfinding-drawing-edits.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 export * from './delimited-text.ts';
 export * from './wayfinding-place-list.ts';
