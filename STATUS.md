@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 293
+next_id: 294
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -112,6 +112,7 @@ None.
 | CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | - | 1 Jan |
 | CMS-291 | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | Michael 1 Jan | - | 1 Jan |
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
+| CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
