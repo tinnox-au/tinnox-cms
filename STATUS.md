@@ -1699,3 +1699,8 @@ The three sentences are on main in the agreed words, each held by a test, and th
 
 ### CMS-278
 from: CMS-268
+
+### CMS-279
+
+**Notes**
+- 31 Dec: apps/media-worker/Dockerfile fetches ffmpeg with a plain ADD, which failed here on one reset connection. Proposal: fetch it with retries, keeping the same checksum. The job on PR 480 is run again after this note; its code is not the cause
