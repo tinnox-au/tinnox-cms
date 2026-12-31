@@ -220,6 +220,41 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(await kept()).toBeNull();
     });
 
+    it('is gone with a registration the store has lost, and stays after a write that only failed', async () => {
+      let full = false;
+      await reopen({
+        onWriteStep: () => {
+          if (full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+        },
+      });
+      const failedWrite = async () => {
+        full = true;
+        await expect(store.putErrors([contractError(1)])).rejects.toThrow('full');
+        full = false;
+      };
+      await keep();
+      await failedWrite();
+      expect((await kept())?.maps).toEqual(MAPS);
+      await failedWrite();
+      for (const name of await directory.names()) await rm(join(directory.dir, name));
+      expect(await store.getRegistration()).toBeNull();
+      expect(await kept()).toBeNull();
+    });
+
+    it('is as old as it is when it waited for a slow write', async () => {
+      let goOn = (): void => undefined;
+      const slow = new Promise<void>((resolve) => (goOn = resolve));
+      await reopen({ elapsed: () => nowMs, onWriteStep: () => slow });
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      const write = store.putErrors([contractError(1)]);
+      const waiting = store.keepClosures(REGISTRATION_ID, { version, ageMs: 500, maps: MAPS });
+      nowMs += 3_000;
+      goOn();
+      await write;
+      await waiting;
+      expect((await kept())?.ageMs).toBe(3_500);
+    });
+
     it('stays while anything else is written', async () => {
       await keep();
       await store.putStaging(contractStaging(contractManifest(2)));

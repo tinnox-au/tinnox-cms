@@ -280,6 +280,9 @@ export class FileStateStore implements StateStore {
     }
     this.#records = loaded.records;
     this.#text = JSON.stringify(loaded.records);
+    // A file lost since then has no registration, and `#commit` sees none go.
+    const now = this.#get(RECORD.registration, RegistrationRecordSchema);
+    if (now?.registrationId !== this.#closures?.registrationId) this.#closures = null;
     // Which generations hold the ceiling is not known after a failed write: the next number
     // writes it again.
     this.#seqCovered = this.#seqLast;
@@ -556,11 +559,13 @@ export class FileStateStore implements StateStore {
     registrationId: string,
     { version, ageMs, maps }: KeepClosuresRequest,
   ): Promise<number | null> {
+    // Before the queue: the time the answer waits there is part of its age.
+    const askedAtMs = this.#elapsed() - ageMs;
     return this.#alone(async () => {
       const now = this.#get(RECORD.registration, RegistrationRecordSchema);
       if (now?.registrationId !== registrationId || now.revokedAt !== null) return null;
       if (version !== this.#closuresVersion) return null;
-      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };
+      this.#closures = { registrationId, maps, askedAtMs };
       this.#closuresVersion += 1;
       return this.#closuresVersion;
     });

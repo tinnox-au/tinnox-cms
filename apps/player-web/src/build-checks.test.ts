@@ -180,6 +180,7 @@ describe('the browser and device builds', () => {
       'packages/player-state/src/alive-route.ts',
       'packages/player-state/src/update-route.ts',
       'packages/player-state/src/web-routes.ts',
+      'packages/player-state/src/closures-route.ts',
       'apps/player-web/src/platform/device-web.ts',
     ]) {
       expect(() => {

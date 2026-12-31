@@ -9839,8 +9839,8 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": "askedAtMs: this.#elapsed() - ageMs }",
-          "replace": "askedAtMs: this.#elapsed() }"
+          "find": "const askedAtMs = this.#elapsed() - ageMs;",
+          "replace": "const askedAtMs = this.#elapsed() - 0 * ageMs;"
         }
       ],
       "tests": [
@@ -9934,8 +9934,8 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": "      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };\n",
-          "replace": "      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };\n      await this.#commit({ ...this.#records, closures: maps });\n"
+          "find": "      this.#closures = { registrationId, maps, askedAtMs };\n",
+          "replace": "      this.#closures = { registrationId, maps, askedAtMs };\n      await this.#commit({ ...this.#records, closures: maps });\n"
         }
       ],
       "tests": [
@@ -10010,8 +10010,8 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": "      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };\n",
-          "replace": "      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };\n      this.#log('closures_kept', { maps: JSON.stringify(maps) });\n"
+          "find": "      this.#closures = { registrationId, maps, askedAtMs };\n",
+          "replace": "      this.#closures = { registrationId, maps, askedAtMs };\n      this.#log('closures_kept', { maps: JSON.stringify(maps) });\n"
         }
       ],
       "tests": [

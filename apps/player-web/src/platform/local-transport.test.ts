@@ -306,14 +306,21 @@ describe('the device’s memory of what is closed', () => {
     expect(sent.at(-1)?.init.body).toBe(JSON.stringify({ version: 7, ageMs: 70, maps: [] }));
   });
 
-  it('writes nothing to a supervisor that is starting, and does once it has started', async () => {
-    const answers = [json(503, { error: 'starting' }), json(503, { error: 'starting' }), held(0)];
-    const { memory, sent } = over(() => answers.shift() ?? json(200, { version: 1 }));
-    expect(await memory.read()).toBeNull();
-    await memory.keep(KEPT.maps, age, signal);
-    await memory.keep(KEPT.maps, age, signal);
-    expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'GET', 'GET', 'PUT']);
-  });
+  it.each([
+    ['is starting', () => json(503, { error: 'starting' })],
+    // So no more than one write waits there while its card hangs.
+    ['does not answer', () => Promise.reject(new TypeError('network'))],
+  ])(
+    'writes nothing to a supervisor that %s, until it has said what is there',
+    async (_name, no) => {
+      const answers = [no, no, () => held(0), () => json(200, { version: 1 })];
+      const { memory, sent } = over(() => answers.shift()!());
+      await memory.read().catch(() => undefined);
+      await memory.keep(KEPT.maps, age, signal).catch(() => undefined);
+      await memory.keep(KEPT.maps, age, signal);
+      expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'GET', 'GET', 'PUT']);
+    },
+  );
 
   it('gives a write up after 5 seconds, and at once with its registration', async () => {
     const hanging = async () => {
