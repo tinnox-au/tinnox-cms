@@ -109,9 +109,9 @@ export function useAssignToScreens(
       if (value.push) {
         if (outcome.failed.length > 0) return;
         const chosen = idsOf(value.chosen);
-        const names = value.chosen.map((display) => display.name);
         if (mayPush) push.openDialog({ only: chosen, preselect: chosen, send: { kind, id } });
-        else toast.info(assignedMessage(kind, names), { detail: PUSH_NOT_ALLOWED });
+        else if (outcome.done.length === 0) toast.info(PUSH_NOT_ALLOWED);
+        else toast.info(assignedMessage(kind, namesOf(outcome)), { detail: PUSH_NOT_ALLOWED });
         return;
       }
       if (outcome.done.length === 0) return;

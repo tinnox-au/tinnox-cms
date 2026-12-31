@@ -321,6 +321,8 @@ describe('assigning a playlist to screens', () => {
       'The playlist was not assigned to any of the 4 screens',
     );
     expect(assignResultTitle('layout', 3, 0)).toBe('Layout assigned');
+    // Every chosen screen had it already, and the push that was asked for is not allowed any more.
+    expect(assignResultTitle('layout', 0, 0)).toBe('Nothing was pushed');
     expect(assignResultTitle('layout', 1, 1, true)).toBe('Some changes could not be confirmed');
     expect(assignResultTitle('layout', 0, 4)).toBe(
       'The layout was not assigned to any of the 4 screens',
@@ -350,12 +352,16 @@ describe('assigning a playlist to screens', () => {
     expect(alreadyAssigned(looped, ASSIGNED)).toBe('Already has this playlist');
   });
 
-  it('says what is true now, and that a push is still needed', () => {
-    expect(assignResultNote('Foyer loop', 0)).toBeNull();
-    expect(assignResultNote('Foyer loop', 1)).toBe(
+  it('says how many were assigned, how many had it already, and that a push is still needed', () => {
+    expect(assignResultNote('Foyer loop', 0, 0)).toBeNull();
+    expect(assignResultNote('Foyer loop', 0, 2)).toBeNull();
+    expect(assignResultNote('Foyer loop', 1, 0)).toBe(
       '“Foyer loop” was assigned to 1 screen. Nothing changes on a screen until you push.',
     );
-    expect(assignResultNote('Foyer loop', 2)).toContain('assigned to 2 screens');
+    expect(assignResultNote('Foyer loop', 2, 1)).toBe(
+      '“Foyer loop” was assigned to 2 screens. 1 other screen had it already. Nothing changes on a screen until you push.',
+    );
+    expect(assignResultNote('Foyer loop', 1, 3)).toContain('3 other screens had it already.');
   });
 });
 
@@ -576,7 +582,7 @@ describe('wording', () => {
       assignConfirmLabel(2),
       assignResultTitle('playlist', 1, 1),
       assignResultTitle('playlist', 0, 2),
-      assignResultNote('Loop', 2) ?? '',
+      assignResultNote('Loop', 2, 1) ?? '',
     ];
     for (const text of texts) expect(text).not.toMatch(/display|online|offline/i);
   });
