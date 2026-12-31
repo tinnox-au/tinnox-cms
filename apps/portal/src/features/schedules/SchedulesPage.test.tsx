@@ -201,6 +201,7 @@ describe('SchedulesPage: "Push this schedule" (CMS-268)', () => {
       preselect: all,
       send: { kind: 'schedule', id: ONE.id },
     });
+    await expect.element(picker).not.toBeVisible();
     // Only those that did not have it are assigned, and the list counts them.
     expect(patchDisplay.mock.calls).toEqual(
       [ID(11), ID(12)].map((id) => [id, { assignedScheduleId: ONE.id }]),

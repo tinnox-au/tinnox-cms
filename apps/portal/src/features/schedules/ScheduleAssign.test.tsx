@@ -130,8 +130,8 @@ describe('ScheduleEditor: "Push this schedule"', () => {
     listDisplays.mockResolvedValue([bare(1), using(2), using(3)]);
     getPushPlan.mockResolvedValue(planOf(row(2), row(3, 'up_to_date')));
     patchDisplay.mockResolvedValue(using(1));
-    // Someone saved it meanwhile: the count is taken from that read, and nothing else.
-    getSchedule.mockResolvedValue({ ...on(3), name: 'Exam week', updatedAt: LATER });
+    // Someone saved it and gave it a fourth screen meanwhile: only the count is taken from that read.
+    getSchedule.mockResolvedValue({ ...on(4), name: 'Exam week', updatedAt: LATER });
     replaceSchedule.mockReturnValue(new Promise<never>(() => undefined));
     const screen = await open(on(2));
     await screen.getByRole('button', { name: 'Push this schedule' }).click();
@@ -152,7 +152,7 @@ describe('ScheduleEditor: "Push this schedule"', () => {
     expect(patchDisplay.mock.calls).toEqual([[ID(1), { assignedScheduleId: WEEK.id }]]);
     await expect
       .element(screen.getByTestId('schedule-fact-screens'))
-      .toMatchTextContent(/3 screens/);
+      .toMatchTextContent(/4 screens/);
     await expect.element(screen.getByTestId('schedule-name')).toHaveValue('Library week');
     // The next save names the version the draft was edited from, so the server refuses it as stale.
     await screen.getByTestId('schedule-name').fill('Library week 2');
