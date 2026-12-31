@@ -50,7 +50,7 @@ Choose one screen or several, and send the layout to them in one go. It replaces
 4. Read the result and select **Done**.
 5. Check all the zones on the screens themselves.
 
-If someone gives one of the screens something else at the same moment, that screen is left out and the result says so.
+If a screen has something else assigned when the push reaches it, that screen is left out and the result names it.
 
 If a screen could not be assigned, nothing is sent. You’ll see its name and the reason instead of **Done**. The other screens you chose have the layout now and keep playing what they have. Put the reason right, then select **Push this layout** again. In **Layouts**, the result also has **Try again** and **Push now** when they can help. If it says that your role or licence no longer allows this, ask an **Owner**.
 

@@ -701,6 +701,18 @@ describe('dialog state', () => {
       expect(resultFor(withPlan(waiting, [pushed]), id(1))).toBeUndefined();
     });
 
+    it.each(['reassigned', 'skipped'] as const)(
+      'does not put "%s" beside a screen that has the content after all',
+      (outcome) => {
+        const left = { ...attempt, results: [result(1, outcome)] };
+        const waiting = withPlan(afterAttempt(seeded, left, nextKey), [row(1, 'changes')]);
+        expect(resultFor(waiting, id(1))?.outcome).toBe(outcome);
+        expect(resultFor(withPlan(waiting, [pushed]), id(1))).toBeUndefined();
+        const blocked: PushPlanRow = { ...row(1, 'blocked'), lastPushedAt: PUSHED_AT };
+        expect(resultFor(withPlan(waiting, [blocked]), id(1))).toBeUndefined();
+      },
+    );
+
     it('drops an answer for the reason or the push that the plan showed before', () => {
       const parked: PushPlanRow = {
         ...row(1, 'blocked'),
@@ -830,6 +842,7 @@ describe('summary of an attempt', () => {
       rejectedParked: 0,
       skipped: 1,
       reassigned: 0,
+      reassignedNames: [],
       unanswered: 1,
     });
   });
@@ -866,13 +879,15 @@ describe('summary of an attempt', () => {
     ],
   });
 
-  it('says that a screen given something else during the push was left out', () => {
+  it('says which screens were left out, as they were given something else during the push', () => {
+    const named = (n: number) => ({ ...row(n, 'changes'), display: { id: id(n), name: `S${n}` } });
     const report = (...results: PushResult[]) =>
       reportAttempt(
         summariseAttempt({
           requestedIds: results.map((one) => one.displayId),
           results,
           failure: null,
+          rows: new Map([1, 2, 3, 4, 5, 6, 7].map((n) => [id(n), named(n)])),
         }),
       );
     expect(report(result(1, 'published'), result(2, 'reassigned'))).toMatchObject({
@@ -880,14 +895,18 @@ describe('summary of an attempt', () => {
       title: 'Pushed to 1 of 2 screens',
       lines: [
         expect.stringMatching(/^1 screen was handed/),
-        '1 screen was left out: it was given something else just before the push.',
+        '1 screen was left out: it had been given something else (S2).',
       ],
     });
     expect(report(result(1, 'reassigned'), result(2, 'reassigned'))).toEqual({
       tone: 'warn',
       title: 'Nothing was pushed',
-      lines: ['2 screens were left out: they were given something else just before the push.'],
+      lines: ['2 screens were left out: they had been given something else (S1 and S2).'],
     });
+    const many = [1, 2, 3, 4, 5, 6, 7].map((n) => result(n, 'reassigned'));
+    expect(report(...many)?.lines).toEqual([
+      '7 screens were left out: they had been given something else (S1, S2, S3, S4, S5 and 2 more).',
+    ]);
   });
 
   it('names what each screen has in the plan: its schedule or its layout before a playlist', () => {
@@ -1282,15 +1301,15 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
   });
 
   it('counts for a retry what no push reached, not what the first try pushed or the person unticked', () => {
-    const asked = chosen(1, 2, 6, 7, 8);
-    const waiting = [1, 2, 6, 7, 8].map((n) => row(n, 'changes'));
+    const asked = chosen(1, 2, 5, 6, 7, 8);
+    const waiting = [1, 2, 5, 6, 7, 8].map((n) => row(n, 'changes'));
     const seeded = withPlan(openDialogState('key-a'), waiting, asked.chosen);
     const partly = afterAttempt(
       seeded,
       {
         requestedIds: asked.chosen,
         // The batch of the others failed, or was never sent.
-        results: [result(1, 'published'), result(2, 'unchanged')],
+        results: [result(1, 'published'), result(2, 'unchanged'), result(5, 'reassigned')],
         failure: apiError(0, 'network_error', false),
         held: [],
         rows: seeded.rows,
@@ -1303,12 +1322,13 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
       partly,
     );
     // All but 6 were given something else; 7 lost its tick for that, 8 by the person before.
-    const now = [row(6, 'changes'), ...[1, 2, 7, 8].map((n) => moved(n, 'changes'))];
+    const now = [row(6, 'changes'), ...[1, 2, 5, 7, 8].map((n) => moved(n, 'changes'))];
     const read = withPlan(later, now);
     expect(sorted(read.selected)).toEqual([id(6)]);
-    expect(heldBy(read, now, asked, [id(6)], false)).toEqual([id(7)]);
-    // The same when it is gone.
-    expect(heldBy(read, [row(6, 'changes')], asked, [id(6)], false)).toEqual([id(7)]);
+    // The server left 5 out of the first try, so nothing reached it either.
+    expect(heldBy(read, now, asked, [id(6)], false)).toEqual([id(5), id(7)]);
+    // The same when they are gone.
+    expect(heldBy(read, [row(6, 'changes')], asked, [id(6)], false)).toEqual([id(5), id(7)]);
   });
 
   it('drops the tick of a screen that was given something else since, and keeps one set on it later', () => {

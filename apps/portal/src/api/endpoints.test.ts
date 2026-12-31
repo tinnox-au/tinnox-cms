@@ -1290,12 +1290,14 @@ describe('endpoints: answers the portal must not trust', () => {
         {
           results: [{ displayId: DISPLAY, outcome: 'published', publicationId: null, issues: [] }],
         },
-        (api) => api.push([DISPLAY], ATTEMPT_ID, []),
+        (api) =>
+          api.push([DISPLAY], ATTEMPT_ID, [{ displayId: DISPLAY, kind: 'playlist', id: PLAYLIST }]),
       ],
       [
         'a push result with an unknown outcome',
         { results: [{ displayId: DISPLAY, outcome: 'queued', publicationId: null, issues: [] }] },
-        (api) => api.push([DISPLAY], ATTEMPT_ID, []),
+        (api) =>
+          api.push([DISPLAY], ATTEMPT_ID, [{ displayId: DISPLAY, kind: 'playlist', id: PLAYLIST }]),
       ],
       [
         'an overview with a summary it does not know',

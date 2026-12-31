@@ -3,12 +3,15 @@
  * dialog opens, so it sends as soon as its plan says what can be pushed, once, and only to the
  * screens that still have what they were chosen for.
  */
-import type {
-  LicenceSummary,
-  PushContent,
-  PushPlanResponse,
-  PushPlanRow,
-  PushResponse,
+import {
+  isPushPending,
+  PushPlanResponseSchema,
+  PushResponseSchema,
+  type LicenceSummary,
+  type PushContent,
+  type PushPlanResponse,
+  type PushPlanRow,
+  type PushResponse,
 } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -33,14 +36,22 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-const published = (ids: readonly string[]): PushResponse => ({
-  results: ids.map((displayId) => ({
-    displayId,
-    outcome: 'published' as const,
-    publicationId: ID(90),
-    issues: [],
-  })),
-});
+/** Parsed, as every plan and answer here: the API could send it. */
+const published = (ids: readonly string[]): PushResponse =>
+  PushResponseSchema.parse({
+    results: ids.map((displayId) => ({
+      displayId,
+      outcome: 'published',
+      publicationId: ID(7),
+      issues: [],
+    })),
+  });
+
+const planOf = (items: readonly PushPlanRow[]): PushPlanResponse =>
+  PushPlanResponseSchema.parse({
+    items,
+    pendingCount: items.filter((row) => isPushPending(row.state)).length,
+  });
 
 const lostReply = () =>
   new ApiRequestError({
@@ -51,26 +62,17 @@ const lostReply = () =>
   });
 
 /** The long plan with some rows changed, by screen number. */
-const planWith = (changes: Readonly<Record<number, Partial<PushPlanRow>>>): PushPlanResponse => ({
-  ...LONG_PUSH_PLAN,
-  items: LONG_PUSH_PLAN.items.map((row, index) => ({ ...row, ...changes[index + 1] })),
-});
+const planWith = (changes: Readonly<Record<number, Partial<PushPlanRow>>>): PushPlanResponse =>
+  planOf(LONG_PUSH_PLAN.items.map((row, index) => ({ ...row, ...changes[index + 1] })));
 
 /** The long plan with screen 2 blocked and screen 3 up to date. */
-const MIXED: PushPlanResponse = {
-  ...LONG_PUSH_PLAN,
-  items: LONG_PUSH_PLAN.items.map((row, index): PushPlanRow => {
-    if (index === 1) {
-      const message = 'The playlist has no items.';
-      return {
-        ...row,
-        state: 'blocked',
-        issues: [{ path: 'playlist', code: 'playlist_empty', message }],
-      };
-    }
-    return index === 2 ? { ...row, state: 'up_to_date' } : row;
-  }),
-};
+const MIXED = planWith({
+  2: {
+    state: 'blocked',
+    issues: [{ path: 'playlist', code: 'playlist_empty', message: 'The playlist has no items.' }],
+  },
+  3: { state: 'up_to_date' },
+});
 
 const CHOSEN = [ID(1), ID(2), ID(3), ID(4)];
 const dialog = (props: Partial<PushDialogProps>, licence?: LicenceSummary) => (
@@ -93,7 +95,9 @@ const dialog = (props: Partial<PushDialogProps>, licence?: LicenceSummary) => (
 );
 
 /** One more screen than one request carries, so the push goes out in two. */
-const MANY_IDS = Array.from({ length: 201 }, (_, index) => ID(1000 + index));
+const MANY_IDS = Array.from({ length: 201 }, (_, index) =>
+  ID(1).replace(/^1{4}/, String(1000 + index)),
+);
 const MANY = { only: MANY_IDS, preselect: MANY_IDS };
 const PARKED: PushPlanRow['issues'][number] = {
   path: 'playlist',
@@ -102,16 +106,16 @@ const PARKED: PushPlanRow['issues'][number] = {
 };
 
 /** All of them waiting, the one at `index` changed. */
-const planOfMany = (index: number, change: Partial<PushPlanRow>): PushPlanResponse => ({
-  items: MANY_IDS.flatMap((id, at) =>
-    LONG_PUSH_PLAN.items.slice(0, 1).map((row) => ({
-      ...row,
-      display: { id, name: `Screen ${String(at + 1)}` },
-      ...(at === index ? change : {}),
-    })),
-  ),
-  pendingCount: MANY_IDS.length,
-});
+const planOfMany = (index: number, change: Partial<PushPlanRow>): PushPlanResponse =>
+  planOf(
+    MANY_IDS.flatMap((id, at) =>
+      LONG_PUSH_PLAN.items.slice(0, 1).map((row) => ({
+        ...row,
+        display: { id, name: `Screen ${String(at + 1)}` },
+        ...(at === index ? change : {}),
+      })),
+    ),
+  );
 
 describe('PushDialog: opened to send at once', () => {
   it('sends once, when its plan arrives, to the chosen screens that can be pushed', async () => {
@@ -186,12 +190,7 @@ describe('PushDialog: opened to send at once', () => {
   });
 
   /** The long plan once someone else gave screen 2 another playlist, not pushed yet. */
-  const REASSIGNED: PushPlanResponse = {
-    ...LONG_PUSH_PLAN,
-    items: LONG_PUSH_PLAN.items.map((row, index) =>
-      index === 1 ? { ...row, playlist: { id: ID(9), name: 'Not ready' } } : row,
-    ),
-  };
+  const REASSIGNED = planWith({ 2: { playlist: { id: ID(9), name: 'Not ready' } } });
 
   it('does not send what a chosen screen was given meanwhile', async () => {
     push.mockImplementation((ids) => Promise.resolve(published(ids)));
@@ -261,6 +260,17 @@ describe('PushDialog: opened to send at once', () => {
       .element(screen.getByTestId('push-summary'))
       .toMatchTextContent(/Pushed to 200 of 201 screens.*1 screen was left out/);
     expect(push.mock.calls.map(([ids]) => ids.length)).toEqual([200, 200]);
+  });
+
+  it('names in each of two requests only the screens of that request', async () => {
+    push.mockImplementation((ids) => Promise.resolve(published(ids)));
+    const screen = await render(dialog(MANY));
+    await screen.rerender(dialog({ ...MANY, plan: planOfMany(0, {}) }));
+    await expect.element(screen.getByTestId('push-summary')).toMatchTextContent(/201 screens/);
+    expect(push.mock.calls.map(([, , contents]) => contents.map((one) => one.displayId))).toEqual([
+      MANY_IDS.slice(0, 200),
+      MANY_IDS.slice(200),
+    ]);
   });
 
   it('does not count as left out what the first try pushed, once that was given something else', async () => {
@@ -428,7 +438,7 @@ describe('PushDialog: opened to send at once', () => {
     await expect
       .element(screen.getByTestId('push-summary'))
       .toMatchTextContent(
-        /Pushed to 1 of 2 screens.*1 screen was left out: it was given something/,
+        /Pushed to 1 of 2 screens.*1 screen was left out: it had been given something else \(Kiosk\)/,
       );
     expect(push.mock.calls.map(([, , contents]) => contents)).toEqual([
       [
@@ -438,11 +448,12 @@ describe('PushDialog: opened to send at once', () => {
     ]);
     const status = screen.getByTestId(`push-row-${ID(1)}`).getByTestId('push-row-status');
     await expect.element(status).toHaveTextContent('Left out');
-    // Read again, the list shows what it was given: that waits, unticked.
+    // Read again, the list shows what it was given: that waits, unticked. The result still names it.
     const other = planWith({ 1: { playlist: { id: ID(9), name: 'Not ready' } } });
     await screen.rerender(dialog({ ...two, plan: other }));
     await expect.element(status).toHaveTextContent('Changes waiting');
     await expect.element(screen.getByTestId(`push-row-check-${ID(1)}`)).not.toBeChecked();
+    await expect.element(screen.getByTestId('push-summary')).toMatchTextContent(/\(Kiosk\)/);
   });
 
   it('says why nothing was pushed when pushing was no longer allowed by the time the plan came', async () => {

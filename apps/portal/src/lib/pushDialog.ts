@@ -539,15 +539,22 @@ export function mergeResults(
   return next;
 }
 
+/** The only answers that can be about a screen the plan shows up to date, or blocked. */
+const ANSWERS_BESIDE: Partial<Record<PushState, readonly PushOutcome[]>> = {
+  up_to_date: ['published', 'unchanged'],
+  blocked: ['rejected'],
+};
+
 /**
  * The answer for a screen, while the plan shows nothing newer (`overtaken`) and nothing that the
- * answer cannot be about: a refusal for a screen that is up to date, or a push for a blocked one.
+ * answer cannot be about (`ANSWERS_BESIDE`).
  */
 export function resultFor(state: PushDialogState, displayId: string): PushResult | undefined {
   const id = idKey(displayId);
   const result = state.sent.has(id) ? state.results.get(id) : undefined;
-  const against = result?.outcome === 'rejected' ? 'up_to_date' : 'blocked';
-  return state.sent.get(id)?.state === against ? undefined : result;
+  const shown = state.sent.get(id)?.state;
+  const fitting = shown === undefined ? undefined : ANSWERS_BESIDE[shown];
+  return result !== undefined && fitting?.includes(result.outcome) === false ? undefined : result;
 }
 
 /**
@@ -647,6 +654,8 @@ export interface PushAttemptSummary {
   readonly skipped: number;
   /** Given something else between the list the person saw and their turn in the push. */
   readonly reassigned: number;
+  /** Their names: once the list is read again it shows what they were given, not that. */
+  readonly reassignedNames: readonly string[];
   /** Screens that were sent and got no answer, because a request failed. */
   readonly unanswered: number;
 }
@@ -682,6 +691,10 @@ export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
     rejectedParked: attempt.results.filter(rejectedParked).length,
     skipped: count('skipped'),
     reassigned: count('reassigned'),
+    reassignedNames: attempt.results.flatMap((result) => {
+      const row = attempt.rows?.get(idKey(result.displayId));
+      return result.outcome === 'reassigned' && row !== undefined ? [row.display.name] : [];
+    }),
     unanswered: attempt.requestedIds.filter((id) => !answered.has(idKey(id))).length,
   };
 }
@@ -691,6 +704,15 @@ export interface PushAttemptReport {
   readonly title: string;
   /** One sentence per kind of outcome that occurred, most important first. */
   readonly lines: readonly string[];
+}
+
+const NAME_LIST = new Intl.ListFormat('en-AU', { style: 'long', type: 'conjunction' });
+
+/** " (Foyer, Lobby and 3 more)", at most five names; nothing when none is known. */
+function naming(names: readonly string[]): string {
+  if (names.length === 0) return '';
+  const more = names.length > 5 ? [`${String(names.length - 5)} more`] : [];
+  return ` (${NAME_LIST.format([...names.slice(0, 5), ...more])})`;
 }
 
 function was(count: number): string {
@@ -746,7 +768,7 @@ export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemp
   }
   if (summary.reassigned > 0) {
     lines.push(
-      `${was(summary.reassigned)} left out: ${summary.reassigned === 1 ? 'it was' : 'they were'} given something else just before the push.`,
+      `${was(summary.reassigned)} left out: ${summary.reassigned === 1 ? 'it' : 'they'} had been given something else${naming(summary.reassignedNames)}.`,
     );
   }
   if (held > 0) {

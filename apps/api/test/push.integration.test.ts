@@ -1026,7 +1026,7 @@ describe('assign, then push', () => {
       const [before] = await pushed(alice, [moved.displayId]);
       await assignPlaylist(alice, moved.displayId, other);
       const contents = [
-        named(moved.displayId, moved.playlistId),
+        named(moved.displayId.toUpperCase(), moved.playlistId),
         named(kept.displayId, kept.playlistId.toUpperCase()),
       ];
       const events = (await auditEvents(alice, '&category=publication')).length;
@@ -1095,7 +1095,7 @@ describe('assign, then push', () => {
       ).toEqual(['published', 'published']);
     });
 
-    it('says reassigned, not what became of the other content: blocked, up to date, or none', async () => {
+    it('says reassigned, not what became of the other content: blocked, or up to date', async () => {
       const chosen = await createPlaylist(alice, 'Named chosen', [imageItem(imageA)]);
       const blocked = await assigned(alice, orgA, [], 'Named blocked');
       const done = await assigned(alice, orgA, [imageB], 'Named done');
