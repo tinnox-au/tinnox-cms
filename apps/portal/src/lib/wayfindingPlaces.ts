@@ -35,6 +35,7 @@ import {
   WAYFINDING_SCREEN_KIND_ORDER,
   wayfindingDoorsV2,
   wayfindingMapMetres,
+  type WayfindingMapPoint,
   wayfindingOnLevel,
   wayfindingReachV2,
   type CheckedWayfindingMap,
@@ -450,16 +451,10 @@ const COMPASS = [
 ] as const;
 
 /** "3.2 m north-east": how far `to` is from `from`. */
-function movedBy(
-  map: CheckedWayfindingMap['map'],
-  from: WayfindingCoordinate,
-  to: WayfindingCoordinate,
-): string {
-  const { pointOf } = wayfindingMapMetres(map);
-  const [a, b] = [pointOf(from), pointOf(to)];
-  const [east, north] = [b.eastM - a.eastM, b.northM - a.northM];
+export function awayFrom(from: WayfindingMapPoint, to: WayfindingMapPoint): string {
+  const [east, north] = [to.eastM - from.eastM, to.northM - from.northM];
   const turn = Math.round((Math.atan2(east, north) / (2 * Math.PI)) * 8);
-  return `moved ${Math.hypot(east, north).toFixed(1)} m ${COMPASS[(turn + 8) % 8] ?? ''}`;
+  return `${Math.hypot(east, north).toFixed(1)} m ${COMPASS[(turn + 8) % 8] ?? ''}`;
 }
 
 /** One change of the draft, in words. */
@@ -524,7 +519,9 @@ export function changeLines(
     if (row === undefined || edit.edit === 'remove')
       return { ...line, from: null, to: valueText(edit) };
     if (edit.edit === 'position') {
-      return { ...line, from: null, to: movedBy(map, row.position, edit.to) };
+      const { pointOf } = wayfindingMapMetres(map);
+      const moved = awayFrom(pointOf(row.position), pointOf(edit.to));
+      return { ...line, from: null, to: `moved ${moved}` };
     }
     const before = { edit: edit.edit, ref: edit.ref, to: row[edit.edit] } as WayfindingPlaceEdit;
     return { ...line, from: valueText(before), to: valueText(edit) };

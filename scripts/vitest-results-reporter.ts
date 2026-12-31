@@ -8,7 +8,8 @@
 // watch mode's `t`) skips the rest on purpose and is not checked. A project whose every file
 // ran must also hold at least the tests its floor in tests/test-counts.json names; a run of
 // some files only is not counted, but a run of merged reports (`vitest --merge-reports`, the
-// summary of a job run in parts) fails for a project it holds only some files of. A quarantined
+// summary of a job run in parts) fails for a project it holds only some files of. Why a flaky test
+// failed before it passed is printed, which Vitest itself does not do. A quarantined
 // test that passed only on a retry is printed and, in GitHub Actions, listed in the job summary,
 // so the quarantine stays in sight.
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -26,6 +27,7 @@ import { repoRoot } from './lib/env.ts';
 import {
   type AllowEntry,
   filteredRun,
+  flakyErrors,
   type MergedProject,
   mergedRunFindings,
   parseAllowlist,
@@ -47,6 +49,8 @@ export interface ResultsReporterOptions {
   today?: string;
   /** Called with the quarantined tests that were flaky; by default prints them (job summary in CI). */
   quarantined?: (lines: string[]) => void;
+  /** Called with why each flaky test failed before it passed; by default prints it. */
+  flakyErrors?: (texts: string[]) => void;
 }
 
 const readRepositoryJson = (name: string): unknown =>
@@ -91,6 +95,7 @@ export default class ResultsReporter implements Reporter {
   readonly #allowlist: readonly AllowEntry[];
   readonly #today: string | undefined;
   readonly #quarantined: (lines: string[]) => void;
+  readonly #flakyErrors: (texts: string[]) => void;
   #vitest: Vitest | undefined;
   #filtered = false;
 
@@ -101,6 +106,11 @@ export default class ResultsReporter implements Reporter {
       options.allowlist ?? parseAllowlist(readRepositoryJson('skip-allowlist.json'));
     this.#today = options.today;
     this.#quarantined = options.quarantined ?? printQuarantined;
+    this.#flakyErrors =
+      options.flakyErrors ??
+      ((texts) => {
+        for (const text of texts) console.error(text);
+      });
   }
 
   onInit(vitest: Vitest): void {
@@ -140,6 +150,7 @@ export default class ResultsReporter implements Reporter {
           mode: test.options.mode,
           hookFailed: hookFailed(test.parent),
           flaky: test.diagnostic()?.flaky ?? false,
+          errors: test.result().errors ?? [],
         });
       }
     }
@@ -155,6 +166,8 @@ export default class ResultsReporter implements Reporter {
       if (present < testFiles.length) continue;
       ran.set(project.name, cases.filter((test) => test.project === project.name).length);
     }
+    const errors = flakyErrors(cases);
+    if (errors.length > 0) this.#flakyErrors(errors);
     const flaky = vitestFlakyVerdict(
       cases,
       this.#allowlist,

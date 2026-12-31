@@ -7,11 +7,13 @@
  * tests/integration/cross-org.test.ts, and each audit row's transaction in
  * tests/integration/audit-failure.test.ts.
  */
+import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { request as httpRequest } from 'node:http';
 import {
   WAYFINDING_LINK_TOKEN_PATTERN,
   WAYFINDING_MAPS_PER_ORG_MAX,
+  WAYFINDING_PUBLISH_MAX_BODY_BYTES,
   WAYFINDING_V2_LIMITS,
   WAYFINDING_VERSIONS_PER_MAP_MAX,
   WayfindingLinkDtoSchema,
@@ -80,7 +82,12 @@ const publish = (
 ): Promise<Response> =>
   operator.fetch(`${maps}/${mapId}/publish`, {
     method: 'POST',
-    json: { versionId, replacesVersionId, confirmation: CONFIRMED },
+    json: {
+      versionId,
+      replacesVersionId,
+      confirmation: CONFIRMED,
+      ...(replacesVersionId === null ? { confirms: wayfindingConfirms(wayfindingTestMap()) } : {}),
+    },
   });
 
 const importText = (operator: Operator, mapId: string, body: string, type = 'application/json') =>
@@ -91,7 +98,7 @@ const importText = (operator: Operator, mapId: string, body: string, type = 'app
   });
 
 /**
- * Sends the headers of an import that declares `bytes` of JSON, as the owner, and none of the
+ * Sends the headers of a request that declares `bytes` of JSON, as the owner, and none of the
  * body; answers the status and error code the server gave.
  */
 function declaredOnly(path: string, bytes: number): Promise<{ status: number; code: string }> {
@@ -531,6 +538,25 @@ describe('the publish and the withdrawal', () => {
       detail: { versionId: second, replacedVersionId: first, confirmation: CONFIRMED },
     });
     expect(typeof (audit?.['detail'] as { publicBytes?: unknown }).publicBytes).toBe('number');
+  });
+
+  it('takes a publish that names every feature of the largest map, and not one byte more', async () => {
+    const path = `${mapPath(randomUUID())}/publish`;
+    const body = JSON.stringify({
+      versionId: randomUUID(),
+      replacesVersionId: null,
+      confirmation: CONFIRMED,
+    }).padEnd(WAYFINDING_PUBLISH_MAX_BODY_BYTES);
+    const answer = await owner.fetch(path, {
+      method: 'POST',
+      body,
+      headers: { 'content-type': 'application/json' },
+    });
+    await expectError(answer, 'not_found');
+    expect(await declaredOnly(path, WAYFINDING_PUBLISH_MAX_BODY_BYTES + 1)).toEqual({
+      status: 413,
+      code: 'payload_too_large',
+    });
   });
 
   it('answers 409 stale when another publish came first, and audits every refused attempt', async () => {

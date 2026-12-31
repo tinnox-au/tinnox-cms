@@ -569,6 +569,29 @@
   stroke-width: 6;
 }
 
+/* A walk to confirm at a publish: thicker, with a number that is also in the list. */
+.tx-wf-closure-picture__path--asked {
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+
+.tx-wf-closure-picture__number {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 4;
+  paint-order: stroke;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* On a phone the picture, drawn 600 wide, is shown at two thirds of that or less, and its text too. */
+@media (max-width: 479px) {
+  .tx-wf-closure-picture__number {
+    stroke-width: 8;
+    font-size: 33px;
+  }
+}
+
 /* A wide invisible stroke over each line, so a finger or a mouse can hit it. */
 .tx-wf-closure-picture__reach {
   stroke: transparent;

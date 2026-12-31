@@ -121,7 +121,7 @@ export function wayNames(map: WayMap) {
     const near = alike ? nearest(level, geometry.coordinates.at(at)) : null;
     return `one way, to ${name}${near === null ? '' : ` near ${near}`}`;
   };
-  return { levels, byLevel, levelName, connector, path, pathLeads, connectorLeads };
+  return { levels, byLevel, levelName, nearestPlace, connector, path, pathLeads, connectorLeads };
 }
 
 /** One way in a list, by a key that no other way of the list has. */

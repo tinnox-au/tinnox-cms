@@ -125,6 +125,39 @@ export async function lastPublishes(
   return new Map(rows.map((row) => [row.version_id, row]));
 }
 
+/** A version visitors saw, and when it was published last. */
+export interface SeenVersion {
+  readonly versionId: string;
+  readonly publishedAt: Date;
+}
+
+/**
+ * The version a publish is compared with: the published one, or while the map is withdrawn the one
+ * published last; null when none ever was. The portal finds it the same way, in the versions list.
+ */
+export async function seenVersion(
+  tx: OrgReadTx,
+  mapId: string,
+  publishedVersionId: string | null,
+): Promise<SeenVersion | null> {
+  const { rows } = await tx.query<{ id: string; published_at: Date }>(
+    `SELECT id, published_at FROM wayfinding_map_version
+     WHERE map_id = $1 AND org_id = app_org_id() AND published_at IS NOT NULL
+       AND ($2::uuid IS NULL OR id = $2)`,
+    [mapId, publishedVersionId],
+  );
+  const last = await lastPublishes(tx, mapId);
+  return rows
+    .map(({ id, published_at }) => ({
+      versionId: id,
+      publishedAt: last.get(id)?.occurred_at ?? published_at,
+    }))
+    .reduce<SeenVersion | null>(
+      (latest, one) => (latest === null || one.publishedAt > latest.publishedAt ? one : latest),
+      null,
+    );
+}
+
 export function toVersionDto(row: VersionRow): WayfindingVersionDto {
   return {
     id: row.id,

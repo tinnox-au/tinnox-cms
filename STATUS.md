@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 272
+next_id: 275
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -61,10 +61,10 @@ None.
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
-| CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | proposed | - | 30 Dec |
-| CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | proposed | - | 30 Dec |
-| CMS-270 | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | proposed | - | 31 Dec |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec |
+| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec |
+| CMS-273 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | proposed | - | 31 Dec |
+| CMS-274 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | proposed | - | 31 Dec |
 
 ## To do
 
@@ -73,11 +73,8 @@ None.
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | Michael 26 Dec | - | 26 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec | - | 26 Dec |
-| CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
-| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 28 Dec |
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
-| CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
 
 ## In progress
@@ -110,7 +107,12 @@ None.
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 30 Dec |
 | CMS-268 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | Michael 30 Dec | - | 30 Dec |
-| CMS-269 | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | Michael 31 Dec | - | 31 Dec |
+| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 31 Dec |
+| CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | Michael 31 Dec | - | 31 Dec |
+| CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | Michael 31 Dec | - | 31 Dec |
+| CMS-270 | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | Michael 31 Dec | - | 31 Dec |
+| CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 31 Dec |
+| CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 31 Dec |
 
 ## In review
 
@@ -119,6 +121,7 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
+| CMS-269 | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | Michael 31 Dec | #470 | 31 Dec |
 
 ## Done, last 14 days
 
@@ -925,15 +928,14 @@ from: CMS-156
 from: CMS-155
 
 **Notes**
-- 30 Dec: Michael accepted all eight recommendations of the design (pull request 446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
-- 30 Dec: Step 0, the speed test on the bench Pi, is done: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
-- 30 Dec: Step 1, the server's answer (450), is merged. Michael accepted its limit ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
+- 30 Dec: Michael accepted all eight recommendations of the design (446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
+- 30 Dec: Step 0, speed test on the bench Pi: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
+- 30 Dec: Michael accepted the limit of the server's answer ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
-- 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
-- 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
-- 30 Dec: Step 4, the portal's sentences (452), is merged with all checks green. Steps 1, 2 and 4 are in; step 3 is being built. Nothing is released.
 - 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
+- 31 Dec: Steps 0 to 4 (450, 451, 452, 461) are merged with all checks green. Step 5, the player asking for closures, is next. Nothing is released.
+- 31 Dec: Michael ('allow'): 'Done clears this route from the screen.' may also move to the last page while the kiosk can't be sure which paths are closed. The lawyer is told.
 
 ### CMS-169
 
@@ -1136,6 +1138,8 @@ from: CMS-37
 
 **Notes**
 - 29 Dec: Michael 29 Dec: keep them cheap and small first, as there are no customers yet; scale up later. So today's defaults stay: 7 days of backups, 30 days of logs, 50 GB disk limit. Look again before the first external customer; the low-space warning is still to build.
+- 31 Dec: PR 474 is open: an e-mail alarm at under 5 GiB of free database space, made only where there is a data key. Nothing is deployed. The card stays open for the stack update, the test mail and the look at the numbers before the first external customer.
+- 31 Dec: PR 474 is merged: the low-space warning is in the template, not yet in AWS. Left for Michael: confirm the 5 GiB threshold, update the stack, send a test mail.
 
 ### CMS-194
 from: CMS-37
@@ -1360,10 +1364,12 @@ from: CMS-206
 
 **Notes**
 - 28 Dec: The design note (423) is merged: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
-- 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
-- 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or hidden on purpose.
-- 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each; with more, one tick covers the floor. Taking the last way not closed now to an emergency place is allowed after a warning with its own confirmation, which the server checks.
-- 30 Dec: The design with all answers (454, DEC-63) is merged. Next is step 2b: the server refuses unsafe publishes. Its remaining risks go to Michael before it is merged.
+- 30 Dec: Michael accepted all seven recommendations ('Accept all'; DEC-63, 454), so building may start: a split of a corridor closed now waits as a draft; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
+- 30 Dec: Also accepted: publishing names every emergency place whose way changes, each with its own confirmation, and is refused if one loses every way on foot.
+- 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
+- 31 Dec: Step 2b (462), the server's check, passed its last review. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
+- 31 Dec: Step 2b (462) is merged with all checks green. Next: step 3 (463), reviewed, gets its last push; then step 4. Nothing is released.
+- 31 Dec: Michael ('Yes, allow it'): the portal may run background workers from its own files, for the map check in step 4. The worker gets its own strict policy: only the portal's scripts, no connections.
 
 ### CMS-225
 from: CMS-206
@@ -1505,6 +1511,8 @@ from: CMS-6
 **Notes**
 - 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and 37 smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
 - 28 Dec: From CMS-6: small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice.
+- 31 Dec: PR 472 is open: five of the small faults that PR 425 listed (Details, Canvas, Create app, Playback report, the playlist search of Add screen). The Pairing tab is left out on purpose. The card stays open for a person's listening pass.
+- 31 Dec: PR 472 is reviewed. Its CI is red only on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green.
 
 ### CMS-252
 from: CMS-102
@@ -1601,18 +1609,50 @@ from: CMS-259
 **Evidence**
 Merged. A fault of the test only: Vitest moved the false clock while text was typed. The test now moves the clock itself; the editor is unchanged.
 
+### CMS-266
+
+**Notes**
+- 31 Dec: PR 475 is open. The cause is proven in CI: with a one second delay in the player the old test fails with the same error, and the new one passes. It was the test, not the player.
+
+### CMS-267
+
+**Notes**
+- 31 Dec: PR 471 is open: the random test draws 800 cases instead of 600, so its own minimum no longer fails by chance. PR 470 makes CI print the first error. A search found no turn to the wrong side in about 3.4 million cases.
+- 31 Dec: PR 471 is merged. Answer to the question: no turn to the wrong side was found; the test could fail by its own minimum. Left: PR 470 (CMS-269), which makes CI print the first error; this card is done when that is merged. CMS-272 has the other random test.
+
 ### CMS-268
 
 **Notes**
-- 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
+- 30 Dec: Step 1 of 4, ticked screens always in view (459), is merged. Step 2, Push this playlist and Push this layout, is 464. Step 3, the same press from a screen's page and the Screens list, is 466, on top of 464.
+- 31 Dec: Michael asked for a code review by GPT-6.3-Astra of 464 and 466 before they merge; step 4 (schedules) starts after that.
+- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request (469); no database or permission change.
+- 31 Dec: GPT-6.3-Astra cleared 464, 466 and 469. 464 failed CI twice on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green. Michael is asked before 466 is merged.
 
 ### CMS-269
 
 **Notes**
 - 31 Dec: Cause unknown: the CI log says only that the first try failed, not why. PR 453 does not touch the portal. Six local runs of this test alone, light and dark, all passed. First step: make CI print the first try's error.
+- 31 Dec: Cause: an event with a last day was redrawn every second, which interrupted every scan on a slow machine. PR 470 redraws it only when its last run is over, and makes the CI log say why a flaky test failed first (also the seed CMS-267 needs).
 
 ### CMS-270
 from: CMS-168
 
+**Notes**
+- 31 Dec: PR 473 is open: the test of the no-internet line now waits until the map is at rest. The second test (most likely the markers one) did not fail in 40 runs under load, and it has no fixed wait, so it is unchanged.
+
 ### CMS-271
 from: CMS-168
+
+### CMS-272
+from: CMS-267
+
+### CMS-273
+from: CMS-116
+
+**Notes**
+- 31 Dec: Cause, from the CI log: the test looks for the link's name on the whole page and also finds the title of the code window, which is still closing. Likely fix, not tried: match the name exactly, or look in the list only.
+
+### CMS-274
+
+**Notes**
+- 31 Dec: All 2,621 tests passed in both runs; the job was cancelled within a second of finishing. Part 2 took 14 to 24 minutes in the other runs. Options: a third part, a new balance of the parts, or a higher limit.

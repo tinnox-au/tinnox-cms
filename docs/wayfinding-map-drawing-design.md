@@ -52,7 +52,7 @@ To be told to Michael, because they go beyond the words of answers 6 and 7:
 - **C. Many new walks free of steps.** "Up to ten new walks on a floor get one tick each. With more than ten, one tick covers that floor, and those walks are listed and highlighted on the drawing." This holds for every publish, not only the first: a new floor or a file that was traced again brings as many. It is less than answer 6 says, which is why Michael was asked. Michael was told the cost: on a big floor one wrong walk could slip through.
 - **D. A publish takes the only route to an emergency place that is not closed at the moment.** "Allow it after a clear warning with its own confirmation, which the server checks too." It covers planned closures too.
 
-**How TINNOX hands a floor over.** This belongs in the written procedure of answer 1. A prepared floor has emergency places and no walks yet, so B would refuse it. TINNOX therefore delivers the floor hidden, and staff show it once its walks are drawn. A hidden floor hides everything on it, so a site can be published floor by floor (`packages/contracts/src/wayfinding-v2.ts:39-42`). A note goes with each floor. It says which lifts, ramps and walks TINNOX saw on site and which it took from drawings, because the customer's Admin confirms them all.
+**How TINNOX hands a floor over.** This belongs in the written procedure of answer 1. Before it quotes, TINNOX counts the places of the site and its emergency places: on a very large map the publish can no longer say which way changed (RES-170). A prepared floor has emergency places and no walks yet, so B would refuse it. TINNOX therefore delivers the floor hidden, and staff show it once its walks are drawn. A hidden floor hides everything on it, so a site can be published floor by floor (`packages/contracts/src/wayfinding-v2.ts:39-42`). A note goes with each floor. It says which lifts, ramps and walks TINNOX saw on site and which it took from drawings, because the customer's Admin confirms them all.
 
 ---
 
@@ -291,7 +291,7 @@ Answers 6 and 7 must hold for every publish: a draft from the editor, a file TIN
 
 Each line also says from how many public places there is no way to it, on foot and without steps. One-way walks can cut people inside off from an assembly point that an entrance still reaches.
 
-**No way on foot.** No public entrance or gate has a way on foot to the place. On a map that shows no entrance: the largest group of places that reach one another on foot has none. Another emergency place never counts as a start. This is one walk of the network and is always worked out, on the largest map too. If it cannot be finished, nothing is published.
+**No way on foot.** No public entrance or gate has a way on foot to the place. On a map that shows no entrance: the largest group of places that reach one another on foot has none. Another emergency place never counts as a start. It is worked out on the largest map too. If it cannot be finished, or the map is too crowded for it (plan section 14.81), nothing is published.
 
 **The last way without steps** (point A). It is judged from the same starts as “No way on foot”. A place that visitors saw with an ordinary use and that becomes an emergency place counts as new. The sentence names the place and says that people who cannot use steps can no longer get there. It adds the likely cause: “A walk that was drawn again is not free of steps until someone marks it.” And: “If the way is shut only for a time, close it. Do not change the map.” When no place of its kind has a way without steps any more, it says that first: “No defibrillator on this map can be reached without steps any more.” A place that is new to visitors and has a way on foot but none without steps gets the same sentence, with “cannot be reached” in place of “can no longer be reached”.
 
@@ -307,9 +307,9 @@ Each line also says from how many public places there is no way to it, on foot a
 | It is hidden on purpose | Allowed once confirmed by name |
 | The map could not be checked in time | 503, as today. Never published unchecked |
 
-**Ways round the refusal.** Known limits, not closed by a new rule. On 29 December Michael accepted that the kind of an emergency place can be changed first and the place removed later: it is said, not refused (`docs/wayfinding-plan.md` section 14.77). For taking its way, all four are [proposed below](#what-step-2b-needs-and-what-it-leaves).
+**Ways round the refusal.** Known limits, not closed by a new rule. On 29 December Michael accepted that the kind of an emergency place can be changed first and the place removed later: it is said, not refused (`docs/wayfinding-plan.md` section 14.77). For taking its way, all four are [accepted below](#what-step-2b-needs-and-what-it-leaves).
 
-- One publish changes a defibrillator's kind, with its way intact. It is named and confirmed. The next publish takes the way. The place is an emergency place on neither map by then, so nothing is said, and visitors may still see a place called “Defibrillator”.
+- One publish changes a defibrillator's kind, with its way intact. It is named and confirmed. The next publish takes the way. The place is an emergency place on neither map by then, so nothing is said, and visitors may still see a place called “Defibrillator”. Nobody has to mean it: one person changes the kind, and another later takes the walk away.
 - A file, or removing and adding, brings the same place back under a new ID and another kind. The defibrillator counts as one that goes, which a confirmation allows, while the place stays visible without a way.
 - A new public entrance is put on the piece that was cut off. The place then has a way from an entrance.
 - Every public entrance is hidden. The largest group of places then decides, and a place that the entrance could not reach may lie in it. Every emergency place is named, because the entrances changed, and a confirmation is enough.
@@ -335,19 +335,19 @@ Point D. A defibrillator has two ways. One is closed until 9 January. A publish 
 - A higher size limit for this one request. It comes from the format: at most 20,000 features, 64 characters in a reference and 3 for the quotes and comma make 1,340,000 bytes. With the 262,144 bytes any request may have, that is 1,602,144. The four lists together take at most 20,000 references, each once, which is enough for a first publish of the largest map. Emergency places that go come on top. Should a file that replaces a very large map need more, the portal says so and asks to hide the old places in a publish of their own first. The body is read before the sign-in is checked, as in every route, so the publish gets a limit of its own of ten a minute per client address and API process, like the import. A test sends one byte too many, and the control matrix gets a line.
 - The document visitors have now is read and checked at every publish, not only when something is closed. In the invented centre (120 public places) all ways to its two emergency places, on foot and without steps, took about 30 ms on a Mac with today's `wayfindingWaysFromV2`. On a map of 9,660 places it would take minutes, hence the counted limit. The step that builds it measures the largest map against the 20 seconds a check may take.
 
-**Residual risks, proposed.** None is agreed yet. They go to Michael before step 2b is merged, with Michael as owner and a review date to be set.
+**Residual risks.** Owner: Michael. He accepted the six with a RES number on 31 December 2026 (“accept other risks”), to be looked at again by 30 March 2027. The other three he decided on 30 December (DEC-63).
 
-| What is left | Why |
-| --- | --- |
-| The four ways round the refusal, above | Closing them needs a rule about position or kind that nobody asked for |
-| A publish can go through while every way to an emergency place is closed, or while it has no way without steps | Points A and D: it is named and confirmed, not refused |
-| Somebody who starts inside, at a kiosk or in a shop, can be cut off from an emergency place that the entrance still reaches. A one-way walk or a closure can do that | Both rules judge from the entrances. The line of a named place counts the public places without a way, with closures left out |
-| One tick for a floor can pass over a single wrong walk | Point C |
-| A line can move by up to 2 cm in each publish without a question, 1 m at most over 50 versions | The rounding of a stored position |
-| On a map too large to compare, the member confirms “We could not check” | The refusal itself is always worked out |
-| Any client can confirm everything without showing it to anybody, and what only the portal asks can be left out altogether | The server sees references, not a person |
-| Afterwards nobody can show which questions were asked and answered | Answer 5: the record stays as it is |
-| Somebody who is not signed in can make the API read 1.6 MB instead of 256 KB | Ten times a minute for each address |
+| What is left | Why | Accepted |
+| --- | --- | --- |
+| The four ways round the refusal, above. They need not be on purpose: two people can do the first, in two publishes, without knowing of each other. The warnings on the way are general ones | Closing them needs a rule about position or kind that nobody asked for | RES-169 |
+| On a very large map (in one invented grid more than about 850 places with 5 emergency places, 680 with 20, 580 with 50) any changed way, however far off, names every emergency place with “We could not check”. The member confirms them all at almost every publish without learning which way changed, and may stop reading. A few extremely crowded or slow maps cannot be published at all, not even to correct them | Comparing every way there takes too long. Whether people can walk to the place is still worked out, or the publish is refused. **Condition:** TINNOX counts a site's places before it quotes | RES-170 |
+| Somebody who starts inside, at a kiosk or in a shop, can be cut off from an emergency place that the entrance still reaches. A one-way walk or a closure can do that | Both rules judge from the entrances. The line of a named place counts the public places without a way, with closures left out | RES-171 |
+| Any client signed in as an Admin or Owner can confirm everything without showing it to anybody, and what only the portal asks can be left out altogether | The server sees references, not a person | RES-172 |
+| Somebody on the same network can hold up every publish from there for as long as they keep sending requests. Part of the same limit: somebody who is not signed in can make the API read 1.6 MB instead of 256 KB, ten times a minute for each address | The ten publishes a minute count for everybody behind one address, signed in or not. Publishing from another network still works, and withdrawing a map is not affected | RES-173 |
+| A line can move by up to 2 cm in each publish without a question, 1 m at most over 50 versions | The rounding of a stored position | RES-174 |
+| A publish can go through while every way to an emergency place is closed, or while it has no way without steps | Points A and D: it is named and confirmed, not refused | Decided 30 December |
+| One tick for a floor with more than ten new walks can pass over a single wrong walk | Point C | Decided 30 December |
+| Afterwards nobody can show which questions were asked and answered | Answer 5: the record stays as it is | Decided 30 December |
 
 An old browser tab knows nothing of `confirms`. Its publish is refused only when there is something to confirm, and the message says to load the page again.
 

@@ -408,7 +408,8 @@ results reporter fails the run unless `skip-allowlist.json` quarantines it: an e
 `test` is the finding's name, `"[unit] <file> > <describe titles> > <title>"`, with
 `"result": "flaky"`, an owner, a reason (what fails, how often, what would fix it) and a
 `reviewBy` date at most 90 days ahead. The finding prints that entry, ready to fill in.
-Quarantine a test instead of running the job again: a re-run hides the flake and records
+The reporter also prints why its failed tries failed, quarantined or not, which Vitest itself
+does not. Quarantine a test instead of running the job again: a re-run hides the flake and records
 nothing. A quarantined test still runs. Only a failure followed by a pass is excused, so a test
 that breaks for good is red again. The reporter prints each quarantined test that was flaky and,
 in CI, lists it in the job summary. Every Vitest entry is checked in every run: from the day

@@ -8,6 +8,7 @@ import {
   WayfindingGraphV2,
   type WayfindingEdgeV2,
   type WayfindingGraphConnectorV2,
+  type WayfindingGraphPlaceV2,
 } from './wayfinding-graph-v2.ts';
 import {
   distanceM,
@@ -439,11 +440,18 @@ const SAME_DISTANCE_M = 1e-6;
 type Fits = (edge: number, a: Xy, b: Xy) => boolean;
 const everySegment: Fits = () => true;
 
-/** How far `here` is from path `edge` by the segments that fit; Infinity when none does. */
-function distanceToPath(graph: WayfindingGraphV2, edge: number, here: Xy, fits: Fits): number {
+/** How far `here` is from stretch `n` by the segments that fit; Infinity when none does. */
+function distanceToStretch(
+  graph: WayfindingGraphV2,
+  { edges, first, end }: Stretches,
+  n: number,
+  here: Xy,
+  fits: Fits,
+): number {
+  const edge = item(edges, n);
   const { xy } = item(graph.edges, edge);
   let least = Infinity;
-  for (let segment = 0; segment + 1 < xy.length; segment += 1) {
+  for (let segment = item(first, n); segment < item(end, n); segment += 1) {
     const [a, b] = [item(xy, segment), item(xy, segment + 1)];
     if (fits(edge, a, b)) least = Math.min(least, nearestOnSegment(here, a, b).distance);
   }
@@ -451,25 +459,30 @@ function distanceToPath(graph: WayfindingGraphV2, edge: number, here: Xy, fits: 
 }
 
 /**
- * The point of path `edge` at `distance`, how far the path is: on the first segment as near. It
- * keeps the path's distance, not the segment's, which may be a tie further: two paths are
- * compared by how far each is.
+ * The point of a path at `distance`, how far the path is: on the first segment as near, among
+ * its stretches `near`. It keeps the path's distance, not the segment's, which may be a tie
+ * further: two paths are compared by how far each is.
  */
 function hitAt(
   graph: WayfindingGraphV2,
-  edge: number,
+  { edges, first, end }: Stretches,
+  near: readonly number[],
   here: Xy,
   distance: number,
   fits: Fits,
 ): Hit {
+  const edge = item(edges, item(near, 0));
   const { xy } = item(graph.edges, edge);
-  for (let segment = 0; ; segment += 1) {
-    const [a, b] = [item(xy, segment), item(xy, segment + 1)];
-    if (!fits(edge, a, b)) continue;
-    const nearest = nearestOnSegment(here, a, b);
-    if (nearest.distance > distance + SAME_DISTANCE_M) continue;
-    return { edge, segment, t: nearest.t, distance };
+  for (const n of near) {
+    for (let segment = item(first, n); segment < item(end, n); segment += 1) {
+      const [a, b] = [item(xy, segment), item(xy, segment + 1)];
+      if (!fits(edge, a, b)) continue;
+      const nearest = nearestOnSegment(here, a, b);
+      if (nearest.distance > distance + SAME_DISTANCE_M) continue;
+      return { edge, segment, t: nearest.t, distance };
+    }
   }
+  throw new Error('no segment is as near as its path');
 }
 
 /** How many more points of paths may be measured: the fence of `wayfindingDoorsV2`. */
@@ -491,26 +504,45 @@ function pathsNear(
   fits: Fits = everySegment,
   work?: Work,
 ): Hit[] {
-  const boxes = boxesOf(graph);
-  // Twice the tie: no rounding leaves out a path that is as near.
-  const window = within + 2 * SAME_DISTANCE_M;
+  const stretches = item(stretchesOf(graph), level);
+  const { edges, end, first, boxes } = stretches;
+  // Past the ties: no rounding leaves out a path that is as near, or its first segment as near.
+  const window = within + 3 * SAME_DISTANCE_M;
+  // No path is further than the far corner of a box round part of it. Known before any point is
+  // measured, so the order a map lists its paths in does not decide how many are.
   let least = Infinity;
-  const near: { readonly edge: number; readonly distance: number }[] = [];
-  for (const edge of item(graph.levels, level).edges) {
+  if (fits === everySegment) {
+    for (let n = 0; n < edges.length; n += 1) {
+      const box = n * 4;
+      const x = Math.max(here.x - (boxes[box] ?? 0), (boxes[box + 1] ?? 0) - here.x);
+      const y = Math.max(here.y - (boxes[box + 2] ?? 0), (boxes[box + 3] ?? 0) - here.y);
+      // The cheap question first: most boxes are further than the nearest so far.
+      if (x < least && y < least && take(item(edges, n))) {
+        least = Math.min(least, Math.hypot(x, y));
+      }
+    }
+  }
+  const near: { distance: number; readonly of: number[]; readonly edge: number }[] = [];
+  for (let n = 0; n < edges.length; n += 1) {
     const far = least + window;
-    const box = edge * 4;
+    const box = n * 4;
     if ((boxes[box] ?? 0) - here.x > far || here.x - (boxes[box + 1] ?? 0) > far) continue;
     if ((boxes[box + 2] ?? 0) - here.y > far || here.y - (boxes[box + 3] ?? 0) > far) continue;
+    const edge = item(edges, n);
     if (!take(edge)) continue;
-    if (work !== undefined) work.left -= item(graph.edges, edge).xy.length;
-    const distance = distanceToPath(graph, edge, here, fits);
+    if (work !== undefined) work.left -= item(end, n) - item(first, n) + 1;
+    const distance = distanceToStretch(graph, stretches, n, here, fits);
     if (distance === Infinity || distance > far) continue;
     least = Math.min(least, distance);
-    near.push({ edge, distance });
+    const last = near.at(-1);
+    if (last?.edge === edge) {
+      last.distance = Math.min(last.distance, distance);
+      last.of.push(n);
+    } else near.push({ edge, distance, of: [n] });
   }
   return near
     .filter(({ distance }) => distance <= least + window)
-    .map(({ edge, distance }) => hitAt(graph, edge, here, distance, fits));
+    .map(({ distance, of }) => hitAt(graph, stretches, of, here, distance, fits));
 }
 
 /**
@@ -547,32 +579,54 @@ function nearestPath(
   return nearestOf(graph, pathsNear(graph, level, here, 0, take, fits), everyPath);
 }
 
-/**
- * A box round each path of a graph, as four numbers: the least and the most x, the least and the
- * most y. A path whose box is too far need not be measured, which is what makes a large map
- * quick. The one thing kept of a graph from one question to the next, and it is of the map
- * alone: a touch kiosk asks for one visitor after another on one graph, and nothing a visitor
- * chose may stay (docs/wayfinding-kiosk-design.md 10).
- */
-const boxesKept = new WeakMap<WayfindingGraphV2, Float64Array>();
+/** The most segments of a path in one stretch: a path may have 100,000 points. */
+const STRETCH = 64;
 
-function boxesOf(graph: WayfindingGraphV2): Float64Array {
-  const kept = boxesKept.get(graph);
+/** The paths of one level, in its order, each cut into stretches of its segments. */
+interface Stretches {
+  /** The path of each stretch, its first segment, and the one after its last. */
+  readonly edges: readonly number[];
+  readonly first: readonly number[];
+  readonly end: readonly number[];
+  /** A box round each, as four numbers: the least and the most x, the least and the most y. */
+  readonly boxes: Float64Array;
+}
+
+/**
+ * The stretches of a graph's paths, level by level. One whose box is too far need not be
+ * measured, which is what makes a large map quick. The one thing kept of a graph from one
+ * question to the next, and it is of the map alone: a touch kiosk asks for one visitor after
+ * another on one graph, and nothing a visitor chose may stay (docs/wayfinding-kiosk-design.md 10).
+ */
+const stretchesKept = new WeakMap<WayfindingGraphV2, readonly Stretches[]>();
+
+function stretchesOf(graph: WayfindingGraphV2): readonly Stretches[] {
+  const kept = stretchesKept.get(graph);
   if (kept !== undefined) return kept;
-  const boxes = new Float64Array(graph.edges.length * 4);
-  graph.edges.forEach(({ xy }, edge) => {
-    let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
-    // Not Math.min(...xs): a path may have 100,000 points, too many arguments for a small stack.
-    for (const { x, y } of xy) {
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
+  const levels = graph.levels.map((level): Stretches => {
+    const [edges, first, end, boxes] = [[], [], [], []] as [number[], number[], number[], number[]];
+    for (const edge of level.edges) {
+      const { xy } = item(graph.edges, edge);
+      for (let from = 0; from + 1 < xy.length; from += STRETCH) {
+        const to = Math.min(from + STRETCH, xy.length - 1);
+        let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (let point = from; point <= to; point += 1) {
+          const { x, y } = item(xy, point);
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+        edges.push(edge);
+        first.push(from);
+        end.push(to);
+        boxes.push(minX, maxX, minY, maxY);
+      }
     }
-    boxes.set([minX, maxX, minY, maxY], edge * 4);
+    return { edges, first, end, boxes: Float64Array.from(boxes) };
   });
-  boxesKept.set(graph, boxes);
-  return boxes;
+  stretchesKept.set(graph, levels);
+  return levels;
 }
 
 /** The compass bearing of the step from `a` to `b`, in degrees. */
@@ -744,6 +798,7 @@ function resolveEnd(
   end: WayfindingEndV2,
   side: 'from' | 'to',
   offMapM: number,
+  doors?: WayfindingDoorsV2,
 ): EndResult {
   const { graph } = rules;
   const none = (reason: WayfindingNoRouteReasonV2) =>
@@ -754,8 +809,9 @@ function resolveEnd(
     if (index === undefined) return none('unknown_place');
     const place = item(graph.places, index);
     if (rules.publicOnly && place.audience === 'hidden') return none('unknown_place');
-    const anchor = placeAnchor(rules, index);
+    const anchor = placeAnchor(rules, index, doors?.paths[index]);
     if (anchor !== null) return anchor;
+    if (doors !== undefined) return none('no_route');
     const nearest = nearestPath(graph, place.level, place.xy, (edge) => pathAdmits(rules, edge));
     return { ...none('no_route'), nearestPathM: nearest?.distance ?? null };
   }
@@ -945,7 +1001,13 @@ export function findWayfindingRouteV2(
 }
 
 /** What `wayfindingWaysFromV2` is asked: `findWayfindingRouteV2`'s question, less its end. */
-export type WayfindingWaysRequestV2 = Omit<WayfindingRouteRequestV2, 'to'>;
+export interface WayfindingWaysRequestV2 extends Omit<WayfindingRouteRequestV2, 'to'> {
+  /**
+   * This graph's `wayfindingDoorsV2`, when many places are asked about: no path is then measured
+   * for one again, and for a place with no path to stand on `nearestPathM` is null.
+   */
+  readonly doors?: WayfindingDoorsV2 | undefined;
+}
 
 /**
  * A way to one end: how long it takes, and the route itself. That is put together only when it
@@ -974,12 +1036,15 @@ export function wayfindingWaysFromV2(
   graph: WayfindingGraphV2,
   request: WayfindingWaysRequestV2,
 ): (to: WayfindingEndV2) => WayfindingWayV2 | WayfindingNoRouteV2 {
+  if (request.doors !== undefined && request.doors.graph !== graph) {
+    throw new TypeError('the doors are those of another graph');
+  }
   const from = setOut(graph, request);
   if ('kind' in from) return () => from;
   const { rules, start, offMapM } = from;
   const { cost, rides, reached } = search(rules, start, null);
   return (to) => {
-    const end = resolveEnd(rules, to, 'to', offMapM);
+    const end = resolveEnd(rules, to, 'to', offMapM, request.doors);
     if ('kind' in end) return end;
     let best = { seconds: Infinity, rides: 0 };
     let finish: Reached | null = null;
@@ -1017,7 +1082,7 @@ function setOut(
     isFiniteNumber(request.offMapM) && request.offMapM >= 0
       ? Math.min(request.offMapM, WAYFINDING_V2_ROUTING.maxOffMapM)
       : WAYFINDING_V2_ROUTING.offMapM;
-  const start = resolveEnd(rules, request.from, 'from', offMapM);
+  const start = resolveEnd(rules, request.from, 'from', offMapM, request.doors);
   return 'kind' in start ? start : { rules, start, offMapM };
 }
 
@@ -1406,8 +1471,11 @@ export function wayfindingDoorsV2(graph: WayfindingGraphV2): WayfindingDoorsV2 |
 
 /** What `wayfindingReachV2` is asked: `findWayfindingRouteV2`'s question, for many places at once. */
 export interface WayfindingReachRequestV2 {
-  /** The places to start from, by reference; one the public map lacks reaches nothing. */
-  readonly from: readonly string[];
+  /**
+   * The places to start from, by reference; one the public map lacks reaches nothing. A list
+   * among them is one start: whatever any of its places reaches, found with one walk.
+   */
+  readonly from: readonly (string | readonly string[])[];
   readonly profile: WayfindingProfileV2;
   readonly closed?: WayfindingClosuresV2 | undefined;
   /** True: asks for the ways back instead, the places that have a route TO each of `from`. */
@@ -1433,10 +1501,25 @@ export function wayfindingReachV2(
   graph: WayfindingGraphV2,
   request: WayfindingReachRequestV2,
 ): ReadonlySet<number>[] {
+  const { towards = false, doors } = request;
+  const walk = walker(reachRules(graph, request), doors);
+  return request.from.map((refs) =>
+    walk(
+      (typeof refs === 'string' ? [refs] : refs).flatMap((ref) => graph.placeIndex(ref) ?? []),
+      towards,
+    ),
+  );
+}
+
+/** The rules of `wayfindingReachV2` and `wayfindingLargestGroupV2`, or the TypeError both throw. */
+function reachRules(
+  graph: WayfindingGraphV2,
+  request: Pick<WayfindingReachRequestV2, 'profile' | 'closed' | 'doors'>,
+): Rules {
   if (!WayfindingGraphV2.is(graph)) {
     throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
   }
-  const { profile, closed, towards = false, doors } = request;
+  const { profile, closed, doors } = request;
   if (doors !== undefined && doors.graph !== graph) {
     throw new TypeError('the doors are those of another graph');
   }
@@ -1447,7 +1530,7 @@ export function wayfindingReachV2(
   if (profile.kind === 'vehicle' && !(isFiniteNumber(profile.heightM) && profile.heightM > 0)) {
     throw new TypeError('a vehicle needs a height');
   }
-  const rules: Rules = {
+  return {
     profile,
     publicOnly: true,
     closedEdges: closedIds(closed?.paths, 'paths', (ref) => graph.edgeIndex(ref)),
@@ -1456,59 +1539,186 @@ export function wayfindingReachV2(
     ),
     graph,
   };
+}
+
+/** What is asked of `wayfindingLargestGroupV2`. */
+export interface WayfindingGroupRequestV2 extends Omit<
+  WayfindingReachRequestV2,
+  'from' | 'towards'
+> {
+  /** Whether a place counts in the size of a group, and is given back. */
+  readonly counts: (place: WayfindingGraphPlaceV2) => boolean;
+}
+
+/**
+ * The public places that count and lie in the largest group of them that all reach one another,
+ * by reference; of groups as large as each other, all of them, so that no order of a layer
+ * decides. Of a place no route reaches there is no group. Throws as `wayfindingReachV2` does.
+ */
+export function wayfindingLargestGroupV2(
+  graph: WayfindingGraphV2,
+  request: WayfindingGroupRequestV2,
+): readonly string[] {
+  const { ends, onward } = network(reachRules(graph, request), request.doors);
+  const groupOf = nodeGroups(graph.nodes.length, onward);
+  const groups = new Map<string, string[]>();
+  graph.places.forEach((place, index) => {
+    const end = ends[index] ?? null;
+    if (end === null || !request.counts(place)) return;
+    const { from, to } = item(graph.edges, end.edge);
+    // Midway on a one-way path with no way back to its start, a place is in a group with those
+    // at the same point alone.
+    const key =
+      end.node === null && groupOf[from] !== groupOf[to]
+        ? `${String(end.edge)} ${String(end.alongM)}`
+        : String(groupOf[end.node ?? from]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [place.ref]);
+    else group.push(place.ref);
+  });
+  let size = 0;
+  for (const { length } of groups.values()) size = Math.max(size, length);
+  return [...groups.values()].filter(({ length }) => length === size).flat();
+}
+
+/** Tells `visit` each node one step on from `node` (`towards`: one step back). */
+type Onward = (node: number, towards: boolean, visit: (to: number) => void) => void;
+
+/**
+ * For each node the number of its group: the nodes that all have a way to one another share one.
+ * Two passes over the network, however many groups there are (Kosaraju): first the nodes by when
+ * every way on from them has been followed, then from the last of those back along the ways in.
+ */
+function nodeGroups(count: number, onward: Onward): Int32Array {
+  const [seen, left]: [Uint8Array, number[]] = [new Uint8Array(count), []];
+  for (let root = 0; root < count; root += 1) {
+    const open = [root];
+    for (let node = open.pop(); node !== undefined; node = open.pop()) {
+      // Below 0: a node seen before, which all that lies beyond it has now been followed from.
+      if (node < 0) left.push(~node);
+      else if (seen[node] === 0) {
+        seen[node] = 1;
+        open.push(~node);
+        onward(node, false, (to) => {
+          if (seen[to] === 0) open.push(to);
+        });
+      }
+    }
+  }
+  const groupOf = new Int32Array(count).fill(-1);
+  for (const root of left.reverse()) {
+    if (groupOf[root] !== -1) continue;
+    groupOf[root] = root;
+    const open = [root];
+    for (let node = open.pop(); node !== undefined; node = open.pop()) {
+      onward(node, true, (to) => {
+        if (groupOf[to] !== -1) return;
+        groupOf[to] = root;
+        open.push(to);
+      });
+    }
+  }
+  return groupOf;
+}
+
+/** Where the places stand under `rules`, by index, and which nodes are a step apart. */
+function network(rules: Rules, doors: WayfindingDoorsV2 | undefined) {
+  const { graph } = rules;
   // A place's door depends on the profile and the closures alone, so it is found once.
   const ends = graph.places.map((place, index): Anchor | null => {
     if (place.audience === 'hidden') return null;
     return placeAnchor(rules, index, doors?.paths[index]);
   });
-  return request.from.map((ref) => {
-    const index = graph.placeIndex(ref);
-    const start = index === undefined ? null : (ends[index] ?? null);
+  const onward: Onward = (node, towards, visit) => {
+    for (const link of item(graph.links, node)) {
+      if (link.kind === 'path') {
+        if (!pathAdmits(rules, link.edge)) continue;
+        if (link.forward !== towards || pathAdmitsBackward(rules, link.edge)) visit(link.to);
+        continue;
+      }
+      item(graph.connectors, link.connector).points.forEach((point, toPoint) => {
+        if (toPoint === link.point) return;
+        const [on, off] = towards ? [toPoint, link.point] : [link.point, toPoint];
+        if (rideAdmits(rules, link.connector, on, off)) visit(point.node);
+      });
+    }
+  };
+  return { ends, onward };
+}
+
+/**
+ * One walk of the network after another under the same rules: the places reached from any of
+ * `starts` (`towards`: those that reach any of them), as indexes.
+ */
+function walker(
+  rules: Rules,
+  doors: WayfindingDoorsV2 | undefined,
+): (starts: readonly number[], towards: boolean) => Set<number> {
+  const { graph } = rules;
+  const { ends, onward } = network(rules, doors);
+  // The places standing on each node, or midway on a path that ends there: a walk then looks at
+  // the places it passes alone, and a map in thousands of pieces is walked piece by piece.
+  const beside = new Map<number, number[]>();
+  const put = (node: number, place: number) => {
+    const list = beside.get(node);
+    if (list === undefined) beside.set(node, [place]);
+    else list.push(place);
+  };
+  ends.forEach((end, place) => {
+    if (end === null) return;
+    if (end.node !== null) return put(end.node, place);
+    const { from, to } = item(graph.edges, end.edge);
+    put(from, place);
+    if (to !== from) put(to, place);
+  });
+  /** The walk each node was last seen in, by its number. */
+  const seenIn = new Uint32Array(graph.nodes.length);
+  let walks = 0;
+  return (starts, towards) => {
     const reached = new Set<number>();
-    if (start === null) return reached;
-    const seen = new Uint8Array(graph.nodes.length);
+    walks += 1;
+    const seen = (node: number) => seenIn[node] === walks;
     const open: number[] = [];
+    const passed: number[] = [];
     const visit = (node: number) => {
-      if (seen[node] === 1) return;
-      seen[node] = 1;
+      if (seen(node)) return;
+      seenIn[node] = walks;
       open.push(node);
+      passed.push(node);
     };
-    if (start.node !== null) visit(start.node);
-    else {
+    /** For a path some start stands midway on, how far along the first is (towards: the last). */
+    const midway = new Map<number, number>();
+    for (const index of starts) {
+      const start = ends[index] ?? null;
+      if (start === null) continue;
+      if (start.node !== null) {
+        visit(start.node);
+        continue;
+      }
+      const other = midway.get(start.edge) ?? start.alongM;
+      midway.set(start.edge, (towards ? Math.max : Math.min)(other, start.alongM));
       // Off along the path as it is drawn; towards a start, in along it, so the ends change over.
       const { from, to } = item(graph.edges, start.edge);
       visit(towards ? from : to);
       if (pathAdmitsBackward(rules, start.edge)) visit(towards ? to : from);
     }
-    for (let node = open.pop(); node !== undefined; node = open.pop()) {
-      for (const link of item(graph.links, node)) {
-        if (link.kind === 'path') {
-          if (!pathAdmits(rules, link.edge)) continue;
-          if (link.forward !== towards || pathAdmitsBackward(rules, link.edge)) visit(link.to);
-          continue;
-        }
-        item(graph.connectors, link.connector).points.forEach((point, toPoint) => {
-          if (toPoint === link.point) return;
-          const [on, off] = towards ? [toPoint, link.point] : [link.point, toPoint];
-          if (rideAdmits(rules, link.connector, on, off)) visit(point.node);
-        });
-      }
-    }
-    ends.forEach((end, place) => {
-      if (end === null) return;
+    for (let node = open.pop(); node !== undefined; node = open.pop()) onward(node, towards, visit);
+    const arrive = (place: number) => {
+      const end = ends[place] ?? null;
+      if (end === null || reached.has(place)) return;
       const back = pathAdmitsBackward(rules, end.edge);
       const { from, to } = item(graph.edges, end.edge);
       const arrives =
         end.node !== null
-          ? seen[end.node] === 1
-          : seen[towards ? to : from] === 1 || (back && seen[towards ? from : to] === 1);
+          ? seen(end.node)
+          : seen(towards ? to : from) || (back && seen(towards ? from : to));
+      const start = end.node === null ? midway.get(end.edge) : undefined;
       const alongOnePath =
-        start.edge === end.edge &&
-        start.node === null &&
-        end.node === null &&
-        ((towards ? start.alongM >= end.alongM : end.alongM >= start.alongM) || back);
+        start !== undefined && ((towards ? start >= end.alongM : end.alongM >= start) || back);
       if (arrives || alongOnePath) reached.add(place);
-    });
+    };
+    for (const node of passed) beside.get(node)?.forEach(arrive);
+    // Off a one-way path only its far end is passed, and that one lists every place on it too.
     return reached;
-  });
+  };
 }
