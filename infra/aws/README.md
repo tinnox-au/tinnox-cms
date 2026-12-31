@@ -750,11 +750,11 @@ The GitHub deployment environment needs three variables, none of them secret:
 `AWS_REGION` (`ap-southeast-2`), `AWS_DEPLOY_ROLE_ARN` (the `DeployRoleArn` output) and
 `API_PUBLIC_ORIGIN` (the `PortalOrigin` output).
 
-**The migrator's connection string** must never reach the API: the API refuses to start
-with it (`apps/api/src/config.ts`). `release.sh` gives it to the one
-migration container as a file in `/run` (memory), removed when the migrations end, and to
-nothing else; that container is the release image, not the API's. It is not passed in the
-environment, because Docker keeps a container's environment on the data disk.
+**The migrator's connection string** must never reach the API, which refuses to start with it
+(`apps/api/src/config.ts`). Only the migration container (release image) gets it as a file in
+`/run` (memory). `release.sh` removes the file when migrations end or in its exit trap on failure.
+After `SIGKILL`, the next release to reach migrations or a server restart removes it. The string
+stays out of the environment because Docker stores container environments on the data disk.
 The server's role can read the whole path, `migrator/` included, because the migrations
 run on the server; containers cannot use the server's role (metadata hop limit of 1).
 

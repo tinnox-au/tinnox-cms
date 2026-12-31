@@ -98,10 +98,17 @@ fail() {
   exit 1
 }
 
+# The EXIT trap runs even if we failed to take the release lock. Only clean up the file this
+# release is working on, first the API's temporary file and later the migrator's file.
+cleanup_file=''
+
 # What is said about the API on failure comes from its real state, not from how far the
 # script got. The last lines must not be lost, so the script waits for tee before it ends.
 finish() {
   local status=$?
+  if [ -n "$cleanup_file" ]; then
+    rm -f "$cleanup_file" || true
+  fi
   if [ "$status" -ne 0 ]; then
     log "release of $TINNOX_TAG did not finish (exit $status)"
     if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" \
@@ -154,7 +161,10 @@ write_api_settings() {
     fail "could not read the parameters under $prefix"
   [ -n "$listing" ] || fail "no parameter under $prefix: run infra/aws/bootstrap.sh first"
   mkdir -p "$SETTINGS_DIR"
+  # A killed release may have left a partial file. Keep api.env until the rename succeeds.
+  rm -f "$SETTINGS_DIR"/api.env.*
   tmp=$(mktemp "$SETTINGS_DIR/api.env.XXXXXX")
+  cleanup_file=$tmp
   while IFS=$'\t' read -r name value; do
     # A value of more than one line reads as a second record: its text is never printed.
     if [[ $name != "$prefix"* ]]; then
@@ -189,6 +199,7 @@ write_api_settings() {
   fi
   chmod 0600 "$tmp"
   mv -f "$tmp" "$API_ENV_FILE"
+  cleanup_file=''
   log "wrote $count settings for the API"
 }
 
@@ -452,12 +463,14 @@ stop_api() {
   log 'stopped the API'
 }
 
-# The migrator's connection string goes to this one container, as a file in /run, which
-# is memory, not disk, and which is removed as soon as the migrations end. It is in no
-# environment and no argument: Docker keeps a container's environment in plain text on
+# The migrator's connection string goes to this one container as a file in /run (memory).
+# We remove it when the migrations end, or in the EXIT trap on failure. After SIGKILL,
+# the next release to reach this step or a server restart removes it. We keep the string out
+# of arguments and the environment because Docker stores the environment in plain text on
 # the data disk, which the nightly snapshots copy.
 run_migrations() {
   local file="$RUN_DIR/tinnox-migrator-url" status=0
+  cleanup_file=$file
   rm -f "$file"
   (
     umask 077
@@ -478,6 +491,7 @@ run_migrations() {
     --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
     "$RELEASE_IMAGE" || status=$?
   rm -f "$file"
+  cleanup_file=''
   [ "$status" -eq 0 ] || fail "the migrations failed (exit $status)"
 }
 

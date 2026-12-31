@@ -1,0 +1,122 @@
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+
+// Keep release.sh's lock check, traps and order of calls. Give it descriptor 9 as the release
+// document does, keep its log on stdout and refuse the lock outside our temporary directory.
+const RELEASE = readFileSync(
+  new URL('../../infra/deploy/release.sh', import.meta.url),
+  'utf8',
+).replace('readonly SETTINGS_DIR=/etc/tinnox', 'readonly SETTINGS_DIR="$PWD/settings"');
+const STUBS = String.raw`
+exec 9>/dev/null
+tee() { cat; }
+flock() { [[ $SETTINGS_DIR == "$PWD/settings" && $FAULT != lock ]]; }
+systemctl() { :; }
+aws() {
+  case "$2" in
+    get-parameters-by-path) printf '%s\t%s\n' "$PARAMETERS/api/DATABASE_URL" placeholder ;;
+    get-parameter) echo placeholder ;;
+  esac
+}
+mktemp() {
+  if [ "$FAULT" = mktemp ]; then return 41; fi
+  command mktemp "$@"
+}
+printf() {
+  command printf "$@"
+  if [[ $FAULT == printf && $2 == DATABASE_URL ]]; then return 42; fi
+}
+chmod() {
+  if [[ $FAULT == chmod && $2 == "$SETTINGS_DIR"/api.env.* && -s $2 ]]; then return 42; fi
+  command chmod "$@"
+}
+chown() {
+  if [[ $FAULT == chown && $2 == "$RUN_DIR/tinnox-migrator-url" && -s $2 ]]; then return 43; fi
+}
+docker() {
+  case "$*" in
+    *tinnox-cms-migrate*)
+      if [[ $FAULT == term && -s "$RUN_DIR/tinnox-migrator-url" ]]; then kill -TERM "$$"; fi ;;
+    compose*) exit 99 ;;
+  esac
+}
+`;
+
+let dir: string;
+let settings: string;
+let migrator: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'release-cleanup-'));
+  settings = join(dir, 'settings');
+  migrator = join(dir, 'tinnox-migrator-url');
+  mkdirSync(settings);
+  writeFileSync(join(dir, 'release.sh'), STUBS + RELEASE);
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+function release(fault: string) {
+  return spawnSync('bash', ['release.sh'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: {
+      PATH: process.env.PATH,
+      TINNOX_ENV: 'test',
+      TINNOX_REGION: 'test',
+      TINNOX_REGISTRY: 'registry.example',
+      TINNOX_TAG: 'a'.repeat(40),
+      TINNOX_RUN_DIR: dir,
+      PORTAL_HOST: 'portal.example',
+      PLAYER_HOST: 'player.example',
+      MAP_HOST: 'map.example',
+      FAULT: fault,
+    },
+  });
+}
+
+it('removes an interrupted settings write before mktemp and leaves the current api.env untouched', () => {
+  const api = join(settings, 'api.env');
+  writeFileSync(api, 'current');
+  const before = statSync(api);
+  writeFileSync(join(settings, 'api.env.abcdef'), 'interrupted');
+  expect(release('mktemp').status).toBe(41);
+  expect(readdirSync(settings)).toEqual(['api.env']);
+  expect(statSync(api)).toEqual(before);
+});
+
+it.each(['printf', 'chmod'])('removes its temporary API settings file if %s fails', (fault) => {
+  expect(release(fault).status).toBe(42);
+  expect(readdirSync(settings)).toEqual([]);
+});
+
+it('removes the migrator file if chown fails after the write', () => {
+  expect(release('chown').status).toBe(43);
+  expect(existsSync(migrator)).toBe(false);
+});
+
+it('removes the migrator file on TERM during migrations', () => {
+  expect(release('term').signal).toBe('SIGTERM');
+  expect(existsSync(migrator)).toBe(false);
+});
+
+it('leaves the active release files alone when the lock is busy', () => {
+  const tmp = join(settings, 'api.env.abcdef');
+  writeFileSync(tmp, 'in use');
+  writeFileSync(migrator, 'in use');
+  const run = release('lock');
+  expect(run.status).toBe(1);
+  expect(run.stdout).toContain('another release is running');
+  expect(existsSync(tmp)).toBe(true);
+  expect(existsSync(migrator)).toBe(true);
+});
