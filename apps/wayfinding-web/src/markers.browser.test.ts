@@ -238,11 +238,16 @@ describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
   };
   /** Every place that the arrow keys come to, with what is wrong where each of them is. */
   const alongAll = async (wrong: (marker: HTMLElement) => string | null, least = 2) => {
+    const map = byId('map');
     const found = new Set<string>();
     const met = new Set<HTMLElement>();
     for (const key of ['{ArrowDown}', '{ArrowUp}', '{ArrowRight}', '{ArrowLeft}']) {
       for (let before = null; before !== focused();) {
         before = focused();
+        // Focusing a place at the edge can scroll the map's own box. MapLibre puts it back
+        // on the scroll event, which can come after the key has returned.
+        await vi.waitFor(() => expect([map.scrollLeft, map.scrollTop]).toEqual([0, 0]));
+        expect(focused()).toBe(before);
         met.add(before);
         const said = wrong(before);
         if (said !== null) found.add(`${before.title}: ${said}`);
