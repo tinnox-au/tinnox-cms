@@ -71,7 +71,9 @@ async function facts(client: pg.Client): Promise<Facts> {
     guards: [
       await rows("SELECT * FROM pg_policies WHERE tablename = 'publication'"),
       await rows(
-        `SELECT tgname, pg_get_triggerdef(oid) AS definition, tgenabled FROM pg_trigger
+        // 0044, which the upgrade applies too, gives one trigger a function of its own.
+        `SELECT tgname, replace(pg_get_triggerdef(oid), 'publication_reject_change', 'reject_change')
+                  AS definition, tgenabled FROM pg_trigger
          WHERE tgrelid = 'public.publication'::regclass AND NOT tgisinternal ORDER BY tgname`,
       ),
       await rows(
