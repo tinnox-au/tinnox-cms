@@ -79,15 +79,18 @@ async function open(...events: Event[]) {
 }
 
 it('announces each move from the old number and keeps focus on the moved button', async () => {
-  const { control, region } = await open(FOYER, FOYER, LIBRARY);
+  const { screen, control, region } = await open(FOYER, FOYER, LIBRARY);
+  const name = screen.getByTestId('schedule-name').element();
   const live = region.element();
   expect(live.getAttribute('aria-live')).toBe('polite');
   expect(live.classList.contains('tx-visually-hidden')).toBe(true);
   expect(live.textContent).toBe('');
 
-  await control(2, 'up').click();
-  expect(live.textContent).toBe('Moved event 3, Library events, to position 2 of 3.');
+  // A native click leaves focus on Name until the editor moves it.
+  name.focus();
+  (control(2, 'up').element() as HTMLButtonElement).click();
   await expect.element(control(1, 'up')).toHaveFocus();
+  expect(live.textContent).toBe('Moved event 3, Library events, to position 2 of 3.');
   await control(1, 'up').click();
   expect(live.textContent).toBe('Moved event 2, Library events, to position 1 of 3.');
   await expect.element(control(0, 'up')).toHaveFocus();
@@ -96,9 +99,10 @@ it('announces each move from the old number and keeps focus on the moved button'
   expect(live.firstElementChild).toBe(first);
   expect(live.textContent).toBe('Moved event 2, Library events, to position 1 of 3.');
 
-  await control(0, 'down').click();
-  expect(live.textContent).toBe('Moved event 1, Library events, to position 2 of 3.');
+  name.focus();
+  (control(0, 'down').element() as HTMLButtonElement).click();
   await expect.element(control(1, 'down')).toHaveFocus();
+  expect(live.textContent).toBe('Moved event 1, Library events, to position 2 of 3.');
   await control(1, 'down').click();
   expect(live.textContent).toBe('Moved event 2, Library events, to position 3 of 3.');
   await expect.element(control(2, 'down')).toHaveFocus();
