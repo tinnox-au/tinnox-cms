@@ -139,7 +139,7 @@ In Sydney, in this order. For every stack:
      `sudo tail -f /var/log/tinnox-bootstrap.log`.
    - If it fails: read that log, then delete the stack. The server must be stopped first
      (EC2 console, Instance state, Stop), or the data disk may refuse to detach.
-   - `AlarmEmail`: who is told when uploads are refused (section 6, "The upload alarm").
+   - `AlarmEmail` receives upload alerts and, with a data key, snapshot and low-space alerts (sections 6 and 10).
    - `DataKeyArn`: empty for `test`, which the template enforces. For any other
      environment, the `DataKeyArn` output of its data key stack, which is created first
      ("The data key" below); `AlarmEmail` is then required.
@@ -471,8 +471,8 @@ not supported, and for the system disk it replaces the server
 So `environment.yml` and `database.yml` refuse a `DataKeyArn` for the environment `test`,
 and refuse every other environment without one. With `DataKeyArn` empty, each of the four
 properties and the snapshot role's policy are left out of the template altogether, and the
-alarms for the nightly snapshot are not made, so the two test stacks resolve to what they are
-today.
+alarms for the nightly snapshot and low database space are omitted. The two test stacks
+therefore resolve to what they are today.
 
 **`DataKeyArn` is never changed, added or left out on an existing stack**, in
 `environment.yml` and in `database.yml` alike. A parameter that an update does not name
@@ -1286,9 +1286,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   organisation's management account.
 - A record of data events (each object or parameter read). The trail records management
   events only.
-- Alarms but the upload alarm and, with a data key, the two for the nightly snapshot
-  (section 6), dashboards, VPC flow logs: monitoring is left out of stage 0 on purpose. So
-  nothing tells of a server, an API or a media worker that is not running at all.
+- Dashboards, VPC flow logs and alarms other than the upload alarm and, with a data key,
+  the two nightly snapshot alarms (section 6) and the database low-space alarm (section 10).
+  Stage 0 has no warning when the server, API or media worker stops running altogether.
 - S3 for media (month two), e-mail (off), a second zone, Melbourne.
 
 ## 9. Unverified pending runtime
@@ -1341,6 +1341,8 @@ What stays behind on purpose, and keeps costing until removed by hand:
   appears under the by-id name the set-up waits for; the set-up's report reaches the
   stack; and `EngineVersion: '17'` is accepted (it gave 17.9).
 - The organisation's resource control policy was not read.
+- The database low-space alarm (CMS-193) has not been created on any stack. Neither the
+  warning nor the recovery e-mail has been tested in AWS.
 - The upload alarm (27 December 2026) has not been created on any stack: CloudFormation has not
   read this version of `environment.yml` (`cfn-lint` 1.64.0 passed it on 29 December 2026,
   with the data key's changes), and whether the organisation's policies allow an SNS topic
@@ -1436,3 +1438,21 @@ What stays behind on purpose, and keeps costing until removed by hand:
   `/logout` address. Since CMS-138 the portal's Sign in button after that answer
   asks for a new sign-in (`prompt=login`, which managed login honours by AWS's
   documentation); not yet tried on the test pool.
+
+## 10. The database low-space alarm
+
+An `ALARM` e-mail for `tinnox-cms-<environment>-database-low-space` means the database
+averaged less than 5 GiB free in each of three consecutive five-minute periods.
+
+1. In the RDS console, open Databases and choose `tinnox-cms-<environment>`. Check
+   `FreeStorageSpace` under Monitoring. Under Configuration, compare allocated storage
+   with the maximum storage threshold (50 GiB by default).
+2. If there is room to grow, watch the free space. On a smaller disk the warning can
+   come before RDS grows it. If the disk is at its limit or the next increase (at least
+   10 GiB) would exceed it, raise the limit. Allocated storage can never shrink.
+3. Adapt the database stack change set in section 3, "The data key". Give `MaxStorageGiB`
+   the new value and set `UsePreviousValue=true` for every other parameter, including
+   `StorageGiB` and `DataKeyArn`. Execute only if the sole change is an increase to
+   `MaxAllocatedStorage` on `Database` without replacement.
+
+The second e-mail, `OK`, means the low-space alarm has cleared.
