@@ -116,7 +116,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-280 | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | Michael 1 Jan | #494 | 1 Jan |
 
 ## Done, last 14 days
 
@@ -125,6 +124,7 @@ None.
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
 | CMS-281 | 1 Jan | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | #492 |
+| CMS-280 | 1 Jan | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | #494 |
 | CMS-279 | 1 Jan | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | #487 |
 | CMS-278 | 1 Jan | After Assign only, the result says how many screens were newly assigned and how many had the content already | #483 |
 | CMS-275 | 1 Jan | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | #482 |
@@ -1728,6 +1728,11 @@ Merged to main with every GitHub check on the pull request green, and GPT-6.3-As
 
 **Evidence**
 Both downloads are tried again for about a minute; a wrong checksum stopped the build in a proof run, and the real build passed in CI. Every check was green, end-to-end included
+
+### CMS-280
+
+**Evidence**
+The report says when the chosen dates are older than the playback we keep, and Refresh with no result keeps the focus. Every check was green; one end-to-end part needed a second run because of an unrelated test (CMS-286)
 
 ### CMS-281
 
