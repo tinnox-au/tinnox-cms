@@ -39,7 +39,10 @@ interface WayfindingOutlineFacts {
   readonly hidesNoMore: readonly Place[];
   /** The place a tap in it opens, once visitors see it. */
   readonly opens: Place | null;
-  /** Of the places that visitors see none stands in it or, in no other room, at its door. */
+  /**
+   * Of the places that visitors see none stands in it or, in no other room, at its door. A symbol
+   * that is at its door counts in the next room too: then no reason is given.
+   */
   readonly noPlace: boolean;
   /** The names that stand in it, each in the middle of its own room. */
   readonly names: readonly { readonly place: Place; readonly area: Area }[];
@@ -203,7 +206,8 @@ function tapsAndNames(
       places: { ...map.places, features: theirs },
     });
   };
-  const [was, is] = [ask(before, old), ask(after, now)];
+  // What visitors see today: a hidden room is not in it yet.
+  const [was, is] = [ask(before, undefined), ask(after, now)];
   const places = new Map(after.places.features.map((place) => [place.properties.ref, place]));
   // By reference: a room that the draft changes is another object in each of the two.
   const byRef = ({ placeOf }: WayfindingShops) =>

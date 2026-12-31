@@ -489,8 +489,9 @@ const SHARED_AREA_WORDS: { readonly [kind: string]: string } = {
  * What a save does to the rooms of the places it hides, removes, shows again or renames, each in a
  * sentence (docs/wayfinding-plan.md 14.53; threat T24): `rooms` is what
  * `applyWayfindingPlaceEdits` or `wayfindingRoomsFollowing` answered for the map. A room follows by
- * the outline it had: `outlines`, by its reference's key, are those that the same draft gives, by
- * which no reason may be said that is no longer so.
+ * the outline it had: `outlines`, by its reference's key, are those that the same draft gives, and
+ * no reason speaks of the old one as if it held. A place may be new or moved, so that it is in the
+ * old outline does not say that it ever stood in the room.
  */
 export function roomsFollowing(
   map: CheckedWayfindingMap['map'],
@@ -512,14 +513,13 @@ export function roomsFollowing(
     const isIn = ({ geometry }: RoomPlace, was: boolean) =>
       outline === undefined ? was : inPolygon(geometry.coordinates, outline);
     const inside = isIn(place, one.inside);
-    const before = 'before you changed its outline';
-    const around = one.inside && !inside ? `that was around “${its}” ${before}` : `around “${its}”`;
+    const around = inside ? `around “${its}”` : `whose old outline goes round “${its}”`;
     const the = name === null ? `The ${word} with no name ${around}` : `The ${word} “${name}”`;
     const here = `${the} (${level})`;
     const removing = removed?.has(wayfindingRefKey(place.properties.ref));
     const whenRemoved = removing ? ` when you remove “${its}”` : '';
     const withIt = name === null ? 'with it' : `with its place “${its}”`;
-    const notIn = inside ? `did not stand in it ${before}` : 'does not stand in it';
+    const notIn = inside ? 'is not in its old outline' : 'does not stand in it';
     const byName = one.inside ? '' : ` It was found by its name: the place ${notIn}.`;
     const message = ((): string => {
       switch (one.does) {
@@ -540,11 +540,11 @@ export function roomsFollowing(
       }
       switch (one.why) {
         case 'holds':
-          return `${here} stays on the visitors’ map${whenRemoved}: “${one.other.properties.name}” ${isIn(one.other, true) ? 'is in it' : `was in it ${before}`}.`;
+          return `${here} stays on the visitors’ map${whenRemoved}: “${one.other.properties.name}” ${isIn(one.other, true) ? 'is in it' : 'is in its old outline'}.`;
         case 'shared':
           return `${here} stays on the visitors’ map${whenRemoved}: it is a shared area.`;
         case 'name_shared':
-          return `${here} ${removing ? `stays on the visitors’ map${whenRemoved}` : 'is not changed'}: ${
+          return `${here} ${removing ? `stays on the visitors’ map${whenRemoved}` : outline === undefined ? 'is not changed' : 'does not change with its place'}: ${
             one.places === 1
               ? `${String(one.rooms)} areas on that level have this name`
               : `${String(one.places)} places on that level have or had this name`
@@ -555,12 +555,17 @@ export function roomsFollowing(
           }
           return `${here} stays hidden: another place called “${one.other.properties.name}” is still hidden, and the room would show its name.`;
         case 'other_name':
-          return leftPublic('renamed', name, level, its, 'stays');
+          return outline === undefined || inside
+            ? leftPublic('renamed', name, level, its, 'stays')
+            : `${here} keeps its name on the visitors’ map.`;
         case 'place_added':
           return `${here} stays hidden: adding “${its}” does not show ${inside ? 'the room it stands in' : 'it'}.`;
         case 'hidden_before':
           if (removing) {
             return `${here} stays on the visitors’ map${whenRemoved}. In the version you started from, the ${word} is public although the place is hidden.`;
+          }
+          if (outline !== undefined) {
+            return `${here} stays on the visitors’ map, although “${its}” is hidden: visitors still see ${name === null ? 'that a room is there' : 'it and its name'}. The place was hidden before, so it does not hide the room now.`;
           }
           return `${leftPublic('hidden', name, level, its, 'stays')} The place was hidden before, so its room is not changed now.`;
       }

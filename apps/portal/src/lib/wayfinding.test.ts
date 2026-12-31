@@ -600,7 +600,7 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
     } as const;
     expect([its, away].flatMap((by) => redrawn(holds, by))).toEqual([
       'The room “Store” (Ground) stays on the visitors’ map: “Cash” is in it.',
-      'The room “Store” (Ground) stays on the visitors’ map: “Cash” was in it before you changed its outline.',
+      'The room “Store” (Ground) stays on the visitors’ map: “Cash” is in its old outline.',
     ]);
     const added = {
       place: place('Kiosk'),
@@ -611,7 +611,7 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
     } as const;
     expect([its, away].flatMap((by) => redrawn(added, by))).toEqual([
       'The room with no name around “Kiosk” (Ground) stays hidden: adding “Kiosk” does not show the room it stands in.',
-      'The room with no name that was around “Kiosk” before you changed its outline (Ground) stays hidden: adding “Kiosk” does not show it.',
+      'The room with no name whose old outline goes round “Kiosk” (Ground) stays hidden: adding “Kiosk” does not show it.',
     ]);
     // Found by its name, and drawn round its place by the same draft; and the other way round.
     const hidden = { place: place('Store'), room: room('Store'), does: 'hidden' } as const;
@@ -619,7 +619,7 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
       ...redrawn({ ...hidden, inside: false }, its),
       ...redrawn({ ...hidden, inside: true }, away),
     ]).toEqual([
-      'The room “Store” (Ground) is hidden with its place “Store”. It was found by its name: the place did not stand in it before you changed its outline.',
+      'The room “Store” (Ground) is hidden with its place “Store”. It was found by its name: the place is not in its old outline.',
       'The room “Store” (Ground) is hidden with its place “Store”. Showing the place again will not bring this room back.',
     ]);
     const shared = {
@@ -632,8 +632,23 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
       rooms: 2,
     } as const;
     expect([its, away].flatMap((by) => redrawn(shared, by))).toEqual([
-      'The room “Store” (Ground) is not changed: 2 areas on that level have this name, and the place you changed did not stand in it before you changed its outline.',
-      'The room “Store” (Ground) is not changed: 2 areas on that level have this name, and the place you changed does not stand in it.',
+      'The room “Store” (Ground) does not change with its place: 2 areas on that level have this name, and the place you changed is not in its old outline.',
+      'The room “Store” (Ground) does not change with its place: 2 areas on that level have this name, and the place you changed does not stand in it.',
+    ]);
+    const hiddenBefore = {
+      place: place('Kiosk'),
+      room: room('Store'),
+      inside: true,
+      does: 'left',
+      why: 'hidden_before',
+    } as const;
+    expect(redrawn(hiddenBefore, away)).toEqual([
+      'The room “Store” (Ground) stays on the visitors’ map, although “Kiosk” is hidden: visitors still see it and its name. The place was hidden before, so it does not hide the room now.',
+    ]);
+    const otherName = { ...hiddenBefore, why: 'other_name' } as const;
+    expect([its, away].flatMap((by) => redrawn(otherName, by))).toEqual([
+      'The room “Store” keeps its name on the visitors’ map (Ground), although its place is now “Kiosk”.',
+      'The room “Store” (Ground) keeps its name on the visitors’ map.',
     ]);
   });
 

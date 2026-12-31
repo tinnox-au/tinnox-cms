@@ -1256,8 +1256,8 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
     const outline = outlines.get(wayfindingRefKey(one.room.properties.ref));
     const stands =
       outline === undefined || inPolygon(one.place.geometry.coordinates, outline)
-        ? 'stands in'
-        : 'stood in before you changed its outline';
+        ? `which “${place}” stands in`
+        : `whose old outline has “${place}” in it`;
     return [
       [
         key,
@@ -1269,7 +1269,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
           message:
             name === null
               ? `Visitors would also see that a room is around “${place}” (${level}). It has no name.`
-              : `Visitors would also see the room “${name}” (${level}), which “${place}” ${stands}.`,
+              : `Visitors would also see the room “${name}” (${level}), ${stands}.`,
         },
       ],
     ];

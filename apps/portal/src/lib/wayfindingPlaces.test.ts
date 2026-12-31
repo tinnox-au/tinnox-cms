@@ -3246,7 +3246,7 @@ describe('a room that the draft changes itself', () => {
     it('T24: a place that comes back is not said to stand in a room drawn away from it', () => {
       const away = withOutline(closed.check.checked, [], 'room', outline([31, -5, 36, 2]));
       expect(asked(closed, [...away, see('public')])).toEqual([
-        `Visitors would also see the room “${SECRET}” (Ground), which “Collection” stood in before you changed its outline.`,
+        `Visitors would also see the room “${SECRET}” (Ground), whose old outline has “Collection” in it.`,
       ]);
     });
 
@@ -3267,9 +3267,7 @@ describe('a room that the draft changes itself', () => {
         expect.stringContaining('stays on the visitors’ map: “Till” is in it. '),
       ]);
       expect(said(till(24), [...without, see('hidden')])).toEqual([
-        expect.stringContaining(
-          'stays on the visitors’ map: “Till” was in it before you changed its outline. ',
-        ),
+        expect.stringContaining('stays on the visitors’ map: “Till” is in its old outline. '),
       ]);
       expect(said(till(28.7), [...without, see('hidden')])).toEqual([
         expect.stringContaining('“Till” is in it. '),

@@ -129,6 +129,23 @@ describe('what an outline changes', () => {
     expect(facts(map, after, 'area-1')).toMatchObject({ opens: null, noPlace });
   });
 
+  it('holds what a hidden room will change against what visitors see today', () => {
+    // It stands round the place, which is at the door of another room; then it is drawn elsewhere.
+    const map = site(({ areas, places }) => {
+      areas.features = [
+        areaV2('hall', 'g', 'room', box(16, 12, 20, 16), { name: 'Hall', audience: 'hidden' }),
+        areaV2('next', 'g', 'shop', box(21, 12, 25, 16), { name: 'Next' }),
+      ];
+      places.features = [placeV2('its', 'g', 'shop', 'Its', [19.5, 14])];
+    });
+    const after = drawn(map, 'hall', rect(16, 30, 20, 34));
+    // A tap in the other room opens the place today, and goes on doing so.
+    expect(facts(map, after, 'hall')).toMatchObject({ opens: null, taps: [] });
+    // Where it stays round the place, that ends once visitors see it.
+    const wider = drawn(map, 'hall', rect(15, 12, 20, 16));
+    expect(facts(map, wider, 'hall')).toMatchObject({ opens: 'its', taps: ['next: its > none'] });
+  });
+
   it('says what a tap opens in a cafe inside a store, and on the rest of the store', () => {
     const map = site(({ places }) => {
       places.features.push(placeV2('cafe', 'g', 'cafe', 'Cafe', [2, 14]));
@@ -259,78 +276,93 @@ describe('what an outline changes', () => {
     );
     let [changed, opened] = [0, 0];
     fc.assert(
-      fc.property(rooms, stands, shape, fc.option(shape), (areas, places, to, from) => {
-        const map = wayfindingV2Fixture();
-        map.areas.features = areas.map(({ shape: coordinates, audience: who, kind }, n) => ({
-          ...areaV2(`r${String(n)}`, 'g', kind, box(0, 0, 1, 1), {
-            audience: who as 'public',
-          }),
-          geometry: { type: 'Polygon', coordinates },
-        }));
-        map.places.features = places.map(({ x, y, audience: who, kind }, n) =>
-          placeV2(`p${String(n)}`, 'g', kind, `P${String(n)}`, [x - 2, y - 25], {
-            audience: who as 'public',
-          }),
-        );
-        // Two drafts replayed: no room of the one is the same object in the other.
-        const first = from === null ? map : added(map, 'new', from);
-        const features = first.areas.features.map((area) => ({ ...area }));
-        const before = { ...first, areas: { ...first.areas, features } };
-        const after = added(map, 'new', to);
-        const said = wayfindingOutlineFacts(before, after, 'new')!;
-        const whole = (one: Map2) =>
-          wayfindingShops({
-            areas: {
-              ...one.areas,
-              features: one.areas.features.filter(
-                ({ properties }) => properties.ref === 'new' || properties.audience === 'public',
-              ),
-            },
-            places: {
-              ...one.places,
-              features: one.places.features.filter(
-                ({ properties }) => properties.audience === 'public',
-              ),
-            },
+      fc.property(
+        rooms,
+        stands,
+        shape,
+        fc.option(shape),
+        audience,
+        (areas, places, to, from, whose) => {
+          const map = wayfindingV2Fixture();
+          map.areas.features = areas.map(({ shape: coordinates, audience: who, kind }, n) => ({
+            ...areaV2(`r${String(n)}`, 'g', kind, box(0, 0, 1, 1), {
+              audience: who as 'public',
+            }),
+            geometry: { type: 'Polygon', coordinates },
+          }));
+          map.places.features = places.map(({ x, y, audience: who, kind }, n) =>
+            placeV2(`p${String(n)}`, 'g', kind, `P${String(n)}`, [x - 2, y - 25], {
+              audience: who as 'public',
+            }),
+          );
+          // Two drafts replayed: no room of the one is the same object in the other.
+          const first = from === null ? map : added(map, 'new', from);
+          const features = first.areas.features.map((area) => ({ ...area }));
+          // Visitors may see it by now, with the outline it had.
+          if (from !== null) {
+            const its = features.at(-1)!;
+            features[features.length - 1] = {
+              ...its,
+              properties: { ...its.properties, audience: whose as 'public' },
+            };
+          }
+          const before = { ...first, areas: { ...first.areas, features } };
+          const after = added(map, 'new', to);
+          const said = wayfindingOutlineFacts(before, after, 'new')!;
+          const whole = (one: Map2, shown: string | null) =>
+            wayfindingShops({
+              areas: {
+                ...one.areas,
+                features: one.areas.features.filter(
+                  ({ properties }) => properties.ref === shown || properties.audience === 'public',
+                ),
+              },
+              places: {
+                ...one.places,
+                features: one.places.features.filter(
+                  ({ properties }) => properties.audience === 'public',
+                ),
+              },
+            });
+          const [was, is] = [whole(before, null), whole(after, 'new')];
+          const byRef = ({ placeOf }: typeof was) =>
+            new Map([...placeOf].map(([area, place]) => [area.properties.ref, place]));
+          const [did, does] = [byRef(was), byRef(is)];
+          const now = after.areas.features.at(-1)!;
+          expect(said.opens?.properties.ref).toBe(is.placeOf.get(now));
+          opened += Number(said.opens !== null);
+          const middles = [...is.areaOf].filter(([, area]) => {
+            if (area === null || area === now) return area === now;
+            const [x, y] = wayfindingBoxCentre(area.geometry.coordinates)!;
+            const [[west, south], , [east, north]] = to[0]! as [
+              [number, number],
+              [number, number],
+              [number, number],
+            ];
+            // On its edge either answer will do.
+            if ([west, east].includes(x) || [south, north].includes(y)) return null;
+            return x > west && x < east && y > south && y < north;
           });
-        const [was, is] = [whole(before), whole(after)];
-        const byRef = ({ placeOf }: typeof was) =>
-          new Map([...placeOf].map(([area, place]) => [area.properties.ref, place]));
-        const [did, does] = [byRef(was), byRef(is)];
-        const now = after.areas.features.at(-1)!;
-        expect(said.opens?.properties.ref).toBe(is.placeOf.get(now));
-        opened += Number(said.opens !== null);
-        const middles = [...is.areaOf].filter(([, area]) => {
-          if (area === null || area === now) return area === now;
-          const [x, y] = wayfindingBoxCentre(area.geometry.coordinates)!;
-          const [[west, south], , [east, north]] = to[0]! as [
-            [number, number],
-            [number, number],
-            [number, number],
-          ];
-          // On its edge either answer will do.
-          if ([west, east].includes(x) || [south, north].includes(y)) return null;
-          return x > west && x < east && y > south && y < north;
-        });
-        for (const [place, area] of middles) {
-          expect(said.names).toContainEqual({ place, area });
-        }
-        for (const area of map.areas.features) {
-          const { ref, kind, audience: who } = area.properties;
-          const [one, other] = [did.get(ref), does.get(ref)];
-          const tap = said.taps.find((it) => it.area === area);
-          if (one !== other) changed += 1;
-          // Each it shares ground with is said, also one that is no place's.
-          const shares =
-            who === 'public' &&
-            !WAYFINDING_NOT_A_SHOP.has(kind) &&
-            said.overlaps.some((it) => it.area === area);
-          expect(tap !== undefined).toBe(one !== other || shares);
-          if (tap === undefined) continue;
-          expect(WAYFINDING_NOT_A_SHOP.has(area.properties.kind)).toBe(false);
-          expect([tap.before?.properties.ref, tap.after?.properties.ref]).toEqual([one, other]);
-        }
-      }),
+          for (const [place, area] of middles) {
+            expect(said.names).toContainEqual({ place, area });
+          }
+          for (const area of map.areas.features) {
+            const { ref, kind, audience: who } = area.properties;
+            const [one, other] = [did.get(ref), does.get(ref)];
+            const tap = said.taps.find((it) => it.area === area);
+            if (one !== other) changed += 1;
+            // Each it shares ground with is said, also one that is no place's.
+            const shares =
+              who === 'public' &&
+              !WAYFINDING_NOT_A_SHOP.has(kind) &&
+              said.overlaps.some((it) => it.area === area);
+            expect(tap !== undefined).toBe(one !== other || shares);
+            if (tap === undefined) continue;
+            expect(WAYFINDING_NOT_A_SHOP.has(area.properties.kind)).toBe(false);
+            expect([tap.before?.properties.ref, tap.after?.properties.ref]).toEqual([one, other]);
+          }
+        },
+      ),
       { numRuns: 8_000 },
     );
     expect(changed).toBeGreaterThan(200);
