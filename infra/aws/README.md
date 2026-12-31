@@ -1288,7 +1288,8 @@ What stays behind on purpose, and keeps costing until removed by hand:
   events only.
 - Dashboards, VPC flow logs and alarms other than the upload alarm and, with a data key,
   the two nightly snapshot alarms (section 6) and the database low-space alarm (section 10).
-  Stage 0 has no warning when the server, API or media worker stops running altogether.
+  Further monitoring is left out of stage 0 on purpose. Nothing tells of a server, a
+  database, an API or a media worker that is not running at all.
 - S3 for media (month two), e-mail (off), a second zone, Melbourne.
 
 ## 9. Unverified pending runtime
@@ -1342,7 +1343,11 @@ What stays behind on purpose, and keeps costing until removed by hand:
   stack; and `EngineVersion: '17'` is accepted (it gave 17.9).
 - The organisation's resource control policy was not read.
 - The database low-space alarm (CMS-193) has not been created on any stack. Neither the
-  warning nor the recovery e-mail has been tested in AWS.
+  `ALARM` nor the `OK` e-mail has been tested in AWS.
+  With `StorageGiB` unchanged, the [CloudFormation provider](https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds/pull/598)
+  sends the larger of that value and the actual disk size (untested on our stack), but if
+  the change set in section 10 fails with "Invalid storage size", set `StorageGiB` to the
+  current allocated size and review a new change set.
 - The upload alarm (27 December 2026) has not been created on any stack: CloudFormation has not
   read this version of `environment.yml` (`cfn-lint` 1.64.0 passed it on 29 December 2026,
   with the data key's changes), and whether the organisation's policies allow an SNS topic
@@ -1447,12 +1452,20 @@ averaged less than 5 GiB free in each of three consecutive five-minute periods.
 1. In the RDS console, open Databases and choose `tinnox-cms-<environment>`. Check
    `FreeStorageSpace` under Monitoring. Under Configuration, compare allocated storage
    with the maximum storage threshold (50 GiB by default).
-2. If there is room to grow, watch the free space. On a smaller disk the warning can
-   come before RDS grows it. If the disk is at its limit or the next increase (at least
-   10 GiB) would exceed it, raise the limit. Allocated storage can never shrink.
-3. Adapt the database stack change set in section 3, "The data key". Give `MaxStorageGiB`
-   the new value and set `UsePreviousValue=true` for every other parameter, including
-   `StorageGiB` and `DataKeyArn`. Execute only if the sole change is an increase to
-   `MaxAllocatedStorage` on `Database` without replacement.
+2. If the disk is at its limit or the next increase (at least 10 GiB) would exceed it,
+   raise the limit as in step 3. Otherwise the warning may be early. If free space
+   stays at or below 10% of allocated storage for five minutes and the disk does not
+   grow, check the database's status and events. RDS cannot grow it again while it
+   optimises the last increase or after four storage changes in 24 hours.
+3. Adapt the database stack change set in section 3, "The data key". Set `MaxStorageGiB`
+   at least 26% and at least 10 GiB above the allocated size from step 1. Set
+   `UsePreviousValue=true` for every other parameter, including `DataKeyArn` and
+   `StorageGiB`. Keep the old `StorageGiB` even if RDS has grown the disk. The disk
+   cannot shrink and RDS refuses a new value below its actual size. Execute only if
+   the sole change is an increase to `MaxAllocatedStorage` on `Database` without
+   replacement. If that fails, see section 9.
 
-The second e-mail, `OK`, means the low-space alarm has cleared.
+An `OK` after an `ALARM` means the alarm has cleared. An `OK` without a prior `ALARM`
+is normal when the first figures arrive or reporting resumes after a gap. It shows
+that the alarm sees the database. Once CloudWatch has no readings left to evaluate,
+the alarm shows "Insufficient data" and sends no e-mail.
