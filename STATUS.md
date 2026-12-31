@@ -119,12 +119,12 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-282 | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | Michael 1 Jan | #488 | 1 Jan |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
 | CMS-279 | 1 Jan | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | #487 |
 | CMS-278 | 1 Jan | After Assign only, the result says how many screens were newly assigned and how many had the content already | #483 |
 | CMS-275 | 1 Jan | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | #482 |
@@ -1725,6 +1725,11 @@ Both downloads are tried again for about a minute; a wrong checksum stopped the 
 
 **Notes**
 - 1 Jan: In work: focus after 'Try again', and the number of screens a search finds. The error on a file's tags is left out: it needs more than 50 tags, which the list does not allow, and the change proposed would not help while the tag list is closed
+
+### CMS-282
+
+**Evidence**
+The LED installation guide is in docs/led-install-runbook.md and linked from the README. Its steps were compared with the bench record and the player's code. Every check was green, end-to-end included
 
 ### CMS-283
 
