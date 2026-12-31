@@ -56,6 +56,7 @@ import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import { AddClosureDialog } from './features/wayfinding/AddClosureDialog.tsx';
 import { EndAllClosuresDialog } from './features/wayfinding/EndAllClosuresDialog.tsx';
 import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
+import { RoomDialog } from './features/wayfinding/RoomDialog.tsx';
 import { RoomReturnsDialog } from './features/wayfinding/RoomReturnsDialog.tsx';
 import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
 import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
@@ -1659,6 +1660,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               open
               rooms={[
                 {
+                  place: 'collection',
                   name: 'Key cupboard',
                   message:
                     'Visitors would also see the room “Key cupboard” (Ground), which “Collection” stands in.',
@@ -1669,8 +1671,28 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
                 words: 'If you cancel, this change is not made.',
               }}
               returnFocus="opener"
+              onClearNames={noop}
               onConfirm={noop}
               onCancel={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/RoomDialog.tsx': {
+    scans: [
+      {
+        dialog: 'RoomDialog',
+        name: 'wayfinding room dialog',
+        element: () => (
+          <Host>
+            <RoomDialog
+              open
+              title="Change room Key cupboard"
+              room={{ name: 'Key cupboard', audience: 'hidden' }}
+              onApply={noop}
+              onClose={noop}
             />
           </Host>
         ),

@@ -86,14 +86,17 @@ export function isPlainRing(ring: DeepReadonly<WayfindingCoordinate[]>): boolean
   });
 }
 
-/** Why the editor may not change an area, or null when it may: one of the kinds, plainly drawn. */
-export function wayfindingRoomFixed({
-  properties,
-  geometry,
-}: Area): 'kind' | 'hole' | 'outline' | null {
-  if (!WAYFINDING_ROOM_KINDS.includes(properties.kind)) return 'kind';
-  if (geometry.coordinates.length > 1) return 'hole';
-  return isPlainRing(item(geometry.coordinates, 0)) ? null : 'outline';
+/** Why the editor may not change an area, in a sentence, or null when it may. */
+export function wayfindingRoomFixed({ properties, geometry }: Area): string | null {
+  if (!WAYFINDING_ROOM_KINDS.includes(properties.kind)) {
+    return 'Only rooms, shops, corridors, lobbies and toilets can be changed here.';
+  }
+  if (geometry.coordinates.length > 1) {
+    return 'It has a hole in it, so it cannot be changed here.';
+  }
+  return isPlainRing(item(geometry.coordinates, 0))
+    ? null
+    : 'Its outline crosses or touches itself, so it cannot be changed here.';
 }
 
 /** All of an area, to tell whether it is still the one an edit was made on. */
@@ -111,13 +114,6 @@ export interface WayfindingRoomChange {
   /** A place that the draft takes off the visitors' map, while the member chose to leave this room. */
   readonly despite: WayfindingRoomFollows['place'] | null;
 }
-
-/** Why an edit of a room cannot be done, in words. */
-const FIXED = {
-  kind: 'Only rooms, shops, corridors, lobbies and toilets can be changed here.',
-  hole: 'Its outline has a hole.',
-  outline: 'Its outline crosses or touches itself.',
-} as const;
 
 /**
  * Sets what `edits` say of the rooms of `followed`: the map `base` with the draft's places, in
@@ -175,7 +171,7 @@ export function withRoomEdits(
     const fixed = wayfindingRoomFixed(room);
     const before = taken.get(n) ?? [];
     if (fixed !== null) {
-      refuse('area_fixed', `You cannot change ${called(room)} here. ${FIXED[fixed]}`);
+      refuse('area_fixed', `Undo your change of ${called(room)}. ${fixed}`);
     } else if (edit.was !== wayfindingAreaKey(room)) {
       refuse(
         'area_changed',

@@ -1294,7 +1294,7 @@ describe('a hidden room that would come back with its place', () => {
     await expect.element(question(screen)).toBeVisible();
     await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
     expect(textOf(question(screen))()).toContain(
-      'If you cancel, your changes that show places there are left out. Your other changes stay.',
+      'If you cancel, your changes that show these rooms, or places in them, are left out. Your other changes stay.',
     );
     await answer(screen, 'cancel');
     await expect.poll(changes(screen)).toContain('K1');
@@ -2970,12 +2970,15 @@ describe('inspecting saved outlines', () => {
         await expect
           .element(
             panel(screen).getByText(
-              'As in the version you opened. Changes you have not saved are not shown here.',
+              'The list is as in the version you opened. Choose a room to see what your changes make of it.',
             ),
           )
           .toBeVisible();
         await expect.element(details(screen)).toMatchTextContent(/Visitor kiosk.*Room.*Ground/);
-        expect(textOf(panel(screen))()).not.toContain('Help desk');
+        await expect.element(row(screen, /Visitor kiosk/)).toBeVisible();
+        await expect
+          .element(screen.getByTestId('area-draft'))
+          .toHaveTextContent('With your changes: Help desk, Visitors');
         await panel(screen).getByRole('button', { name: 'Clear choice' }).click();
         await row(screen, /Visitor kiosk/).click();
         // Past the 300 ms pause that would start another check of the pending edit.
@@ -3158,4 +3161,321 @@ describe('inspecting saved outlines', () => {
       }
     });
   }
+});
+
+describe('changing a room', () => {
+  usePortalDocument();
+
+  type Room = { readonly name?: string | null; readonly audience?: string; readonly kind?: string };
+  /** The yard with its kiosk, called “Collection”, in a room. */
+  const yardWith = (room: Room = {}, kiosk: 'public' | 'hidden' = 'public') => {
+    const map = withRoom(
+      yard({ kiosk: { name: 'Collection', audience: kiosk } }) as never,
+      'Key cupboard',
+    );
+    const { features } = map['areas'] as { features: { properties: object }[] };
+    Object.assign(features[0]!.properties, room);
+    return map;
+  };
+  const shown = { audience: 'public' };
+  const hidden = { audience: 'hidden' };
+  const saved = () => {
+    const [, checked] = api.importWayfindingVersion.mock.lastCall as [
+      string,
+      { map: { areas: { features: { properties: Record<string, unknown> }[] } } },
+    ];
+    return checked.map.areas.features[0]?.properties;
+  };
+  const inspect = async (screen: Screen) => {
+    await screen.getByRole('button', { name: 'Inspect rooms' }).click();
+    await screen
+      .getByRole('region', { name: 'Saved outlines' })
+      .getByRole('list')
+      .getByRole('button')
+      .click();
+  };
+  const dialog = (screen: Screen) => screen.getByTestId('places-room');
+  const who = (screen: Screen, name: 'Visitors' | 'Hidden') =>
+    dialog(screen).getByRole('radio', { name });
+  const change = async (screen: Screen, to: { name?: string; who?: 'Visitors' | 'Hidden' }) => {
+    await screen.getByTestId('area-change').click();
+    if (to.name !== undefined) await screen.getByTestId('places-room-name').fill(to.name);
+    if (to.who !== undefined) await who(screen, to.who).click({ force: true });
+    await screen.getByTestId('places-room-apply').click();
+    await expect.element(dialog(screen)).not.toBeVisible();
+  };
+  const question = (screen: Screen) => screen.getByTestId('places-room-returns');
+  const answer = async (screen: Screen, which: 'confirm' | 'cancel' | 'other') => {
+    await screen.getByTestId(`places-room-returns-${which}`).click();
+    await expect.element(question(screen)).not.toBeVisible();
+  };
+  const changes = (screen: Screen) => textOf(screen.getByTestId('places-changes'));
+  const save = async (screen: Screen) => {
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(5));
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+  };
+
+  it('hides and renames at once with nothing to ask, and shows the draft when opened again', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: ' Finch ', who: 'Hidden' });
+    await expect.element(question(screen)).not.toBeVisible();
+    await expect.poll(changes(screen)).toContain('Room name: Key cupboard → Finch');
+    expect(changes(screen)()).toContain('Who sees this room: Visitors → Hidden');
+    await expect
+      .element(screen.getByTestId('area-draft'))
+      .toHaveTextContent('With your changes: Finch, Hidden');
+    await screen.getByTestId('area-change').click();
+    await expect.element(screen.getByTestId('places-room-name')).toHaveValue('Finch');
+    await expect.element(who(screen, 'Hidden')).toBeChecked();
+    // Closed without Apply, what was typed is no change.
+    await screen.getByTestId('places-room-name').fill('Kite');
+    await dialog(screen).getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(changes(screen)).toContain('Finch');
+    await screen.getByTestId('area-change').click();
+    await expect.element(screen.getByTestId('places-room-name')).toHaveValue('Finch');
+    await dialog(screen).getByRole('button', { name: 'Cancel' }).click();
+    await save(screen);
+    expect(saved()).toMatchObject({ ref: 'room', name: 'Finch', audience: 'hidden', kind: 'room' });
+  });
+
+  it('T24: shows a hidden room only after its name was read, with Cancel in focus', async () => {
+    serve([[DRAFT, yardWith(hidden)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { who: 'Visitors' });
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('Visitors would see the room “Key cupboard” (Ground).');
+    await expect.poll(focused).toBe('places-room-returns-cancel');
+    expect(textOf(screen.getByTestId('places-room-returns-confirm'))()).toBe(
+      'Show it with this room name',
+    );
+    expect(screen.getByTestId('places-room-returns-other').query()).toBeNull();
+    await answer(screen, 'cancel');
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await change(screen, { who: 'Visitors' });
+    await answer(screen, 'confirm');
+    await expect
+      .poll(changes(screen))
+      .toContain('Room “Key cupboard” (Ground). Who sees this room: Hidden → Visitors');
+    // The same yes is not asked for again, and another name is.
+    await change(screen, {});
+    await expect.element(question(screen)).not.toBeVisible();
+    await change(screen, { name: 'Finch' });
+    await expect.poll(textOf(question(screen))).toContain('the room “Finch” (Ground)');
+    await answer(screen, 'confirm');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: 'Finch', audience: 'public' });
+  });
+
+  it('T24: asks before visitors see another name, and not before they see none', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: '' });
+    await expect.element(question(screen)).not.toBeVisible();
+    await expect.poll(changes(screen)).toContain('Room name: Key cupboard → none');
+    await change(screen, { name: 'Staff safe' });
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('the name “Staff safe” on the room “Key cupboard” (Ground)');
+    await answer(screen, 'cancel');
+    await expect.poll(changes(screen)).toContain('→ none');
+  });
+
+  it('T24: shows a place and its room with the name cleared, as one change to undo', async () => {
+    serve([[DRAFT, yardWith(hidden, 'hidden')]]);
+    const screen = await open();
+    const show = async () => {
+      await choose(screen, /Collection/);
+      await screen
+        .getByTestId('place-fields')
+        .getByRole('radio', { name: 'Visitors' })
+        .click({ force: true });
+      await expect.element(question(screen)).toBeVisible();
+    };
+    await show();
+    await expect.poll(focused).toBe('places-room-returns-cancel');
+    expect(textOf(screen.getByTestId('places-room-returns-other'))()).toBe(
+      'Clear room name and show both',
+    );
+    await answer(screen, 'other');
+    await expect.poll(changes(screen)).toContain('Undone with “Collection”.');
+    expect(screen.getByRole('button', { name: /^Undo (?!all)/ }).elements()).toHaveLength(1);
+    await screen.getByRole('button', { name: /^Undo who sees it/ }).click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    // Shown again, it is asked again.
+    await show();
+    await answer(screen, 'other');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: null, audience: 'public' });
+  });
+
+  it('T24: keeps a room hidden whose place is hidden after it, and waits for the choice', async () => {
+    serve([[DRAFT, yardWith(hidden)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { who: 'Visitors' });
+    await answer(screen, 'confirm');
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Hidden' })
+      .click({ force: true });
+    await expect
+      .element(screen.getByTestId('places-refusals'))
+      .toMatchTextContent(
+        /off the visitors’ map, but leave the room “Key cupboard” \(Ground\) on it/,
+      );
+    await expect
+      .element(screen.getByTestId('places-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+    const keep = screen.getByRole('button', { name: /^Keep my change/ });
+    await keep.click();
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('Its place “Collection” would not be shown.');
+    await answer(screen, 'cancel');
+    await expect.element(keep).toBeVisible();
+    await keep.click();
+    await answer(screen, 'confirm');
+    await expect.element(keep).not.toBeInTheDocument();
+    await expect.poll(focused).toBe('places-draft');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: 'Key cupboard', audience: 'public' });
+  });
+
+  it('puts a change on a newer version, and waits where that room is another one there', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { who: 'Hidden' });
+    await choose(screen, /Collection/);
+    await screen.getByTestId('place-code').fill('K1');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, yardWith({ ...shown, name: 'Finch' })],
+      [DRAFT, yardWith(shown)],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect
+      .element(screen.getByTestId('places-refusals'))
+      .toMatchTextContent(/In this version the room “Finch” \(Ground\) is not as it was/);
+    await expect.poll(changes(screen)).toContain('K1');
+    await screen.getByRole('button', { name: /^Keep my change/ }).click();
+    await expect.element(screen.getByTestId('places-refusals')).not.toBeInTheDocument();
+    await save(screen);
+    // Their name stays: only what was changed here is set.
+    expect(saved()).toMatchObject({ name: 'Finch', audience: 'hidden' });
+  });
+
+  it('settles a change whose save went through though its answer was lost', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    api.importWayfindingVersion.mockImplementationOnce((_id: string, checked: { map: unknown }) => {
+      serve([
+        [THEIRS, checked.map],
+        [DRAFT, yardWith(shown)],
+      ]);
+      return Promise.reject(refused('network_error'));
+    });
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: '', who: 'Hidden' });
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    expect(api.importWayfindingVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('only shows a parking area, and says where it is changed; a Viewer gets no button', async () => {
+    serve([[DRAFT, yardWith({ ...shown, kind: 'parking' })]]);
+    const screen = await open();
+    await inspect(screen);
+    await expect
+      .element(screen.getByTestId('area-fixed'))
+      .toMatchTextContent(/^Only rooms, shops.*change it in the map file/);
+    expect(screen.getByTestId('area-change').query()).toBeNull();
+    await screen.unmount();
+    serve([[DRAFT, yardWith(shown)]]);
+    const viewer = await open();
+    await expect.element(viewer.getByTestId('places-picture')).toBeVisible();
+    await viewer.asViewer();
+    await inspect(viewer);
+    await expect.element(viewer.getByTestId('area-details')).toBeVisible();
+    expect(viewer.getByTestId('area-change').query()).toBeNull();
+    expect(viewer.getByTestId('area-fixed').query()).toBeNull();
+  });
+
+  it('is done with the keyboard alone on a narrow phone, and nothing is cut off', async () => {
+    const name = 'K'.repeat(100);
+    serve([[DRAFT, yardWith({ ...hidden, name }, 'hidden')]]);
+    const screen = await open();
+    const { innerWidth, innerHeight } = window;
+    const key = (target: Locator, keys: string) =>
+      userEvent.type(target, keys, { skipClick: true });
+    const tabTo = async (target: Locator) => {
+      await expect.element(target).toBeVisible();
+      for (let n = 0; n < 40 && document.activeElement !== target.element(); n++) {
+        await userEvent.tab();
+      }
+      await expect.element(target).toHaveFocus();
+    };
+    const whole = (part: Locator) => {
+      // A text field scrolls what is typed.
+      for (const one of part.element().querySelectorAll(':not(input)')) {
+        expect(one.scrollWidth, one.className).toBeLessThanOrEqual(one.clientWidth || 320);
+      }
+    };
+    try {
+      await browserPage.viewport(320, innerHeight);
+      const toggle = screen.getByRole('button', { name: 'Inspect rooms' });
+      await tabTo(toggle);
+      await key(toggle, '{Enter}');
+      const row = screen
+        .getByRole('region', { name: 'Saved outlines' })
+        .getByRole('list')
+        .getByRole('button');
+      await tabTo(row);
+      await key(row, '{Enter}');
+      const button = screen.getByTestId('area-change');
+      await tabTo(button);
+      await key(button, '{Enter}');
+      await expect.element(dialog(screen)).toBeVisible();
+      await expect.element(dialog(screen)).toHaveAccessibleName(`Change room ${name}`);
+      whole(dialog(screen));
+      const field = screen.getByTestId('places-room-name');
+      await tabTo(field);
+      await userEvent.tab();
+      await expect.element(who(screen, 'Hidden')).toHaveFocus();
+      await key(who(screen, 'Hidden'), '{ArrowLeft}');
+      await expect.element(who(screen, 'Visitors')).toBeChecked();
+      await tabTo(field);
+      // Enter in the field applies.
+      await key(field, '{Enter}');
+      await expect.element(question(screen)).toBeVisible();
+      await expect.element(question(screen)).toHaveAccessibleDescription(new RegExp(`“${name}”`));
+      whole(question(screen));
+      const yes = screen.getByTestId('places-room-returns-confirm');
+      await tabTo(yes);
+      await key(yes, '{Enter}');
+      await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+      await expect.element(button).toHaveFocus();
+      // The question with three answers, too.
+      await choose(screen, /Collection/);
+      await change(screen, { who: 'Hidden' });
+      await screen
+        .getByTestId('place-fields')
+        .getByRole('radio', { name: 'Visitors' })
+        .click({ force: true });
+      await expect.element(screen.getByTestId('places-room-returns-other')).toBeVisible();
+      whole(question(screen));
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
 });

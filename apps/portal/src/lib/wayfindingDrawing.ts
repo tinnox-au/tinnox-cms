@@ -3,7 +3,7 @@
  * does not stop the page (docs/wayfinding-map-drawing-design.md, step 4). Where the check runs is
  * decided here alone.
  */
-import type { WayfindingPlaceEdit, WayfindingVersionDto } from '@tinnox/contracts';
+import type { WayfindingDrawingEdit, WayfindingVersionDto } from '@tinnox/contracts';
 import { servedWithWorkerPolicy } from '../api/servedBuild.ts';
 import {
   checkDraft,
@@ -24,13 +24,13 @@ export interface DrawingJob {
     readonly versionsSeen: number;
     readonly document: OpenedVersion['check']['checked']['map'];
   } | null;
-  readonly edits: readonly WayfindingPlaceEdit[];
+  readonly edits: readonly WayfindingDrawingEdit[];
   readonly uses: DraftUses;
 }
 
 interface Draft {
   readonly opened: OpenedVersion;
-  readonly edits: readonly WayfindingPlaceEdit[];
+  readonly edits: readonly WayfindingDrawingEdit[];
   readonly uses: DraftUses;
   /** Told what the check says, or null: it could not be checked. */
   readonly tell: (findings: DraftFindings | null) => void;

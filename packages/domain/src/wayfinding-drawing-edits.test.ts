@@ -138,8 +138,8 @@ describe('an edit of a room', () => {
     const outer = ring([28, -5], [32, -5], [32, -1], [28, -1]);
     const holed = drawn([outer, ring([29, -4], [31, -4], [31, -2], [29, -2])]);
     const crossed = drawn([ring([28, -5], [32, -1], [32, -5], [28, -1])]);
-    expect(wayfindingRoomFixed(areaOf(holed.map, 'wc'))).toBe('hole');
-    expect(wayfindingRoomFixed(areaOf(crossed.map, 'wc'))).toBe('outline');
+    expect(wayfindingRoomFixed(areaOf(holed.map, 'wc'))).toMatch(/hole/);
+    expect(wayfindingRoomFixed(areaOf(crossed.map, 'wc'))).toMatch(/crosses or touches/);
     for (const on of [holed, crossed]) {
       expect(refused([seen('wc', 'hidden', on)], on)).toEqual([[0, 'area_fixed']]);
     }

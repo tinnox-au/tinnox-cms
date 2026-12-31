@@ -1,36 +1,40 @@
-import type { WayfindingAreaKindV2 } from '@tinnox/contracts';
+import type { WayfindingDrawingEdit } from '@tinnox/contracts';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { countLabel, paginate } from '../../lib/listView.ts';
-import { AUDIENCE_LABELS, type OpenedVersion } from '../../lib/wayfindingPlaces.ts';
+import {
+  AREA_KIND_LABELS,
+  AUDIENCE_LABELS,
+  roomFixed,
+  roomValues,
+  type OpenedVersion,
+  type RoomValues,
+} from '../../lib/wayfindingPlaces.ts';
 import { ChevronDown, ChevronUp } from '../../ui/icons.ts';
 import { Button, Pagination, SearchField } from '../../ui/index.ts';
+import { RoomDialog } from './RoomDialog.tsx';
 
-const AREA_KIND_LABELS: { readonly [K in WayfindingAreaKindV2]: string } = {
-  room: 'Room',
-  shop: 'Shop',
-  corridor: 'Corridor',
-  lobby: 'Lobby',
-  toilet: 'Toilet',
-  stairs: 'Stairs',
-  lift: 'Lift',
-  escalator: 'Escalator',
-  building: 'Building',
-  yard: 'Yard',
-  parking: 'Parking',
-  other: 'Other',
-};
-
-/** Inspect the opened document, even when a pending place edit will rename or hide a room. */
+/**
+ * The rooms and other areas of the version opened. The list is that version's, whatever the draft
+ * makes of a room; the room chosen says that too, and can be changed where the editor may.
+ */
 export function AreaInspector({
   opened,
+  edits,
+  canEdit,
+  locked,
   levelRef,
   selectedRef,
   onSelect,
+  onChange,
 }: {
   readonly opened: OpenedVersion;
+  readonly edits: readonly WayfindingDrawingEdit[];
+  readonly canEdit: boolean;
+  readonly locked: boolean;
   readonly levelRef: string;
   readonly selectedRef: string | null;
   readonly onSelect: (ref: string | null) => void;
+  readonly onChange: (ref: string, to: RoomValues) => void;
 }) {
   const id = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -38,6 +42,8 @@ export function AreaInspector({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  /** The window for a room's name and audience: how often it was opened, and whether it is. */
+  const [changing, setChanging] = useState({ times: 0, open: false });
 
   // A place on another level or the recovery of a save can change these without either select.
   useLayoutEffect(() => {
@@ -71,6 +77,15 @@ export function AreaInspector({
   }, [areas, query]);
   const { rows, info } = paginate(matches, page, 50);
   const selected = rows.find(({ ref }) => ref === selectedRef);
+  const chosenRef = selected?.ref;
+  const { checked } = opened.check;
+  const [fixed, now] = useMemo(
+    () =>
+      chosenRef === undefined
+        ? [null, null]
+        : [roomFixed(checked, chosenRef), roomValues(checked, edits, chosenRef)],
+    [checked, edits, chosenRef],
+  );
   const changePage = (next: number) => {
     onSelect(null);
     setPage(next);
@@ -114,7 +129,8 @@ export function AreaInspector({
               </Button>
             </div>
             <p className="tx-small tx-muted">
-              As in the version you opened. Changes you have not saved are not shown here.
+              The list is as in the version you opened. Choose a room to see what your changes make
+              of it.
             </p>
           </div>
           <div className="tx-cluster tx-cluster--between">
@@ -189,9 +205,35 @@ export function AreaInspector({
                         {AUDIENCE_LABELS[selected.audience]} ·{' '}
                         {selected.corners.toLocaleString('en-AU')} corners
                       </p>
+                      {now !== null &&
+                        (now.audience !== selected.audience ||
+                          (now.name ?? 'Unnamed') !== selected.name) && (
+                          <p data-testid="area-draft">
+                            With your changes: {now.name ?? 'Unnamed'},{' '}
+                            {AUDIENCE_LABELS[now.audience]}
+                          </p>
+                        )}
+                      {canEdit && fixed !== null && (
+                        <p className="tx-small tx-muted" data-testid="area-fixed">
+                          {fixed} To change it, change it in the map file, then import the map
+                          again.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
+                {selected !== undefined && canEdit && fixed === null && (
+                  <Button
+                    size="sm"
+                    aria-disabled={locked || undefined}
+                    onClick={() => {
+                      if (!locked) setChanging({ times: changing.times + 1, open: true });
+                    }}
+                    data-testid="area-change"
+                  >
+                    Change this room
+                  </Button>
+                )}
                 {selected !== undefined && (
                   <Button
                     size="sm"
@@ -207,6 +249,20 @@ export function AreaInspector({
             </div>
           )}
         </section>
+      )}
+      {selected !== undefined && now !== null && (
+        <RoomDialog
+          key={`${selected.ref}:${String(changing.times)}`}
+          open={changing.open}
+          title={`Change ${AREA_KIND_LABELS[selected.kind].toLowerCase()} ${selected.name}`}
+          room={now}
+          onApply={(to) => {
+            onChange(selected.ref, to);
+          }}
+          onClose={() => {
+            setChanging({ ...changing, open: false });
+          }}
+        />
       )}
     </div>
   );

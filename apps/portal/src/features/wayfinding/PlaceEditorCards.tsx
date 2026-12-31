@@ -211,6 +211,9 @@ export interface ChangesCardProps {
   readonly draftRef: Ref<HTMLDivElement>;
   readonly onUndo: (keys: ReadonlySet<string>) => void;
   readonly onUndoAll: () => void;
+  /** The changes of rooms that wait for a choice: chosen again, by the room's reference. */
+  readonly waiting: ReadonlySet<string>;
+  readonly onKeep: (ref: string) => void;
 }
 
 /** "Changes": every change with its undo. */
@@ -222,6 +225,8 @@ export function ChangesCard({
   draftRef,
   onUndo,
   onUndoAll,
+  waiting,
+  onKeep,
 }: ChangesCardProps) {
   return (
     <Card as="section" aria-labelledby={`${baseId}-changes`}>
@@ -274,24 +279,39 @@ export function ChangesCard({
                       </span>
                     </>
                   )}
+                  {line.undoneWith !== undefined && ` Undone with “${line.undoneWith}”.`}
                 </span>
-                <Button
-                  size="sm"
-                  icon={Undo2}
-                  aria-label={
-                    line.edit.edit === 'add'
-                      ? `Undo adding ${line.place}`
-                      : line.edit.edit === 'remove'
-                        ? `Undo removing ${line.place}`
-                        : `Undo ${line.what.toLowerCase()} of ${line.place}`
-                  }
-                  aria-disabled={locked || undefined}
-                  onClick={() => {
-                    onUndo(new Set([line.key]));
-                  }}
-                >
-                  Undo
-                </Button>
+                {waiting.has(line.key) && (
+                  <Button
+                    size="sm"
+                    aria-label={`Keep my change: ${line.what.toLowerCase()} of ${line.place}`}
+                    aria-disabled={locked || undefined}
+                    onClick={() => {
+                      onKeep(line.edit.ref);
+                    }}
+                  >
+                    Keep my change
+                  </Button>
+                )}
+                {line.undoneWith === undefined && (
+                  <Button
+                    size="sm"
+                    icon={Undo2}
+                    aria-label={
+                      line.edit.edit === 'add'
+                        ? `Undo adding ${line.place}`
+                        : line.edit.edit === 'remove'
+                          ? `Undo removing ${line.place}`
+                          : `Undo ${line.what.toLowerCase()} of ${line.place}`
+                    }
+                    aria-disabled={locked || undefined}
+                    onClick={() => {
+                      onUndo(new Set([line.key]));
+                    }}
+                  >
+                    Undo
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
