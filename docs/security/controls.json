@@ -3883,6 +3883,109 @@
         "T15"
       ],
       "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-169"
+      ],
+      "reason": "A publish refuses to take the way to an emergency place, and four ways round that remain: the place gets another use first, with its way intact, and a later publish takes the way; a file brings the same place back under a new ID and another use; a new public entrance is put on the piece that was cut off; or every public entrance is hidden, so that the largest group of places decides. It need not be on purpose: two people can do the first without knowing of each other. Each publish on the way names and asks something, or lists it among the changes, but in general words. Michael had accepted the first for the use of a place on 2026-12-29.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-31 chat with the directing session, shown six risks in plain words, the first of them the four ways round the refusal, which can happen by accident and whose warnings are only general, and asked \"Do you accept the six remaining risks of 462, to be looked at again by 30 March 2027?\": \"accept other risks\"",
+      "acceptedOn": "2026-12-31",
+      "source": "docs/wayfinding-map-drawing-design.md:342",
+      "controls": [
+        "B27.10"
+      ],
+      "threats": [
+        "T29"
+      ],
+      "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-170"
+      ],
+      "reason": "On a very large map (in one invented grid more than about 850 places with 5 emergency places, 680 with 20, 580 with 50) any changed way names every emergency place with \"We could not check\", so staff confirm them all at almost every publish and may stop reading. A few extremely crowded or slow maps cannot be published at all, not even to correct them; what visitors have stays as it is. Condition: TINNOX counts a site's places before it quotes (docs/wayfinding-plan.md section 14.81).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-31 chat with the directing session, shown six risks in plain words, the second of them that on very large maps staff confirm every emergency place at almost every publish and may stop reading, and that a few extremely crowded or slow maps cannot be published at all, and asked \"Do you accept the six remaining risks of 462, to be looked at again by 30 March 2027?\": \"accept other risks\"",
+      "acceptedOn": "2026-12-31",
+      "source": "docs/wayfinding-map-drawing-design.md:343",
+      "controls": [
+        "B27.10"
+      ],
+      "threats": [
+        "T29",
+        "T15"
+      ],
+      "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-171"
+      ],
+      "reason": "The check judges from the public entrances. A one-way walk or a closure can cut off somebody who starts inside, at a kiosk or in a shop, from an emergency place that the entrance still reaches. The line of a place that is named counts the public places without a way to it, with closures left out.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-31 chat with the directing session, shown six risks in plain words, the third of them that the check starts from the entrances, and asked \"Do you accept the six remaining risks of 462, to be looked at again by 30 March 2027?\": \"accept other risks\"",
+      "acceptedOn": "2026-12-31",
+      "source": "docs/wayfinding-map-drawing-design.md:344",
+      "controls": [
+        "B27.10"
+      ],
+      "threats": [
+        "T29"
+      ],
+      "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-172"
+      ],
+      "reason": "The server sees references and not a person: a program signed in as an Admin or Owner can confirm everything unread, and leave out what only the portal asks. The refusal of an emergency place nobody can walk to does not depend on what is confirmed.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-31 chat with the directing session, shown six risks in plain words, the fourth of them that a program signed in as an Admin or Owner can confirm everything without anyone reading it, and asked \"Do you accept the six remaining risks of 462, to be looked at again by 30 March 2027?\": \"accept other risks\"",
+      "acceptedOn": "2026-12-31",
+      "source": "docs/wayfinding-map-drawing-design.md:345",
+      "controls": [
+        "B27.10"
+      ],
+      "threats": [
+        "T29"
+      ],
+      "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-173"
+      ],
+      "reason": "The publish takes ten requests a minute for each client address and API process, signed in or not, so somebody on the same network can hold up every publish from there for as long as they keep sending requests. Publishing from another network still works, and withdrawing a map is not affected. Part of the same limit: the body of this route may be 1,602,144 bytes where 262,144 is usual, and is read before the sign-in is checked, as on every route, ten times a minute for each address.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-31 chat with the directing session, shown six risks in plain words, the fifth of them that someone on the same network can stop everyone there from publishing for as long as they keep sending requests; the larger body was not in what he was shown, and the directing session said that it would tell him the same day; and asked \"Do you accept the six remaining risks of 462, to be looked at again by 30 March 2027?\": \"accept other risks\"",
+      "acceptedOn": "2026-12-31",
+      "source": "docs/wayfinding-map-drawing-design.md:346",
+      "controls": [
+        "B27.10"
+      ],
+      "threats": [
+        "T15"
+      ],
+      "reviewBy": "2027-03-30"
+    },
+    {
+      "findings": [
+        "RES-174"
+      ],
+      "reason": "A line can move by up to 2 cm in each publish without a question, because of the rounding of a stored position: 1 m at most over the 50 versions a map may have.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-31 chat with the directing session, shown six risks in plain words, the sixth of them that a path can move 2 cm in each publish without a question, 1 m at most in total, and asked \"Do you accept the six remaining risks of 462, to be looked at again by 30 March 2027?\": \"accept other risks\"",
+      "acceptedOn": "2026-12-31",
+      "source": "docs/wayfinding-map-drawing-design.md:347",
+      "controls": [
+        "B27.10"
+      ],
+      "threats": [
+        "T29"
+      ],
+      "reviewBy": "2027-03-30"
     }
   ]
 }

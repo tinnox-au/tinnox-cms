@@ -2942,7 +2942,11 @@ Step 2b of `docs/wayfinding-map-drawing-design.md`; the rules are there, under "
 - Which version visitors saw last is read from the audit rows of the publishes. When the retention of audit rows is decided, this has to be looked at: without them each version counts from its first publish, so a withdrawn map whose earlier version was published again can be compared with the wrong one.
 - When the API is put back to an older version while pages of the new portal are open, it refuses their publishes, because it does not know `confirms`, until those pages are loaded again.
 
-**Not in the design's table of proposed residual risks, and put to Michael beside it.**
+**Accepted by Michael on 31 December 2026**, to be looked at again by 30 March 2027: RES-169 to RES-174, in the design's table "Residual risks". What he decided on 30 December (DEC-63) stays as decided then.
+
+**When TINNOX prepares a map for a customer** it counts the site's places before it quotes: the condition of RES-170. From about 850 places with 5 emergency places, 680 with 20 or 580 with 50, staff have to confirm every emergency place at almost every publish, and a map with very many walks and places close together may not be publishable at all.
+
+**Not in the design's table of residual risks, and put to Michael beside it.** Not among the six he accepted.
 
 - *A walk that turns round.* A one-way walk that is free of steps and gets the other direction, or both, is listed among the ways that change, with no tick: the design judges a walk by its line and only lifts, ramps, travelators and doors by direction too.
 - *A change of the rules for what is public.* The window works out what visitors have now from the stored map and today's rules. The server takes what was stored at that publish. After a release that changes those rules, the server can ask about something the window did not list. The window shows what the server named, but has no tick for it, so such a release has to look at this first.
