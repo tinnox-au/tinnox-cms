@@ -1645,3 +1645,6 @@ from: CMS-267
 
 ### CMS-273
 from: CMS-116
+
+**Notes**
+- 31 Dec: Cause, from the CI log: the test looks for the link's name on the whole page and also finds the title of the code window, which is still closing. Likely fix, not tried: match the name exactly, or look in the list only.
