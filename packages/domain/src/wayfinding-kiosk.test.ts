@@ -298,6 +298,27 @@ describe('Find', () => {
     expect(at.act(DONE, OPEN).type('BEAN').listed).toEqual(['Bean Theory']);
   });
 
+  it('counts the kiosk’s own place for landmark names but never as a second listed row', () => {
+    const map = twoLevelMap();
+    // The other desk shares its name with the start. It is closer to the toilets than the café.
+    map.places.features.push(
+      placeV2('desk', 'g', 'information', 'Information desk', [31, 21]),
+      placeV2('other', 'g', 'toilet', 'Toilets', [32, 21]),
+    );
+    const at = visitor(kioskOf({}, map)).act(OPEN).type('INFO');
+    expect(at.find.list).toStrictEqual({
+      of: 'places',
+      group: null,
+      more: false,
+      rows: [
+        { name: { map: 'Information desk' }, level: { map: 'Ground' }, action: place('desk') },
+      ],
+    });
+    expect(at.act(DONE, OPEN).type('TOILETS').find.list).toMatchObject({
+      rows: [{ action: place('other'), landmark: { map: 'Corner Café' } }, { action: place('wc') }],
+    });
+  });
+
   it('keeps the original list exactly when names are unique on each level', () => {
     expect(visitor().act(OPEN).type('TOILETS').find.list).toStrictEqual({
       of: 'places',
