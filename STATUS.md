@@ -107,7 +107,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | - | 1 Jan |
 | CMS-280 | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | Michael 1 Jan | - | 1 Jan |
-| CMS-281 | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -118,6 +117,7 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | Michael 1 Jan | #491 | 1 Jan |
+| CMS-281 | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | Michael 1 Jan | #492 | 1 Jan |
 
 ## Done, last 14 days
 
