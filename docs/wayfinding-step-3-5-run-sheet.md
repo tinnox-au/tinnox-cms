@@ -376,7 +376,7 @@ When a map first comes on, the player works out the whole directory (238 route s
 1. On the Mac, stop `npm run start:built` and run `npm run dev` instead. The function names stay readable that way.
 2. On the Pi, reload the player's page, wait for the map, and press F12. Open the **Performance** tab.
 3. Press the record-and-reload button. Stop it once the map is on the screen.
-4. Press Ctrl+F in the recording and look for `prepareWayfindingScreenV2`. Write down its **total time**.
+4. Press Ctrl+F in the recording and look for `prepareWayfindingKioskV2`. Write down its **total time**.
 5. Do it five times. Write down all five.
 
 **Pass (proposed): the slowest is 300 ms or less.** The plan says "a few hundred ms".

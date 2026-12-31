@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 279
+next_id: 280
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -63,6 +63,7 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec |
 | CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec |
+| CMS-279 | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | proposed | - | 31 Dec |
 
 ## To do
 
@@ -116,7 +117,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | Michael 31 Dec | #480 | 31 Dec |
-| CMS-273 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | Michael 31 Dec | #481 | 31 Dec |
 | CMS-275 | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | Michael 31 Dec | #482 | 31 Dec |
 | CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | Michael 31 Dec | #483 | 31 Dec |
 
@@ -126,6 +126,7 @@ None.
 |---|---|---|---|
 | CMS-277 | 31 Dec | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | #479 |
 | CMS-274 | 31 Dec | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | #478 |
+| CMS-273 | 31 Dec | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | #481 |
 | CMS-270 | 31 Dec | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | #473 |
 | CMS-269 | 31 Dec | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
 | CMS-268 | 31 Dec | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | #477 |
@@ -942,7 +943,7 @@ from: CMS-155
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
 - 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
-- 31 Dec: Steps 0 to 4 (450, 451, 452, 461) are merged with all checks green. Step 5, the player asking for closures, is next. Nothing is released.
+- 31 Dec: Steps 0 to 5 (450, 451, 452, 461, 468) are merged with all checks green: the player asks about once a minute. Step 6, the device remembers the last answer over a restart of the page, is next. Nothing is released.
 - 31 Dec: Michael ('allow'): 'Done clears this route from the screen.' may also move to the last page while the kiosk can't be sure which paths are closed. The lawyer is told.
 
 ### CMS-169
@@ -1166,6 +1167,7 @@ from: CMS-37
 - 30 Dec: 30 Dec: Michael agreed all 16 recommendations of the design review ("Yes, agreed"). Pull request 436 is being corrected with his answers; part 2 starts only once it is merged. Still open for him: where the register of deletions is kept.
 - 30 Dec: Pull request 436 was merged with the old design, all answers still open. The corrected note with Michael's 16 answers comes in a pull request of its own. Part 2 starts only after that one is merged.
 - 30 Dec: Pull request 444 is merged: the design note on main holds Michael's 16 answers. Part 2, the build, can start on his word. No real customer is deleted before the five conditions on the note's first page are met.
+- 31 Dec: Part 2 is built on a branch, reviewed and corrected; last test run and the pull request are next.
 
 ### CMS-196
 
@@ -1678,6 +1680,9 @@ from: CMS-116
 - 31 Dec: Cause, from the CI log: the test looks for the link's name on the whole page and also finds the title of the code window, which is still closing. Likely fix, not tried: match the name exactly, or look in the list only.
 - 31 Dec: An exact match of the name is not enough: the closing window also holds the link's address, which the next line reads. Better: wait until the address is gone. The same pull request can repair two tests that fail by chance and the doubled ids in the page scans' data.
 
+**Evidence**
+The proof run with a delay added fails with the old wayfinding test and passes with the new one; every check of the PR was green, end-to-end included
+
 ### CMS-274
 
 **Notes**
@@ -1695,3 +1700,8 @@ The three sentences are on main in the agreed words, each held by a test, and th
 
 ### CMS-278
 from: CMS-268
+
+### CMS-279
+
+**Notes**
+- 31 Dec: apps/media-worker/Dockerfile fetches ffmpeg with a plain ADD, which failed here on one reset connection. Proposal: fetch it with retries, keeping the same checksum. The job on PR 480 is run again after this note; its code is not the cause

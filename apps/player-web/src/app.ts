@@ -1,6 +1,8 @@
 import {
+  isWayfindingItem,
   localWallClock,
   manifestV2Facts,
+  type ManifestItem,
   type PairingPollResponse,
   type PlayerError,
   type PlayRecordObscured,
@@ -8,6 +10,7 @@ import {
 import { API_ORIGIN, IS_PRODUCTION_BUILD } from './config.ts';
 import { backoffDelay, type BackoffPolicy } from './core/backoff.ts';
 import { CLOCK_SAVE_INTERVAL_MS, PlayerClock, type ClockSource } from './core/clock.ts';
+import { MapClosures } from './core/closures.ts';
 import { EmergencyState } from './core/emergency.ts';
 import {
   describeError,
@@ -108,6 +111,8 @@ interface Session {
   readonly abort: AbortController;
   readonly sync: SyncLoop;
   readonly heartbeat: HeartbeatLoop;
+  /** What is closed on the maps of its content (CMS-168), in memory only. */
+  readonly closures: MapClosures;
   /** The main zone and zones 1 and up; its `wake()` wakes them all. */
   readonly playback: PlaybackSession;
   readonly stage: DomStage;
@@ -149,6 +154,10 @@ const CLOCK_SOURCE_TEXT: Readonly<Record<ClockSource, string>> = {
   floor: 'estimated: last known good time plus running time (no server time yet)',
   device: "estimated: this device's clock (no server time yet)",
 };
+
+/** The content of an update under way. The record of one that failed stays, and may be of no use. */
+const onItsWay = (record: StagingRecord | null | undefined) =>
+  record?.phase === 'failed' ? undefined : record?.manifest;
 
 function bytes(value: number): string {
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(0)} KiB`;
@@ -298,6 +307,7 @@ export class PlayerApp {
 
     addEventListener('online', () => {
       this.#session?.sync.wake();
+      this.#session?.closures.wake();
       this.#session?.heartbeat.notifyChange();
     });
     addEventListener('offline', () => {
@@ -312,6 +322,7 @@ export class PlayerApp {
       if (document.visibilityState === 'visible') {
         this.#session?.emergency.check();
         this.#session?.sync.wake();
+        this.#session?.closures.wake();
         this.#session?.heartbeat.notifyChange();
       }
     });
@@ -677,11 +688,9 @@ export class PlayerApp {
       timers: { sleep, now: () => this.#environment.monotonicClock.now() },
     };
     const kiosks = new KioskSessions();
+    const kioskClock = { now: () => steady.now(), every };
     const kiosk: PresenterKiosk = {
-      clock: {
-        now: () => steady.now(),
-        every,
-      },
+      clock: kioskClock,
       sessions: kiosks,
       // The one thing a session may leave behind (section 8.8): a fixed sentence, which waits for
       // the next ordinary heartbeat so that nothing is sent at the time of a touch.
@@ -769,13 +778,29 @@ export class PlayerApp {
       },
     });
 
+    const closures = new MapClosures({
+      ask: (askSignal) => deviceApi.closures(askSignal),
+      maps: async () =>
+        // What is on its way first: it can become active while the store is being read.
+        [onItsWay(this.#session?.staging), (await store.getActive())?.manifest]
+          .flatMap((manifest): readonly ManifestItem[] => manifest?.assets ?? [])
+          .filter(isWayfindingItem)
+          .map(({ map }) => map.assetId),
+      online: () => navigator.onLine,
+      clock: kioskClock,
+      sleep,
+      random: Math.random,
+      signal,
+      onRevoked,
+    });
     // One for the session: each map is read and worked out once, whichever zone shows it.
     const maps = new MapScreens(assets);
+    const presenterOf = (zone: number): DomPresenter =>
+      new DomPresenter(stage, zone, openUrl, clock.now, web, maps, kiosk, sound, closures);
     const playback: PlaybackSession = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
-      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web, maps, kiosk, sound),
-      createPresenter: (zone) =>
-        new DomPresenter(stage, zone, openUrl, clock.now, web, maps, kiosk, sound),
+      presenter: presenterOf(0),
+      createPresenter: presenterOf,
       clock,
       sleep,
       random: Math.random,
@@ -823,6 +848,10 @@ export class PlayerApp {
           ) {
             session.heartbeat.notifyChange();
           }
+          // Other content is on its way: it may bring a map.
+          const next = onItsWay(record);
+          if (next !== undefined && next.publicationId !== onItsWay(before)?.publicationId)
+            closures.wake();
         },
       },
       {
@@ -927,6 +956,7 @@ export class PlayerApp {
       abort,
       sync,
       heartbeat,
+      closures,
       playback,
       stage,
       emergency,
@@ -944,6 +974,7 @@ export class PlayerApp {
     playback.start();
     sync.start();
     heartbeat.start();
+    closures.start();
     playSender.start();
   }
 

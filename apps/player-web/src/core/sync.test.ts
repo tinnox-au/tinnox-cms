@@ -388,8 +388,8 @@ describe('syncCycle', () => {
     expect((await syncCycle(w.deps)).kind).toBe('unreachable');
     expect(w.state.active?.manifest).toEqual(manifest);
 
-    const screen = await new MapScreens(w.assets).screenFor(item);
-    expect(screen.ok && screen.view.here.name).toBe('Visitor kiosk');
+    const map = await new MapScreens(w.assets).kioskFor(item);
+    expect(map.ok && map.kiosk.screen.here.name).toBe('Visitor kiosk');
     expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([yard.map.assetId]);
   });
 

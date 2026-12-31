@@ -1226,3 +1226,13 @@ Three migrations that belong between sections 8.4 and 8.5. The runner applies fi
 - **Reload open portal tabs once** for 0033 (residual EAX-10). Each zone in an answer about a layout has a new field, `name`, which the portal reads strictly. In a tab from before the release the layouts do not load until it is reloaded, and a save that was stored can look failed. No zone name is lost: a save over a layout that was changed since is refused (409).
 - **Migration 0034 first, then the new API** (`docs/wayfinding-plan.md` section 14.42). It lets the API add and end closures of wayfinding maps: two grants to `tinnox_app` on `wayfinding_closure`, and no change to a table or a row. Nothing waits for it. A tab from before the release does not show closures, and it cannot publish a map that has one in force or to come (409) until it is reloaded.
 - **No older commit after them.** The migration runner refuses a release without any one of the three files, after `infra/deploy/release.sh` has stopped the API. The way back is a new commit that keeps the files.
+
+### 8.16 Next release — screens go round what is closed
+
+`docs/wayfinding-kiosk-closures-design.md`, step 5 (CMS-168). Player 0.15.0 asks `GET /player/closures` about once a minute while its content holds a map. There is no migration and no new setting.
+
+- **The API that answers first, then player 0.15.0.** The normal deploy keeps this order by itself for browser players: each has the new player from its next reload on. A player that meets an older API gets no answer, and says on every map that it may not know which paths are closed.
+- **Reload open portal tabs once** (residual EAX-10), for step 4, which goes out with it or before it. The answer about a map's screens has a new field, `screens`, which the portal reads strictly: a tab from before the release no longer shows which screens have an older map. The portal and the browser player are in one image, so their order needs nothing else.
+- **Push the screens that the portal lists with an older map first.** Else they say from their next reload on that they may not know which paths are closed.
+- **Browser screens change at that reload.** Every map on them can then carry the line "Some paths are closed for now. Follow the signs." or "This screen may not know which paths are closed. Follow the signs." The second shows after a publish of the map until its screens are pushed.
+- **Linux screens** take it with their device release, which waits for steps 6 and 7 of the design.
