@@ -945,6 +945,7 @@ from: CMS-155
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
 - 1 Jan: Steps 0 to 6 (450, 451, 452, 461, 468, 490) are merged with all checks green. The player asks about once a minute, and the device remembers the last answer over a restart of the page. Nothing is released.
 - 1 Jan: Next is step 7: tests on the bench Pi and the device release. The Pi needs Michael's yes first.
+- 1 Jan: 495 is merged: a failed read of the device's memory is made again. The plan for the Pi tests and the device release is written; the measuring scripts are being made on the Mac. The Pi has not been touched.
 
 ### CMS-169
 
