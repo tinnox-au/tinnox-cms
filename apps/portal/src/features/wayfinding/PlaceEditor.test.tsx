@@ -29,7 +29,7 @@ import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/sessio
 import { ShellContext, type ShellContextValue } from '../../shell/ShellContext.ts';
 import '../../styles/index.css';
 import { checkForEditing } from '../../lib/wayfinding.ts';
-import { draftChecker } from '../../lib/wayfindingDrawing.ts';
+import { draftChecker, outlineChecker } from '../../lib/wayfindingDrawing.ts';
 import { checkDraft, findingsOf } from '../../lib/wayfindingPlaces.ts';
 import { touch, withTouch } from '../../touchScreen.test-support.ts';
 import { ToastProvider } from '../../ui/index.ts';
@@ -2699,7 +2699,7 @@ describe('inspecting saved outlines', () => {
     },
   });
   const toggle = (screen: Screen) => screen.getByRole('button', { name: 'Inspect rooms' });
-  const panel = (screen: Screen) => screen.getByRole('region', { name: 'Saved outlines' });
+  const panel = (screen: Screen) => screen.getByRole('region', { name: 'Rooms and areas' });
   const search = (screen: Screen) => panel(screen).getByRole('searchbox');
   const row = (screen: Screen, name: RegExp) =>
     panel(screen).getByRole('list').getByRole('button', { name });
@@ -2747,7 +2747,7 @@ describe('inspecting saved outlines', () => {
       panel(screen).element().compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await expect
-      .element(panel(screen).getByRole('heading', { name: 'Saved outlines' }))
+      .element(panel(screen).getByRole('heading', { name: 'Rooms and areas' }))
       .toBeVisible();
     const rows = panel(screen).getByRole('list').getByRole('button').elements();
     expect(rows).toHaveLength(3);
@@ -2959,7 +2959,7 @@ describe('inspecting saved outlines', () => {
     },
   );
 
-  it('keeps a pending rename out of Saved outlines and makes the same requests, checks and save either way', async () => {
+  it('keeps a pending rename out of the list of rooms and makes the same requests, checks and save either way', async () => {
     const save = async (inspecting: boolean) => {
       vi.clearAllMocks();
       serve([[DRAFT, withRoom(inventedMap(), 'Visitor kiosk')]]);
@@ -2980,7 +2980,7 @@ describe('inspecting saved outlines', () => {
         await expect
           .element(
             panel(screen).getByText(
-              'The list is as in the version you opened. Choose a room to see what your changes make of it.',
+              'Names are as in the version you opened. Choose a room to see what your changes make of it.',
             ),
           )
           .toBeVisible();
@@ -3199,7 +3199,7 @@ describe('changing a room', () => {
   const inspect = async (screen: Screen) => {
     await screen.getByRole('button', { name: 'Inspect rooms' }).click();
     await screen
-      .getByRole('region', { name: 'Saved outlines' })
+      .getByRole('region', { name: 'Rooms and areas' })
       .getByRole('list')
       .getByRole('button')
       .click();
@@ -3677,7 +3677,7 @@ describe('changing a room', () => {
         await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
         // Another version has no room chosen.
         await screen
-          .getByRole('region', { name: 'Saved outlines' })
+          .getByRole('region', { name: 'Rooms and areas' })
           .getByRole('list')
           .getByRole('button')
           .click();
@@ -3978,7 +3978,7 @@ describe('changing a room', () => {
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
     await expect.element(from).toBeEnabled();
     await screen
-      .getByRole('region', { name: 'Saved outlines' })
+      .getByRole('region', { name: 'Rooms and areas' })
       .getByRole('list')
       .getByRole('button')
       .click();
@@ -4131,7 +4131,7 @@ describe('changing a room', () => {
       await tabTo(toggle);
       await key(toggle, '{Enter}');
       const row = screen
-        .getByRole('region', { name: 'Saved outlines' })
+        .getByRole('region', { name: 'Rooms and areas' })
         .getByRole('list')
         .getByRole('button');
       await tabTo(row);
@@ -4171,6 +4171,595 @@ describe('changing a room', () => {
       whole(question(screen));
     } finally {
       await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
+});
+
+describe('drawing a room', () => {
+  usePortalDocument();
+  const { innerWidth, innerHeight } = window;
+  afterEach(() => browserPage.viewport(innerWidth, innerHeight));
+
+  const M = { lon: 96_300, lat: 111_195 };
+  const saved7 = (value: number) => Number(value.toFixed(7));
+  const at = (east: number, north: number): [number, number] => [
+    saved7(135 + east / M.lon),
+    saved7(-30 + north / M.lat),
+  ];
+  const ring = ([west, south, east, north]: readonly [number, number, number, number]) => [
+    at(west, south),
+    at(east, south),
+    at(east, north),
+    at(west, north),
+    at(west, south),
+  ];
+  interface Drawn {
+    levels: { features: { geometry: { coordinates: number[][][] } }[] };
+    areas: {
+      features: {
+        type: 'Feature';
+        geometry: { type: 'Polygon'; coordinates: number[][][] };
+        properties: Record<string, unknown>;
+      }[];
+    };
+    places: Yard['places'];
+    paths: {
+      features: { geometry: { coordinates: number[][] }; properties: Record<string, unknown> }[];
+    };
+  }
+  /** The invented floor of the design: 36 m by 20 m, with an entrance and two places. */
+  const floor = (
+    rooms: readonly {
+      readonly ref: string;
+      readonly kind?: string;
+      readonly name: string | null;
+      readonly box: readonly [number, number, number, number];
+      readonly audience?: string;
+      readonly hole?: readonly [number, number, number, number];
+    }[] = [],
+  ) => {
+    const map = inventedMap() as unknown as Drawn;
+    map.levels.features[0]!.geometry.coordinates = [ring([-18, -10, 18, 10])];
+    const [gate, kiosk, plant] = map.places.features;
+    gate!.geometry.coordinates = at(-16, -3);
+    kiosk!.geometry.coordinates = at(0, 3);
+    plant!.geometry.coordinates = at(8, 3);
+    const [one, two] = map.paths.features;
+    one!.geometry.coordinates = [at(-16, -3), at(0, -3)];
+    two!.geometry.coordinates = [at(0, -3), at(0, 3)];
+    two!.properties['audience'] = 'public';
+    map.areas.features = rooms.map(
+      ({ ref, kind = 'shop', name, box, audience = 'public', hole }) => ({
+        type: 'Feature',
+        geometry: {
+          type: 'Polygon',
+          coordinates: [ring(box), ...(hole === undefined ? [] : [ring(hole).toReversed()])],
+        },
+        properties: { ref, level: 'ground', kind, name, audience },
+      }),
+    );
+    return map;
+  };
+
+  const panel = (screen: Screen) => screen.getByTestId('area-drawing');
+  const begin = (screen: Screen) => screen.getByTestId('areas-add').click();
+  const field = (screen: Screen, which: 0 | 1, way: 'east' | 'north') =>
+    screen.getByTestId(`area-${way}-${String(which)}`);
+  const type = async (screen: Screen, box: readonly [number, number, number, number]) => {
+    const [west, south, east, north] = box;
+    await field(screen, 0, 'east').fill(String(west));
+    await field(screen, 0, 'north').fill(String(south));
+    await field(screen, 1, 'east').fill(String(east));
+    await field(screen, 1, 'north').fill(String(north));
+  };
+  const found = (screen: Screen) => textOf(screen.getByTestId('area-found'));
+  const size = (screen: Screen) => textOf(screen.getByTestId('area-size'));
+  const apply = async (screen: Screen) => {
+    await expect.element(screen.getByTestId('area-apply')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('area-apply').click();
+  };
+  /** Where a point of the map, in metres from its centre, is on the screen. */
+  const onScreen = (screen: Screen, east: number, north: number): [number, number] => {
+    const svg = screen.getByTestId('places-picture').element() as SVGSVGElement;
+    const { x, y } = new DOMPoint(east, -north).matrixTransform(svg.getScreenCTM()!);
+    return [x, y];
+  };
+  const clickAt = async (screen: Screen, east: number, north: number) => {
+    const picture = screen.getByTestId('places-picture');
+    const box = picture.element().getBoundingClientRect();
+    const [x, y] = onScreen(screen, east, north);
+    await picture.click({ position: { x: x - box.left, y: y - box.top } });
+  };
+  const outlineOfTrial = (screen: Screen) =>
+    screen.container.querySelector('.tx-places-picture__trial')?.getAttribute('d') ?? null;
+  const areas = () => {
+    const [, checked] = api.importWayfindingVersion.mock.lastCall as [string, { map: Drawn }];
+    return checked.map.areas.features;
+  };
+  const save = async (screen: Screen) => {
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(5));
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+  };
+  const inspect = async (screen: Screen, name: RegExp) => {
+    await screen.getByRole('button', { name: 'Inspect rooms' }).click();
+    await screen
+      .getByRole('region', { name: 'Rooms and areas' })
+      .getByRole('list')
+      .getByRole('button', { name })
+      .click();
+  };
+  /** Pointer events as the browser would send them, for the ends of a drag it decides itself. */
+  const pointer = (screen: Screen, type: string, [clientX, clientY]: readonly number[], id = 1) => {
+    const picture = screen.getByTestId('places-picture').element() as SVGSVGElement;
+    vi.spyOn(picture, 'setPointerCapture').mockImplementation(() => undefined);
+    picture.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: id,
+        isPrimary: id === 1,
+        pointerType: 'mouse',
+        button: 0,
+        clientX: clientX!,
+        clientY: clientY!,
+      }),
+    );
+  };
+
+  const EXAMPLE = [
+    ['corridor', [-17, -7, 17, 1]],
+    ['shop', [-12, 1, -4, 8]],
+    ['shop', [-4, 1, 4, 8]],
+    ['shop', [4, 1, 12, 8]],
+  ] as const;
+
+  it('draws the four example areas with the keyboard alone, hidden and with no name', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await expect.element(screen.getByTestId('places-picture')).toBeVisible();
+    const press = async (id: string, key: string) => {
+      const element = screen.getByTestId(id).element() as HTMLElement;
+      element.focus();
+      await userEvent.type(element, key, { skipClick: true });
+    };
+    for (const [kind, box] of EXAMPLE) {
+      await press('areas-add', '{Enter}');
+      await expect.poll(focused).toBe('area-drawing');
+      await screen.getByTestId('area-kind').selectOptions(kind);
+      await type(screen, box);
+      await expect.element(screen.getByTestId('area-apply')).not.toHaveAttribute('aria-disabled');
+      expect(size(screen)()).toContain(
+        `${(box[2] - box[0]).toFixed(1)} m wide, ${(box[3] - box[1]).toFixed(1)} m deep`,
+      );
+      await press('area-apply', '{Enter}');
+      await expect.element(panel(screen)).not.toBeInTheDocument();
+      await expect.poll(focused).toBe('areas-add');
+    }
+    expect(textOf(screen.getByTestId('places-move-refused'))()).toContain(
+      'The room is hidden and has no name.',
+    );
+    for (const mock of Object.values(api)) mock.mockClear();
+    await save(screen);
+    expect(areas().map(({ properties, geometry }) => [properties, geometry.coordinates])).toEqual(
+      EXAMPLE.map(([kind, box]) => [
+        {
+          ref: expect.stringMatching(/^area-[0-9a-f-]{36}$/) as string,
+          level: 'ground',
+          kind,
+          name: null,
+          audience: 'hidden',
+        },
+        [ring(box)],
+      ]),
+    );
+    expect(new Set(areas().map(({ properties }) => properties['ref'])).size).toBe(4);
+    expect(Object.values(api).reduce((sum, mock) => sum + mock.mock.calls.length, 0)).toBe(1);
+  });
+
+  it('moves a corner by 0.1 m with an arrow key and by 0.5 m with a button, and goes back', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [-4, 1, 4, 8]);
+    (field(screen, 1, 'east').element() as HTMLElement).focus();
+    await userEvent.type(field(screen, 1, 'east').element(), '{ArrowUp}', { skipClick: true });
+    await expect.element(field(screen, 1, 'east')).toHaveValue('4.1');
+    await screen.getByRole('button', { name: 'Decrease metres north, opposite corner' }).click();
+    await expect.element(field(screen, 1, 'north')).toHaveValue('7.5');
+    expect(size(screen)()).toContain('8.1 m wide, 6.5 m deep');
+    // What cannot be read is said, stays, and is no outline to apply.
+    await field(screen, 1, 'north').fill('7,5');
+    await expect.element(panel(screen).getByText(/Type a number of metres/)).toBeVisible();
+    await field(screen, 0, 'east').click();
+    await expect.element(field(screen, 1, 'north')).toHaveValue('7,5');
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('area-back').click();
+    await expect.element(field(screen, 1, 'north')).toHaveValue('8');
+    await expect.element(screen.getByTestId('area-apply')).not.toHaveAttribute('aria-disabled');
+    // An empty field is a corner that is not there.
+    await field(screen, 1, 'north').fill('');
+    await expect.poll(() => outlineOfTrial(screen)).toBeNull();
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('puts a corner by a click, moves it by a drag as far as the pointer goes, and takes no click after it', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await begin(screen);
+    await clickAt(screen, -3.7, 1.2);
+    // A click is on a whole pixel, so near it: then exactly.
+    await expect.poll(size(screen)).toBe('');
+    await expect
+      .poll(() => field(screen, 0, 'east').element())
+      .toHaveProperty('value', expect.stringMatching(/^-3\.[678]$/));
+    await expect.element(panel(screen).getByText('Now the opposite corner.')).toBeVisible();
+    // A place under the click is no place to choose now.
+    await clickAt(screen, 4, 8);
+    await expect.poll(size(screen)).toMatch(/7\.[678] m wide, 6\.[789] m deep/);
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+    await type(screen, [-3.7, 1.2, 4, 8]);
+
+    // From beside the corner: it moves by 2 m and 1 m, not to the pointer.
+    const [x, y] = onScreen(screen, 4, 8);
+    const [toX, toY] = onScreen(screen, 6, 7);
+    const by = [toX - x, toY - y] as const;
+    pointer(screen, 'pointerdown', [x + 12, y + 9]);
+    pointer(screen, 'pointermove', [x + 12 + by[0], y + 9 + by[1]]);
+    await expect.poll(size(screen)).toBe('East 6.0 m, North 7.0 m. 9.7 m wide, 5.8 m deep');
+    // The outline is judged when it is let go, not on the way.
+    pointer(screen, 'pointerup', [x + 12 + by[0], y + 9 + by[1]]);
+    (screen.getByTestId('places-picture').element() as SVGSVGElement).dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: x + 60, clientY: y + 60 }),
+    );
+    await expect.element(field(screen, 1, 'east')).toHaveValue('6');
+    await expect.element(field(screen, 1, 'north')).toHaveValue('7');
+
+    // The other corner, onto Finch's exactly.
+    const from = onScreen(screen, -3.7, 1.2);
+    pointer(screen, 'pointerdown', from);
+    pointer(screen, 'pointerup', from);
+    await expect.poll(size(screen)).toContain('East -3.7 m, North 1.2 m');
+    await screen.getByTestId('area-nearby').click();
+    await expect.element(field(screen, 0, 'east')).toHaveValue('-4');
+    await expect.poll(focused).toBe('area-drawing');
+    await expect.element(screen.getByTestId('area-nearby')).not.toBeInTheDocument();
+    await apply(screen);
+    await save(screen);
+    const [finch, mine] = areas().map(({ geometry }) => geometry.coordinates[0]!);
+    expect(mine![0]).toEqual(finch![1]);
+  });
+
+  it('puts the second corner close to the first, of a small room on a large level', async () => {
+    const map = floor();
+    map.levels.features[0]!.geometry.coordinates = [ring([-300, -200, 300, 200])];
+    serve([[DRAFT, map]]);
+    const screen = await open();
+    await begin(screen);
+    const [x, y] = onScreen(screen, 40, 30);
+    for (const by of [0, 7]) {
+      pointer(screen, 'pointerdown', [x + by, y + by]);
+      pointer(screen, 'pointerup', [x + by, y + by]);
+      (screen.getByTestId('places-picture').element() as SVGSVGElement).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX: x + by, clientY: y + by }),
+      );
+      await expect
+        .poll(() => screen.getByTestId('area-handle').all().length)
+        .toBe(by === 0 ? 1 : 2);
+    }
+    expect(outlineOfTrial(screen)).not.toBeNull();
+  });
+
+  it('changes nothing by a drag that is cancelled, and Escape ends the drag before the tool', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [-4, 1, 4, 8]);
+    const before = outlineOfTrial(screen);
+    const [x, y] = onScreen(screen, 4, 8);
+    const ends: Record<string, () => void> = {
+      cancelled: () => {
+        pointer(screen, 'pointercancel', [x + 40, y]);
+      },
+      'capture lost': () => {
+        pointer(screen, 'lostpointercapture', [x + 40, y]);
+      },
+      'second finger': () => {
+        pointer(screen, 'pointerdown', [x - 90, y], 2);
+      },
+      Escape: () => {
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      },
+    };
+    for (const [end, how] of Object.entries(ends)) {
+      pointer(screen, 'pointerdown', [x, y]);
+      pointer(screen, 'pointermove', [x + 40, y]);
+      await expect.poll(() => outlineOfTrial(screen), { message: end }).not.toBe(before);
+      how();
+      await expect.poll(() => outlineOfTrial(screen), { message: end }).toBe(before);
+      // What the pointer still does belongs to nothing.
+      pointer(screen, 'pointermove', [x + 60, y]);
+      pointer(screen, 'pointerup', [x + 60, y]);
+      (screen.getByTestId('places-picture').element() as SVGSVGElement).dispatchEvent(
+        new MouseEvent('click', { bubbles: true, clientX: x + 60, clientY: y }),
+      );
+      await new Promise((done) => setTimeout(done, 30));
+      expect(outlineOfTrial(screen), end).toBe(before);
+      await expect.element(field(screen, 1, 'east')).toHaveValue('4');
+    }
+    ends['Escape']!();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await expect.poll(focused).toBe('areas-add');
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+  });
+
+  it('is drawn with a finger: a tap marks, a button puts, and a second tap on it does nothing', async () => {
+    await browserPage.viewport(390, 844);
+    await withTouch(async () => {
+      serve([[DRAFT, floor()]]);
+      const screen = await open();
+      await begin(screen);
+      const middle = (id: string): [number, number] => {
+        const box = screen.getByTestId(id).element().getBoundingClientRect();
+        return [box.left + box.width / 2, box.top + box.height / 2];
+      };
+      const put = async () => {
+        screen.getByTestId('area-put').element().scrollIntoView({ block: 'center' });
+        const spot = middle('area-put');
+        // Twice, as a hand that is unsure does.
+        await touch(spot);
+        await touch(spot);
+      };
+      const picture = screen.getByTestId('places-picture');
+      const tap = async (east: number, north: number) => {
+        picture.element().scrollIntoView({ block: 'center' });
+        await touch(onScreen(screen, east, north));
+        await expect.element(screen.getByTestId('area-spot')).toBeVisible();
+      };
+      await tap(-4, 1);
+      expect(outlineOfTrial(screen)).toBeNull();
+      expect(screen.getByTestId('area-handle').query()).toBeNull();
+      await put();
+      await expect.element(screen.getByTestId('area-spot')).not.toBeInTheDocument();
+      await expect.poll(() => screen.getByTestId('area-handle').all().length).toBe(1);
+      await tap(4, 8);
+      await put();
+      await expect.poll(() => outlineOfTrial(screen)).not.toBeNull();
+      // Still drawing: neither tap reached "Apply".
+      await expect.element(panel(screen)).toBeVisible();
+      const [wide, deep] = (/([\d.]+) m wide, ([\d.]+) m deep/.exec(size(screen)()) ?? [])
+        .slice(1)
+        .map(Number);
+      expect(Math.abs(wide! - 8)).toBeLessThan(0.4);
+      expect(Math.abs(deep! - 7)).toBeLessThan(0.4);
+
+      // The finger lies beside the corner, and the corner goes as far as the finger.
+      picture.element().scrollIntoView({ block: 'center' });
+      const handle = screen.container.querySelector('[data-testid="area-handle"][data-active]')!;
+      const corner = () =>
+        handle.querySelector('.tx-places-picture__handle')!.getBoundingClientRect();
+      const [left, top] = [corner().left, corner().top];
+      const start = [left + corner().width / 2 + 18, top + corner().height / 2 + 18] as const;
+      const scrolled = window.scrollY;
+      await touch(start, [start[0] + 20, start[1] + 6], [start[0] + 40, start[1] + 12]);
+      await expect.poll(() => Math.abs(corner().left - left - 40)).toBeLessThan(2);
+      expect(Math.abs(corner().top - top - 12)).toBeLessThan(2);
+      expect(window.scrollY).toBe(scrolled);
+      expect(screen.getByTestId('area-spot').query()).toBeNull();
+
+      // Everything to press is as large as a finger, and the picture beside a corner scrolls.
+      for (const button of panel(screen).element().querySelectorAll('.tx-button')) {
+        expect(button.getBoundingClientRect().height, button.textContent).toBeGreaterThanOrEqual(
+          44,
+        );
+      }
+      for (const one of screen.container.querySelectorAll('.tx-places-picture__corner')) {
+        const hit = one.querySelector('.tx-places-picture__hit')!.getBoundingClientRect();
+        expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(43.9);
+      }
+      expect(getComputedStyle(picture.element()).touchAction).toBe('auto');
+      expect(getComputedStyle(handle).touchAction).toBe('none');
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+      await expect.element(screen.getByTestId('area-apply')).not.toHaveAttribute('aria-disabled');
+      await expectAccessible('page wayfinding places, drawing a room on a phone');
+    });
+  });
+
+  it.each([
+    ['cuts across a shop', [-6, 2, 2, 6], /cut across each other on Ground/],
+    ['has no width', [2, 2, 2, 6], /at least 0\.1 m/],
+    ['leaves the level', [10, 2, 20, 6], /would leave Ground: its .*east.* wall/],
+    ['has a cut-out of the level inside it', [5, -9, 16, -4], /cut out of/],
+  ] as const)('T24: takes no room that %s, and says so', async (_, box, why) => {
+    const map = floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }]);
+    map.levels.features[0]!.geometry.coordinates.push(ring([8, -8, 12, -6]).toReversed());
+    serve([[DRAFT, map]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, box);
+    await expect.poll(found(screen)).toMatch(why);
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('area-apply').click({ force: true });
+    await expect.element(panel(screen)).toBeVisible();
+    // It traps nobody.
+    await screen.getByTestId('area-cancel').click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+  });
+
+  it('T24: says before Apply what a tap opens and where the names stand, of a cafe inside a store', async () => {
+    const map = floor([{ ref: 'store', name: 'Store', box: [-10, 0, 10, 9] }]);
+    serve([[DRAFT, map]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [-2, 1, 2, 5]);
+    await expect.element(screen.getByTestId('area-notes')).toBeVisible();
+    const said = found(screen)();
+    expect(said).toContain('It stands inside the shop “Store”.');
+    expect(said).toContain('Places that would then stand in it: “Visitor kiosk”.');
+    expect(said).toContain('Hiding one of these places later would hide this room with it');
+    expect(said).toMatch(/Once visitors see it, a tap in it on a phone/);
+    await expect.element(screen.getByTestId('area-left')).toMatchTextContent(/19,99\d more places/);
+    await expect
+      .element(panel(screen).getByText(/Showing a place in it does not show/))
+      .toBeVisible();
+  });
+
+  it('draws a room again by one corner, keeps the old outline until Apply, and undoes it', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await inspect(screen, /Finch/);
+    const old = () =>
+      screen.getByTestId('area-outline').element().querySelector('path')!.getAttribute('d');
+    const first = old();
+    await screen.getByTestId('area-draw').click();
+    await expect.poll(focused).toBe('area-drawing');
+    await expect.element(screen.getByTestId('area-corner')).toHaveValue('North-east');
+    await screen.getByTestId('area-corner').selectOptions('South-west');
+    await expect.element(field(screen, 1, 'east')).toHaveValue('-12');
+    expect(panel(screen).element().textContent).toContain('stays at East -4.0 m, North 8.0 m');
+    await field(screen, 1, 'east').fill('-14');
+    await expect.poll(size(screen)).toContain('10.0 m wide');
+    // Save waits for it, and nothing is changed yet.
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    expect(old()).toBe(first);
+    await apply(screen);
+    await expect.poll(focused).toBe('area-draw');
+    expect(old()).not.toBe(first);
+    const changes = textOf(screen.getByTestId('places-changes'));
+    await expect
+      .poll(changes)
+      .toContain('Outline: 8.0 m wide, 7.0 m deep → 10.0 m wide, 7.0 m deep');
+    await expect
+      .poll(textOf(screen.getByTestId('places-checks')))
+      .toContain(
+        'Visitors will see the shop “Finch” (Ground) with another outline once this version is published.',
+      );
+    await screen.getByRole('button', { name: /^Undo outline of/ }).click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect.poll(old).toBe(first);
+  });
+
+  it('T24: asks by name before a new room is shown, and again when it is drawn otherwise', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [4, 1, 12, 8]);
+    await apply(screen);
+    await inspect(screen, /Unnamed.*New/);
+    await screen.getByTestId('area-change').click();
+    await screen.getByTestId('places-room-name').fill('Plum');
+    await screen
+      .getByTestId('places-room')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await screen.getByTestId('places-room-apply').click();
+    const question = screen.getByTestId('places-room-returns');
+    const answer = async (which: 'confirm' | 'cancel') => {
+      await expect.element(question).toBeVisible();
+      await expect.element(question).toMatchTextContent(/Plum/);
+      await held();
+      await screen.getByTestId(`places-room-returns-${which}`).click();
+      await expect.element(question).not.toBeVisible();
+    };
+    await answer('confirm');
+    const changes = textOf(screen.getByTestId('places-changes'));
+    await expect.poll(changes).toContain('Who sees this room: Hidden → Visitors');
+
+    await screen.getByTestId('area-draw').click();
+    await field(screen, 1, 'north').fill('7');
+    await apply(screen);
+    // Without the yes the tool stays as it was, and so does the draft.
+    await answer('cancel');
+    await expect.element(field(screen, 1, 'north')).toHaveValue('7');
+    expect(changes()).toContain('8.0 m wide, 7.0 m deep');
+    await apply(screen);
+    await answer('confirm');
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await expect.poll(changes).toContain('8.0 m wide, 6.0 m deep');
+    await save(screen);
+    expect(areas()).toMatchObject([
+      {
+        geometry: { coordinates: [ring([4, 1, 12, 7])] },
+        properties: { name: 'Plum', audience: 'public' },
+      },
+    ]);
+  });
+
+  it('keeps Save, the level and the other tools waiting while a room is drawn', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    await screen.getByTestId('place-code').fill('K1');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-add').click();
+    await begin(screen);
+    await expect.element(screen.getByTestId('places-adding')).not.toBeInTheDocument();
+    for (const id of ['places-save', 'places-add', 'areas-add']) {
+      await expect.element(screen.getByTestId(id)).toHaveAttribute('aria-disabled', 'true');
+    }
+    await expect
+      .element(screen.getByRole('button', { name: 'Inspect rooms' }))
+      .not.toBeInTheDocument();
+    await screen.getByTestId('area-cancel').click();
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await expect.element(screen.getByRole('button', { name: 'Inspect rooms' })).toBeVisible();
+  });
+
+  it('T24: applies nothing before it was judged, tells no late answer, and says when there is none', async () => {
+    const asked: Parameters<ReturnType<typeof outlineChecker>['check']>[0][] = [];
+    const stop = vi.fn();
+    vi.mocked(outlineChecker).mockReturnValue({
+      check: (question) => {
+        asked.push(question);
+      },
+      stop,
+    });
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [-4, 1, 4, 8]);
+    await expect.poll(() => asked.length).toBe(1);
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+    await field(screen, 1, 'north').fill('7');
+    asked[0]!.tell(['Of the outline before.']);
+    await expect.poll(() => asked.length).toBe(2);
+    expect(found(screen)()).toBe('Working out what this changes…');
+    asked[1]!.tell(null);
+    await expect.poll(found(screen)).toContain('Could not work out what this changes');
+    await apply(screen);
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it('says why an outline that is no rectangle is only shown', async () => {
+    const map = floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }]);
+    map.areas.features[0]!.geometry.coordinates[0]![2] = at(-6, 8);
+    serve([[DRAFT, map]]);
+    const screen = await open();
+    await inspect(screen, /Finch/);
+    await expect
+      .element(screen.getByTestId('area-no-rectangle'))
+      .toMatchTextContent(/no rectangle/);
+    await expect.element(screen.getByTestId('area-draw')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('area-change')).toBeVisible();
+  });
+
+  it('is readable in dark, and shows a drawing to a scan', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [-6, 2, 2, 6]);
+    await expect.poll(found(screen)).toMatch(/cut across/);
+    for (const scheme of ['light', 'dark'] as const) {
+      await emulateColorScheme(scheme);
+      try {
+        await expectAccessible(`page wayfinding places, drawing a room (${scheme})`);
+      } finally {
+        await emulateColorScheme(null);
+      }
     }
   });
 });

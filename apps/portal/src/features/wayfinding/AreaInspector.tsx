@@ -1,9 +1,11 @@
-import type { WayfindingDrawingEdit } from '@tinnox/contracts';
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { wayfindingRefKey, type WayfindingDrawingEdit } from '@tinnox/contracts';
+import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { countLabel, paginate } from '../../lib/listView.ts';
 import {
   AREA_KIND_LABELS,
   AUDIENCE_LABELS,
+  outlineFixed,
   roomFixed,
   roomValues,
   roomWaits,
@@ -15,27 +17,36 @@ import { Button, Pagination, SearchField } from '../../ui/index.ts';
 import { RoomDialog } from './RoomDialog.tsx';
 
 /**
- * The rooms and other areas of the version opened. The list is that version's, whatever the draft
- * makes of a room; the room chosen says that too, and can be changed where the editor may.
+ * The rooms and other areas of the version opened, and those the draft adds, which come first. Their
+ * names are that version's, whatever the draft makes of a room; the room chosen says that too, and
+ * can be changed and drawn again where the editor may.
  */
 export function AreaInspector({
   opened,
   edits,
+  areas: allAreas,
   canEdit,
   locked,
   levelRef,
   selectedRef,
   onSelect,
   onChange,
+  outlineRef,
+  onDraw,
 }: {
   readonly opened: OpenedVersion;
   readonly edits: readonly WayfindingDrawingEdit[];
+  /** With the outlines of the draft. */
+  readonly areas: CheckedWayfindingMap['map']['areas'];
   readonly canEdit: boolean;
   readonly locked: boolean;
   readonly levelRef: string;
   readonly selectedRef: string | null;
   readonly onSelect: (ref: string | null) => void;
   readonly onChange: (ref: string, to: RoomValues) => void;
+  /** "Change outline", which takes the focus back once that is done. */
+  readonly outlineRef: Ref<HTMLButtonElement>;
+  readonly onDraw: (ref: string) => void;
 }) {
   const id = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -58,7 +69,8 @@ export function AreaInspector({
     levelRef;
   const areas = useMemo(() => {
     if (!open) return [];
-    return map.areas.features
+    const saved = map.areas.features;
+    return [...allAreas.features.slice(saved.length), ...allAreas.features.slice(0, saved.length)]
       .filter(({ properties }) => properties.level === levelRef)
       .map(({ properties, geometry }) => {
         const name = properties.name ?? 'Unnamed';
@@ -69,7 +81,15 @@ export function AreaInspector({
           corners: geometry.coordinates.reduce((sum, ring) => sum + ring.length - 1, 0),
         };
       });
-  }, [map, levelRef, open]);
+  }, [map, allAreas, levelRef, open]);
+  /** What the draft does with outlines, by room. */
+  const drawn = new Map(
+    edits.flatMap(({ edit, ref }) =>
+      edit === 'area_add' || edit === 'area_outline'
+        ? [[wayfindingRefKey(ref), edit === 'area_add' ? 'New' : 'Outline changed'] as const]
+        : [],
+    ),
+  );
   const matches = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     return words.length === 0
@@ -80,12 +100,13 @@ export function AreaInspector({
   const selected = rows.find(({ ref }) => ref === selectedRef);
   const chosenRef = selected?.ref;
   const { checked } = opened.check;
-  const [fixed, now, waits] = useMemo(
+  const [fixed, noRectangle, now, waits] = useMemo(
     () =>
       chosenRef === undefined
-        ? [null, null, false]
+        ? [null, null, null, false]
         : [
             roomFixed(checked, chosenRef),
+            outlineFixed(checked, edits, chosenRef),
             roomValues(checked, edits, chosenRef),
             roomWaits(checked, edits, chosenRef),
           ],
@@ -129,14 +150,14 @@ export function AreaInspector({
         <section className="tx-stack tx-stack--tight" id={id} aria-labelledby={`${id}-title`}>
           <div>
             <div className="tx-cluster tx-cluster--between">
-              <h3 id={`${id}-title`}>Saved outlines</h3>
+              <h3 id={`${id}-title`}>Rooms and areas</h3>
               <Button size="sm" variant="ghost" onClick={close}>
                 Close
               </Button>
             </div>
             <p className="tx-small tx-muted">
-              The list is as in the version you opened. Choose a room to see what your changes make
-              of it.
+              Names are as in the version you opened. Choose a room to see what your changes make of
+              it.
             </p>
           </div>
           <div className="tx-cluster tx-cluster--between">
@@ -183,6 +204,7 @@ export function AreaInspector({
                           AREA_KIND_LABELS[kind],
                           level,
                           audience === 'hidden' ? 'Hidden' : null,
+                          drawn.get(wayfindingRefKey(ref)),
                           ref,
                         ]
                           .filter(Boolean)
@@ -231,6 +253,11 @@ export function AreaInspector({
                           again.
                         </p>
                       )}
+                      {canEdit && fixed === null && noRectangle !== null && (
+                        <p className="tx-small tx-muted" data-testid="area-no-rectangle">
+                          {noRectangle}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -244,6 +271,19 @@ export function AreaInspector({
                     data-testid="area-change"
                   >
                     Change this room
+                  </Button>
+                )}
+                {selected !== undefined && canEdit && noRectangle === null && (
+                  <Button
+                    ref={outlineRef}
+                    size="sm"
+                    aria-disabled={locked || undefined}
+                    onClick={() => {
+                      onDraw(selected.ref);
+                    }}
+                    data-testid="area-draw"
+                  >
+                    Change outline
                   </Button>
                 )}
                 {selected !== undefined && (

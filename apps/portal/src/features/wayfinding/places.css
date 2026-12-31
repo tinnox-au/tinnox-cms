@@ -360,3 +360,55 @@
   padding-inline-start: var(--s-5);
   overflow-wrap: anywhere;
 }
+
+/* ---------- Drawing a room ---------- */
+
+.tx-places-picture__trial {
+  fill: var(--accent);
+  fill-opacity: 0.15;
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+}
+
+.tx-places-picture__origin,
+.tx-places-picture__spot {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.5px;
+}
+
+.tx-places-picture__spot {
+  stroke: var(--ink);
+  stroke-width: 2.5px;
+}
+
+.tx-places-picture__handle {
+  cursor: move;
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+
+.tx-places-picture__corner[data-active] .tx-places-picture__handle {
+  fill: var(--accent);
+  stroke: var(--surface);
+}
+
+/* A finger moves the active corner alone, as the selected place above. */
+.tx-places-picture__corner[data-movable] {
+  display: block;
+  touch-action: none;
+}
+
+@media (pointer: coarse) {
+  .tx-places-picture .tx-button,
+  .tx-places-outlines__choice .tx-button,
+  .tx-places__add .tx-button {
+    --_h: var(--h-lg);
+  }
+
+  .tx-places-picture .tx-icon-button {
+    --_size: var(--h-lg);
+  }
+}

@@ -67,6 +67,8 @@ describe('the picture', () => {
     const picture = (levelRef: string) => (
       <PlacePicture
         map={map}
+        areas={map.areas}
+        drawing={null}
         levelRef={levelRef}
         rows={[]}
         selectedRef={null}

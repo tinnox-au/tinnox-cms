@@ -1122,6 +1122,8 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
     SCHEMES.map((scheme) => `page wayfinding places, saved outlines ${state} (${scheme})`),
   ),
   ...SCHEMES.map((scheme) => `page wayfinding places, hidden place from list (${scheme})`),
+  ...SCHEMES.map((scheme) => `page wayfinding places, drawing a room (${scheme})`),
+  'page wayfinding places, drawing a room on a phone',
   // The place editor before and after Remove (PlaceEditor.test.tsx).
   ...['protected', 'offered', 'pending'].flatMap((state) =>
     SCHEMES.map((scheme) => `page wayfinding places, removal ${state} (${scheme})`),
