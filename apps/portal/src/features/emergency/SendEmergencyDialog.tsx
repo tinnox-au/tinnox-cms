@@ -38,7 +38,14 @@ import {
   type SentKey,
 } from '../../lib/emergency.ts';
 import { matchesSearch } from '../../lib/listView.ts';
-import { setMany, summariseSelection, toggleOne } from '../../lib/selection.ts';
+import {
+  hiddenTicked,
+  outsideSearch,
+  selectedRows,
+  setMany,
+  summariseSelection,
+  toggleOne,
+} from '../../lib/selection.ts';
 import { matchesTagFilter } from '../../lib/tagColours.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Monitor, SearchX } from '../../ui/icons.ts';
@@ -61,7 +68,7 @@ import {
   WriteErrorNotice,
 } from '../../ui/index.ts';
 import { useSession } from '../../session/AuthenticatedSession.tsx';
-import { PickRow, PickRowSkeletons } from '../shared/PickRow.tsx';
+import { OutsideSearch, PickRow, PickRowSkeletons } from '../shared/PickRow.tsx';
 import { ScreenStatusPill } from '../shared/ScreenStatusPill.tsx';
 import { TagFilter } from '../shared/TagFilter.tsx';
 import { useLoadWhileOpen } from '../shared/useLoadWhileOpen.ts';
@@ -611,6 +618,8 @@ function ScreenChooser({
   const tags = useTags('display');
   const [query, setQuery] = useState('');
   const [tagIds, setTagIds] = useState<ReadonlySet<string>>(new Set());
+  // The ticks when the search or the tags last changed (`hiddenTicked`).
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const set = new Set(selected);
   const shown = data.displays.filter(
     (display) =>
@@ -620,11 +629,50 @@ function ScreenChooser({
   const shownIds = shown.map((display) => display.id);
   const summary = summariseSelection(shownIds, set);
   const filtering = query.trim() !== '' || tagIds.size > 0;
+  // Every ticked screen gets the message, so one the search hides is listed all the same.
+  const hidden = hiddenTicked(data.displays, shown, set, kept, (display) => display.id);
   // Ticked order is kept, so the confirmation names the first ones chosen.
   const ordered = (next: ReadonlySet<string>) => [
     ...selected.filter((id) => next.has(id)),
     ...data.displays.map((display) => display.id).filter((id) => next.has(id) && !set.has(id)),
   ];
+
+  const row = (display: DisplayDto) => (
+    <PickRow
+      key={display.id}
+      type="checkbox"
+      value={display.id}
+      checked={set.has(display.id)}
+      media={
+        <span className="tx-shared-pickrow__icon">
+          <Icon icon={Monitor} />
+        </span>
+      }
+      title={display.name}
+      meta={
+        // Parked first: it decides what the message may be (a screen being paired counts
+        // as in use before its player is listed; parked screens section 3.1).
+        data.statusById?.get(display.id)?.parked === true
+          ? PARKED_CHOOSER_NOTE
+          : display.player === null
+            ? 'No player paired'
+            : null
+      }
+      end={
+        data.statusById === null ? undefined : (
+          <ScreenStatusPill
+            view={data.statusById.get(display.id)}
+            fetchedAt={fetchedAt}
+            detail="below"
+          />
+        )
+      }
+      testId="emergency-send-option"
+      onChange={() => {
+        onChange(ordered(toggleOne(set, display.id)));
+      }}
+    />
+  );
 
   if (data.displays.length === 0) {
     return (
@@ -638,27 +686,40 @@ function ScreenChooser({
       <SearchField
         label="Search screens"
         value={query}
-        onChange={setQuery}
+        onChange={(next) => {
+          setQuery(next);
+          setKept(set);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') event.preventDefault();
         }}
         data-testid="emergency-send-search"
       />
-      <TagFilter tags={tags} selected={tagIds} onChange={setTagIds} testId="emergency-send-tags" />
+      <TagFilter
+        tags={tags}
+        selected={tagIds}
+        onChange={(next) => {
+          setTagIds(next);
+          setKept(set);
+        }}
+        testId="emergency-send-tags"
+      />
       {data.statusById === null && (
         <Banner tone="warn" title="The status of the screens could not be loaded">
           You can still choose screens.
         </Banner>
       )}
       <p className="tx-small tx-muted" aria-live="polite" data-testid="emergency-send-count">
-        {selected.length} of {data.displays.length} screens chosen
+        {selectedRows(data.displays, set, (display) => display.id).length} of {data.displays.length}{' '}
+        screens chosen
+        {outsideSearch(selectedRows(hidden, set, (display) => display.id).length)}
       </p>
       {shownIds.length > 1 && (
         <div className="tx-shared-picklist__all">
           <Checkbox
             checked={summary === 'all'}
             mixed={summary === 'some'}
-            label={filtering ? 'All screens found' : 'All screens'}
+            label={filtering ? `All ${String(shownIds.length)} screens found` : 'All screens'}
             onChange={() => {
               onChange(ordered(setMany(set, shownIds, summary !== 'all')));
             }}
@@ -667,42 +728,7 @@ function ScreenChooser({
         </div>
       )}
       <div className="tx-shared-picklist" role="group" aria-label="Screens">
-        {shown.map((display) => (
-          <PickRow
-            key={display.id}
-            type="checkbox"
-            value={display.id}
-            checked={set.has(display.id)}
-            media={
-              <span className="tx-shared-pickrow__icon">
-                <Icon icon={Monitor} />
-              </span>
-            }
-            title={display.name}
-            meta={
-              // Parked first: it decides what the message may be (a screen being paired counts
-              // as in use before its player is listed; parked screens section 3.1).
-              data.statusById?.get(display.id)?.parked === true
-                ? PARKED_CHOOSER_NOTE
-                : display.player === null
-                  ? 'No player paired'
-                  : null
-            }
-            end={
-              data.statusById === null ? undefined : (
-                <ScreenStatusPill
-                  view={data.statusById.get(display.id)}
-                  fetchedAt={fetchedAt}
-                  detail="below"
-                />
-              )
-            }
-            testId="emergency-send-option"
-            onChange={() => {
-              onChange(ordered(toggleOne(set, display.id)));
-            }}
-          />
-        ))}
+        {shown.map(row)}
       </div>
       {filtering && shown.length === 0 && (
         <EmptyState
@@ -726,6 +752,16 @@ function ScreenChooser({
           Try another name or tag.
         </EmptyState>
       )}
+      <OutsideSearch
+        ids={hidden.map((display) => display.id)}
+        selected={set}
+        onChange={(next) => {
+          onChange(ordered(next));
+        }}
+        testId="emergency-send-outside-all"
+      >
+        {hidden.map(row)}
+      </OutsideSearch>
     </div>
   );
 }

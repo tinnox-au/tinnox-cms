@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
+import { countOf } from '../../lib/bulkOutcome.ts';
+import { summariseSelection, toggleAll } from '../../lib/selection.ts';
 import { Checkbox, cx, Truncate } from '../../ui/index.ts';
 import './shared.css';
 
@@ -112,5 +114,56 @@ export function PickRowSkeletons({ rows = 4 }: { readonly rows?: number }) {
         </span>
       ))}
     </>
+  );
+}
+
+/**
+ * The ticked screens a search or a filter hides (`hiddenTicked`), under the list of those it
+ * found: what is ticked counts, so it is never out of sight. One box ticks or unticks them all.
+ * Nothing while there are none.
+ */
+export function OutsideSearch({
+  ids,
+  selected,
+  onChange,
+  disabled = false,
+  testId,
+  children,
+}: {
+  /** The screens of the rows in `children`. */
+  readonly ids: readonly string[];
+  readonly selected: ReadonlySet<string>;
+  readonly onChange: (selected: ReadonlySet<string>) => void;
+  readonly disabled?: boolean;
+  /** Of the box. */
+  readonly testId: string;
+  readonly children: ReactNode;
+}) {
+  const titleId = useId();
+  if (ids.length === 0) return null;
+  const summary = summariseSelection(ids, selected);
+  const all = `All ${countOf(ids.length, 'screen')}`;
+  return (
+    <div className="tx-shared-picklist" role="group" aria-labelledby={titleId}>
+      <p id={titleId} className="tx-shared-picklist__outside">
+        Outside this search
+      </p>
+      {ids.length > 1 && (
+        <div className="tx-shared-picklist__all">
+          <Checkbox
+            checked={summary === 'all'}
+            mixed={summary === 'some'}
+            disabled={disabled}
+            label={all}
+            aria-label={`${all} outside this search`}
+            onChange={() => {
+              onChange(toggleAll(ids, selected));
+            }}
+            data-testid={testId}
+          />
+        </div>
+      )}
+      {children}
+    </div>
   );
 }

@@ -39,6 +39,7 @@
  * more with no fault, and every player route, and holds every display's pointer to D10's
  * invariant across it.
  */
+import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -1020,6 +1021,7 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
         versionId,
         replacesVersionId: null,
         confirmation: 'public_and_safe_1',
+        confirms: wayfindingConfirms(wayfindingTestMap()),
       });
     return {
       send: publish,
@@ -1040,6 +1042,7 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
       versionId,
       replacesVersionId: null,
       confirmation: 'public_and_safe_1',
+      confirms: wayfindingConfirms(wayfindingTestMap()),
     });
     if (published.status !== 200) throw new Error(`arranging failed: ${String(published.status)}`);
     return change(

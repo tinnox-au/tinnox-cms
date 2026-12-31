@@ -486,6 +486,20 @@ export const PUSH_PLAN: PushPlanResponse = {
   pendingCount: 1,
 };
 
+/** Nine screens with changes waiting, enough for the push dialog to have a search. */
+export const LONG_PUSH_PLAN: PushPlanResponse = {
+  items: Array.from({ length: 9 }, (_, i) => ({
+    display: { id: ID(i + 1), name: i === 0 ? 'Kiosk' : `Shop ${String(i)}` },
+    playlist: { id: ID(8), name: 'Lobby loop' },
+    schedule: null,
+    layout: null,
+    state: 'changes',
+    issues: [],
+    lastPushedAt: T,
+  })),
+  pendingCount: 9,
+};
+
 /**
  * The plan with a parked screen (docs/licence-parked-screens-design.md section 3.9): its own
  * "Parked" group beside a blocked one.
@@ -581,6 +595,7 @@ function serveLists(): void {
     display(2, { name: 'Reception' }),
   ]);
   vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+  vi.mocked(api.listTags).mockResolvedValue([]);
   vi.mocked(api.listPlaylists).mockResolvedValue([playlist(8), playlist(9)]);
   vi.mocked(api.listSchedules).mockResolvedValue([schedule(1), schedule(2)]);
   vi.mocked(api.listLayouts).mockResolvedValue([layout(1), layout(2)]);
@@ -1122,6 +1137,21 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           </Host>
         ),
         ready: (screen) => screen.getByText('Reception'),
+      },
+      {
+        dialog: 'ScreenPickerDialog',
+        name: 'screen picker dialog, ticked screens outside the search',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <ScreenPickerDialog open multiple onClose={noop} onConfirm={noop} />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('checkbox', { name: 'All screens' }).click();
+          await screen.getByTestId('shared-screen-picker-search').fill('zzzz');
+        },
+        ready: (screen) => screen.getByText(/^Outside this search/),
       },
     ],
   },
@@ -1907,6 +1937,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PublishMapDialog
               nowPublishedAt={null}
+              lastSeen={null}
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: inventedPreview() }}
               links={[]}
@@ -1940,6 +1971,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PublishMapDialog
               nowPublishedAt={null}
+              lastSeen={null}
               map={wayfindingMap(1, { publishedVersionId: WID(202) })}
               target={{
                 version: wayfindingVersion(1, {
@@ -1971,6 +2003,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PublishMapDialog
               nowPublishedAt={null}
+              lastSeen={null}
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: null }}
               links={[]}
@@ -2015,6 +2048,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               links={[]}
               zone="Australia/Sydney"
               nowPublishedAt={null}
+              lastSeen={null}
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -2319,6 +2353,26 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           </Host>
         ),
         ready: (screen) => screen.getByTestId('push-group-parked'),
+      },
+      {
+        dialog: 'PushDialog',
+        name: 'push dialog, ticked screens outside the search',
+        element: () => (
+          <Host>
+            <PushDialog
+              open
+              onClose={noop}
+              plan={LONG_PUSH_PLAN}
+              planLoadedAt={Date.parse(T)}
+              planError={null}
+              reload={() => Promise.resolve()}
+            />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByTestId('push-search').fill('Kiosk');
+        },
+        ready: (screen) => screen.getByText(/^Outside this search/),
       },
     ],
   },
