@@ -86,7 +86,7 @@ This set-up works on every player release, before and after CMS-87. The Pi's scr
 
 Example: a 768 × 448 wall on the bench box. Canvas 1440 × 900, rectangle at 0, 0, content 768 × 448; box start 0, 0 (MC-07a).
 
-Without a content rectangle, the player scales the whole canvas to fit the signal and centres it. A 768 × 448 canvas on the 1440 × 900 signal was drawn at 1.875 times, blurred and 30 rows down (MC-08), so a cropping box shows the wrong part. A later mode change rescales and moves it again (MC-10b).
+If the canvas does not equal the signal, a player before 0.10.0 scales the whole canvas to fit and centres it. Later players do so without a content rectangle, or when the wall does not fit the signal (4b). A 768 × 448 canvas on the 1440 × 900 signal was drawn at 1.875 times, blurred and 30 rows down (MC-08), so a cropping box shows the wrong part. A later mode change rescales and moves it again (MC-10b).
 
 **A rotated wall** (modules on their side): turn the canvas and set **Rotation** to 90° clockwise. On the bench: canvas 900 × 1440 for the 1440 × 900 signal, rectangle 448 × 768 (the wall as the content sees it).
 - Rectangle at 0, 0: it lands at the signal's top right, so the box's start must be 672, 0 (MC-09a).
@@ -110,7 +110,7 @@ Set four things in the vendor tool.
 - Set the screen (receiving-card) configuration for the wall's size.
 - Set the start coordinate to where step 4 puts the wall (0, 0 by default).
 - Set the input resolution or EDID where the box has one.
-- Set the picture shown with no signal to **black**. In NovaLCT, open **Settings**, **Prestore Screen**. The bench did not open that page. The whole cabinet lit up warm white once before the Pi's signal arrived (MC-B4).
+- Set the picture shown with no signal to **black**. In NovaLCT, open **Settings**, **Prestore Screen**. Have NovaLCT's advanced login ready: without it, the bench did not get to that page. The whole cabinet lit up warm white once before the Pi's signal arrived (MC-B4).
 
 If the box came from a product package, save its screen configuration to a file first, and keep that file.
 
