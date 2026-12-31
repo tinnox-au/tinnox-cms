@@ -325,7 +325,9 @@ Batch rows are purged with their records. A replay of a batch older than that is
 
 **Kept in step by the database.** A trigger on `play_record` (`sec.play_totals_add`) adds what a statement stored to the totals in that same statement, so a record and its totals commit together, whatever code stored it, and a repeated batch adds nothing. `tinnox_app` can read the totals and cannot write them. Two batches of one screen in flight together wait for each other where they meet the same total, in one order, so they cannot deadlock.
 
-**Retention.** The same 93 days, by the block's own time and with one day more, because a UTC day starts before the records in it (`sec.play_total_purge`, run hourly after the records' purge). Two edges, both for days more than 93 days ago, which the report does not promise: a record that arrived late leaves the summary up to 8 days before it leaves the detail file, and a total can outlive its records by a day. A day's row leaves `play_day` up to a day before its last quarters leave `play_quarter`, so for that one day `groupBy=day` can show what the other groupings no longer do. Keeping totals for 13 or 25 months (5.5) is not made by this card. It needs more than a longer figure: the one setting also governs the records and stops at 366 days, and the report accepts a period of any age, so it must refuse or mark what is no longer kept in full (DEC-55 G, CMS-194). Totals cannot be rebuilt once their records are gone, and a false record found later (RES-123) can be told apart by its registration only while the record is kept.
+**Retention.** The same 93 days, by the block's own time and with one day more, because a UTC day starts before the records in it (`sec.play_total_purge`, run hourly after the records' purge). Two edges, both for days more than 93 days ago, which the report does not promise: a record that arrived late leaves the summary up to 8 days before it leaves the detail file, and a total can outlive its records by a day. A day's row leaves `play_day` up to a day before its last quarters leave `play_quarter`, so for that one day `groupBy=day` can show what the other groupings no longer do. Totals cannot be rebuilt once their records are gone, and a false record found later (RES-123) can be told apart by its registration only while the record is kept.
+
+The page accepts a valid period of any age. It reads `limits.playRecordRetentionDays` from the session and counts back that many days, including the browser's local date when the page opened. If the period starts before the first of those days, the page warns that playback may be missing (8.2, CMS-280). The request, table and both downloads still cover the chosen period. CMS-194 (keep daily totals for 25 months) stays open and will change the wording.
 
 ## 6. Trust
 
@@ -443,11 +445,15 @@ A new entry "Reports" in the navigation, with one page, `/reports/playback`, sho
 
 | State | Wording |
 |---|---|
-| No records in the range, the player is new enough | "No playback was reported in this period." |
+| Valid period starting before the first kept day (5.7), with or without rows | A notice between the downloads and the table. For example, on 1 January 2027, "TINNOX keeps playback for 93 days. Playback before 1 October 2026 may be missing from this report and its files." |
+| No rows, with that notice | "No playback is kept for this period." |
+| No rows, without that notice | "No playback was logged in this period." If none of the listed players has reported, only their notes appear. |
 | No batch was ever stored for the screen's current player | "This player has not reported playback." With a hint to reload a browser player or update a device. (A version test is not used: the version is kept only in the 24-hour heartbeat history, and a device's version string needs parsing.) |
 | A batch received inside the range said `lost > 0`, or hit the daily limit | "Some records for this screen are missing: the player was offline for too long." or "...this screen reported more than the daily limit." The note goes by the day the batch arrived; the lost records were older. |
 | Rows marked uncertain | A note on the row: "Time uncertain: the player's clock was not set." |
 | Obscured time exists | A second, smaller figure: "Also 12 min under an emergency message (not counted)." The same for time under a slate or on a hidden page. |
+
+When Refresh finds no rows, the page announces the empty heading it shows. If Refresh still has focus when the toolbar disappears, focus moves to Filter screens. If the person has moved focus elsewhere, it stays there.
 
 Status is a word, never colour alone; the page and its dialog join the route manifest and the axe scans (AGENTS.md, section 5).
 

@@ -27,6 +27,7 @@ import {
   PLAYBACK_UNKNOWN_ITEM_NAME,
 } from '@tinnox/contracts';
 import { isApiRequestError } from '../api/client.ts';
+import { firstDayLabel } from './licence.ts';
 
 // ---------------------------------------------------------------------------------------------
 // The words of the page (section 8)
@@ -58,6 +59,7 @@ export const PLAYBACK_NAMES_NOTE =
 export const PLAYBACK_FILES_NOTE = `The summary file has one row per screen, item and day. The detail file has one row per logged play, each covering at most ${String(PLAY_RECORD_MAX_DURATION_MS / 60_000)} minutes of one item.`;
 /** Section 8.2: nothing logged in the range. */
 export const PLAYBACK_NOTHING_REPORTED = 'No playback was logged in this period.';
+export const PLAYBACK_NOTHING_KEPT = 'No playback is kept for this period.';
 /** Section 8.2: a row with plays marked "time uncertain". */
 export const PLAYBACK_TIME_UNCERTAIN = "Time uncertain: the player's clock was not set.";
 
@@ -107,6 +109,18 @@ export function addDays(date: string, days: number): string {
 
 export function isLocalDate(value: string): boolean {
   return LocalDateSchema.safeParse(value).success;
+}
+
+/** Today counts as one of the days kept. Older days can still have some playback. */
+export function playbackRetentionNotice(
+  from: string,
+  today: string,
+  keptDays: number,
+): string | null {
+  if (!isLocalDate(from)) return null;
+  const firstKept = addDays(today, 1 - keptDays);
+  if (from >= firstKept) return null;
+  return `TINNOX keeps playback for ${String(keptDays)} days. Playback before ${firstDayLabel(firstKept)} may be missing from this report and its files.`;
 }
 
 export interface DateRange {

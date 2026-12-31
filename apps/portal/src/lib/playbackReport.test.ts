@@ -3,7 +3,7 @@ import {
   PlaybackReportQuerySchema,
   type PlaybackScreenRef,
 } from '@tinnox/contracts';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../api/client.ts';
 import * as words from './playbackReport.ts';
 import {
@@ -27,6 +27,7 @@ import {
   playbackReportPathFor,
   playbackRequestKey,
   playbackRequestOf,
+  playbackRetentionNotice,
   playbackSearchEmptyText,
   presetRange,
   rangeProblem,
@@ -67,6 +68,30 @@ describe('dates', () => {
       from: '2024-02-01',
       to: '2024-02-29',
     });
+  });
+});
+
+describe('playback retention', () => {
+  const today = '2027-01-01';
+
+  it('counts today as kept and warns only before the first kept day', () => {
+    expect(playbackRetentionNotice(addDays(today, -92), today, 93)).toBeNull();
+    expect(playbackRetentionNotice(addDays(today, -93), today, 93)).toBe(
+      'TINNOX keeps playback for 93 days. Playback before 1 October 2026 may be missing from this report and its files.',
+    );
+  });
+
+  it('uses the given number of days for both the date and the words', () => {
+    expect(playbackRetentionNotice('2026-12-03', today, 30)).toBeNull();
+    expect(playbackRetentionNotice('2026-12-02', today, 30)).toBe(
+      'TINNOX keeps playback for 30 days. Playback before 3 December 2026 may be missing from this report and its files.',
+    );
+  });
+
+  it('says nothing for an unfinished or invalid start date', () => {
+    for (const from of ['', '2026-09-', '2026-02-30']) {
+      expect(playbackRetentionNotice(from, today, 93)).toBeNull();
+    }
   });
 });
 
@@ -392,7 +417,9 @@ describe('wording (decision H)', () => {
 
   it('never claims more than the player logged', () => {
     expect(texts.length).toBeGreaterThan(15);
-    for (const text of texts) {
+    const notice = playbackRetentionNotice('2026-09-30', '2027-01-01', 93);
+    assert(notice !== null);
+    for (const text of [...texts, notice]) {
       for (const word of PLAYBACK_FORBIDDEN_CLAIMS) expect(text.toLowerCase()).not.toContain(word);
       expect(text).not.toMatch(/\bdisplay/i);
       expect(text).not.toMatch(/\bonline\b/i);
