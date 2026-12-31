@@ -4,21 +4,26 @@
 // file needs no entry. vitest.config.ts installs the sequencer, and `--shard=<1|2>/2` picks the
 // part; the files of every other project are split by Vitest's own hash, as before.
 //
-// Chosen on 20 December 2026 from the times of two CI runs (PR 222 and PR 224): the five
-// slowest files averaged 304 s and the other 98 files 314 s, where Vitest's hash split gave one
-// part 390 s and 478 s on those runs. Part 2 grows as files are added: when the job summary's
+// On 31 December 2026 we chose these ten files from CI runs 52948300747, 52944683794,
+// 52940858653, 52940775174, 52940439943 and 52934234058. Moving part 2's five slowest files
+// here minimised the estimated mean absolute gap between jobs, including setup. When the summary's
 // "Per blob" times drift far apart, move the slowest files of part 2 here.
 import { relative } from 'node:path';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
 /** The integration project's files that part 1 runs, relative to the repository root. */
 export const INTEGRATION_PART_ONE: readonly string[] = [
-  // About 150 to 180 s alone: it backs up and restores whole databases.
+  // About 205 to 280 s alone to back up and restore whole databases.
   'tests/integration/backup-restore-check.test.ts',
   'apps/api/test/commit-outcome.integration.test.ts',
   'apps/api/test/playback-report.integration.test.ts',
   'tests/integration/media-worker-documents.test.ts',
   'packages/db/test/migrate.integration.test.ts',
+  'tests/integration/licence-notices.test.ts',
+  'apps/api/test/wayfinding-publish-confirms.integration.test.ts',
+  'apps/api/test/races.integration.test.ts',
+  'apps/api/test/wayfinding-closures.integration.test.ts',
+  'tests/integration/media-worker.test.ts',
 ];
 
 /**
