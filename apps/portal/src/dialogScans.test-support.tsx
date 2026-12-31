@@ -1906,6 +1906,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PublishMapDialog
               nowPublishedAt={null}
+              lastSeen={null}
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: inventedPreview() }}
               links={[]}
@@ -1939,6 +1940,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PublishMapDialog
               nowPublishedAt={null}
+              lastSeen={null}
               map={wayfindingMap(1, { publishedVersionId: WID(202) })}
               target={{
                 version: wayfindingVersion(1, {
@@ -1970,6 +1972,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <PublishMapDialog
               nowPublishedAt={null}
+              lastSeen={null}
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: null }}
               links={[]}
@@ -2014,6 +2017,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               links={[]}
               zone="Australia/Sydney"
               nowPublishedAt={null}
+              lastSeen={null}
               onClose={noop}
               onPublished={noop}
               onStale={noop}

@@ -6167,8 +6167,8 @@
           "title": "[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "a125929736f165b8f26efba00657ab0f930556a82fed2cd70c2b5e6ac1206522"
+      "failedOn": "2026-12-31",
+      "digest": "78d7b7116610dccc52888b930971ae2a3f40d9b1153a0457e273ac004e2f906b"
     },
     {
       "id": "map-open-malformed-token-told-apart",
@@ -8456,8 +8456,8 @@
         },
         {
           "file": "packages/domain/src/wayfinding-route-v2.ts",
-          "find": "    const anchor = placeAnchor(rules, index);\n",
-          "replace": "    const anchor = placeAnchor(rules, index);\n    asked.set(index, anchor);\n"
+          "find": "    const anchor = placeAnchor(rules, index, doors?.paths[index]);\n",
+          "replace": "    const anchor = placeAnchor(rules, index, doors?.paths[index]);\n    asked.set(index, anchor);\n"
         }
       ],
       "tests": [
@@ -8466,8 +8466,8 @@
           "title": "[B29.2] what a map keeps from one visit to the next"
         }
       ],
-      "failedOn": "2026-12-26",
-      "digest": "7544c86f7bb09f8c84bc873c98e76d81be8d3bbe7cff5dbe9c0be097de0a0823"
+      "failedOn": "2026-12-31",
+      "digest": "515a829108017cd3315edb58d19b8285771326999ba09e15e313da0f1bad2a39"
     },
     {
       "id": "kiosk-idle-never-ends",
@@ -9623,6 +9623,215 @@
       ],
       "failedOn": "2026-12-30",
       "digest": "ae97d7346a869e0efb129baecfea5e55eb15158b419f2884454c97f2f2a9eac0"
+    },
+    {
+      "id": "publish-walks-not-asked",
+      "change": "A publish goes through with a walk newly free of steps that the request does not name",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  const walks = without(asks.walks, confirms?.walks);",
+          "replace": "  const walks: string[] = [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] refuses each until it is named, and tells an old page to load again"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "09a166dae8c2c1b8cc608363877f8a70552424ca457a478d9a7a8c0f96140815"
+    },
+    {
+      "id": "publish-walk-count-not-compared",
+      "change": "A publish goes through with two walks without a reference newly free of steps, where the request counts one",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "asks.walksWithoutRef > (confirms?.walksWithoutRef ?? 0);",
+          "replace": "asks.walksWithoutRef > 0 && (confirms?.walksWithoutRef ?? 0) === 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] refuses a count of walks without a reference that is short of them all"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "c992a779a59b40ba979d9f947fe1c162af4a53dae54cd6c33b471fe38a0cac8e"
+    },
+    {
+      "id": "publish-connectors-not-asked",
+      "change": "A publish goes through with a lift newly free of steps that the request does not name",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  const connectors = without(asks.connectors, confirms?.connectors);",
+          "replace": "  const connectors: string[] = [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] counts the walks without a reference, and names a lift"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "65b00c4d1fe2d62d19453ade069339eccaac592e4cfa0aa277314940535f0b8c"
+    },
+    {
+      "id": "publish-emergency-not-asked",
+      "change": "A publish goes through with another way to a defibrillator that the request does not name",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "without(asks.emergency, confirms?.emergency, confirms?.closedOff)",
+          "replace": "[] as string[]"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] refuses a change of the way there until it is named in either list"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "fa183e5af032b2e2a0f7aead3f39ff3a92e5f197d5bf479aa75b29e8a5d24667"
+    },
+    {
+      "id": "publish-no-way-let-through",
+      "change": "A publish goes through that leaves a defibrillator nobody can walk to",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "emergency.filter(wayfindingNoticeRefuses)",
+          "replace": "emergency.filter(({ noWay }) => noWay === null && wayfindingNoticeRefuses({ noWay }))"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] refuses one nobody can walk to whatever was confirmed: its way lost, or never drawn"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "29e764c673ba0f01786183ac11c137f8d32667a97a8510a5a27607dab429f7fd"
+    },
+    {
+      "id": "publish-no-way-unknown-let-through",
+      "change": "A publish goes through though nobody could work out whether people can walk to a defibrillator",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-publish-review.ts",
+          "find": "noWay !== null && noWay !== 'before';",
+          "replace": "noWay === 'lost' || noWay === 'never';"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] refuses at once one whose ways nobody can work out, on a map as crowded as the checker lets through"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "72ee06df60e456caf5c3c6e7984b07e53bc93ccee5601d6ba62d9a69e5fdc917"
+    },
+    {
+      "id": "publish-gone-on-crowded-not-asked",
+      "change": "A publish goes through that takes a defibrillator away, on a map too crowded to work out its ways",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-publish-review.ts",
+          "find": "      if (place === null) return goes(was);",
+          "replace": "      if (place === null) return [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] asks for an emergency place that goes on such a map too, also over a withdrawn one"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "2e9b9fae1c45f2c4d3c262b458a1e7768a255128eba12ef89f28a73dc7124251"
+    },
+    {
+      "id": "publish-closed-off-not-asked",
+      "change": "A publish goes through while every way to a defibrillator is closed, though the request does not name it",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "without(asks.closedOff, confirms?.closedOff)",
+          "replace": "[] as string[]"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] an emergency place whose every way is closed"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "ee8aa92f7870b1844c2536af74d026f8e252112a22951d67147665e3b0857eaa"
+    },
+    {
+      "id": "publish-withdrawn-compares-with-nothing",
+      "change": "While the map is withdrawn the check compares the version with nothing, so every question changes",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "    [seen?.versionId ?? null, id],\n  );\n  const text",
+          "replace": "    [current, id],\n  );\n  const text"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] is the version published last while the map is withdrawn: withdrawing is no way round"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "03ec156ff2714fc0a7fc1b04446ea611ef5e002f9ed98e301844a60b098a5722"
+    },
+    {
+      "id": "publish-list-of-another-publish",
+      "change": "A list worked out against another publish than the last one is taken",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "    (body.confirms !== undefined && !sameSeen(listed, seen))",
+          "replace": "    false"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] is stale when a colleague published and withdrew since, also the same version again"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "25f1425dbd9f9528ba353cb06d64eeec51e4b81275ef717d641f8ba98d27276b"
+    },
+    {
+      "id": "publish-closures-changed-in-the-check",
+      "change": "A closure added or ended while the version was checked is not noticed",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  await closuresAsChecked(tx, texts.closureIds, closures.open);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-publish-confirms.integration.test.ts",
+          "title": "[B27.10] answers 503 and records nothing when a closure came or ended during the check"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "9c27e4a0a82f0cc2d4cf03351f9389358ecfd4599c813d0340cce1607b21ec1d"
     }
   ]
 }

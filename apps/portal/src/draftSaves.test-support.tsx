@@ -2912,6 +2912,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           dialog={(open, onClose) => (
             <PublishMapDialog
               nowPublishedAt={null}
+              lastSeen={null}
               map={wayfindingMap(1)}
               target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
               links={[]}
@@ -2933,9 +2934,10 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       field: (screen) => screen.getByTestId('wayfinding-publish-confirm'),
       formRoot: (screen) => screen.getByTestId('wayfinding-publish-dialog'),
-      // The confirmation of W4, ticked. A first publish also asks whether the ways were walked,
-      // and that answer is not sent.
+      // The confirmation of W4, ticked. A first publish also asks for each way free of steps, and
+      // whether the ways were walked, and that answer is not sent.
       change: async (screen) => {
+        await screen.getByRole('checkbox', { name: /^1\. Path between/ }).click();
         await screen.getByTestId('wayfinding-publish-walked').click();
         await screen.getByTestId('wayfinding-publish-confirm').click();
       },
