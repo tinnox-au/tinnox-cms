@@ -3831,6 +3831,34 @@ describe('changing a room', () => {
       await expect.poll(changes(screen)).toContain('Hidden → Visitors');
     });
 
+    it('T24: nor is a finger that lay there before the question and is lifted late', async () => {
+      const { screen } = await ready();
+      const yes = screen.getByTestId('places-room-returns-confirm');
+      const press = (event: Event) => yes.element().dispatchEvent(event);
+      (screen.getByTestId('places-room-apply').element() as HTMLElement).click();
+      await expect.element(question(screen)).toBeVisible();
+      await held();
+      // The question never saw it come down, and Safari gives the click another number.
+      expect(press(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
+      press(new PointerEvent('click', { bubbles: true, pointerId: 1 }));
+      press(new PointerEvent('click', { bubbles: true, pointerId: 0 }));
+      await unanswered(screen);
+      // A press that begins later is an answer, and its text can be selected.
+      press(new PointerEvent('pointerdown', { bubbles: true, pointerId: 0 }));
+      expect(press(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(true);
+      press(new PointerEvent('click', { bubbles: true, pointerId: 1 }));
+      await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+    });
+
+    it('takes the click of a screen reader, which has no finger, once the question has stood', async () => {
+      const { screen } = await ready();
+      (screen.getByTestId('places-room-apply').element() as HTMLElement).click();
+      await expect.element(question(screen)).toBeVisible();
+      await held();
+      (screen.getByTestId('places-room-returns-confirm').element() as HTMLElement).click();
+      await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+    });
+
     it.each([0, 250])('T24: nor is a second tap %i ms after the first', async (gap) => {
       const { screen, at } = await ready();
       await withTouch(async () => {
