@@ -109,7 +109,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | - | 1 Jan |
 | CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | - | 1 Jan |
-| CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | - | 1 Jan |
 | CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | - | 1 Jan |
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
 | CMS-297 | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | Michael 1 Jan | - | 1 Jan |
@@ -127,6 +126,7 @@ None.
 | CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | #501 | 1 Jan |
 | CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | #502 | 1 Jan |
 | CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | #503 | 1 Jan |
+| CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | #504 | 1 Jan |
 
 ## Done, last 14 days
 
