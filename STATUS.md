@@ -1331,7 +1331,7 @@ from: CMS-206
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
 - 31 Dec: Merged: step 1, Inspect rooms (457, agreed by Michael); step 2, the publish window names every change (458); step 3 (463), a hidden room is asked about by name; step 4 (484), the map check runs in the background. Step 2b is on CMS-224. Nothing is released.
-- 1 Jan: Step 5 (486), rename, hide or show an existing room, is in review and not merged. A double tap and a lost Hidden choice are fixed. The second look found one rare new way to lose a Hidden choice, after a save whose answer was lost; being fixed.
+- 1 Jan: Step 5 (486), rename, hide or show an existing room, is merged after three independent checks. Next: step 6, draw and resize rectangles; it is not merged before step 7, free outlines, is ready, so that both come out together.
 
 ### CMS-217
 from: CMS-206
