@@ -3,7 +3,8 @@
  * -30, made-up names; no real map enters the repository) and a map made through the API for the
  * specs that only need one to exist.
  */
-import { expect } from '@playwright/test';
+import { wayfindingConfirms } from '../../support/wayfinding-confirms.ts';
+import { expect, type Locator } from '@playwright/test';
 import type { OperatorApi } from './operator.ts';
 
 /** An invented format 2 map: two public places on a public path, a hidden room on a hidden one. */
@@ -74,6 +75,13 @@ export function inventedMap(): unknown {
   };
 }
 
+/** Ticks all that a first publish asks by name (DEC-63): every walk and lift free of steps. */
+export async function tickNamed(dialog: Locator): Promise<void> {
+  const named = dialog.getByTestId('wayfinding-publish-confirms');
+  await expect(named).toBeVisible();
+  for (const box of await named.getByRole('checkbox').all()) await box.check();
+}
+
 /**
  * A map with the invented file imported and published, and one link: what the accessibility scans
  * open. `api` must hold map.publish (an Admin or Owner). Returns the map's id.
@@ -93,6 +101,7 @@ export async function publishedMap(api: OperatorApi, name: string): Promise<stri
     versionId,
     replacesVersionId: null,
     confirmation: 'public_and_safe_1',
+    confirms: wayfindingConfirms(inventedMap()),
   });
   expect(published.status(), await published.text()).toBe(200);
   const link = await api.post(`/api/wayfinding/maps/${mapId}/links`, {

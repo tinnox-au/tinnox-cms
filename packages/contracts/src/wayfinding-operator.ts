@@ -13,7 +13,7 @@ import {
   WayfindingPublishConfirmationSchema,
 } from './wayfinding-map.ts';
 import { WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX } from './wayfinding-closure.ts';
-import { WAYFINDING_V2_LIMITS, WayfindingRefSchema } from './wayfinding-v2.ts';
+import { WAYFINDING_V2_LIMITS, wayfindingRefKey, WayfindingRefSchema } from './wayfinding-v2.ts';
 
 /**
  * The operator routes of wayfinding maps (CMS-116; docs/wayfinding-plan.md sections 6.1 and 6.2;
@@ -73,6 +73,20 @@ export const WAYFINDING_IMPORTS_PER_MINUTE = 10;
  */
 export const WAYFINDING_LINKS_PER_MINUTE = 30;
 /**
+ * Publishes one client address may send in a minute (route rate limit, per API process): the body
+ * of one may be longer than any other request's, and is read before the session is.
+ */
+export const WAYFINDING_PUBLISHES_PER_MINUTE = 10;
+/**
+ * How many references the four lists of a publish's `confirms` hold together: as many as a map has
+ * features, enough for a first publish of the largest map.
+ */
+export const WAYFINDING_PUBLISH_MAX_CONFIRMS = WAYFINDING_V2_LIMITS.maxFeatures;
+/** What a publish may weigh: that many references with quotes and a comma, and the rest of a body. */
+export const WAYFINDING_PUBLISH_MAX_BODY_BYTES =
+  ABSOLUTE.maxJsonBodyBytes +
+  WAYFINDING_PUBLISH_MAX_CONFIRMS * (WAYFINDING_V2_LIMITS.maxRefLength + 3);
+/**
  * The query of an import. `versionsSeen` is sent with a map edited in the portal (step 5.1): how
  * many versions the editor's page saw the map have. A version is never changed or removed, so
  * another number means that somebody added one since, and the import answers 409 `stale` and
@@ -130,6 +144,45 @@ export const WayfindingMapPatchSchema = z
   });
 export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
 
+const ConfirmedRefsSchema = z.array(WayfindingRefSchema).max(WAYFINDING_PUBLISH_MAX_CONFIRMS);
+const eachOnce = (refs: readonly string[]): boolean =>
+  new Set(refs.map(wayfindingRefKey)).size === refs.length;
+
+/**
+ * What the member confirmed of a publish by name (DEC-63; docs/wayfinding-map-drawing-design.md,
+ * "What the server refuses"). `compared` is the version their list was worked out against, the
+ * published one or while the map is withdrawn the one published last, with the time of its last
+ * publish; null when none ever was. `walks` and `connectors` are newly free of steps, with the
+ * number of such walks that have no reference; `emergency` are the emergency places the publish
+ * changes; and `closedOff` those with every way closed for a time, each confirmed for both, so it
+ * stands in this list alone. Kept nowhere.
+ */
+export const WayfindingPublishConfirmsSchema = z
+  .object({
+    compared: z
+      .object({ versionId: BodyIdSchema, publishedAt: UtcTimestampSchema })
+      .strict()
+      .nullable(),
+    walks: ConfirmedRefsSchema,
+    walksWithoutRef: z.number().int().min(0).max(WAYFINDING_PUBLISH_MAX_CONFIRMS),
+    connectors: ConfirmedRefsSchema,
+    emergency: ConfirmedRefsSchema,
+    closedOff: ConfirmedRefsSchema,
+  })
+  .strict()
+  .refine(
+    ({ walks, connectors, emergency, closedOff }) =>
+      walks.length + connectors.length + emergency.length + closedOff.length <=
+      WAYFINDING_PUBLISH_MAX_CONFIRMS,
+    `at most ${String(WAYFINDING_PUBLISH_MAX_CONFIRMS)} references together`,
+  )
+  .refine(
+    ({ walks, connectors, emergency, closedOff }) =>
+      eachOnce(walks) && eachOnce(connectors) && eachOnce([...emergency, ...closedOff]),
+    'each reference stands once',
+  );
+export type WayfindingPublishConfirms = z.infer<typeof WayfindingPublishConfirmsSchema>;
+
 /**
  * `POST /api/wayfinding/maps/:id/publish` (`map.publish`). `replacesVersionId` is the version the
  * member saw published, null for none: another publish or a withdrawal since answers 409 `stale`
@@ -141,7 +194,8 @@ export type WayfindingMapPatch = z.infer<typeof WayfindingMapPatchSchema>;
  * to come that the member was shown, and `reopensClosures` those of them that close something this
  * version lacks or draws differently, each as the member accepted it (step 5.2): visitors may be
  * sent that way again, so a publish that leaves out one of either is refused. An id that is none
- * of these changes nothing.
+ * of these changes nothing. `confirms` names what the publish newly calls free of steps and what
+ * it does to the emergency places; left out, the publish is refused when there is any of it.
  */
 export const WayfindingPublishRequestSchema = z
   .object({
@@ -151,6 +205,7 @@ export const WayfindingPublishRequestSchema = z
     again: z.object({ publishedAt: UtcTimestampSchema }).strict().optional(),
     closuresSeen: z.array(BodyIdSchema).max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX).optional(),
     reopensClosures: z.array(BodyIdSchema).max(WAYFINDING_CLOSURES_OPEN_PER_MAP_MAX).optional(),
+    confirms: WayfindingPublishConfirmsSchema.optional(),
   })
   .strict();
 export type WayfindingPublishRequest = z.infer<typeof WayfindingPublishRequestSchema>;

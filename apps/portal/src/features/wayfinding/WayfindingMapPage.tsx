@@ -73,7 +73,11 @@ import { MapClosures } from './MapClosures.tsx';
 import { MapScreensNotice } from './MapScreensNotice.tsx';
 import { MapDetailsDialog } from './MapDetailsDialog.tsx';
 import { PlaceListCard } from './PlaceListCard.tsx';
-import { PublishMapDialog, type PublishTarget } from './PublishMapDialog.tsx';
+import {
+  PublishMapDialog,
+  type PublishMapDialogProps,
+  type PublishTarget,
+} from './PublishMapDialog.tsx';
 import { RevokeLinkDialog } from './RevokeLinkDialog.tsx';
 import { useCheckedVersion } from './useCheckedVersion.ts';
 import { VersionWhen } from './VersionWhen.tsx';
@@ -91,6 +95,20 @@ interface MapView {
   readonly map: WayfindingMapDto;
   readonly versions: readonly WayfindingVersionDto[];
   readonly links: readonly WayfindingLinkDto[];
+}
+
+/** The version visitors see, or saw last while the map is withdrawn, and when it was published. */
+function lastSeenOf(
+  versions: readonly WayfindingVersionDto[],
+  published: WayfindingVersionDto | null,
+): PublishMapDialogProps['lastSeen'] {
+  return (published === null ? versions : [published]).reduce<PublishMapDialogProps['lastSeen']>(
+    (last, { id: versionId, publishedAt }) =>
+      publishedAt === null || (last !== null && last.publishedAt >= publishedAt)
+        ? last
+        : { versionId, publishedAt },
+    null,
+  );
 }
 
 /** What a reload after a publish or withdrawal refused as stale (409) found had changed, said once. */
@@ -720,6 +738,7 @@ export function WayfindingMapPage() {
       <PublishMapDialog
         map={map}
         nowPublishedAt={published?.publishedAt ?? null}
+        lastSeen={lastSeenOf(versions, published)}
         nowImportedAt={published?.importedAt ?? null}
         target={publishing}
         links={links}

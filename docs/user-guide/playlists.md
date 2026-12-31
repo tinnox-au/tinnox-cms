@@ -53,7 +53,7 @@ Keep the new order and times for the next push.
 Choose which screens will use this playlist directly. This replaces any playlist, layout or schedule assigned to those screens. If you want to keep a layout or schedule, [push the changes](#push-saved-changes) without assigning the playlist again.
 
 1. In the saved playlist, find **Push** and select **Assign to screens**.
-2. Read each screen’s name and current assignment. Tick only the screens you want to change.
+2. Read each screen’s name and current assignment. Tick only the screens you want to change. To tick a group at once, select its tag, then **All 5 screens found** (your number may differ). Screens you ticked earlier stay ticked and are listed under **Outside this search**.
 3. Check the number on the button. Select **Assign to 1 screen** for one screen or **Assign to 2 screens** for two.
 4. Check the names listed under **Push**. Follow the steps below to send the playlist.
 
@@ -62,7 +62,7 @@ Choose which screens will use this playlist directly. This replaces any playlist
 Send the saved version to the players you choose.
 
 1. For a playlist assigned directly, select **Push now** in the playlist. If a [layout](layouts.md#put-the-layout-on-screens) uses it, select **Push now** in the layout. If a [schedule](schedules.md) uses it, select **Push to screens** on **Dashboard**.
-2. Under **Changes waiting**, check every tick. Other screens may already be ticked. Untick any you want to leave alone.
+2. Under **Changes waiting**, check every tick. Other screens may already be ticked. Untick any you want to leave alone. In a long list, use **Search screens** to find the ones you want, then untick the screens under **Outside this search**. If there are several, **Select all** there unticks them together.
 3. Check the selected count. Select **Push to 1 screen** for one screen. For two, the button says **Push to 2 screens**.
 4. Read the result and select **Done**. In **Screens**, [check the latest report](screens.md#check-what-the-player-reported).
 

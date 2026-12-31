@@ -13,7 +13,7 @@ function run(): unknown {
     case 'import':
       return checkImportText(job.text);
     case 'publish':
-      return derivePublicText(job.text, job.published);
+      return derivePublicText(job.text, job.against);
     case 'closure':
       return checkClosureText(job.text, job.check);
   }

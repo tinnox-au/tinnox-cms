@@ -25,7 +25,7 @@ import {
 // the lowest car is the one a closure hurts least, since it alone may still go under a bar.
 
 /** The places visitors come in by. */
-const ENTRANCE_KINDS: readonly WayfindingPlaceKindV2[] = ['entrance', 'gate'];
+export const WAYFINDING_ENTRANCE_KINDS: readonly WayfindingPlaceKindV2[] = ['entrance', 'gate'];
 
 /** The lowest vehicle asked about: the phone page takes none under 1.5 m. */
 const LOWEST_VEHICLE_M = 1.5;
@@ -100,7 +100,7 @@ export function wayfindingClosureEffect(
 ): WayfindingClosureEffect | null {
   const chosen = new Set(otherStarts.map((ref) => graph.placeIndex(ref)));
   const isEntrance = (index: number) =>
-    ENTRANCE_KINDS.some((kind) => kind === graph.places[index]?.kind);
+    WAYFINDING_ENTRANCE_KINDS.some((kind) => kind === graph.places[index]?.kind);
   const starts = graph.places.flatMap((place, index) =>
     place.audience === 'public' && (isEntrance(index) || chosen.has(index))
       ? [{ ref: place.ref, index }]
@@ -202,4 +202,41 @@ function addLoss(
  */
 export function closureNeedsConfirmation(effect: WayfindingClosureEffect | null): boolean {
   return effect === null || effect.losses.some((loss) => loss.from.length + loss.outBy.length > 0);
+}
+
+/** A closure in force or to come, its times in milliseconds. */
+export interface WayfindingTimedClosure {
+  readonly startsAt: number;
+  readonly endsAt: number;
+  readonly pathRefs: readonly string[];
+  readonly connectorRefs: readonly string[];
+}
+
+/**
+ * The time from `now` to the last end, cut at each start and end: every period in which something
+ * is closed, with what is closed in it together. Two closures that never overlap share none.
+ */
+export function wayfindingClosedPeriods(
+  closures: readonly WayfindingTimedClosure[],
+  now: number,
+): { readonly from: number; readonly until: number; readonly closed: WayfindingClosuresV2 }[] {
+  const open = closures.filter(({ endsAt }) => endsAt > now);
+  const cuts = [
+    ...new Set(open.flatMap(({ startsAt, endsAt }) => [Math.max(startsAt, now), endsAt])),
+  ].sort((a, b) => a - b);
+  return cuts.flatMap((from, n) => {
+    const until = cuts[n + 1];
+    const during = open.filter(({ startsAt, endsAt }) => startsAt <= from && endsAt > from);
+    if (until === undefined || during.length === 0) return [];
+    return [
+      {
+        from,
+        until,
+        closed: {
+          paths: during.flatMap(({ pathRefs }) => pathRefs),
+          connectors: during.flatMap(({ connectorRefs }) => connectorRefs),
+        },
+      },
+    ];
+  });
 }

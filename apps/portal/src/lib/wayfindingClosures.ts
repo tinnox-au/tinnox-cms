@@ -616,7 +616,12 @@ export interface LevelPicture {
   readonly floor: readonly string[];
   readonly rooms: readonly string[];
   /** Every path; `key` null for one that cannot be closed. */
-  readonly paths: readonly { readonly key: string | null; readonly d: string }[];
+  readonly paths: readonly {
+    readonly key: string | null;
+    readonly d: string;
+    /** Half way along: where a number of the line is written. */
+    readonly middle: { readonly x: number; readonly y: number };
+  }[];
   readonly connectors: readonly { readonly key: string; readonly x: number; readonly y: number }[];
   readonly places: readonly { readonly name: string; readonly x: number; readonly y: number }[];
 }
@@ -624,7 +629,7 @@ export interface LevelPicture {
 const BOX = { width: 600, height: 400, margin: 16 } as const;
 
 /** The public part of one level as a picture to choose on. */
-export function levelPicture({ map }: ClosureMap, level: string): LevelPicture {
+export function levelPicture({ map }: Pick<ClosureMap, 'map'>, level: string): LevelPicture {
   const on = <T extends { readonly properties: { readonly level: string } }>(
     features: readonly T[],
   ) => features.filter((feature) => feature.properties.level === level);
@@ -658,6 +663,12 @@ export function levelPicture({ map }: ClosureMap, level: string): LevelPicture {
   const y = (lat: number) => round(BOX.margin + (north - lat) * scale);
   const line = (at: readonly Point[]) =>
     `M${at.map(([lon, lat]) => `${String(x(lon))} ${String(y(lat))}`).join('L')}`;
+  /** Half way along the middle piece of a line. */
+  const middle = (at: readonly Point[]) => {
+    const n = Math.floor(at.length / 2);
+    const [a, b] = [at[n - 1] ?? [0, 0], at[n] ?? [0, 0]];
+    return { x: round((x(a[0]) + x(b[0])) / 2), y: round((y(a[1]) + y(b[1])) / 2) };
+  };
   const shape = (rings: readonly (readonly Point[])[]) =>
     rings.map((ring) => `${line(ring)}Z`).join('');
   return {
@@ -668,6 +679,7 @@ export function levelPicture({ map }: ClosureMap, level: string): LevelPicture {
     paths: paths.map(({ geometry, properties }) => ({
       key: properties.ref === null ? null : itemKey('path', properties.ref),
       d: line(geometry.coordinates),
+      middle: middle(geometry.coordinates),
     })),
     connectors: connectors.map(({ key, at }) => ({ key, x: x(at[0]), y: y(at[1]) })),
     places: places.map(({ geometry, properties }) => ({

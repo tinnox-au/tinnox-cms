@@ -58,6 +58,7 @@ const dialogOf = (map: WayfindingMapDto = MAP) => (
         links={[]}
         zone="Australia/Sydney"
         nowPublishedAt={null}
+        lastSeen={{ versionId: NOW, publishedAt: '2026-12-18T02:00:00.000Z' }}
         onClose={vi.fn()}
         onPublished={vi.fn()}
         onStale={vi.fn()}
@@ -331,10 +332,13 @@ describe('closures a publish would open again', () => {
     await walked(screen).click();
     await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
     await accept(screen, 1).click();
+    // Drawn anew, it is newly free of steps as well.
+    await screen.getByTestId('wayfinding-publish-name-path:west').click();
     await submit(screen).click();
     await expect.poll(() => api.publishWayfindingMap.mock.calls.length).toBe(1);
     expect(api.publishWayfindingMap.mock.calls[0]?.[1]).toMatchObject({
       reopensClosures: [WID(401)],
+      confirms: { walks: ['west'] },
     });
   });
 

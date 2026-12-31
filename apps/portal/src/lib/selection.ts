@@ -92,3 +92,27 @@ export function selectedRows<T>(
 ): T[] {
   return rows.filter((row) => selected.has(rowId(row)));
 }
+
+/**
+ * The rows a search or a filter hides that count all the same: the ticked ones, and those of
+ * `kept`, the ticks at the last change of the search, so that a row unticked here stays in its
+ * place, with the focus, until the search changes.
+ */
+export function hiddenTicked<T>(
+  rows: readonly T[],
+  shown: readonly T[],
+  selected: ReadonlySet<string>,
+  kept: ReadonlySet<string>,
+  rowId: (row: T) => string,
+): T[] {
+  const visible = new Set(shown.map(rowId));
+  return rows.filter((row) => {
+    const id = rowId(row);
+    return !visible.has(id) && (selected.has(id) || kept.has(id));
+  });
+}
+
+/** Said after the number of ticked screens: ", 2 outside this search", or nothing. */
+export function outsideSearch(count: number): string {
+  return count === 0 ? '' : `, ${String(count)} outside this search`;
+}

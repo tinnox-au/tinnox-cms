@@ -20,6 +20,7 @@
  * one (its end set to its start, how staff undo a licence: spec 4.2); a locked one's licences have
  * all ended. The organisations that hold content are arranged while licensed, then moved.
  */
+import { wayfindingConfirms } from '../support/wayfinding-confirms.ts';
 import { randomUUID } from 'node:crypto';
 import { withOrg } from '@tinnox/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -596,6 +597,7 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
       versionId: wayfindingVersionId,
       replacesVersionId: null,
       confirmation: 'public_and_safe_1',
+      confirms: wayfindingConfirms(wayfindingTestMap()),
     },
   });
   if (published.status !== 200) throw new Error(`arranging failed: ${published.status}`);

@@ -2,6 +2,7 @@ import {
   isWayfindingEmergencyKind,
   wayfindingRefKey,
   type WayfindingCategoryV2,
+  type WayfindingPathsNotice,
   type WayfindingPlaceKindV2,
   type WayfindingScreenView,
 } from '@tinnox/contracts';
@@ -213,6 +214,17 @@ export function codePicture(content: string): { picture: SVGSVGElement; modules:
   );
   return { picture, modules: size };
 }
+
+/** What the screen knows of closed paths, after a sentence of its own that there is no route. */
+export const PATHS_KNOWN: Readonly<Record<WayfindingPathsNotice, string>> = {
+  some_closed: 'Some paths are closed for now.',
+  may_not_know: 'This screen may not know which paths are closed. Follow the signs.',
+};
+/** The same on its own. Neither says that a route is safe. */
+export const PATHS_LINE: Readonly<Record<WayfindingPathsNotice, string>> = {
+  some_closed: `${PATHS_KNOWN.some_closed} Follow the signs.`,
+  may_not_know: PATHS_KNOWN.may_not_know,
+};
 
 /** The place `ref` of the map when it is an emergency one. */
 export const emergencyPlace = (map: WayfindingScreenView, ref: string) =>
