@@ -1340,9 +1340,9 @@ The texts below that say who acts ("An editor adds screens.") show in an active 
 | Playlists "New playlist" and empty state | `features/playlists/PlaylistsPage.tsx:309-321` (used `:412`, `:437`) | content.write | Hidden; empty text "An editor creates playlists." |
 | Playlist row menu | `features/playlists/list/PlaylistRowMenu.tsx:15-66` | Push this playlist (CMS-268; without push.publish "Assign to screens") `:37-44` screen.assign; Duplicate `:45-53` content.write; Delete `:55-63` content.delete | Items hidden |
 | Playlists selection and bulk Delete | `PlaylistsPage.tsx:522-527`, `:562-563`, `:578-597` | content.delete | Hidden; selection off |
-| Assignment result "Push now" / "Open Push to screens" | `features/shared/AssignToScreens.tsx` (playlists and, since CMS-255, layouts) | push.publish | Hidden |
+| Assignment result "Push now" / "Open Push to screens" | `features/shared/AssignToScreens.tsx` (playlists, layouts since CMS-255 and schedules since CMS-268) | push.publish | Hidden |
 | Schedules "Create schedule" and empty state | `features/schedules/SchedulesPage.tsx:179-191` (used `:237`, `:267`) | content.write | Hidden; empty text "An editor creates schedules." |
-| Schedules row menu Delete | `SchedulesPage.tsx:167-175` | content.delete | Hidden |
+| Schedules row menu | `SchedulesPage.tsx`, `rowActions` | Push this schedule (CMS-268; without push.publish "Assign to screens") screen.assign; Duplicate content.write (CMS-248); Delete content.delete | Items hidden |
 | Layouts "Create layout" and empty state | `features/layouts/LayoutsPage.tsx:174-186` (used `:228`, `:258`) | content.write | Hidden; empty text "An editor creates layouts." |
 | Layouts row menu | `LayoutsPage.tsx`, `rowMenu` | Push this layout (CMS-255, CMS-268; without push.publish "Assign to screens") screen.assign; Duplicate content.write (CMS-188); Delete content.delete | Items hidden; Edit only → no menu |
 | Screens "Add screen" | `features/displays/list/ScreensList.tsx:620-631` | screen.setup | Hidden |

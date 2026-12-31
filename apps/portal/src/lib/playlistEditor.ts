@@ -30,7 +30,7 @@ import {
 import {
   CONTENT_KIND_LABEL,
   planRowContent,
-  type AssignableKind,
+  type ContentKind,
   type ContentRef,
 } from './assignedContent.ts';
 import { SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
@@ -768,7 +768,7 @@ function sameId(a: string, b: string): boolean {
 }
 
 /**
- * The screens that have this playlist or layout assigned directly, in the order of the push
+ * The screens that have this content assigned directly, in the order of the push
  * plan. The row of a screen with a schedule or a layout carries the default or main zone
  * playlist as its playlist; such a screen is not one of that playlist's, so it is left out.
  */
@@ -815,8 +815,11 @@ export function pushSummary(rows: readonly PushPlanRow[]): string {
   return parts.join(' ');
 }
 
-/** How the screens that "Push this playlist" leaves out get the content, and how they are pushed. */
-const PUSHED_ELSEWHERE: Record<AssignableKind, string> = {
+/**
+ * How the screens that "Push this playlist" leaves out get the content, and how they are pushed.
+ * Nothing but a screen plays a schedule.
+ */
+const PUSHED_ELSEWHERE: Partial<Record<ContentKind, string>> = {
   playlist: 'Screens that play it through a schedule or a layout are pushed with Push to screens.',
   layout: 'Screens that show it through a schedule are pushed with Push to screens.',
 };
@@ -826,7 +829,7 @@ export const PUSH_STATE_NOT_READ =
   'The push state of its screens could not be read. This page tries again by itself.';
 
 /** Why "Push this playlist" is held while the draft has unsaved changes. */
-export function pushHoldReason(kind: AssignableKind): string {
+export function pushHoldReason(kind: ContentKind): string {
   return `Save the draft first. Only the saved ${kind} can be pushed.`;
 }
 
@@ -837,17 +840,18 @@ export function pushHoldReason(kind: AssignableKind): string {
  * it failed, and without rows it may then be older than an assignment.
  */
 export function pushNote(
-  kind: AssignableKind,
+  kind: ContentKind,
   rows: readonly PushPlanRow[] | null,
   failed = false,
 ): string | null {
   if (failed) return PUSH_STATE_NOT_READ;
-  if (rows === null || rows.length > 0) return null;
-  return `No screen has this ${kind} assigned directly. ${PUSHED_ELSEWHERE[kind]}`;
+  const elsewhere = PUSHED_ELSEWHERE[kind];
+  if (rows === null || rows.length > 0 || elsewhere === undefined) return null;
+  return `No screen has this ${kind} assigned directly. ${elsewhere}`;
 }
 
 /** The toast after assigning: "Playlist assigned to Foyer wall", "Layout assigned to 3 screens". */
-export function assignedMessage(kind: AssignableKind, screenNames: readonly string[]): string {
+export function assignedMessage(kind: ContentKind, screenNames: readonly string[]): string {
   const [only] = screenNames;
   const where =
     screenNames.length === 1 && only !== undefined

@@ -1,7 +1,7 @@
 import type { DisplayDto } from '@tinnox/contracts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { assignmentPatch, type AssignableKind } from '../../lib/assignedContent.ts';
+import { assignmentPatch, type ContentKind } from '../../lib/assignedContent.ts';
 import {
   bulkFailureTitle,
   runInSequence,
@@ -41,7 +41,7 @@ const closed = (): AssignDraft => CLOSED;
 const nothingUnsaved = () => false;
 
 /**
- * "Push this playlist" of the playlist editor and of the layout editor, which call this above
+ * "Push this playlist" of the playlist, the schedule and the layout editor, which call this above
  * their `EditorPage` and give the result to `drafts` (adoption plan step 41): the button sits
  * inside the page, so it cannot keep a save of its own. A run is one save, a PATCH per chosen
  * screen one after another; a screen that failed is part of the answer, not a rejection. Once
@@ -51,7 +51,7 @@ const nothingUnsaved = () => false;
  * screens counted, or may have assigned one.
  */
 export function useAssignToScreens(
-  kind: AssignableKind,
+  kind: ContentKind,
   id: string,
   onAssigned?: (assigned: number) => void,
 ): AssignForm {

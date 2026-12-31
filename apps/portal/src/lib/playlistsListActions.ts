@@ -12,10 +12,10 @@ import {
   assignedContent,
   CONTENT_KIND_LABEL,
   CONTENT_REPLACED_NOTE,
-  LAYOUT_PLAYER_NOTE,
+  PLAYER_NOTE,
   planRowContent,
   sameContent,
-  type AssignableKind,
+  type ContentKind,
   type ContentRef,
 } from './assignedContent.ts';
 import { rowsWithContent } from './playlistEditor.ts';
@@ -211,17 +211,17 @@ export function assignConfirmLabel(chosenCount: number): string {
 
 type Assigned = Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>;
 
-/** What every such picker adds: the content of another kind it replaces, and a layout's players. */
-function withReplaced(first: string, kind: AssignableKind, chosen: readonly Assigned[]): string {
+/** What every such picker adds: the content of another kind it replaces, and the players it needs. */
+function withReplaced(first: string, kind: ContentKind, chosen: readonly Assigned[]): string {
   return [
     first,
     ...(anyHasOtherContent(chosen, kind) ? [CONTENT_REPLACED_NOTE[kind]] : []),
-    ...(kind === 'layout' ? [LAYOUT_PLAYER_NOTE] : []),
+    ...(kind === 'playlist' ? [] : [PLAYER_NOTE[kind]]),
   ].join(' ');
 }
 
 /** After the name in the screen picker: what assigning it does to the screens chosen now. */
-export function assignNote(kind: AssignableKind, chosen: readonly Assigned[]): string {
+export function assignNote(kind: ContentKind, chosen: readonly Assigned[]): string {
   return withReplaced(
     `replaces the ${kind} that each chosen screen has now. Nothing changes on a screen until you push.`,
     kind,
@@ -232,13 +232,13 @@ export function assignNote(kind: AssignableKind, chosen: readonly Assigned[]): s
 // ---------------------------------------------------------------------------
 // "Push this playlist" (CMS-268): choosing the screens assigns and pushes in one press
 
-/** The one button, and the row menu's item, that put a playlist or a layout on screens. */
-export function pushThisLabel(kind: AssignableKind, pushes: boolean): string {
+/** The one button, and the row menu's item, that put a playlist, a schedule or a layout on screens. */
+export function pushThisLabel(kind: ContentKind, pushes: boolean): string {
   return pushes ? `Push this ${kind}` : 'Assign to screens';
 }
 
 /** Under that picker's title: what the press does to the screens ticked now. */
-export function pushThisNote(kind: AssignableKind, chosen: readonly Assigned[]): string {
+export function pushThisNote(kind: ContentKind, chosen: readonly Assigned[]): string {
   return withReplaced(
     `Each screen you tick gets this ${kind} in place of what it has now. A screen changes when its player has downloaded and verified it.`,
     kind,
@@ -252,7 +252,7 @@ export function pushThisNote(kind: AssignableKind, chosen: readonly Assigned[]):
  * would do nothing, so the screen cannot be ticked.
  */
 export function alreadyHasNote(
-  kind: AssignableKind,
+  kind: ContentKind,
   row: PushPlanRow | undefined,
 ): { readonly note: string; readonly held: boolean } {
   const has = `Has this ${kind}`;
@@ -311,7 +311,7 @@ export function startTicked(
 /** Why a screen cannot be chosen in that picker: it has the content already. Else null. */
 export function alreadyAssigned(
   display: Assigned,
-  content: { readonly kind: AssignableKind; readonly id: string },
+  content: { readonly kind: ContentKind; readonly id: string },
 ): string | null {
   const now = assignedContent(display);
   return now?.kind === content.kind && now.id === content.id
@@ -319,9 +319,9 @@ export function alreadyAssigned(
     : null;
 }
 
-/** The title of the result of assigning a playlist or a layout to screens. */
+/** The title of the result of assigning content to screens. */
 export function assignResultTitle(
-  kind: AssignableKind,
+  kind: ContentKind,
   doneCount: number,
   failedCount: number,
   /** The answer for one of the failed was lost: it may have it (SCR-11). */
@@ -359,7 +359,7 @@ export interface AssignPushView {
 }
 
 /**
- * Reads the push plan for the screens a playlist or a layout was just assigned to. A row counts
+ * Reads the push plan for the screens that content was just assigned to. A row counts
  * only when it already names that content, assigned directly: a plan read before the assignment
  * would otherwise be taken for the state after it. The row of a screen with a schedule or a
  * layout carries the default or the main zone's playlist, so a stale row of a schedule or a
