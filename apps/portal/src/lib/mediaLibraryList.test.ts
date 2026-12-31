@@ -16,7 +16,6 @@ import {
   matchesKind,
   matchesStatus,
   mediaFailureText,
-  modifiedLabel,
 } from './mediaLibraryList.ts';
 import { LIBRARY_ROOT_FILTER, parseLibraryQuery } from './mediaLibraryQuery.ts';
 
@@ -127,13 +126,6 @@ describe('media library wording', () => {
         true,
       )?.message,
     ).toBe('The video codec is not supported.');
-  });
-
-  it('dates the Modified column, with the year only when it differs', () => {
-    const now = new Date('2026-11-16T05:00:00.000Z');
-    expect(modifiedLabel('2026-11-14T03:00:00.000Z', now)).not.toMatch(/2026/);
-    expect(modifiedLabel('2025-01-02T03:00:00.000Z', now)).toMatch(/2025/);
-    expect(modifiedLabel('not a date', now)).toBe('not a date');
   });
 });
 

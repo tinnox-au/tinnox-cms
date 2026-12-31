@@ -147,7 +147,7 @@ function formatter(options: Intl.DateTimeFormatOptions, timeZone: string | undef
 }
 
 /**
- * When a playlist was last changed, short enough for a table cell: "15 Nov, 8:22 pm" within
+ * When a playlist or a file was last changed, short enough for a table cell: "15 Nov, 8:22 pm" within
  * the current year, "15 Nov 2025" before it. The full time, with seconds and the time zone,
  * belongs in the cell's title (`formatTimestamp`). `timeZone` is for tests; the viewer's own
  * zone is used without it.
