@@ -148,13 +148,11 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
   const doneIds = new Set(done.map(({ item: display }) => display.id));
   const having = (outcome?.chosen ?? []).filter(({ id }) => !failedIds.has(id));
   const pushIds = idsOf(having);
-  // Both are listed, so both are counted; not beside "No screen was changed".
-  const assigned = done.length === 0 ? 0 : having.length;
   const pushView = assignPushView(pushIds, push.plan, { kind, id: shown?.id ?? '' });
   const canPush = canPushAfterAssign(pushIds.length, pushView);
   // The plan shows the assignment: one it does not show with it is not still being checked.
   const caughtUp = done.some(({ item: display }) => pushView.stateById.has(display.id));
-  const note = assignResultNote(shown?.name ?? '', assigned);
+  const note = assignResultNote(shown?.name ?? '', done.length, having.length - done.length);
   const nothingWaiting = pushIds.length > 0 && !canPush;
   // The push was asked for, and every screen has it, but the role or the licence was lost.
   const refusedPush = outcome?.push === true && failed.length === 0 && !mayPush;
@@ -190,7 +188,7 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
       <Dialog
         open={open && outcome !== null}
         onClose={onClose}
-        title={assignResultTitle(kind, assigned, failed.length, unsure)}
+        title={assignResultTitle(kind, done.length, failed.length, unsure)}
         size="md"
         drafts={[form]}
         footer={
