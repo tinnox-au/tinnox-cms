@@ -86,6 +86,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  vi.useRealTimers();
   await page.viewport(FRAME.width, FRAME.height);
   vi.resetAllMocks();
   window.history.replaceState(null, '', before);
@@ -224,13 +225,19 @@ describe('the media library on a phone and a tablet', () => {
     expect(getComputedStyle(folderRail()).display).toBe('contents');
   });
 
-  it('on a tablet in portrait lets Tags go alone and keeps Kind and Modified', async () => {
+  // The files are of November 2026: a date of another year has the year in it.
+  it.each([
+    ['this year', '2026-11-16T03:00:00.000Z', /^14 Nov, /],
+    ['last year', '2027-02-16T03:00:00.000Z', /^14 Nov 2026$/],
+  ])('on a tablet in portrait lets Tags go alone, with files of %s', async (_, now, modified) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(now) });
     await setPageWidth(768, 1024);
     const screen = await open('/media');
     await expect.element(screen.getByText('Breakfast menu')).toBeInTheDocument();
     await expect
       .poll(shownColumns, { message: 'the columns at 768 px' })
       .toEqual(['Name', 'Kind', 'Modified', 'Status', 'Actions']);
+    expect(one('.tx-media-library .tx-table tbody time').textContent).toMatch(modified);
 
     await setPageWidth(1280);
     await expect

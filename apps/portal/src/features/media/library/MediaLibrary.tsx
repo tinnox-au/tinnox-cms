@@ -26,7 +26,6 @@ import {
   libraryNoun,
   librarySearchTexts,
   matchesKind,
-  modifiedLabel,
   type LibraryKind,
 } from '../../../lib/mediaLibraryList.ts';
 import {
@@ -50,6 +49,7 @@ import {
   mediaSizeLabel,
 } from '../../../lib/mediaName.ts';
 import type { RowDeleteMode } from '../../../lib/rowFocus.ts';
+import { modifiedLabel } from '../../../lib/playlistsList.ts';
 import { pruneSelection, selectedRows, setMany } from '../../../lib/selection.ts';
 import { useCan, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
