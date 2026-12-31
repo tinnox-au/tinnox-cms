@@ -1625,5 +1625,8 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 ### CMS-270
 from: CMS-168
 
+**Notes**
+- 31 Dec: PR 473 is open: the test of the no-internet line now waits until the map is at rest. The second test (most likely the markers one) did not fail in 40 runs under load, and it has no fixed wait, so it is unchanged.
+
 ### CMS-271
 from: CMS-168
