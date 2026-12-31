@@ -13,6 +13,7 @@ import {
   WAYFINDING_NOT_A_SHOP,
   WAYFINDING_SHOP_DOOR_M,
   wayfindingBoxCentre,
+  wayfindingDistanceToEdgeM,
   wayfindingShops,
   type WayfindingShops,
 } from './wayfinding-shops.ts';
@@ -24,7 +25,7 @@ type WayfindingMap = DeepReadonly<WayfindingMapV2>;
 type Area = DeepReadonly<WayfindingAreaV2>;
 type Place = DeepReadonly<WayfindingPlaceV2>;
 
-export interface WayfindingOutlineFacts {
+interface WayfindingOutlineFacts {
   /** What it has ground with, hidden rooms too. */
   readonly overlaps: readonly WayfindingOverlap[];
   /** The places that stand in it now and did not, and the other way round, hidden ones too. */
@@ -38,6 +39,8 @@ export interface WayfindingOutlineFacts {
   readonly hidesNoMore: readonly Place[];
   /** The place a tap in it opens, once visitors see it. */
   readonly opens: Place | null;
+  /** Of the places that visitors see none stands in it or, in no other room, at its door. */
+  readonly noPlace: boolean;
   /** The names that stand in it, each in the middle of its own room. */
   readonly names: readonly { readonly place: Place; readonly area: Area }[];
   /**
@@ -162,10 +165,10 @@ function tapsAndNames(
   old: Area | undefined,
   now: Area,
   overlaps: readonly WayfindingOverlap[],
-): Pick<WayfindingOutlineFacts, 'opens' | 'names' | 'taps'> {
+): Pick<WayfindingOutlineFacts, 'opens' | 'noPlace' | 'names' | 'taps'> {
   const { level, kind } = now.properties;
   // The phone page asks nothing of a corridor or a lobby.
-  if (WAYFINDING_NOT_A_SHOP.has(kind)) return { opens: null, names: [], taps: [] };
+  if (WAYFINDING_NOT_A_SHOP.has(kind)) return { opens: null, noPlace: false, names: [], taps: [] };
   const boxes = new Map<Area, Bounds>();
   const boxOf = (area: Area): Bounds => {
     const box = boxes.get(area) ?? boundsOf(area.geometry.coordinates[0] ?? []);
@@ -207,8 +210,17 @@ function tapsAndNames(
     new Map([...placeOf].map(([{ properties }, place]) => [properties.ref, places.get(place)]));
   const [did, does] = [byRef(was), byRef(is)];
   const shares = new Set(overlaps.map(({ area }) => area));
+  const holds = ({ geometry }: Area, { geometry: { coordinates } }: Place) =>
+    inPolygon(coordinates, geometry.coordinates);
   return {
     opens: does.get(now.properties.ref) ?? null,
+    noPlace: ![...is.areaOf].some(
+      ([place, area]) =>
+        holds(now, place) ||
+        ((area === null || !holds(area, place)) &&
+          wayfindingDistanceToEdgeM(place.geometry.coordinates, now.geometry.coordinates) <=
+            WAYFINDING_SHOP_DOOR_M),
+    ),
     names: [...is.areaOf].flatMap(([place, area]) => {
       const middle = area === null ? null : wayfindingBoxCentre(area.geometry.coordinates);
       return area !== null &&

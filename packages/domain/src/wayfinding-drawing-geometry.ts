@@ -113,6 +113,12 @@ function innerPoint(shape: DrawnShape): Xy | null {
   return null;
 }
 
+/** Whether a point well inside `one` is outside `other`. */
+function isApart(one: DrawnShape, other: DrawnShape): boolean {
+  const point = innerPoint(one);
+  return point !== null && !holdsPoint(other, point);
+}
+
 /** What two outlines have together and apart, each more than the rounding deep. */
 export interface WayfindingParts {
   /** Ground that is in both. */
@@ -140,12 +146,11 @@ export function partsOf(one: DrawnShape, other: DrawnShape): WayfindingParts {
     shared = point !== null && holdsPoint(other, point);
     alone ||= !shared;
   }
-  return {
-    shared,
-    alone,
-    rest: theirs.outside.size > 0 || mine.inside.size > 0 || !shared,
-    walls: [...mine.outside],
-  };
+  let rest = theirs.outside.size > 0 || mine.inside.size > 0 || !shared;
+  // All its walls may be near those of a hole of the other: then it lies over the hole.
+  alone ||= isApart(one, other);
+  rest ||= isApart(other, one);
+  return { shared, alone, rest, walls: [...mine.outside] };
 }
 
 /** A rectangle with walls to the north, east, south and west, in degrees. */

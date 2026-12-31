@@ -4675,6 +4675,41 @@ describe('drawing a room', () => {
     await expect.poll(old).toBe(first);
   });
 
+  it('takes the second click of a double click on a button for no corner', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await inspect(screen, /Finch/);
+    await screen.getByTestId('area-draw').click();
+    await expect.element(panel(screen)).toBeVisible();
+    const drawn = outlineOfTrial(screen);
+    // The browser counts the clicks at one spot, also when another element is there by the second.
+    const second = (detail: number) => {
+      const [clientX, clientY] = onScreen(screen, 4, 3);
+      const picture = screen.getByTestId('places-picture').element();
+      picture.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX, clientY }));
+    };
+    second(2);
+    // Then an ordinary one: only that has moved the corner.
+    await expect.element(screen.getByTestId('area-back')).toHaveAttribute('aria-disabled', 'true');
+    expect(outlineOfTrial(screen)).toBe(drawn);
+    second(1);
+    await expect.poll(() => outlineOfTrial(screen)).not.toBe(drawn);
+  });
+
+  it('lets a phone type a minus, and says that a room is lost until it is applied', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await begin(screen);
+    for (const n of [0, 1] as const) {
+      for (const way of ['east', 'north'] as const) {
+        await expect.element(field(screen, n, way)).toHaveAttribute('inputmode', 'text');
+      }
+    }
+    expect(panel(screen).element().textContent).toContain(
+      'it is lost when you leave this page or open another version',
+    );
+  });
+
   it('T24: asks by name before a new room is shown, and again when it is drawn otherwise', async () => {
     serve([[DRAFT, floor()]]);
     const screen = await open();

@@ -445,6 +445,8 @@ export function PlacePicture({
     if (locked) return;
     const { x, y } = pointAt(event);
     if (drawing !== null) {
+      // The second click of a double click on the button that began it: the picture is under it now.
+      if (event.detail > 1) return;
       const { state, onChange } = drawing;
       const at = { eastM: steps(x), northM: -steps(y) };
       if (byTouch.current) onChange({ ...state, spot: at, byFinger: true });

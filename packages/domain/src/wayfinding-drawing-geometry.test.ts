@@ -72,6 +72,16 @@ describe('two outlines on one level', () => {
     expect(how(shape(box(4, 4, 11, 11)), ring)).toBe('cuts');
   });
 
+  it.each<[string, readonly Metres[]]>([
+    ['1.5 cm larger than it on every side', box(34.985, 9.985, 38.015, 14.015)],
+    ['with one corner on its corner', box(35, 10, 38.015, 14.015)],
+  ])('knows that one over a hole is not in the outline round it: %s', (_, corners) => {
+    const level = shape(box(0, 0, 60, 40), box(35, 10, 38, 14));
+    // Every wall of it is near one of the hole, so no wall says so.
+    expect(partsOf(shape(corners), level)).toMatchObject({ alone: true, rest: true, walls: [] });
+    expect(partsOf(level, shape(corners))).toMatchObject({ alone: true, rest: true });
+  });
+
   it('names the walls that leave the other, by their number', () => {
     expect(partsOf(shape(box(5, 5, 18, 20)), store).walls).toEqual([0, 1, 2, 3]);
     expect(partsOf(shape(box(-3, 2, 5, 5)), store).walls).toEqual([0, 2, 3]);

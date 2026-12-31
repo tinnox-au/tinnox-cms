@@ -194,6 +194,7 @@ describe('a new room', () => {
     const result = checkWayfindingMapV2(full);
     if (!result.ok) throw new Error(JSON.stringify(result.faults));
     const second = add('area-2', rect(24, 8, 30, 16));
+    // The last one that it can hold.
     expect(codes([plum], result.checked)).toEqual([]);
     expect(refusals([plum, second], result.checked)).toEqual([
       [

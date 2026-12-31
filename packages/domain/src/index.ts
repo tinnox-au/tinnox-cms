@@ -35,19 +35,14 @@ export { inPolygon } from './wayfinding-metres.ts';
 export {
   rectangleOf as wayfindingRectangleOf,
   rectangleRing as wayfindingRectangleRing,
-  type WayfindingRectangle,
 } from './wayfinding-drawing-geometry.ts';
 export * from './wayfinding-place-edits.ts';
 export {
   newWayfindingArea,
-  WAYFINDING_ROOM_SIDE_M,
   wayfindingAreaKey,
   wayfindingOutlineFixed,
-  wayfindingOverlaps,
   wayfindingRoomFixed,
   wayfindingSameOutline,
-  type WayfindingOverlap,
-  type WayfindingRoomChange,
 } from './wayfinding-drawing-edits.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 export * from './delimited-text.ts';

@@ -3250,6 +3250,56 @@ describe('a room that the draft changes itself', () => {
       ]);
     });
 
+    it('gives no reason by the outline that a room had', () => {
+      const till = (east: number) =>
+        yard({ name: 'Store', audience: 'public' }, 'public', ({ places }) => {
+          const one = structuredClone(places.features[0]!);
+          Object.assign(one.properties, { ref: 'till', name: 'Till' });
+          Object.assign(one, {
+            geometry: { type: 'Point', coordinates: [135 + east / 96_300, -30.00001] },
+          });
+          places.features.push(one);
+        });
+      const said = (on: OpenedVersion, edits: Draft) =>
+        effects(on, edits).flatMap(([, message]) => (/The room/.test(message!) ? [message] : []));
+      const without = withOutline(till(24).check.checked, [], 'room', outline([28.3, -5, 36, 2]));
+      expect(said(till(24), [see('hidden')])).toEqual([
+        expect.stringContaining('stays on the visitors’ map: “Till” is in it. '),
+      ]);
+      expect(said(till(24), [...without, see('hidden')])).toEqual([
+        expect.stringContaining(
+          'stays on the visitors’ map: “Till” was in it before you changed its outline. ',
+        ),
+      ]);
+      expect(said(till(28.7), [...without, see('hidden')])).toEqual([
+        expect.stringContaining('“Till” is in it. '),
+      ]);
+    });
+
+    it('T24: a shown place in a room that is not saved yet stays when the room is refused', () => {
+      const map = inventedMap() as unknown as Loose;
+      (map as unknown as { paths: Loose['places'] }).paths.features[1]!.properties['audience'] =
+        'public';
+      const on = openVersion(wayfindingVersion(1), 1, map);
+      const round = drawn([50, -5, 62, 3], 'area-plant');
+      const show = see('public', 'plant');
+      const mine = of(on, [round, show], { name: 'Boiler', audience: 'public' }, round.ref);
+      expect(withoutRooms({ opened: on, edits: mine }, new Map()).map(({ edit }) => edit)).toEqual([
+        'area_add',
+        'audience',
+        'area_name',
+      ]);
+    });
+
+    it('says once of a room that is shown and drawn otherwise that visitors will see it', () => {
+      const none = yard({ name: 'Store', audience: 'hidden' }, 'public');
+      const both = [
+        ...withOutline(none.check.checked, [], 'room', wide),
+        ...withRoomTo(none, [], { audience: 'public' }),
+      ];
+      expect(effects(none, both).filter(([, message]) => /Store/.test(message!))).toHaveLength(1);
+    });
+
     it('T24: follows its place as ever while only its outline is drawn', () => {
       const both = [...resized, rename('kiosk', 'Kite')];
       expect(asked(shop, both)).toEqual([]);
@@ -3264,7 +3314,10 @@ describe('a room that the draft changes itself', () => {
       // By the outline it had, and hidden with it nothing is said of the new one.
       const away = withOutline(shop.check.checked, [], 'room', outline([31, -5, 36, 2]));
       expect(effects(shop, [...away, see('hidden')])).toEqual([
-        ['warning', 'The room “Collection” (Ground) is hidden with its place “Collection”.'],
+        [
+          'warning',
+          'The room “Collection” (Ground) is hidden with its place “Collection”. Showing the place again will not bring this room back.',
+        ],
       ]);
       expect(withoutRooms({ opened: closed, edits: [see('public'), ...away] }, new Map())).toEqual(
         away,
@@ -3359,12 +3412,13 @@ describe('a room that the draft changes itself', () => {
       expect(notes([], [round], round.ref)).toEqual([
         'Places that would then stand in it: “Front gate”.',
         'Once this is saved and visitors see the room, hiding one of these places would hide the room with it: “Front gate”.',
-        'Once visitors see it, a tap in it on a phone opens nothing: no place that visitors see is in it or at its door.',
+        'Once visitors see it, a tap in it on a phone opens nothing.',
       ]);
       const away = withOutline(shop.check.checked, [], 'room', outline([29, -5, 36, 2]));
       expect(notes([], away, 'room')).toEqual([
         'Places that would no longer stand in it: “Collection”. They stay where they are.',
-        'A tap in it on a phone opens nothing: no place that visitors see is in it or at its door.',
+        // It is at its door still, and a symbol of its own on the phone.
+        'A tap in it on a phone opens nothing.',
       ]);
       // The rest of the draft is no change of this outline: the room beside it has another name.
       const beside = of(shop, [], { name: 'Kite' }, 'room');
@@ -3372,6 +3426,43 @@ describe('a room that the draft changes itself', () => {
         'Once visitors see it, a tap in it on a phone opens nothing: no place that visitors see is in it or at its door.',
       ]);
       expect(notes([], [plum], 'nowhere')).toEqual([]);
+      // A store round a cafe: what changes in the cafe, and its name, are of the store's outline as well.
+      const cafe = yard({ name: 'Cafe', audience: 'public' }, 'public', ({ places }) => {
+        for (const one of places.features) one.properties['kind'] = 'shop';
+        const till = structuredClone(places.features[0]!);
+        Object.assign(till.properties, { ref: 'till', name: 'Till' });
+        Object.assign(till, {
+          geometry: { type: 'Point', coordinates: [135 + 21 / 96_300, -30.00001] },
+        });
+        places.features.push(till);
+      });
+      const store = drawn([20, -5, 36, 2], 'area-store');
+      const hidden = outlineNotes(cafe, [], [store], store.ref);
+      expect(hidden).toContain('Once visitors see it, a tap in it on a phone opens “Till”.');
+      expect(hidden).toContain(
+        'Once visitors see it, a tap in the room “Cafe” still opens “Collection”.',
+      );
+      expect(hidden).toContain('Once visitors see it, the name “Till” stands in the middle of it.');
+      expect(hidden).toContain(
+        'Once visitors see it, the name “Collection” stands in it as well: that is the middle of the room “Cafe”.',
+      );
+      // Of one that they see already it is so with the next publish.
+      const seen = after(cafe, of(cafe, [store], { audience: 'public' }, store.ref));
+      const wider = withOutline(seen.check.checked, [], store.ref, outline([19, -5, 36, 2]));
+      expect(outlineNotes(seen, [], wider, store.ref)).toEqual([
+        'It goes all round the room “Cafe”.',
+        'A tap in it on a phone opens “Till”.',
+        'A tap in the room “Cafe” still opens “Collection”.',
+        'The name “Till” stands in the middle of it.',
+        'The name “Collection” stands in it as well: that is the middle of the room “Cafe”.',
+      ]);
+      // A kiosk is where a visitor starts, never where one goes to.
+      const start = yard({ name: 'Store', audience: 'public' }, 'public', ({ places }) => {
+        places.features[1]!.properties['kind'] = 'kiosk';
+      });
+      expect(outlineNotes(start, [], resized, 'room')).toContain(
+        'A tap in it on a phone chooses “Collection” only as the start of a way.',
+      );
       // No visitor taps on a level that none sees.
       const map = structuredClone(shop.check.checked.map) as unknown as Loose;
       const { features } = (map as unknown as { levels: Loose['places'] }).levels;

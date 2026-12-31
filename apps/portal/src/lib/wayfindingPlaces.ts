@@ -850,25 +850,36 @@ export function outlineNotes(
   if (facts.hidesNoMore.length > 0)
     notes.push(`${later} no longer hide the room: ${quoted(facts.hidesNoMore)}.`);
   if (level?.properties.audience !== 'public') return notes;
-  const once = unseen ? 'Once visitors see it, a' : 'A';
+  const once = (says: string) =>
+    unseen ? `Once visitors see it, ${says.charAt(0).toLowerCase()}${says.slice(1)}` : says;
+  /** A kiosk is a start only: a visitor never goes to one. */
+  const opens = (place: typeof facts.opens) =>
+    place === null
+      ? 'opens nothing'
+      : place.properties.kind === 'kiosk'
+        ? `chooses ${quoted([place])} only as the start of a way`
+        : `opens ${quoted([place])}`;
   if (!WAYFINDING_NOT_A_SHOP.has(room.properties.kind)) {
-    notes.push(
-      `${once} tap in it on a phone ${facts.opens === null ? 'opens nothing: no place that visitors see is in it or at its door' : `opens ${quoted([facts.opens])}`}.`,
-    );
+    const why = facts.noPlace ? ': no place that visitors see is in it or at its door' : '';
+    notes.push(once(`A tap in it on a phone ${opens(facts.opens)}${why}.`));
   }
   for (const { area, before: was, after: is } of facts.taps) {
-    const opens = is === null ? 'opens nothing' : `opens ${quoted([is])}`;
     const did = was === is ? 'still ' : '';
     const old =
       was === is ? '' : was === null ? ', and opens nothing now' : `, not ${quoted([was])}`;
-    notes.push(`A tap in ${the(area)} ${did}${opens}${old}.`);
+    notes.push(once(`A tap in ${the(area)} ${did}${opens(is)}${old}.`));
   }
   const its = facts.names.filter(({ area }) => area === room).map(({ place }) => place);
-  if (its.length > 0) notes.push(`In the middle of it stands the name ${quoted(its)}.`);
+  if (its.length > 0) {
+    const [names, stand] = its.length === 1 ? ['name', 'stands'] : ['names', 'stand'];
+    notes.push(once(`The ${names} ${quoted(its)} ${stand} in the middle of it.`));
+  }
   for (const { place, area } of facts.names) {
     if (area !== room)
       notes.push(
-        `The name ${quoted([place])} stands in it as well: that is the middle of ${the(area)}.`,
+        once(
+          `The name ${quoted([place])} stands in it as well: that is the middle of ${the(area)}.`,
+        ),
       );
   }
   return notes;
@@ -1557,10 +1568,17 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
 
   // A room follows its place (T24): what the save does to each, and why not to the others, of
   // every place the draft changes, also one the version opened had hidden already.
+  const outlines = new Map(
+    result.changes.map(({ now: { properties, geometry } }) => [
+      wayfindingRefKey(properties.ref),
+      geometry.coordinates,
+    ]),
+  );
   for (const { key, message, does, roomRef } of roomsFollowing(
     base.checked.map,
     result.rooms,
     removed,
+    outlines,
   )) {
     effects.push({
       key: `room:${key}`,

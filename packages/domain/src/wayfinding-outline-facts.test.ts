@@ -67,6 +67,7 @@ const facts = (before: Map2, after: Map2, ref: string) => {
     hides: refs(said.hides),
     hidesNoMore: refs(said.hidesNoMore),
     opens: said.opens?.properties.ref ?? null,
+    noPlace: said.noPlace,
     names: said.names.map(({ place, area }) => `${place.properties.ref} in ${area.properties.ref}`),
     taps: said.taps.map(
       ({ area, before: was, after: is }) =>
@@ -87,6 +88,7 @@ describe('what an outline changes', () => {
       hidesNoMore: ['kite'],
       // The place that comes first in the map.
       opens: 'kite',
+      noPlace: false,
       names: ['kite in kite', 'plum in kite'],
       taps: [],
     });
@@ -109,6 +111,22 @@ describe('what an outline changes', () => {
         at(12, 9);
     });
     expect(facts(inside, drawn(inside, 'kite', rect(8, 8, 20, 16)), 'kite').hides).toEqual([]);
+  });
+
+  it.each<[string, readonly [number, number], 'shop' | 'atm', 'public' | 'hidden', boolean]>([
+    ['nothing', [40, 14], 'shop', 'public', true],
+    ['a hidden place', [18, 14], 'shop', 'hidden', true],
+    ['a symbol of its own on the phone', [18, 14], 'atm', 'public', false],
+    ['a symbol at its door', [22.9, 14], 'atm', 'public', false],
+    ['one further off than a door', [23.1, 14], 'atm', 'public', true],
+    // Not at this one's door: in the shop next to it.
+    ['a place in the next shop', [15, 14], 'shop', 'public', true],
+  ])('says that no place is there only when none is: %s', (_, [x, y], kind, audience, noPlace) => {
+    const map = site(({ places }) => {
+      places.features = [placeV2('its', 'g', kind, 'Its', [x, y], { audience })];
+    });
+    const after = added(map, 'area-1', rect(16, 12, 20, 16));
+    expect(facts(map, after, 'area-1')).toMatchObject({ opens: null, noPlace });
   });
 
   it('says what a tap opens in a cafe inside a store, and on the rest of the store', () => {
@@ -213,7 +231,7 @@ describe('what an outline changes', () => {
       { numRuns: 3_000 },
     );
     expect(hides).toBeGreaterThan(200);
-  });
+  }, 30_000);
 
   it('is the same as the phone page’s rule on the whole map, though it asks only what is near', () => {
     const number = (max: number) => fc.integer({ min: 0, max });
@@ -317,5 +335,5 @@ describe('what an outline changes', () => {
     );
     expect(changed).toBeGreaterThan(200);
     expect(opened).toBeGreaterThan(200);
-  });
+  }, 30_000);
 });

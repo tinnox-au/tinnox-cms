@@ -117,13 +117,11 @@ export function OutlinePanel({
   }, []);
 
   const next = useMemo(() => {
-    const outline = outlineOf(drawing, metres);
+    const outline = outlineOf({ corners }, metres);
     if (outline === null) return null;
     return isNew
       ? [...edits, newRoomEdit(ref, level, kind, outline)]
       : withOutline(checked, edits, ref, outline);
-    // Of the drawing only what makes the outline: a tap or another active corner is no new one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checked, edits, metres, ref, level, kind, isNew, corners]);
 
   const [judged, setJudged] = useState<Judged | null>(null);
@@ -199,6 +197,8 @@ export function OutlinePanel({
               {(control) => (
                 <Stepper
                   {...control}
+                  // The number keys of an iPhone have no minus.
+                  inputMode="text"
                   value={text}
                   // A step from an empty field starts at 0, not at the far end.
                   min={parseStepperValue(text) === null ? 0 : -FURTHEST_M}
@@ -394,7 +394,10 @@ export function OutlinePanel({
           this draft is saved. After that it does, and you are asked about the room by name.
         </p>
       )}
-      <p className="tx-small tx-muted">You can save once you apply or cancel this.</p>
+      <p className="tx-small tx-muted">
+        You can save once you apply or cancel this. Until you apply it, it is not in the draft: it
+        is lost when you leave this page or open another version.
+      </p>
       <div className="tx-places-adding__actions">
         <Button
           variant="primary"

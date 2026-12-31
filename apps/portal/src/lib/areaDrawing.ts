@@ -81,7 +81,7 @@ export const isPut = (corner: Corner): corner is WayfindingMapPoint =>
 /** Both corners, once each has both its numbers. */
 export const bothPut = ({
   corners: [one, other],
-}: AreaDrawing): readonly [WayfindingMapPoint, WayfindingMapPoint] | null =>
+}: Pick<AreaDrawing, 'corners'>): readonly [WayfindingMapPoint, WayfindingMapPoint] | null =>
   isPut(one) && isPut(other) ? [one, other] : null;
 
 /**
@@ -122,7 +122,7 @@ export function oneBack(drawing: AreaDrawing): AreaDrawing {
 }
 
 export const CORNER_NAMES = ['South-west', 'South-east', 'North-east', 'North-west'] as const;
-export type CornerName = (typeof CORNER_NAMES)[number];
+type CornerName = (typeof CORNER_NAMES)[number];
 
 /** The corners a member may take hold of, each with the drawing in which it is the active one. */
 export interface Handle {
@@ -185,7 +185,7 @@ export function handlesOf(drawing: AreaDrawing): readonly Handle[] {
 
 /** The outline as the draft keeps it, or null until both corners are put. */
 export function outlineOf(
-  drawing: AreaDrawing,
+  drawing: Pick<AreaDrawing, 'corners'>,
   metres: Metres,
 ): WayfindingAreaAdd['to']['outline'] | null {
   const both = bothPut(drawing);

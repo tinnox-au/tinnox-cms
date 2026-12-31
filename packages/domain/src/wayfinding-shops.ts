@@ -17,7 +17,12 @@ type Shops = DeepReadonly<Pick<WayfindingMapV2, 'areas' | 'places'>>;
 /** A polygon as GeoJSON gives it: the outer ring, then any holes, each `[lon, lat]`. */
 export type WayfindingRings = readonly (readonly Readonly<WayfindingCoordinate>[])[];
 
-/** True when `point` is inside the polygon (a point in a hole is outside), by crossings of a ray. */
+/**
+ * True when `point` is inside the polygon (a point in a hole is outside), by crossings of a ray.
+ * `inPolygon` (wayfinding-metres.ts) says the same of every polygon whose holes lie apart and
+ * inside it. Of any other, which a file may hold, this one counts all rings alike: so the phone page
+ * has always done, and no tap changes.
+ */
 export function wayfindingPointInPolygon(
   point: Readonly<WayfindingCoordinate>,
   rings: WayfindingRings,
@@ -58,7 +63,11 @@ export function wayfindingDistanceToEdgeM(
   return best;
 }
 
-/** Areas that are never a destination's shop: what a shop stands in, or beside. */
+/**
+ * Areas that are never a destination's shop on the phone page: what a shop stands in, or beside. The
+ * same kinds as `WAYFINDING_SHARED_AREAS` today, and another question: that one says which rooms are
+ * hidden with their places. A change of the one is no change of the other.
+ */
 export const WAYFINDING_NOT_A_SHOP: ReadonlySet<string> = new Set([
   'building',
   'yard',
