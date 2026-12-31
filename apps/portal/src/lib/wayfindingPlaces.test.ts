@@ -2445,6 +2445,15 @@ describe('a room that the draft changes itself', () => {
     expect(asked(shop, stays)).toEqual([
       'Visitors would still see the room “Collection” (Ground). Its place “Collection” would not be shown.',
     ]);
+    // That is more than another name for it.
+    for (const [to, renames] of [
+      [stays, false],
+      [withRoomTo(shop, stays, { name: 'Finch' }), false],
+      [withRoomTo(shop, [], { name: 'Finch' }), true],
+    ] as const) {
+      const [one] = roomsShown({ opened: shop, edits: to }, new Map()).values();
+      expect(one?.renames).toBe(renames);
+    }
     expect(savedRoom(shop, stays).audience).toBe('public');
     expect(withoutRooms({ opened: shop, edits: stays }, new Map())).toEqual([see('hidden')]);
   });
@@ -2538,6 +2547,17 @@ describe('a room that the draft changes itself', () => {
       const undone = withoutEdits(next, new Set(['audience:kiosk']));
       expect(savedRoom(shop, undone).audience, JSON.stringify(to)).toBe('hidden');
     }
+    // Also when “Visitors” was chosen in between.
+    const between = withRoomTo(shop, own, { audience: 'public' });
+    const last = withRoomTo(shop, between, { audience: 'hidden' });
+    expect(savedRoom(shop, withoutEdits(last, new Set(['audience:kiosk']))).audience).toBe(
+      'hidden',
+    );
+    // And when a version that hides the room itself was looked at meanwhile.
+    const already = yard({ name: 'Collection', audience: 'hidden' }, 'public');
+    const mine = withRoomTo(shop, [], { audience: 'hidden' });
+    expect(pendingEdits(already.check.checked, mine)).toEqual([]);
+    expect(settledEdits(already.check.checked, mine)).toEqual(mine);
     // Chosen again on a newer version, too.
     const theirs = yard({ name: 'Safe', audience: 'public' }, 'public');
     const again = withRoomAgain(theirs.check.checked, own, 'room');
@@ -2657,10 +2677,14 @@ describe('a room that the draft changes itself', () => {
           if (act === 'place') edits = withEdit(rows, edits, see(to));
           if (act === 'call') edits = withEdit(rows, edits, rename('kiosk', to));
           if (act === 'room') {
+            // Set to Hidden by the member: not what the room does with its place already.
+            const chose =
+              roomValues(checked, edits, 'room')!.audience === 'public' ||
+              edits.some((one) => one.edit === 'area_audience');
             edits = withRoomTo(opened, edits, to);
-            if (to.audience !== undefined) {
-              hidden = edits.some((one) => one.edit === 'area_audience' && one.to === 'hidden');
-            }
+            const seen = checked.map.areas.features[0]!.properties.audience === 'public';
+            if (to.audience === 'public') hidden = false;
+            else if (to.audience === 'hidden' && seen && chose) hidden = true;
           }
           if (act === 'keep') edits = withRoomAgain(checked, edits, 'room');
           if (act === 'clear') {

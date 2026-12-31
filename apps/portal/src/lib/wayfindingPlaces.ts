@@ -462,13 +462,15 @@ export function pendingEdits(checked: CheckedWayfindingMap, edits: Edits): Edits
 }
 
 /**
- * `edits` without a choice of who sees a room that changes nothing now: once the place it was made
- * for is as it was, it would come back unseen with that place's next change.
+ * `edits` without a choice to show a room that changes nothing now: once the place it was made for
+ * is as it was, it would come back unseen with that place's next change. A hide may come back.
  */
 export function settledEdits(checked: CheckedWayfindingMap, edits: Edits): Edits {
   if (!edits.some(({ edit }) => edit === 'area_audience')) return edits;
   const live = new Set(pendingEdits(checked, edits));
-  return edits.filter((edit) => edit.edit !== 'area_audience' || live.has(edit));
+  return edits.filter(
+    (edit) => edit.edit !== 'area_audience' || edit.to === 'hidden' || live.has(edit),
+  );
 }
 
 // ------------------------------------------------------------------------------- the rooms
@@ -548,7 +550,9 @@ export function withRoom(
     // The name as the map would keep it. One it cannot have is refused under "Before you save".
     const one = WayfindingAreaEditSchema.safeParse(edit).data ?? (edit as WayfindingAreaEdit);
     const had = edits.filter(isWayfindingAreaEdit).find((other) => editKey(other) === editKey(one));
-    const again = had?.to === one.to ? had : undefined;
+    // A hide is the member's own also where the room was theirs to show just before.
+    const hides = one.edit === 'area_audience' && one.to === 'hidden';
+    const again = had?.to === one.to || hides ? had : undefined;
     if (holds(followed, one) && (again === undefined || holds(room, one))) return [];
     return [{ ...one, undoneWith: undoneWith ?? again?.undoneWith ?? null }];
   });
@@ -862,7 +866,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
       says.push('A place that stays hidden has this name too.');
     }
     const key = keyOf(room, despite?.properties.ref);
-    const renames = !comes && name !== old.name;
+    const renames = !comes && despite === null;
     return [[key, { place: null, room, name, renames, message: says.join(' ') }]];
   });
   const rooms = follow.flatMap((one): [string, RoomShown][] => {
