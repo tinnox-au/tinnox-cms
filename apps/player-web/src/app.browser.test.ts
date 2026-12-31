@@ -16,7 +16,7 @@ import {
 } from '@tinnox/contracts';
 import { holdingManifest, type HoldingDisplay } from '@tinnox/domain';
 import { contractPairing, contractRegistration } from '@tinnox/player-state/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   DISPLAY_ID,
   EVERY_DAY,
@@ -32,6 +32,13 @@ import {
   type TestAsset,
 } from './core/fakes.test-support.ts';
 import type { PlayerPhase } from './core/machine.ts';
+import {
+  makeManifestV7,
+  makeMap,
+  makeWayfindingItem,
+  twoWaysMapDocument,
+  type TestMap,
+} from './core/maps.test-support.ts';
 import { ScreenSound } from './core/sound.ts';
 import { EmergencyLayer } from './ui/emergency-layer.ts';
 import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
@@ -948,6 +955,168 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     s.message = null;
     await second.app.reset();
   }, 30_000);
+});
+
+describe('PlayerApp what is closed on its maps (CMS-168)', () => {
+  /**
+   * A paired player that plays `manifest`, before a server with nothing to say but `closures`, and
+   * `pushed`, whose files never come, or not before `files` says so.
+   */
+  async function playing(
+    manifest: Manifest,
+    map: TestMap,
+    closures: () => Response,
+    pushed?: Manifest,
+    files: Promise<Response> = new Promise(() => undefined),
+  ) {
+    const asked: string[] = [];
+    const server = { pushed };
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      asked.push(url);
+      if (url.endsWith(ROUTES.playerClosures)) return closures();
+      if (url.endsWith('/player/manifest'))
+        return server.pushed === undefined
+          ? new Response(null, { status: 304 })
+          : Response.json({ manifest: server.pushed });
+      if (url.endsWith('/player/media-urls')) return (await files).clone();
+      return new Response(null, { status: 404 });
+    });
+    const state = new MemoryStateStore();
+    state.active = { manifest, activatedAt: '2026-12-22T02:00:00.000Z' };
+    const assets = new MemoryAssetStore();
+    assets.blobs.set(map.map.sha256, new Blob([map.data], { type: 'application/json' }));
+    const platform = fakePlatform({
+      retryMs: null,
+      opens: [() => Promise.resolve(state)],
+      assets,
+      manifestVersion: 7,
+    });
+    // Without a network the screen says that it may not know: not this computer's own network.
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const { app } = mount(platform);
+    onTestFinished(async () => {
+      await app.reset();
+      online.mockRestore();
+    });
+    await app.boot();
+    const questions = () => asked.filter((url) => url.endsWith('/closures'));
+    return { app, state, platform, online, server, asked: questions };
+  }
+
+  it('asks at its start, draws the way round, and says so when its network goes', async () => {
+    const map = await makeMap(twoWaysMapDocument());
+    const { assetId } = map.map;
+    const p = await playing(makeManifestV7([makeWayfindingItem(map.map)]), map, () =>
+      Response.json({ maps: [{ assetId, kept: true, paths: ['short'], connectors: [] }] }),
+    );
+    const stage = document.getElementById('stage')!;
+    await vi.waitFor(() => expect(stage.textContent).toContain('Some paths are closed for now.'), {
+      timeout: 8_000,
+    });
+    expect(stage.textContent).toContain('2 min');
+    expect(p.asked()).toHaveLength(1);
+    // The device's clock is set a day on: the answer is as old as it was.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(stage.textContent).toContain('Some paths are closed for now.');
+    p.online.mockReturnValue(false);
+    await vi.waitFor(
+      () => expect(stage.textContent).toContain('may not know which paths are closed.'),
+      { timeout: 4_000 },
+    );
+  }, 20_000);
+
+  it('tells a map in another zone too', async () => {
+    const map = await makeMap(twoWaysMapDocument());
+    const { assetId } = map.map;
+    const half = (y: number) => ({
+      rect: { x: 0, y, width: 1920, height: 540 },
+      count: 1,
+      transition: 'cut' as const,
+      shuffle: false,
+    });
+    await playing(
+      makeManifestV7([makeAppItem(3_600_000), makeWayfindingItem(map.map)], {
+        canvas: { width: 1920, height: 1080 },
+        contentRect: null,
+        zones: [half(0), half(540)],
+      }),
+      map,
+      () => Response.json({ maps: [{ assetId, kept: true, paths: ['short'], connectors: [] }] }),
+    );
+    await vi.waitFor(
+      () =>
+        expect(document.getElementById('stage')?.textContent).toContain(
+          'Some paths are closed for now.',
+        ),
+      { timeout: 8_000 },
+    );
+  }, 12_000);
+
+  it('asks for a map on its way, so that its first turn knows what is closed', async () => {
+    const plays = makeManifestV7([makeAppItem(3_600_000)]);
+    const [onItsWay, other] = [await makeMap(twoWaysMapDocument()), await makeMap()];
+    const p = await playing(
+      plays,
+      other,
+      () => Response.json({ maps: [] }),
+      makeManifestV7([makeWayfindingItem(onItsWay.map)], { publicationId: crypto.randomUUID() }),
+    );
+    await vi.waitFor(() => expect(p.asked()).toHaveLength(1), { timeout: 8_000 });
+    expect(p.state.active?.manifest).toBe(plays);
+  }, 12_000);
+
+  it('asks no more for a map whose update failed, until that is tried again', async () => {
+    const [onItsWay, other] = [await makeMap(twoWaysMapDocument()), await makeMap()];
+    const pushed = makeManifestV7([makeWayfindingItem(onItsWay.map)], {
+      publicationId: crypto.randomUUID(),
+    });
+    let answerFiles: (answer: Response) => void = () => undefined;
+    const p = await playing(
+      makeManifestV7([makeAppItem(3_600_000)]),
+      other,
+      () => Response.json({ maps: [] }),
+      pushed,
+      new Promise((resolve) => (answerFiles = resolve)),
+    );
+    await vi.waitFor(() => expect(p.asked()).toHaveLength(1), { timeout: 8_000 });
+    answerFiles(new Response(null, { status: 404 }));
+    await vi.waitFor(() => expect(p.state.staging?.phase).toBe('failed'), { timeout: 5_000 });
+    // The server wants what plays again: the record of the update stays.
+    p.server.pushed = undefined;
+    dispatchEvent(new Event('online'));
+    await new Promise((resolve) => setTimeout(resolve, 6_000));
+    expect(p.state.staging?.phase).toBe('failed');
+    expect(p.asked()).toHaveLength(1);
+    p.server.pushed = pushed;
+    dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(p.asked()).toHaveLength(2), { timeout: 5_000 });
+  }, 25_000);
+
+  it('is revoked by the answer to it, as by any other', async () => {
+    const map = await makeMap();
+    const p = await playing(
+      makeManifestV7([makeWayfindingItem(map.map)]),
+      map,
+      () => new Response(null, { status: 401 }),
+    );
+    await vi.waitFor(() => expect(p.app.phase).toBe('revoked'), { timeout: 8_000 });
+    await vi.waitFor(() => expect(p.platform.purges.at(-1)).toBeNull());
+    expect(p.state.registration?.deviceToken).toBeNull();
+    expect(document.getElementById('stage')?.textContent).toBe('');
+    expect(p.asked()).toHaveLength(1);
+  }, 12_000);
+
+  it('asks nothing while its content holds no map', async () => {
+    const p = await playing(makeManifestV7([makeAppItem(3_600_000)]), await makeMap(), () =>
+      Response.json({ maps: [] }),
+    );
+    await vi.waitFor(() => expect(p.app.phase).toBe('playing'), { timeout: 8_000 });
+    dispatchEvent(new Event('online'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(p.asked()).toEqual([]);
+  }, 12_000);
 });
 
 describe('[B23.5] PlayerApp web pages (CMS-18)', () => {

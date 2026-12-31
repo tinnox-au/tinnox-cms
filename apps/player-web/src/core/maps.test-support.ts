@@ -100,6 +100,34 @@ export function inventedMapDocument(): Record<string, unknown> {
   };
 }
 
+/** The yard with two ways from the kiosk to the café: `short`, 29 m, and `long`, round it. */
+export function twoWaysMapDocument(): Record<string, unknown> {
+  const document = inventedMapDocument();
+  const { features } = document['paths'] as { features: [Record<string, object>] };
+  const [path] = features;
+  const along = (ref: string, coordinates: number[][]) => ({
+    ...path,
+    geometry: { type: 'LineString', coordinates },
+    properties: { ...path['properties'], ref },
+  });
+  const [from, to] = [135.0003, 135.0006];
+  return {
+    ...document,
+    paths: fc([
+      along('short', [
+        [from, -30],
+        [to, -30],
+      ]),
+      along('long', [
+        [from, -30],
+        [from, -30.0004],
+        [to, -30.0004],
+        [to, -30],
+      ]),
+    ]),
+  };
+}
+
 /** A map's bytes as the server would serve them, and the `map` a manifest names them by. */
 export interface TestMap {
   readonly data: Uint8Array<ArrayBuffer>;

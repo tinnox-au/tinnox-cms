@@ -148,7 +148,7 @@ const MEDIA_LIST: MediaListResponse = {
 
 const TAGS: TagDto[] = [tag(50, 'Breakfast', 1), tag(51, 'Lunch')];
 const DISPLAY_TAGS: TagDto[] = [{ ...tag(52, 'Ground floor'), scope: 'display' }];
-
+const CLOCK = app(1, { id: WID(61) });
 const PLAYLIST: PlaylistDto = {
   id: ID(8),
   name: 'Lobby loop',
@@ -170,7 +170,7 @@ const PLAYLIST: PlaylistDto = {
       fit: null,
       media: media(2, 'video', { name: 'Welcome film' }),
     },
-    { id: ID(23), position: 2, appId: ID(1), durationMs: 10_000, app: app(1) },
+    { id: ID(23), position: 2, appId: CLOCK.id, durationMs: 10_000, app: CLOCK },
   ],
   transition: 'fade',
   shuffle: false,
@@ -300,12 +300,12 @@ export function serveOrganisation(): void {
     { id: ID(40), name: 'Menus', itemCount: 1 },
     { id: ID(41), name: 'Seasonal campaigns for the winter holidays', itemCount: 0 },
   ]);
-  vi.mocked(api.listApps).mockResolvedValue([app(1), app(2)]);
+  vi.mocked(api.listApps).mockResolvedValue([CLOCK, app(2, { id: WID(62) })]);
   vi.mocked(api.listWebPages).mockResolvedValue([
-    webPage(1, { fallbackMediaId: ID(1), usageCount: 2 }),
-    webPage(2, { description: 'Sales dashboard' }),
+    webPage(1, { id: WID(63), fallbackMediaId: ID(1), usageCount: 2 }),
+    webPage(2, { id: WID(64), description: 'Sales dashboard' }),
   ]);
-  vi.mocked(api.getApp).mockResolvedValue(app(1));
+  vi.mocked(api.getApp).mockResolvedValue(CLOCK);
   vi.mocked(api.listPlaylists).mockResolvedValue([playlist(8), playlist(9)]);
   vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
   vi.mocked(api.listSchedules).mockResolvedValue([schedule(1), schedule(2)]);
@@ -607,7 +607,7 @@ export const PAGE_SCANS = {
     ],
   },
   // The editor pages wait on their heading only: residual RES-100 in docs/security/controls.json.
-  '/apps/:id': { at: `/apps/${ID(1)}`, name: 'app editor', ready: heading('Clock 1') },
+  '/apps/:id': { at: `/apps/${CLOCK.id}`, name: 'app editor', ready: heading('Clock 1') },
   '/layouts': { at: '/layouts', name: 'layouts', ready: (screen) => screen.getByText('Layout 1') },
   '/layouts/:id': { at: `/layouts/${ID(1)}`, name: 'layout editor', ready: heading('Layout 1') },
   '/users': { at: '/users', name: 'users', ready: (screen) => screen.getByText('Edie Editor') },
