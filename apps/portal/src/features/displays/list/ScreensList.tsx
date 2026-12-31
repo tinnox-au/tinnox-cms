@@ -902,11 +902,13 @@ export function ScreensList() {
     />
   );
 
-  const countText = loading
+  const countText = tableLoading
     ? 'Loading screens'
-    : filtering
-      ? `${formatCount(list.matched.length)} of ${pluralCount(list.total, 'screen')}, as each player last reported.`
-      : `${pluralCount(list.total, 'screen')}, as each player last reported.`;
+    : statusFilterWaiting
+      ? pluralCount(list.total, 'screen')
+      : filtering
+        ? `${formatCount(list.matched.length)} of ${pluralCount(list.total, 'screen')}, as each player last reported.`
+        : `${pluralCount(list.total, 'screen')}, as each player last reported.`;
 
   return (
     <Page

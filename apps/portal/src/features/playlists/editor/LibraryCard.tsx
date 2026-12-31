@@ -170,6 +170,18 @@ export function LibraryCard({
   const appsOnly =
     filters.kind === 'app' || filters.kind === 'web' || filters.kind === 'wayfinding';
   const otherCount = appList.length + webList.length + mapList.length;
+  const loading = {
+    app: apps.state.status === 'loading',
+    web: webPages?.state.status === 'loading',
+    wayfinding: maps?.state.status === 'loading',
+  };
+  const waiting = loading.app || loading.web || loading.wayfinding;
+  const empty = ready.length === 0 && otherCount === 0;
+  // The total needs every list. A filtered search needs only the kinds that can match.
+  const waitingForMatches = appsOnly
+    ? loading[filters.kind]
+    : filters.kind === 'all' && !mediaOnlyFilters(effective) && waiting;
+  const showCount = media.state.status === 'ready' && !waiting;
   const usage = useMemo(() => usageInDraft(draft), [draft]);
   const filtered = libraryFiltersActive(effective);
   const full = remainingCapacity(draft, limits) === 0;
@@ -365,30 +377,31 @@ export function LibraryCard({
         />
       )}
 
+      {media.state.status === 'ready' && media.state.refreshError !== null && (
+        <ErrorNotice
+          error={media.state.refreshError}
+          title="The list could not be refreshed"
+          onRetry={media.reload}
+        />
+      )}
+
+      <p
+        className={showCount ? 'tx-toolbar__count' : 'tx-visually-hidden'}
+        aria-live="polite"
+        data-testid="playlist-editor-library-count"
+      >
+        {showCount &&
+          libraryCountLabel(
+            entries.length,
+            ready.length + otherCount,
+            filtered,
+            otherCount > 0 ? 'item' : 'file',
+          )}
+      </p>
+
       {media.state.status === 'ready' && (
         <>
-          {media.state.refreshError !== null && (
-            <ErrorNotice
-              error={media.state.refreshError}
-              title="The list could not be refreshed"
-              onRetry={media.reload}
-            />
-          )}
-
-          <p
-            className="tx-toolbar__count"
-            aria-live="polite"
-            data-testid="playlist-editor-library-count"
-          >
-            {libraryCountLabel(
-              entries.length,
-              ready.length + otherCount,
-              filtered,
-              otherCount > 0 ? 'item' : 'file',
-            )}
-          </p>
-
-          {ready.length === 0 && otherCount === 0 ? (
+          {entries.length === 0 && (empty ? waiting : waitingForMatches) ? null : empty ? (
             <EmptyState
               variant="inline"
               icon={Images}

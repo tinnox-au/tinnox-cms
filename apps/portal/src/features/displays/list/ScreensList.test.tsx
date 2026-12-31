@@ -8,11 +8,13 @@ import type {
 } from '@tinnox/contracts';
 import { useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError, errorFromResponse, type ClientErrorCode } from '../../../api/client.ts';
-import { playlist } from '../../../dialogScans.test-support.tsx';
+import { parkedStatus, playlist } from '../../../dialogScans.test-support.tsx';
+import { heldReads } from '../../../hooks/heldReads.test-support.ts';
+import { useLoad } from '../../../hooks/useLoad.ts';
 import {
   ACTIVE_LICENCE,
   LOCKED_LICENCE,
@@ -37,15 +39,18 @@ vi.mock('./useScreensData.ts', () => ({ useScreensData: vi.fn() }));
 vi.mock('../../../shell/Page.tsx', () => ({
   Page: ({
     title,
+    subtitle,
     actions,
     children,
   }: {
     readonly title: string;
+    readonly subtitle?: ReactNode;
     readonly actions?: ReactNode;
     readonly children: ReactNode;
   }) => (
     <main>
       <h1>{title}</h1>
+      {subtitle}
       {actions}
       {children}
     </main>
@@ -136,9 +141,9 @@ function useServedScreens(): ScreensData {
   };
 }
 
-function listPage(role: Role, licence?: LicenceSummary) {
+function listPage(role: Role, licence?: LicenceSummary, address = '/') {
   return (
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[address]}>
       <WithSession role={role} {...(licence === undefined ? {} : { licence })}>
         <ToastProvider>
           <PushContext value={PUSH}>
@@ -175,6 +180,55 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.resetAllMocks();
+});
+
+describe('ScreensList: the count with a status filter', () => {
+  it.each(['ready', 'error'])(
+    'waits for the statuses (%s) before announcing a count',
+    async (result) => {
+      const displays = heldReads<DisplayDto[]>();
+      const statuses = heldReads<DeliveryStatusView[]>();
+      mockedScreensData.mockImplementation(function useHeldScreens() {
+        const list = useLoad(displays.read);
+        const reports = useLoad(statuses.read);
+        return {
+          ...screensData([]),
+          displays: list.state,
+          statuses: reports.state,
+          reloadStatuses: reports.reload,
+        };
+      });
+      const screen = await render(listPage('owner', undefined, '/screens?status=attention'));
+      const count = screen.getByTestId('screens-count').element();
+      expect(count.getAttribute('aria-live')).toBe('polite');
+      const texts = [count.textContent];
+      const observer = new MutationObserver(() => texts.push(count.textContent));
+      observer.observe(count, { childList: true, characterData: true, subtree: true });
+      onTestFinished(() => observer.disconnect());
+
+      const rows = [LOBBY, display(2)];
+      displays.live()[0]!.answer(rows);
+      await expect.element(screen.getByTestId('screens-add')).toBeVisible();
+      expect(texts).toEqual(['Loading screens']);
+      if (result === 'error') {
+        statuses.live()[0]!.fail(new Error('offline'));
+        await expect.element(screen.getByText('Status is not known')).toBeVisible();
+        expect(texts).toEqual(['Loading screens', '2 screens']);
+      } else {
+        statuses
+          .live()[0]!
+          .answer([
+            { ...parkedStatus(LOBBY.id), summary: 'stale', stale: true },
+            parkedStatus(ID(2)),
+          ]);
+        await expect.element(screen.getByRole('link', { name: 'Lobby' })).toBeVisible();
+        await screen.getByTestId('screens-refresh').click();
+        statuses.live()[0]!.fail(new Error('offline'));
+        await expect.element(screen.getByTestId('screens-status-stale')).toBeVisible();
+        expect(texts).toEqual(['Loading screens', '1 of 2 screens, as each player last reported.']);
+      }
+    },
+  );
 });
 
 describe('ScreensList: "No playlist" for one screen', () => {
