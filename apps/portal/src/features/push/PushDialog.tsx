@@ -233,11 +233,10 @@ export function PushDialog({
   };
   const idle = attempt === null && plan !== null ? nothing() : null;
 
-  const push = () => {
+  const push = (byItself = false) => {
     if (busy || !canPush || sendIds.length === 0) return;
     const requestedIds = sendIds;
-    // A press here pushes to what is ticked; one before it opened, to what was chosen then.
-    const held = send && asked ? heldBy(state, items, asked, requestedIds) : [];
+    const held = asked && heldBy(state, items, asked, requestedIds, byItself);
     const { rows: sentOn } = state;
     const key = keyForPush(state, requestedIds, freshKey);
     setBusy(true);
@@ -274,7 +273,7 @@ export function PushDialog({
   useEffect(() => {
     if (!toSend.current || loading) return;
     toSend.current = false;
-    if (open && plan !== null) push();
+    if (open && plan !== null) push(true);
   });
 
   const refresh = () => {
@@ -366,7 +365,9 @@ export function PushDialog({
                 icon={Send}
                 busy={busy || (send !== undefined && loading)}
                 aria-disabled={sendIds.length === 0 || undefined}
-                onClick={push}
+                onClick={() => {
+                  push();
+                }}
                 data-testid="push-submit"
               >
                 {pushButtonLabel(sendIds.length, isRetryOf(state, sendIds))}
@@ -398,11 +399,7 @@ export function PushDialog({
             )}
             {attempt.failure !== null && (
               <div data-testid="push-error">
-                <AttemptError
-                  attempt={attempt}
-                  retries={isRetryOf(state, sendIds)}
-                  listed={planError === null}
-                />
+                <AttemptError attempt={attempt} retries={isRetryOf(state, sendIds)} />
                 {report === null && left > 0 && <p className="tx-small">{leftOutLine(left)}</p>}
               </div>
             )}
@@ -545,13 +542,10 @@ export function PushDialog({
 function AttemptError({
   attempt,
   retries,
-  listed,
 }: {
   readonly attempt: PushAttempt;
   /** The push button repeats this attempt: screens it got no answer for are still ticked. */
   readonly retries: boolean;
-  /** The list was read again after it. */
-  readonly listed: boolean;
 }) {
   const kind = attemptFailure(attempt);
   if (kind === 'role') {
@@ -577,9 +571,7 @@ function AttemptError({
           ? `It is not known whether every screen was given a new version.${
               retries
                 ? ' Retrying is safe: the same request key is sent again, so no screen is given a second version.'
-                : listed
-                  ? ' The list shows what each one is waiting for now.'
-                  : ''
+                : ''
             }`
           : attempt.results.length === 0
             ? 'Nothing was pushed by this request.'

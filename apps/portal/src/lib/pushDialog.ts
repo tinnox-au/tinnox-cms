@@ -209,18 +209,39 @@ function givenElse(before: PushPlanRow | undefined, now: PushPlanRow | undefined
   return before !== undefined && now !== undefined && contentKey(before) !== contentKey(now);
 }
 
+/** The screens sent, by lower-case display id, with what is known of each (`sentAfter`). */
+type SentRows = ReadonlyMap<string, PushPlanRow | undefined>;
+
+/** What a row says of its screen's push, as one value to compare. */
+function stateKey({ state, lastPushedAt, issues }: PushPlanRow): string {
+  return JSON.stringify([state, lastPushedAt, issues]);
+}
+
 /**
- * What was sent on the plan `before` is not what waits in the plan `now`: the screen was given
- * something else, or that push arrived and the same content was changed again since.
+ * What a push of `before` was for is not what the plan shows `now`: the screen was given something
+ * else, or that push arrived, or ended, and the same content was changed or pushed again since.
  */
 function overtaken(before: PushPlanRow | undefined, now: PushPlanRow | undefined): boolean {
-  return (
-    givenElse(before, now) ||
-    (before !== undefined &&
-      now !== undefined &&
-      isSelectable(now) &&
-      before.lastPushedAt !== now.lastPushedAt)
-  );
+  if (before === undefined || now === undefined) return false;
+  if (givenElse(before, now)) return true;
+  // Read after the push (`sentAfter`): any difference is from later.
+  if (!isSelectable(before)) return stateKey(before) !== stateKey(now);
+  return now.state !== 'up_to_date' && now.lastPushedAt !== before.lastPushedAt;
+}
+
+/**
+ * `sent` once the plan shows `now`: without the screens `overtaken`. The others keep the row they
+ * were sent on until a plan shows them up to date or blocked, and that row from then on: the time
+ * of the push alone does not tell a change made after it was read.
+ */
+function sentAfter(sent: SentRows, now: RowsById): SentRows {
+  const next = new Map<string, PushPlanRow | undefined>();
+  for (const [id, before] of sent) {
+    const row = now.get(id);
+    if (overtaken(before, row)) continue;
+    next.set(id, row === undefined || isSelectable(row) ? before : row);
+  }
+  return next;
 }
 
 /** Such a push: the playlist or layout, and the screens chosen for it. */
@@ -246,28 +267,16 @@ export function askedIds(rows: readonly PushPlanRow[], asked: AskedPush): readon
 
 /**
  * The chosen screens a push of `sent` does not reach: blocked or parked, given something else
- * meanwhile, or gone from the plan. One that is up to date needed none, and one that the person
- * unticked was left out by them; one of `earlier`, left out by the attempt before, was not.
+ * meanwhile, or gone from the plan. One that is up to date needed none.
  */
 function leftOut(
   rows: readonly PushPlanRow[],
-  asked: AskedPush,
+  { chosen, ...asked }: AskedPush,
   sent: readonly string[],
-  earlier: readonly string[] = [],
 ): readonly string[] {
-  const before = idSet(earlier);
-  const reached = idSet([
-    ...sent,
-    ...rows
-      .filter(
-        (row) =>
-          hasContent(row, asked) &&
-          (row.state === 'up_to_date' ||
-            (row.state !== 'blocked' && !before.has(idKey(row.display.id)))),
-      )
-      .map((row) => row.display.id),
-  ]);
-  return asked.chosen.filter((id) => !reached.has(idKey(id)));
+  const upToDate = rows.filter((row) => hasContent(row, asked) && row.state === 'up_to_date');
+  const reached = idSet([...sent, ...upToDate.map((row) => row.display.id)]);
+  return chosen.filter((id) => !reached.has(idKey(id)));
 }
 
 /** Said of screens that were chosen and not sent; as they were then: they may be ready by now. */
@@ -277,20 +286,20 @@ export function leftOutLine(count: number): string {
 
 /**
  * What a push of `ids` now reports as left out (`PushAttempt.held`): the screens above for the push
- * that was asked for, until its result was shown, and for its retry. A push of other screens after
- * it, or instead of it, owes them no word.
+ * that goes out by itself; for its retry those it left out itself, not one it sent, nor one that
+ * the person unticked. Any other push is of what the person ticked, and owes the rest no word:
+ * undefined.
  */
 export function heldBy(
   state: PushDialogState,
   rows: readonly PushPlanRow[],
   asked: AskedPush,
   ids: readonly string[],
-): readonly string[] {
-  const wanted = idSet(asked.chosen);
-  const open = state.results.size === 0 || isRetryOf(state, ids);
-  return open && ids.some((id) => wanted.has(idKey(id)))
-    ? leftOut(rows, asked, ids, state.lastAttempt?.held)
-    : [];
+  byItself: boolean,
+): readonly string[] | undefined {
+  const earlier = isRetryOf(state, ids) ? state.lastAttempt?.held : undefined;
+  const chosen = byItself ? asked.chosen : earlier;
+  return chosen && leftOut(rows, { ...asked, chosen }, ids);
 }
 
 /** What the dialog says when the push that was asked for has no screen to go to, else null. */
@@ -434,8 +443,8 @@ export interface PushAttempt {
   readonly failure: unknown;
   /** The Idempotency-Key the attempt sent (`keyForPush`). Left out, the state's key. */
   readonly key?: string;
-  /** The screens that were asked for and not sent (`heldBy`). */
-  readonly held?: readonly string[];
+  /** The screens that were asked for and not sent; undefined for a person's own push (`heldBy`). */
+  readonly held?: readonly string[] | undefined;
   /** The plan it was sent on (`PushDialogState.rows`). */
   readonly rows?: RowsById;
 }
@@ -451,10 +460,10 @@ export interface PushDialogState {
   /** The latest plan, to compare the next one with. */
   readonly rows: RowsById;
   /**
-   * The screens sent in this opening, by lower-case display id, without those `overtaken` since:
-   * their answer, and the key of their push, were for something else than what waits now.
+   * The screens sent in this opening, without those `overtaken` since: their answer, and the key
+   * of their push, were for something else than what the plan shows now.
    */
-  readonly sent: ReadonlySet<string>;
+  readonly sent: SentRows;
   /** The last finished attempt, for the summary. Null before the first. */
   readonly lastAttempt: PushAttempt | null;
   /**
@@ -472,7 +481,7 @@ export function openDialogState(key: string): PushDialogState {
     selected: new Set(),
     results: new Map(),
     rows: new Map(),
-    sent: new Set(),
+    sent: new Map(),
     lastAttempt: null,
     retry: false,
   };
@@ -500,7 +509,7 @@ export function withPlan(
       state.selected,
       rows.filter((row) => !givenElse(state.rows.get(idKey(row.display.id)), row)),
     ),
-    sent: new Set([...state.sent].filter((id) => !overtaken(state.rows.get(id), now.get(id)))),
+    sent: sentAfter(state.sent, now),
   };
 }
 
@@ -522,10 +531,15 @@ export function mergeResults(
   return next;
 }
 
-/** The answer for a screen, while nothing else waits there since (`overtaken`). */
+/**
+ * The answer for a screen, while the plan shows nothing newer (`overtaken`) and nothing that the
+ * answer cannot be about: a refusal for a screen that is up to date, or a push for a blocked one.
+ */
 export function resultFor(state: PushDialogState, displayId: string): PushResult | undefined {
   const id = idKey(displayId);
-  return state.sent.has(id) ? state.results.get(id) : undefined;
+  const result = state.sent.has(id) ? state.results.get(id) : undefined;
+  const against = result?.outcome === 'rejected' ? 'up_to_date' : 'blocked';
+  return state.sent.get(id)?.state === against ? undefined : result;
 }
 
 /**
@@ -544,20 +558,18 @@ export function afterAttempt(
   const selected = new Set<string>();
   for (const id of state.selected) if (!answered.has(idKey(id))) selected.add(id);
   const retry = attempt.failure !== null && attemptFailure(attempt) === 'unknown';
-  // The answer for what a screen had before must not come back with what was sent now.
-  const current = new Map([...state.results].filter(([id]) => state.sent.has(id)));
-  const sent = new Set(state.sent);
-  for (const id of attempt.requestedIds.map(idKey)) {
-    // A plan can arrive while the push is on its way.
-    if (overtaken(attempt.rows?.get(id), state.rows.get(id))) sent.delete(id);
-    else sent.add(id);
-  }
+  const requested = new Map(
+    attempt.requestedIds.map((id) => [idKey(id), attempt.rows?.get(idKey(id))]),
+  );
+  // An earlier answer for a screen is not this push's, also when this one got none.
+  const current = new Map([...state.results].filter(([id]) => !requested.has(id)));
   return {
     ...state,
     key: retry ? (attempt.key ?? state.key) : newKey(),
     selected,
     results: mergeResults(current, attempt.results),
-    sent,
+    // A plan can arrive while the push is on its way.
+    sent: sentAfter(new Map([...state.sent, ...requested]), state.rows),
     lastAttempt: attempt,
     retry,
   };
@@ -784,7 +796,7 @@ export interface PushRowView {
   readonly pill: PushPill;
   /** True when the pill reports the answer of a push made in this opening of the dialog. */
   readonly answered: boolean;
-  /** Why the playlist cannot be pushed: from the answer when rejected, else from the plan. */
+  /** Why it cannot be pushed: from the plan, or from the answer when rejected and not blocked. */
   readonly issues: readonly PushIssue[];
   /**
    * The row offers to open its content: one of its issues is the content's to fix. Not for a
@@ -810,7 +822,8 @@ export function presentRow(row: PushPlanRow, result: PushResult | undefined): Pu
   return view(
     presentPushOutcome(result.outcome),
     true,
-    result.outcome === 'rejected' ? result.issues : row.issues,
+    // The reason of now, where the plan has one: it can differ from the one it was rejected for.
+    result.outcome === 'rejected' && row.state !== 'blocked' ? result.issues : row.issues,
   );
 }
 

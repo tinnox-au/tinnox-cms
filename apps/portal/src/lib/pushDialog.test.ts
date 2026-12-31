@@ -648,6 +648,91 @@ describe('dialog state', () => {
     expect(resultFor(withPlan(done, [newer]), id(1))).toBeUndefined();
   });
 
+  describe('with changes made after a plan showed that push', () => {
+    const LATER = '2026-11-15T02:00:00.000Z';
+    // The time of the push is the same in both: only the plan in between tells them apart.
+    const pushed: PushPlanRow = { ...row(1, 'up_to_date'), lastPushedAt: LATER };
+    const seeded = withPlan(openDialogState('key-a'), PLAN);
+    const attempt = { requestedIds: [id(1)], results: [], failure: null, rows: seeded.rows };
+    const failure = apiError(0, 'network_error', false);
+    const answer = { ...attempt, results: [result(1, 'published')] };
+
+    it.each<[string, PushPlanRow]>([
+      ['wait', { ...pushed, state: 'changes' }],
+      ['cannot be pushed', { ...pushed, state: 'blocked', issues: [ISSUE] }],
+    ])('drops the answer when they %s', (_why, edited) => {
+      const read = withPlan(afterAttempt(seeded, answer, nextKey), [pushed]);
+      expect(resultFor(withPlan(read, [pushed]), id(1))?.outcome).toBe('published');
+      expect(resultFor(withPlan(read, [edited]), id(1))).toBeUndefined();
+      // The first of the two plans came before the answer.
+      const late = afterAttempt(withPlan(seeded, [pushed]), answer, nextKey);
+      expect(resultFor(late, id(1))?.outcome).toBe('published');
+      expect(resultFor(withPlan(late, [edited]), id(1))).toBeUndefined();
+      // No plan in between: the time tells.
+      const atOnce = withPlan(afterAttempt(seeded, answer, nextKey), [edited]);
+      expect(resultFor(atOnce, id(1))).toBeUndefined();
+    });
+
+    it('takes a new key when the answer was lost', () => {
+      const lost = afterAttempt(seeded, { ...attempt, failure }, nextKey);
+      const edited = withPlan(withPlan(lost, [pushed]), [{ ...pushed, state: 'changes' }]);
+      expect(edited.selected.size).toBe(0);
+      expect(isRetryOf(edited, [id(1)])).toBe(false);
+      expect(keyForPush(edited, [id(1)], () => 'key-new')).toBe('key-new');
+    });
+
+    it('drops "Already up to date" too, for which the time never moved', () => {
+      const unchanged = { ...attempt, results: [result(1, 'unchanged')] };
+      const read = withPlan(afterAttempt(seeded, unchanged, nextKey), [row(1, 'up_to_date')]);
+      expect(resultFor(read, id(1))?.outcome).toBe('unchanged');
+      expect(resultFor(withPlan(read, [row(1, 'changes')]), id(1))).toBeUndefined();
+    });
+
+    it('drops a rejection once its content was put right, not while it is blocked', () => {
+      const blocked: PushPlanRow = { ...row(1, 'blocked'), lastPushedAt: PUSHED_AT };
+      const rejected = { ...attempt, results: [result(1, 'rejected')] };
+      const read = withPlan(afterAttempt(seeded, rejected, nextKey), [blocked]);
+      expect(resultFor(read, id(1))?.outcome).toBe('rejected');
+      expect(resultFor(withPlan(read, [row(1, 'changes')]), id(1))).toBeUndefined();
+      // For the licence the screen still waits: the reason stays beside it.
+      const waiting = withPlan(afterAttempt(seeded, rejected, nextKey), [row(1, 'changes')]);
+      expect(resultFor(waiting, id(1))?.outcome).toBe('rejected');
+      // Pushed by someone else meanwhile.
+      expect(resultFor(withPlan(waiting, [pushed]), id(1))).toBeUndefined();
+    });
+
+    it('drops an answer for the reason or the push that the plan showed before', () => {
+      const parked: PushPlanRow = {
+        ...row(1, 'blocked'),
+        issues: [PARKED_ISSUE],
+        lastPushedAt: PUSHED_AT,
+      };
+      const rejected = { ...result(1, 'rejected'), issues: [PARKED_ISSUE] };
+      const refused = afterAttempt(seeded, { ...attempt, results: [rejected] }, nextKey);
+      const read = withPlan(refused, [parked]);
+      expect(resultFor(withPlan(read, [{ ...parked }]), id(1))?.outcome).toBe('rejected');
+      // Then the row says why it is blocked now, and offers what mends it.
+      const empty = { ...parked, issues: [ISSUE] };
+      expect(resultFor(withPlan(read, [empty]), id(1))).toBeUndefined();
+      // Also when it is the first plan after the push, which the answer still stands beside.
+      const first = presentRow(empty, resultFor(withPlan(refused, [empty]), id(1)));
+      expect(first).toMatchObject({ issues: [ISSUE], openContent: true });
+
+      const done = withPlan(afterAttempt(seeded, answer, nextKey), [pushed]);
+      const again = { ...pushed, lastPushedAt: '2026-11-15T03:00:00.000Z' };
+      expect(resultFor(withPlan(done, [again]), id(1))).toBeUndefined();
+    });
+
+    it('does not put an earlier answer beside a push that got none', () => {
+      const rejected = { ...attempt, results: [result(1, 'rejected')] };
+      const refused = withPlan(afterAttempt(seeded, rejected, nextKey), PLAN);
+      expect(resultFor(refused, id(1))?.outcome).toBe('rejected');
+      const lost = afterAttempt(refused, { ...attempt, failure }, nextKey);
+      expect(resultFor(lost, id(1))).toBeUndefined();
+      expect(resultFor(withPlan(lost, [pushed]), id(1))).toBeUndefined();
+    });
+  });
+
   it('after a batch failed part of the way: keeps answers, keeps the rest ticked, keeps the key', () => {
     const seeded = withPlan(openDialogState('key-a'), PLAN);
     const after = afterAttempt(
@@ -1140,29 +1225,34 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
     expect(nothingSentNotice(PLAN, chosen(1, 4))).toBeNull();
   });
 
-  it('counts what it left out until a result was shown, and never for other screens', () => {
+  it('counts what it left out for the push that goes out by itself, and for its retry only', () => {
     const rows = [...PLAN, moved(6, 'changes')];
     const asked = chosen(1, 2, 3, 4, 6, 77);
     const opened = openDialogState('key-a');
     // Blocked, reassigned and deleted; not the one that is up to date.
-    expect(heldBy(opened, rows, asked, [id(1), id(2)])).toEqual([id(4), id(6), id(77)]);
-    // Unticked by the person: their choice, not left out.
-    expect(heldBy(opened, rows, asked, [id(1)])).toEqual([id(4), id(6), id(77)]);
-    expect(heldBy(opened, rows, asked, [id(9)])).toEqual([]);
+    const held = heldBy(opened, rows, asked, [id(1), id(2)], true);
+    expect(held).toEqual([id(4), id(6), id(77)]);
+    // The plan could not be read, so it did not go out: the first press is the person's.
+    expect(heldBy(opened, rows, asked, [id(1), id(2)], false)).toBeUndefined();
 
-    // Refused as a whole: no result was shown, so the next push still says it.
-    const refused = afterAttempt(
-      opened,
-      { requestedIds: [id(1)], results: [], failure: apiError(404, 'not_found', true) },
-      () => 'key-b',
-    );
-    expect(heldBy(refused, rows, asked, [id(1)])).toEqual([id(4), id(6), id(77)]);
+    const attempt = { requestedIds: [id(1), id(2)], results: [], held };
+    const lost = { ...attempt, failure: apiError(0, 'network_error', false) };
+    const retry = afterAttempt(opened, lost, nextKey);
+    expect(heldBy(retry, rows, asked, [id(1), id(2)], false)).toEqual(held);
+    // Unticked by the person: their choice, not left out.
+    expect(heldBy(retry, rows, asked, [id(1)], false)).toEqual(held);
+    expect(heldBy(retry, rows, asked, [id(1), id(9)], false)).toBeUndefined();
+    // The retry of the person's own push owes none either.
+    const own = afterAttempt(opened, { ...lost, held: undefined }, nextKey);
+    expect(isRetryOf(own, [id(1)])).toBe(true);
+    expect(heldBy(own, rows, asked, [id(1)], false)).toBeUndefined();
+
     const answered = afterAttempt(
       opened,
-      { requestedIds: [id(1)], results: [result(1, 'published')], failure: null },
-      () => 'key-b',
+      { ...attempt, results: [result(1, 'published'), result(2, 'published')], failure: null },
+      nextKey,
     );
-    expect(heldBy(answered, rows, asked, [id(2)])).toEqual([]);
+    expect(heldBy(answered, rows, asked, [id(2)], false)).toBeUndefined();
   });
 
   it('keeps counting one it left out that became ready before the retry, until it is up to date', () => {
@@ -1178,11 +1268,14 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
       nextKey,
     );
     expect(isRetryOf(lost, [id(1)])).toBe(true);
-    expect(heldBy(lost, [row(1, 'changes'), row(4, 'changes')], asked, [id(1)])).toEqual([id(4)]);
-    // Ticked and sent, or pushed by someone else: nothing is owed.
     const ready = [row(1, 'changes'), row(4, 'changes')];
-    expect(heldBy(lost, ready, asked, [id(1), id(4)])).toEqual([]);
-    expect(heldBy(lost, [row(1, 'changes'), row(4, 'up_to_date')], asked, [id(1)])).toEqual([]);
+    expect(heldBy(lost, ready, asked, [id(1)], false)).toEqual([id(4)]);
+    // One that was sent, or that the person unticked, was not left out, whatever it has since.
+    const both = [row(1, 'changes'), moved(5, 'changes'), row(4, 'changes')];
+    expect(heldBy(lost, both, chosen(1, 4, 5), [id(1)], false)).toEqual([id(4)]);
+    // Pushed by someone else: nothing is owed.
+    const pushed = [row(1, 'changes'), row(4, 'up_to_date')];
+    expect(heldBy(lost, pushed, asked, [id(1)], false)).toEqual([]);
   });
 
   it('drops the tick of a screen that was given something else since, and keeps one set on it later', () => {

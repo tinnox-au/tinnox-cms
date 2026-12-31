@@ -152,9 +152,8 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
   const assigned = done.length === 0 ? 0 : having.length;
   const pushView = assignPushView(pushIds, push.plan, { kind, id: shown?.id ?? '' });
   const canPush = canPushAfterAssign(pushIds.length, pushView);
-  // The plan has caught up with the last screen assigned: one it shows without the content was
-  // given something else since, or is gone.
-  const caughtUp = pushView.stateById.has(done.at(-1)?.item.id ?? '');
+  // The plan shows the assignment: one it does not show with it is not still being checked.
+  const caughtUp = done.some(({ item: display }) => pushView.stateById.has(display.id));
   const note = assignResultNote(shown?.name ?? '', assigned);
   const nothingWaiting = pushIds.length > 0 && !canPush;
   // The push was asked for, and every screen has it, but the role or the licence was lost.
@@ -281,9 +280,7 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
                   <span className="tx-shared-assign__result-end">
                     {state !== undefined ? (
                       <PushStatePill state={state} parked={pushView.parkedIds.has(display.id)} />
-                    ) : caughtUp ? (
-                      <StatusPill tone="neutral">Changed since</StatusPill>
-                    ) : push.planError === null ? (
+                    ) : !caughtUp && push.planError === null ? (
                       <>
                         <Skeleton variant="pill" width="112px" height="24px" />
                         <VisuallyHidden>Checking what is waiting to be pushed</VisuallyHidden>
