@@ -1371,13 +1371,14 @@ from: CMS-206
 from: CMS-206
 
 **Notes**
-- 28 Dec: The design note (423) is merged: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
+- 28 Dec: Design: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
 - 30 Dec: Michael accepted all seven recommendations ('Accept all'; DEC-63, 454), so building may start: a split of a corridor closed now waits as a draft; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
 - 30 Dec: Also accepted: publishing names every emergency place whose way changes, each with its own confirmation, and is refused if one loses every way on foot.
 - 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
-- 31 Dec: Step 2b (462), the server's check, passed its last review. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
-- 31 Dec: Step 2b (462) is merged with all checks green. Next: step 3 (463), reviewed, gets its last push; then step 4. Nothing is released.
+- 31 Dec: Step 2b (462), the server's check, is merged. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
+- 31 Dec: Next: step 3 (463), reviewed, merges when its checks pass; then step 4. Nothing is released.
 - 31 Dec: Michael ('Yes, allow it'): the portal may run background workers from its own files, for the map check in step 4. The worker gets its own strict policy: only the portal's scripts, no connections.
+- 31 Dec: Michael ('Yes, add it'): the portal may list Playwright, the browser test tool, as a development tool for the test of that worker.
 
 ### CMS-225
 from: CMS-206
