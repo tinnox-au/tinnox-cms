@@ -1715,3 +1715,8 @@ Merged to main with every GitHub check on the pull request green, and GPT-6.3-As
 
 **Notes**
 - 31 Dec: apps/media-worker/Dockerfile fetches ffmpeg with a plain ADD, which failed here on one reset connection. Proposal: fetch it with retries, keeping the same checksum. The job on PR 480 is run again after this note; its code is not the cause
+
+### CMS-281
+
+**Notes**
+- 1 Jan: In work: focus after 'Try again', and the number of screens a search finds. The error on a file's tags is left out: it needs more than 50 tags, which the list does not allow, and the change proposed would not help while the tag list is closed
