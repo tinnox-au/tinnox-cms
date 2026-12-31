@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 275
+next_id: 278
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -65,6 +65,9 @@ None.
 | CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec |
 | CMS-273 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | proposed | - | 31 Dec |
 | CMS-274 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | proposed | - | 31 Dec |
+| CMS-275 | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | proposed | - | 31 Dec |
+| CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | proposed | - | 31 Dec |
+| CMS-277 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | proposed | - | 31 Dec |
 
 ## To do
 
@@ -420,6 +423,9 @@ PRs 212, 213, 231 merged; bench Pi on the YubiKey roots
 ### CMS-72
 from: CMS-59
 
+**Notes**
+- 31 Dec: Checked in the code on 31 Dec: PRs 121 and 122 are merged. Left: a try on the Pi with a file larger than 58 MB.
+
 ### CMS-75
 from: CMS-74
 
@@ -487,6 +493,7 @@ from: CMS-84
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
 - 14 Dec: 14 Dec: PR 171 merged 13 Dec and released to test 13 Dec. Left: the fixes reach Linux devices only in the next player release; the corner not yet seen on the cabinet; Michael's choice a-d (resetting a revoked player without a pointer, PR 171 body)
+- 31 Dec: Checked in the code on 31 Dec: both halves are built and merged (PR 171). Left: a look at a real LED cabinet.
 
 ### CMS-98
 from: CMS-20
@@ -1631,10 +1638,10 @@ No turn to the wrong side was found in a search of over three million cases; the
 ### CMS-268
 
 **Notes**
-- 30 Dec: Step 1 of 4, ticked screens always in view (459), is merged. Step 2, Push this playlist and Push this layout, is 464. Step 3, the same press from a screen's page and the Screens list, is 466, on top of 464.
-- 31 Dec: Michael asked for a code review by GPT-6.3-Astra of 464 and 466 before they merge; step 4 (schedules) starts after that.
-- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request (469); no database or permission change.
-- 31 Dec: GPT-6.3-Astra cleared 464, 466 and 469. 464 failed CI twice on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green. Michael is asked before 466 is merged.
+- 31 Dec: Michael asked for a code review by GPT-6.3-Astra of each step before it merges.
+- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. No database or permission change.
+- 31 Dec: Merged: step 1, ticked screens always in view (459); step 2, Push this playlist and Push this layout (464); step 3, the same press from a screen's page and the Screens list (466); a push names its content (469). Not tried on a real screen yet.
+- 31 Dec: Step 4, Push this schedule to many screens, begins. It is the last step.
 
 ### CMS-269
 
@@ -1665,8 +1672,11 @@ from: CMS-116
 
 **Notes**
 - 31 Dec: Cause, from the CI log: the test looks for the link's name on the whole page and also finds the title of the code window, which is still closing. Likely fix, not tried: match the name exactly, or look in the list only.
+- 31 Dec: An exact match of the name is not enough: the closing window also holds the link's address, which the next line reads. Better: wait until the address is gone. The same pull request can repair two tests that fail by chance and the doubled ids in the page scans' data.
 
 ### CMS-274
 
 **Notes**
 - 31 Dec: All 2,621 tests passed in both runs; the job was cancelled within a second of finishing. Part 2 took 14 to 24 minutes in the other runs. Options: a third part, a new balance of the parts, or a higher limit.
+- 31 Dec: The component job has the same fault: on 31 Dec it was cancelled on main at its 15-minute limit (after PR 473), as Chromium's packages were slow to install. Proposal: move six slow files to part 1; limits 25 to 35, 15 to 25, and unit tests 15 to 20 minutes.
+- 31 Dec: Also on main on 31 Dec: integration part 2 was cancelled at 25 minutes after PR 466, this time before its tests had finished. That is four cancelled jobs in one day, two of them on main.
