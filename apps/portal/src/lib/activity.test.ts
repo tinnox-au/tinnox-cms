@@ -838,7 +838,6 @@ describe('describeActivity', () => {
           objectId: ID(7),
           result: 'success',
         }),
-        {},
       ).text;
     expect(said('org.deletion_notice')).toBe(
       'Notice that this organisation will be deleted recorded by TINNOX',
