@@ -106,7 +106,6 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
-| CMS-279 | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | Michael 1 Jan | - | 1 Jan |
 | CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | Michael 1 Jan | - | 1 Jan |
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | - | 1 Jan |
 | CMS-280 | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | Michael 1 Jan | - | 1 Jan |
@@ -121,6 +120,7 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-282 | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | Michael 1 Jan | #488 | 1 Jan |
+| CMS-279 | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | Michael 1 Jan | #487 | 1 Jan |
 
 ## Done, last 14 days
 
