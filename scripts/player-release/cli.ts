@@ -14,7 +14,13 @@ import { kmsSigner, kmsSigners, runAws, type AwsRunner } from './kms.ts';
 import { publishKeySet, publishRelease } from './publish.ts';
 import { readReleaseBody, signRelease } from './sign.ts';
 import { IMAGE_NODE } from './tree.ts';
-import { publicKeyId, rootsFile, signKeySet } from './trust.ts';
+import {
+  FIRST_PUBLISHED_OPTION,
+  publicKeyId,
+  rootsFile,
+  signKeySet,
+  STRAND_DEVICES_OPTION,
+} from './trust.ts';
 import { helperRunner, readYubikeyRoot, yubikeySigners, type YubikeyRunner } from './yubikey.ts';
 
 export const USAGE = `npm run player-release -- <command> [options]
@@ -49,6 +55,7 @@ export const USAGE = `npm run player-release -- <command> [options]
 
   keyset --spec <spec.json> --roots <roots.json> [--root-key-file <pem>]...
          [--root-yubikey <serial>]... --out <new file> [--held <key set>]
+         [--first-published <release.json>]... [--strand-devices]
       Signs a key set (spec format: scripts/player-release/trust.ts). Root key files also from
       TINNOX_ROOT_KEY_FILE. --root-yubikey names a YubiKey by its serial number: its root key in
       PIV slot 9c must be Ed25519, made on the YubiKey, with the PIN and a touch at every use; the
@@ -57,6 +64,12 @@ export const USAGE = `npm run player-release -- <command> [options]
       hold now, is required for every version above 1: the new set must follow it (no revocation
       dropped, minSequence not lowered) and be its version plus 1, since a device steps through
       the published versions.
+      A set that revokes a key the held set does not needs --first-published: the release.json of
+      each release the screens report, as it was first published. Each must verify under a key
+      active in both sets. The files given are judged, not the copies on devices: a release signed
+      again passes, and a device that holds its first copy still refuses it. The order of a
+      revocation is in infra/player-image/trust/README.md. --strand-devices revokes without them,
+      for a leaked key, when screens that go dark until someone visits them are accepted.
 
   roots --root <base64>... [--development-root <base64>]... --threshold <n> --out <new file>
       Writes roots.json from public keys.
@@ -248,13 +261,23 @@ async function keyset(
       'root-yubikey': { type: 'string', multiple: true },
       held: { type: 'string' },
       out: { type: 'string' },
+      [FIRST_PUBLISHED_OPTION]: { type: 'string', multiple: true },
+      [STRAND_DEVICES_OPTION]: { type: 'boolean' },
     },
   });
+  const strandDevices = values[STRAND_DEVICES_OPTION] === true;
+  const releasePaths = values[FIRST_PUBLISHED_OPTION] ?? [];
+  if (strandDevices && releasePaths.length > 0) {
+    throw new ToolError(`--${STRAND_DEVICES_OPTION} takes no --${FIRST_PUBLISHED_OPTION}`);
+  }
   const target = required(values.out, 'out');
   const paths = [...(values['root-key-file'] ?? []), ...fromEnv(env, 'TINNOX_ROOT_KEY_FILE')];
   const spec = await readFile(required(values.spec, 'spec'), 'utf8');
   const rootsBytes = await readFile(required(values.roots, 'roots'));
   const held = values.held === undefined ? undefined : await readFile(values.held);
+  const firstPublished = await Promise.all(
+    releasePaths.map(async (path) => ({ path, bytes: await readFile(path) })),
+  );
   // Every file is read, and each YubiKey's key judged, before any PIN is asked; and the place the
   // set goes must be free, or two PINs and two touches are spent on a set that is not written.
   await refuseUnwritable(target);
@@ -263,9 +286,30 @@ async function keyset(
   if (serials.length > 0 && yubikey.interpreter !== undefined) {
     out(`YubiKey Manager's Python, which is given the PIN: ${await yubikey.interpreter()}`);
   }
-  const { bytes, keySet } = await signKeySet({ spec, roots: rootsBytes, rootKeys, held });
+  // Before any PIN: what the person is about to sign away.
+  if (strandDevices) {
+    out(
+      `--${STRAND_DEVICES_OPTION}: NO RELEASE IS CHECKED. A device whose release only a key revoked here signed refuses it at its next start, and may show the holding page until someone visits it`,
+    );
+  }
+  const { bytes, keySet, newlyRevoked } = await signKeySet({
+    spec,
+    roots: rootsBytes,
+    rootKeys,
+    held,
+    firstPublished,
+    strandDevices,
+  });
   await writeNewFile(target, bytes);
   out(`wrote key set version ${keySet.version} (${keySet.keys.size} keys) to ${target}`);
+  if (newlyRevoked.length > 0) {
+    out(`newly revoked: ${newlyRevoked.join(', ')}`);
+    if (!strandDevices) {
+      out(
+        `${firstPublished.length} release file(s) judged, not the copies on devices: publish this set only when every screen reports one of these releases, and none of the files was signed again since it was first published`,
+      );
+    }
+  }
 }
 
 async function roots(args: string[], out: (line: string) => void): Promise<void> {

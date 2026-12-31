@@ -1,13 +1,16 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   readRoots,
   rootsIncludeDevelopment,
   verifyKeySet,
 } from '@tinnox/player-supervisor/update/keyset';
-import { KEYSET_KIND } from '@tinnox/player-supervisor/update/release';
-import { encodeSignedFile } from './common.ts';
-import { newKey, specFor } from './release-tool.test-support.ts';
-import { buildKeySet, keySetBody, rootsFile } from './trust.ts';
+import { KEYSET_KIND, RELEASE_FILE, RELEASE_KIND } from '@tinnox/player-supervisor/update/release';
+import { encodeSignedFile, type Signer, type SigningKey } from './common.ts';
+import { builtTree, newKey, specFor } from './release-tool.test-support.ts';
+import { readReleaseBody } from './sign.ts';
+import { buildKeySet, keySetBody, rootsFile, signKeySet, type KeySetInput } from './trust.ts';
 
 function setUp() {
   const rootKeys = [newKey(), newKey(), newKey()];
@@ -157,5 +160,168 @@ describe('buildKeySet', () => {
         roots,
       }),
     ).toThrow(/must have exactly the fields/);
+  });
+});
+
+describe('a key set that newly revokes a key', () => {
+  type Status = 'active' | 'retired' | 'revoked';
+
+  /** A spec whose keys have these statuses. */
+  const specWith = (version: number, keys: readonly (readonly [Signer, Status])[]): string => {
+    const spec = JSON.parse(
+      specFor(
+        keys.map(([key]) => key),
+        { version },
+      ),
+    ) as { keys: object[] };
+    return JSON.stringify({
+      ...spec,
+      keys: spec.keys.map((record, index) => ({ ...record, status: keys[index]?.[1] })),
+    });
+  };
+
+  /**
+   * The old key retired and the new one active in the set devices hold (version 1), as the order
+   * of a revocation has it, and a release of sequence 7 that any key can sign.
+   */
+  async function rotated() {
+    const { rootKeys, roots } = setUp();
+    const [oldKey, freshKey] = [newKey(), newKey()];
+    const signers = { rootKeys: rootKeys.slice(0, 2), roots };
+    const held = buildKeySet({
+      ...signers,
+      spec: specWith(1, [
+        [oldKey, 'retired'],
+        [freshKey, 'active'],
+      ]),
+    }).bytes;
+    const { body } = readReleaseBody(await readFile(join((await builtTree()).dir, RELEASE_FILE)));
+    const file = (path: string, ...keys: SigningKey[]) => ({
+      path,
+      bytes: encodeSignedFile(RELEASE_KIND, body, keys),
+    });
+    const revoking: KeySetInput<SigningKey> = {
+      ...signers,
+      held,
+      spec: specWith(2, [
+        [oldKey, 'revoked'],
+        [freshKey, 'active'],
+      ]),
+    };
+    return { oldKey, freshKey, signers, held, file, revoking };
+  }
+
+  it('is refused without the releases the screens report, before any root signs', async () => {
+    const { oldKey, revoking } = await rotated();
+    const refusal = `key set version 2 revokes ${oldKey.keyId}: a device whose release only that key signed refuses it`;
+    expect(() => buildKeySet(revoking)).toThrow(refusal);
+    let asked = 0;
+    const rootKeys: Signer[] = revoking.rootKeys.map((key) => ({
+      ...key,
+      sign: (message) => {
+        asked += 1;
+        return key.sign(message);
+      },
+    }));
+    await expect(signKeySet({ ...revoking, rootKeys })).rejects.toThrow(refusal);
+    expect(asked).toBe(0);
+  });
+
+  it('is refused with a release only the revoked key signed, also beside one that verifies', async () => {
+    const { oldKey, freshKey, file, revoking } = await rotated();
+    const stranded = file('r12.json', oldKey);
+    for (const firstPublished of [[stranded], [file('r13.json', freshKey), stranded]]) {
+      expect(() => buildKeySet({ ...revoking, firstPublished })).toThrow(
+        'r12.json does not verify under a key active both in it and in the held set (key_revoked)',
+      );
+    }
+  });
+
+  it('is refused with a release signed by a key the set itself brings in, which no device holds yet', async () => {
+    const { oldKey, freshKey, signers, held, file } = await rotated();
+    const brandNew = newKey();
+    expect(() =>
+      buildKeySet({
+        ...signers,
+        held,
+        spec: specWith(2, [
+          [oldKey, 'revoked'],
+          [freshKey, 'active'],
+          [brandNew, 'active'],
+        ]),
+        firstPublished: [file('r13.json', brandNew)],
+      }),
+    ).toThrow('r13.json does not verify under a key active both in it and in the held set');
+  });
+
+  it('is refused with a release outside the range of the key that signed it, and with a file that is no release', async () => {
+    const { oldKey, freshKey, signers, held, file } = await rotated();
+    const spec = JSON.parse(
+      specWith(2, [
+        [oldKey, 'revoked'],
+        [freshKey, 'active'],
+      ]),
+    ) as { keys: object[] };
+    spec.keys[1] = { ...spec.keys[1], sequences: { from: 8, to: 1000 } };
+    const narrowed = { ...signers, held, spec: JSON.stringify(spec) };
+    expect(() => buildKeySet({ ...narrowed, firstPublished: [file('r7.json', freshKey)] })).toThrow(
+      '(out_of_range)',
+    );
+    expect(() =>
+      buildKeySet({ ...narrowed, firstPublished: [{ path: 'x.json', bytes: Buffer.from('x') }] }),
+    ).toThrow('x.json is not a release file');
+  });
+
+  it('is signed with releases that verify under a key still active, one signed by both keys included', async () => {
+    const { oldKey, freshKey, file, revoking } = await rotated();
+    const { keySet, newlyRevoked } = buildKeySet({
+      ...revoking,
+      firstPublished: [file('r13.json', freshKey), file('r12.json', oldKey, freshKey)],
+    });
+    expect(keySet.keys.get(oldKey.keyId)?.status).toBe('revoked');
+    expect(newlyRevoked).toEqual([oldKey.keyId]);
+  });
+
+  it('cannot tell a release signed again from one first published so: it judges the file, not the copy on a device', async () => {
+    const { oldKey, freshKey, file, revoking } = await rotated();
+    // One line 2, so one release and one directory name on the device. The device keeps the first.
+    const onDevices = file('r12.json', oldKey);
+    const signedAgain = file('r12.json', freshKey);
+    expect(readReleaseBody(signedAgain.bytes).body).toEqual(readReleaseBody(onDevices.bytes).body);
+    expect(() => buildKeySet({ ...revoking, firstPublished: [onDevices] })).toThrow('key_revoked');
+    expect(buildKeySet({ ...revoking, firstPublished: [signedAgain] }).newlyRevoked).toEqual([
+      oldKey.keyId,
+    ]);
+  });
+
+  it('is signed with no release when stranded devices are accepted', async () => {
+    const { oldKey, revoking } = await rotated();
+    expect(buildKeySet({ ...revoking, strandDevices: true }).newlyRevoked).toEqual([oldKey.keyId]);
+  });
+
+  it('asks nothing of a set that revokes nothing new, and a revoked key still cannot be dropped or come back', async () => {
+    const { oldKey, freshKey, signers, held, revoking } = await rotated();
+    const same = specWith(2, [
+      [oldKey, 'retired'],
+      [freshKey, 'active'],
+    ]);
+    expect(buildKeySet({ ...signers, held, spec: same }).newlyRevoked).toEqual([]);
+
+    const revoked = buildKeySet({ ...revoking, strandDevices: true }).bytes;
+    const third = (keys: readonly (readonly [Signer, Status])[]) =>
+      buildKeySet({ ...signers, held: revoked, spec: specWith(3, keys) });
+    expect(
+      third([
+        [oldKey, 'revoked'],
+        [freshKey, 'active'],
+      ]).newlyRevoked,
+    ).toEqual([]);
+    expect(() => third([[freshKey, 'active']])).toThrow('(revocation_dropped)');
+    expect(() =>
+      third([
+        [oldKey, 'active'],
+        [freshKey, 'active'],
+      ]),
+    ).toThrow('(key_unrevoked)');
   });
 });

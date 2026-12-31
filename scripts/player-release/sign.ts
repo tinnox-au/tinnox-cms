@@ -114,7 +114,8 @@ function keySetOf(keys: readonly Signer[], manifest: ReleaseManifest): KeySet {
   };
 }
 
-const installContext = (keySet: KeySet, manifest: ReleaseManifest) => ({
+/** What a device that installs this release would check it with, under `keySet`. */
+export const installContext = (keySet: KeySet, manifest: ReleaseManifest) => ({
   keySet,
   purpose: 'install' as const,
   product: manifest.product,
@@ -152,7 +153,10 @@ function readNeeds(bytes: Uint8Array, body: Buffer, json: unknown): readonly str
  * Reads the line 2 of a release.json the builder wrote, held to the format's rules and, for its
  * image features, to the builder's.
  */
-export function readReleaseBody(bytes: Uint8Array): {
+export function readReleaseBody(
+  bytes: Uint8Array,
+  name: string = RELEASE_FILE,
+): {
   body: Buffer;
   manifest: ReleaseManifest;
   signatures: number;
@@ -160,7 +164,7 @@ export function readReleaseBody(bytes: Uint8Array): {
   imageFeatures: readonly string[];
 } {
   const framed = frameSignedFile(bytes, RELEASE_KIND);
-  if (!framed.ok) throw new ToolError(`${RELEASE_FILE} is not a release file (${framed.reason})`);
+  if (!framed.ok) throw new ToolError(`${name} is not a release file (${framed.reason})`);
   const { body } = framed.file;
   const json = parseStrictJson(body.toString('utf8'), 'the manifest');
   const parsed = readManifest(json);

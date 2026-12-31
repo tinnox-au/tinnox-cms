@@ -12,9 +12,11 @@ import {
   newKey,
   ORIGIN,
   rewriteManifest,
+  specFor,
   temporaryDir,
   trustFor,
 } from './release-tool.test-support.ts';
+import { signRelease } from './sign.ts';
 
 /** Runs a command and returns its exit code and every line it printed. */
 async function cli(argv: string[], env: Record<string, string> = {}) {
@@ -145,6 +147,55 @@ describe('the release tool', () => {
     expect(await readFile(join(base, IMAGE_PRODUCT, '7', 'release.json'))).toEqual(
       await readFile(join(built.dir, 'release.json')),
     );
+  });
+
+  it('keyset revokes a key only with --first-published or --strand-devices, and says what each does not show', async () => {
+    const dir = await temporaryDir();
+    const [oldKey, freshKey] = [newKey(), newKey()];
+    const { rootKeys, roots, keySet } = trustFor([oldKey, freshKey]);
+    const path = (name: string) => join(dir, name);
+    await writeFile(path('roots.json'), roots);
+    await writeFile(path('held'), keySet);
+    const spec = specFor([oldKey, freshKey], { version: 2 });
+    await writeFile(path('spec.json'), spec.replace('"active"', '"revoked"'));
+    const rootArgs: string[] = [];
+    for (const [index, key] of rootKeys.slice(0, 2).entries()) {
+      const file = path(`root-${index}.pem`);
+      await writeFile(file, key.privateKey.export({ type: 'pkcs8', format: 'pem' }), {
+        mode: 0o600,
+      });
+      rootArgs.push('--root-key-file', file);
+    }
+    const built = await builtTree();
+    await signRelease({ dir: built.dir, keys: [freshKey] });
+    const release = join(built.dir, 'release.json');
+    const keyset = (name: string, ...options: string[]) =>
+      cli([
+        ...['keyset', '--spec', path('spec.json'), '--roots', path('roots.json')],
+        ...['--held', path('held'), '--out', path(name), ...rootArgs, ...options],
+      ]);
+
+    const bare = await keyset('bare');
+    expect(bare.code).toBe(1);
+    expect(bare.text).toContain('Retire the key first');
+    const both = await keyset('both', '--strand-devices', '--first-published', release);
+    expect(both).toEqual({
+      code: 1,
+      text: 'player-release: --strand-devices takes no --first-published',
+    });
+    for (const name of ['bare', 'both']) {
+      await expect(readFile(path(name))).rejects.toThrow('ENOENT');
+    }
+
+    const judged = await keyset('judged', '--first-published', release);
+    expect(judged.code, judged.text).toBe(0);
+    expect(judged.text).toContain(`newly revoked: ${oldKey.keyId}`);
+    expect(judged.text).toContain('1 release file(s) judged, not the copies on devices');
+
+    const stranding = await keyset('stranding', '--strand-devices');
+    expect(stranding.code, stranding.text).toBe(0);
+    expect(stranding.text.split('\n')[0]).toContain('NO RELEASE IS CHECKED');
+    expect(stranding.text).not.toContain('judged');
   });
 
   it('refuses to sign with no key unless told --unsigned', async () => {
