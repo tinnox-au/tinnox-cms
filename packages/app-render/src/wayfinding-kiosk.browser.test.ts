@@ -597,7 +597,10 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
         landmark: { map: name },
         action: { kind: 'place', ref: `p${String(n)}` } as const,
       }));
-      const m = await mount([restOf(), findOf({ list: placeList(['Toilets']) })], { panel });
+      const m = await mount([restOf(), findOf({ list: placeList(['Toilets']) })], {
+        panel,
+        font: FONTS.DejaVu,
+      });
       const height = get(m, 'row-0').getBoundingClientRect().height;
       m.drawing.update(findOf({ list: placeList([], { rows }) }));
       const short = get(m, 'row-0');
@@ -608,7 +611,37 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
       for (const row of [short, long]) {
         expect(row.getBoundingClientRect().height).toBe(height);
         for (const part of row.querySelectorAll('div, span')) {
+          expect(part.scrollHeight, part.textContent).toBeLessThanOrEqual(part.clientHeight + 1);
           expect(part.scrollWidth, part.textContent).toBeLessThanOrEqual(part.clientWidth);
+        }
+      }
+
+      for (const level of [
+        'Lower Ground Car Park',
+        'Level 1 Podium East Wing',
+        'Lower Ground Floor (Car park)',
+      ]) {
+        const places = rows.map((row) => ({ ...row, level: { map: level } }));
+        m.drawing.update(findOf({ list: placeList([], { rows: places }) }));
+        for (const id of ['row-0', 'row-1']) {
+          const row = get(m, id);
+          expect(row.getBoundingClientRect().height).toBe(height);
+          const [, where, near, mark] = row.querySelectorAll('span');
+          if (!where?.parentElement || !near || !mark) throw new Error('missing level or landmark');
+          const line = where.parentElement;
+          const box = line.getBoundingClientRect();
+          expect(where.textContent).toBe(level);
+          expect(where.scrollWidth).toBeLessThanOrEqual(where.clientWidth);
+          // A hint either fits beside the level or lies entirely below the visible line.
+          if (near.getBoundingClientRect().top >= box.bottom) {
+            expect(getComputedStyle(line).overflowY).toBe('hidden');
+            expect(mark.getBoundingClientRect().top).toBeGreaterThanOrEqual(box.bottom);
+          } else {
+            expect(near.getBoundingClientRect().right, level).toBeLessThanOrEqual(box.right);
+            expect(mark.textContent.replace(/…$/, '').length, level).toBeGreaterThanOrEqual(3);
+            expect(mark.scrollWidth, level).toBeLessThanOrEqual(mark.clientWidth);
+            expect(mark.getBoundingClientRect().right, level).toBeLessThanOrEqual(box.right);
+          }
         }
       }
     },

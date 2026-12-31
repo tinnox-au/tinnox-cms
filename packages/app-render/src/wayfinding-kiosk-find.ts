@@ -18,7 +18,7 @@ import {
   TWO_LINES,
   type KioskControls,
 } from './wayfinding-kiosk-controls.ts';
-import { KIOSK, type KioskLayout } from './wayfinding-kiosk-layout.ts';
+import { KIOSK, KIOSK_LINE, type KioskLayout } from './wayfinding-kiosk-layout.ts';
 import {
   CATEGORY_FILLS,
   CATEGORY_NAMES,
@@ -167,19 +167,23 @@ function listItems(ui: KioskControls, find: WayfindingKioskFindView): (() => HTM
         );
         text.append(fitted(mapText(name, NAME_MAX, { ...ONE_LINE, display: 'block' })));
         if (sign === undefined && landmark !== undefined) {
-          // Keep all the space the level had on its own. Only the landmark gives way.
+          // Keep the level whole. If there isn't room for a few letters and the ellipsis,
+          // the entire hint wraps below the one visible line, including “near”.
           const line = div({
             display: 'flex',
+            'flex-wrap': 'wrap',
+            'max-height': `${String(KIOSK_LINE)}em`,
             'white-space': 'pre',
             'font-weight': '400',
             overflow: 'hidden',
           });
           setStyles(where, { flex: 'none', 'max-width': '100%' });
-          line.append(
-            where,
+          const hint = div({ display: 'flex', flex: '1 0 auto' });
+          hint.append(
             span(' · near ', { flex: 'none' }),
-            fitted(mapText(landmark, NAME_MAX, ONE_LINE)),
+            fitted(mapText(landmark, NAME_MAX, { ...ONE_LINE, width: '4em', flex: 'auto' })),
           );
+          line.append(where, hint);
           text.append(line);
         } else if (what === null) text.append(where);
         else {
