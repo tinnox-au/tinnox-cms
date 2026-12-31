@@ -108,7 +108,6 @@ None.
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 30 Dec |
 | CMS-268 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | Michael 30 Dec | - | 30 Dec |
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 31 Dec |
-| CMS-270 | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | Michael 31 Dec | - | 31 Dec |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 31 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 31 Dec |
 
@@ -124,6 +123,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-270 | 31 Dec | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | #473 |
 | CMS-269 | 31 Dec | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
 | CMS-267 | 31 Dec | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | #471 |
 | CMS-266 | 31 Dec | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | #475 |
@@ -1648,6 +1648,9 @@ from: CMS-168
 
 **Notes**
 - 31 Dec: PR 473 is open: the test of the no-internet line now waits until the map is at rest. The second test (most likely the markers one) did not fail in 40 runs under load, and it has no fixed wait, so it is unchanged.
+
+**Evidence**
+Both fixed waits are gone: the test waits until the map is at rest. It passed 20 of 20 runs alone and 10 of 10 under load, and still fails when the map is moved on purpose.
 
 ### CMS-271
 from: CMS-168
