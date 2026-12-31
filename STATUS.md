@@ -112,7 +112,6 @@ None.
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | - | 1 Jan |
 | CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | - | 1 Jan |
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
-| CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | - | 1 Jan |
 | CMS-297 | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | Michael 1 Jan | - | 1 Jan |
 
 ## In review
@@ -127,6 +126,7 @@ None.
 | CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | #500 | 1 Jan |
 | CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | #501 | 1 Jan |
 | CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | #502 | 1 Jan |
+| CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | #503 | 1 Jan |
 
 ## Done, last 14 days
 
