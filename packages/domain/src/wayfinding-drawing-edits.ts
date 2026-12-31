@@ -416,6 +416,17 @@ export function wayfindingOverlaps(map: WayfindingMap, ref: string): WayfindingO
   return area === undefined ? [] : overlapsOf(map, shapes(map))(area);
 }
 
+/** Whether two outlines are the same: from any corner, either way round, up to the rounding. */
+export function wayfindingSameOutline(
+  one: DeepReadonly<WayfindingCoordinate[][]>,
+  other: DeepReadonly<WayfindingCoordinate[][]>,
+): boolean {
+  const [lon, lat] = item(item(one, 0), 0);
+  const frame = localFrame({ lon, lat });
+  const { shared, alone, rest } = partsOf(drawnShape(frame, one), drawnShape(frame, other));
+  return shared && !alone && !rest;
+}
+
 const WALLS = ['north', 'east', 'south', 'west'] as const;
 const listed = (words: readonly string[]) =>
   words.length < 2

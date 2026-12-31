@@ -435,9 +435,18 @@ type Replayed = ReturnType<typeof replay>;
 export function wayfindingRoomsAfter(
   base: CheckedWayfindingMap,
   edits: readonly WayfindingDrawingEdit[],
-): Pick<Replayed, 'rooms' | 'changes' | 'refusals'> & Pick<Replayed['map'], 'areas'> {
-  const { rooms, changes, refusals, map } = replay(base, edits);
-  return { rooms, changes, refusals, areas: map.areas };
+): Pick<Replayed, 'rooms' | 'changes' | 'refusals' | 'map'> & Pick<Replayed['map'], 'areas'> {
+  const { rooms, changes, refusals, map, removed } = replay(base, edits);
+  const features = map.places.features.filter(
+    ({ properties }) => !removed.has(wayfindingRefKey(properties.ref)),
+  );
+  return {
+    rooms,
+    changes,
+    refusals,
+    areas: map.areas,
+    map: removed.size === 0 ? map : { ...map, places: { ...map.places, features } },
+  };
 }
 
 /**
@@ -462,7 +471,7 @@ export function applyWayfindingPlaceEdits(
       : places.filter(({ properties }) => !removed.has(wayfindingRefKey(properties.ref)));
   const edited = { ...map, places: { ...map.places, features: kept } };
   const adds = map.areas.features.length > base.map.areas.features.length;
-  const full = adds ? fullMap(edited) : null;
+  const full = adds ? wayfindingFullMap(edited) : null;
   if (full !== null) {
     // The checker would say the same of the whole document, in the words of the format.
     refusals.push({ index: null, ref: null, code: 'map_full', message: full });
@@ -539,14 +548,21 @@ export function applyWayfindingPlaceEdits(
 const inOrder = (refusals: readonly WayfindingPlaceEditRefusal[], last: number) =>
   refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last));
 
-/** Why a map can hold no more, or null while it can. */
-function fullMap(map: DeepReadonly<WayfindingMapV2>): string | null {
+/** How many more features and coordinates a map can hold: under 0 when it has too many. */
+export function wayfindingRoomLeft(map: DeepReadonly<WayfindingMapV2>) {
   const { features, coordinates } = measureWayfindingV2(map as WayfindingMapV2);
   const { maxFeatures, maxCoordinates } = WAYFINDING_V2_LIMITS;
+  return { features: maxFeatures - features, coordinates: maxCoordinates - coordinates };
+}
+
+/** Why a map can hold no more, or null while it can. */
+export function wayfindingFullMap(map: DeepReadonly<WayfindingMapV2>): string | null {
+  const { features, coordinates } = wayfindingRoomLeft(map);
+  const { maxFeatures, maxCoordinates } = WAYFINDING_V2_LIMITS;
   const [has, most, what] =
-    features > maxFeatures
-      ? [features, maxFeatures, 'places, rooms, walks and the like']
-      : [coordinates, maxCoordinates, 'corners and points'];
+    features < 0
+      ? [maxFeatures - features, maxFeatures, 'places, rooms, walks and the like']
+      : [maxCoordinates - coordinates, maxCoordinates, 'corners and points'];
   const said = (count: number) => count.toLocaleString('en-AU');
   return has > most
     ? `With these changes the map would hold ${said(has)} ${what}. It can hold ${said(most)}. Undo adding some of them.`

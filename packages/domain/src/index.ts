@@ -45,6 +45,7 @@ export {
   wayfindingOutlineFixed,
   wayfindingOverlaps,
   wayfindingRoomFixed,
+  wayfindingSameOutline,
   type WayfindingOverlap,
   type WayfindingRoomChange,
 } from './wayfinding-drawing-edits.ts';
@@ -53,6 +54,7 @@ export * from './delimited-text.ts';
 export * from './wayfinding-place-list.ts';
 export * from './wayfinding-rooms.ts';
 export * from './wayfinding-shops.ts';
+export * from './wayfinding-outline-facts.ts';
 export * from './wayfinding-difference.ts';
 export * from './wayfinding-search.ts';
 export {
