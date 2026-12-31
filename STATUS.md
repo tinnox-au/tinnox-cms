@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 297
+next_id: 300
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -63,6 +63,8 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | proposed | - | 1 Jan |
+| CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | proposed | - | 1 Jan |
+| CMS-299 | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | proposed | - | 1 Jan |
 
 ## To do
 
@@ -109,12 +111,8 @@ None.
 | CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | - | 1 Jan |
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | - | 1 Jan |
 | CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | - | 1 Jan |
-| CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | - | 1 Jan |
-| CMS-291 | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | Michael 1 Jan | - | 1 Jan |
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
-| CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | - | 1 Jan |
-| CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | - | 1 Jan |
-| CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | - | 1 Jan |
+| CMS-297 | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -124,12 +122,17 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-290 | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | Michael 1 Jan | #497 | 1 Jan |
+| CMS-291 | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | Michael 1 Jan | #499 | 1 Jan |
+| CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | #500 | 1 Jan |
+| CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | #501 | 1 Jan |
+| CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | #502 | 1 Jan |
+| CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | #503 | 1 Jan |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
 | CMS-281 | 1 Jan | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | #492 |
@@ -1776,3 +1779,20 @@ from: CMS-264
 
 **Notes**
 - 1 Jan: 1 Jan: After a click on Change the item 'Choose a playlist…' did not appear for 15 seconds. PR 494 does not touch this page. First time seen; the test is from CMS-268. Cause not proven: likely the fault of CMS-264 again, by a page movement its repair does not cover
+
+### CMS-290
+
+**Evidence**
+The guide explains an event's first and last day and a heading's size, weight and alignment, each statement checked against the code. Every check was green. The picture of an event does not show the date fields yet
+
+### CMS-297
+from: CMS-296
+
+### CMS-298
+from: CMS-295
+
+### CMS-299
+from: CMS-285
+
+**Notes**
+- 1 Jan: Files: wayfinding-closures.browser (221), listSummary.phone (153), PlaceEditor (3706 and 3814, T24), PlaylistPreviewDialog (319). Six sessions worked on this Mac at the time. Not seen in CI. Cause not looked into

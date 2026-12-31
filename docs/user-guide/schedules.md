@@ -30,6 +30,22 @@ Start an event on Friday night and finish it on Saturday morning.
 
 Ticking **Sat** as well would start another event on Saturday night.
 
+## Set dates for an event
+
+Show a notice about extra story times only during the school holidays.
+
+If you don’t see **First day** and **Last day** below the times, TINNOX hasn’t switched on event dates for you.
+
+1. Under **Days**, tick the days you want. The event can start only on ticked days within the dates you set.
+2. Set **First day** and **Last day**. Both are optional. Leave either box empty for no limit at that end.
+3. If you set **Last day**, check **Last plays** below the dates for the final run. **Last day** is the last day the event can start. An event that starts at 10 pm that day can still finish at 2 am the next morning.
+4. If another event runs at the same times, [move this one above it](#decide-which-event-wins). A new event starts at the bottom of the list, and the higher one plays.
+5. Select **Save**. [Push the schedule](#send-the-schedule-to-screens) to put the change on the screen.
+
+**Ended** means the last run has finished by your computer’s clock. The event stays in the list until someone removes it.
+
+If the player is too old to follow the dates, it keeps its last content. Check **Overview** on the screen’s page for update advice.
+
 ## Decide which event wins
 
 Put the more important event above any other event that runs at the same time.
@@ -61,7 +77,7 @@ Start with an existing timetable. The copy keeps the description, the default pl
 1. Open **Schedules** and find the schedule you want to copy.
 2. Open the three-dot menu beside its name and select **Duplicate**.
 3. Select **Open copy** in the message. For example, **Library week** becomes **Copy of Library week**.
-4. Change the **Name**, check the event dates and select **Save**.
+4. Change the **Name**, [check the event dates](#set-dates-for-an-event) and select **Save**.
 
 The copy starts with no screens assigned. Nothing is pushed.
 
