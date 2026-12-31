@@ -1668,6 +1668,7 @@ from: CMS-116
 
 **Notes**
 - 31 Dec: Cause, from the CI log: the test looks for the link's name on the whole page and also finds the title of the code window, which is still closing. Likely fix, not tried: match the name exactly, or look in the list only.
+- 31 Dec: An exact match of the name is not enough: the closing window also holds the link's address, which the next line reads. Better: wait until the address is gone. The same pull request can repair two tests that fail by chance and the doubled ids in the page scans' data.
 
 ### CMS-274
 
