@@ -338,10 +338,10 @@ export function assignResultTitle(
   return `Assigned to ${doneCount} of ${countOf(total, 'screen')}`;
 }
 
-/** One sentence under that title: what is true now. Null when nothing was assigned. */
+/** One sentence under that title: what was done. Null when nothing was assigned. */
 export function assignResultNote(name: string, count: number): string | null {
   if (count <= 0) return null;
-  return `“${name}” is now assigned to ${countOf(count, 'screen')}. Nothing changes on a screen until you push.`;
+  return `“${name}” was assigned to ${countOf(count, 'screen')}. Nothing changes on a screen until you push.`;
 }
 
 export interface AssignPushView {

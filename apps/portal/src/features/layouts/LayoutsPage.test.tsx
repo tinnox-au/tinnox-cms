@@ -522,7 +522,7 @@ describe('LayoutsPage: "Push this layout"', () => {
     // The one that had it already is listed, and so counted.
     await expect
       .element(screen.getByTestId('layouts-assign-result').getByRole('status'))
-      .toMatchTextContent(/is now assigned to 2 screens/);
+      .toMatchTextContent(/was assigned to 2 screens/);
     await screen.getByTestId('layouts-assign-push').click();
     expect(patchDisplay).toHaveBeenCalledOnce();
     const both = [ID(12), ID(13)];
