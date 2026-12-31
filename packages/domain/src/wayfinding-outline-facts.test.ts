@@ -303,7 +303,7 @@ describe('what an outline changes', () => {
             const its = features.at(-1)!;
             features[features.length - 1] = {
               ...its,
-              properties: { ...its.properties, audience: whose as 'public' },
+              properties: { ...its.properties, audience: whose },
             };
           }
           const before = { ...first, areas: { ...first.areas, features } };
