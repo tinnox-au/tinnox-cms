@@ -1631,10 +1631,10 @@ No turn to the wrong side was found in a search of over three million cases; the
 ### CMS-268
 
 **Notes**
-- 30 Dec: Step 1 of 4, ticked screens always in view (459), is merged. Step 2, Push this playlist and Push this layout, is 464. Step 3, the same press from a screen's page and the Screens list, is 466, on top of 464.
-- 31 Dec: Michael asked for a code review by GPT-6.3-Astra of 464 and 466 before they merge; step 4 (schedules) starts after that.
-- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request (469); no database or permission change.
-- 31 Dec: GPT-6.3-Astra cleared 464, 466 and 469. 464 failed CI twice on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green. Michael is asked before 466 is merged.
+- 31 Dec: Michael asked for a code review by GPT-6.3-Astra of each step before it merges.
+- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. No database or permission change.
+- 31 Dec: Merged: step 1, ticked screens always in view (459); step 2, Push this playlist and Push this layout (464); step 3, the same press from a screen's page and the Screens list (466); a push names its content (469). Not tried on a real screen yet.
+- 31 Dec: Step 4, Push this schedule to many screens, begins. It is the last step.
 
 ### CMS-269
 
