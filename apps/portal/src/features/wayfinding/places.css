@@ -8,6 +8,11 @@
   gap: var(--s-6);
 }
 
+/* Around a window: no row of the grid while that is closed. */
+.tx-places__question {
+  display: contents;
+}
+
 .tx-places__column {
   display: grid;
   gap: var(--s-6);

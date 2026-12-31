@@ -1,7 +1,9 @@
 import {
+  isWayfindingAreaEdit,
   wayfindingRefKey,
   type WayfindingAppDto,
   type WayfindingCoordinate,
+  type WayfindingDrawingEdit,
   type WayfindingLinkDto,
   type WayfindingMapDto,
   type WayfindingPlaceEdit,
@@ -27,17 +29,24 @@ import {
   findPlaces,
   newPlaceEdit,
   newPlaceStart,
+  onFoundSave,
   openVersion,
   pendingEdits,
   placeRows,
   positionRefusal,
   refusedThing,
   replacedElsewhere,
+  roomFixed,
   roomsReturning,
   roomsShown,
+  settledEdits,
   startingVersions,
   withEdit,
+  withNamesCleared,
+  withoutEdits,
   withoutRooms,
+  withRoom,
+  withRoomAgain,
   type DraftFindings,
   type OpenedVersion,
   type PlaceRow,
@@ -76,12 +85,12 @@ import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import './places.css';
 import './wayfinding.css';
 
-type Edits = readonly WayfindingPlaceEdit[];
+type Edits = readonly WayfindingDrawingEdit[];
 
 const NO_EDITS: Edits = [];
 const noEdits = (): Edits => NO_EDITS;
 const changesMap = (edits: Edits, opened: OpenedVersion): boolean =>
-  pendingEdits(placeRows(opened.check.checked.map), edits).length > 0;
+  pendingEdits(opened.check.checked, edits).length > 0;
 
 /** The pause that ends typing: the whole map is checked then, not at each key. */
 const CHECK_AFTER_MS = 300;
@@ -114,10 +123,10 @@ const CANCEL_SHOWING = { ...CANCEL_CHANGE, label: 'Cancel showing' };
 const CANCEL_ON_NEWER = {
   label: 'Cancel showing',
   words:
-    'If you cancel, your changes that show places there are left out. Your other changes stay.',
+    'If you cancel, your changes that show these rooms, or places in them, are left out. Your other changes stay.',
 };
 
-/** Rooms that visitors would see with their places, and the draft that waits for a yes to them. */
+/** Rooms that visitors would see, or by another name, and the draft that waits for a yes to them. */
 interface RoomQuestion {
   readonly open: boolean;
   readonly rooms: readonly RoomShown[];
@@ -178,7 +187,7 @@ export function PlaceEditor({
   /** The places of the version the edits were made on, once they were put on another. */
   const [madeOn, setMadeOn] = useState<readonly PlaceRow[] | null>(null);
   /** The edits that were put on it: a place removed since was seen as it is now. */
-  const [carried, setCarried] = useState<ReadonlySet<WayfindingPlaceEdit>>(new Set());
+  const [carried, setCarried] = useState<ReadonlySet<Edits[number]>>(new Set());
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<unknown>(null);
   const [query, setQuery] = useState('');
@@ -244,6 +253,9 @@ export function PlaceEditor({
     ),
     (answer) => {
       if (answer === null || changesMap(form.draft, answer.fresh)) return;
+      form.edit(onFoundSave(answer.fresh.check.checked, form.draft));
+      accepted.current = new Map();
+      setLost(null);
       // What had the focus may be drawn again or go. With nothing in focus the page stays put.
       if (window.document.activeElement !== window.document.body) {
         focusAfter.current = draftRef.current;
@@ -279,7 +291,7 @@ export function PlaceEditor({
   const locked = form.locked || reading;
 
   const shown = useMemo(() => editedRows(document, edits), [document, edits]);
-  const pending = useMemo(() => pendingEdits(rows, edits), [rows, edits]);
+  const pending = useMemo(() => pendingEdits(opened.check.checked, edits), [opened, edits]);
   const lines = useMemo(() => changeLines(document, rows, pending), [document, rows, pending]);
   const [checked, setChecked] = useState<{
     readonly of: Edits;
@@ -342,7 +354,10 @@ export function PlaceEditor({
     [madeOn, carried, rows, pending],
   );
   const changed = useMemo(
-    () => new Set(pending.map((edit) => wayfindingRefKey(edit.ref))),
+    () =>
+      new Set(
+        pending.flatMap((edit) => (isWayfindingAreaEdit(edit) ? [] : [wayfindingRefKey(edit.ref)])),
+      ),
     [pending],
   );
 
@@ -359,8 +374,13 @@ export function PlaceEditor({
       : (rows.find((row) => row.ref === selectedRef) ?? null);
   const refusals = check?.ok === false ? check.refusals : [];
   const errors = new Map<WayfindingPlaceThing, string>();
+  /** The changes of rooms that wait for a choice. */
+  const waiting = new Set<string>();
   for (const refusal of refusals) {
     const edit = refusal.index === null ? undefined : checked?.of[refusal.index];
+    if (edit !== undefined && ['area_changed', 'area_disagrees'].includes(refusal.code)) {
+      waiting.add(editKey(edit));
+    }
     const thing = edit === undefined ? null : refusedThing(edit, refusal);
     if (
       edit !== undefined &&
@@ -389,10 +409,11 @@ export function PlaceEditor({
     caret.current = null;
   }, [question]);
   /**
-   * Takes `next` as the draft, then does `then`. When it would show visitors a room that nobody
+   * Takes `to` as the draft, then does `then`. When it would show visitors a room that nobody
    * accepted, it asks first, and the draft stays as it is until the member says yes.
    */
-  const take = (next: Edits, then: () => void, cancel = CANCEL_CHANGE) => {
+  const take = (to: Edits, then: () => void, cancel = CANCEL_CHANGE) => {
+    const next = settledEdits(opened.check.checked, to);
     const shown = roomsShown({ opened, edits: next }, accepted.current);
     const rooms = roomsReturning(shown, accepted.current);
     if (rooms.length > 0) {
@@ -410,6 +431,15 @@ export function PlaceEditor({
     }
   };
 
+  /** A yes to the question: `next` is the draft, and `shown` are the rooms it shows. */
+  const answer = (next: Edits, shown: RoomsShown) => {
+    if (question === null) return;
+    setQuestion({ ...question, open: false });
+    if (locked || !form.edit(next)) return;
+    accepted.current = shown;
+    question.then();
+  };
+
   const edit = (next: WayfindingPlaceEdit) => {
     setMoveRefused(null);
     if (locked) return;
@@ -425,10 +455,14 @@ export function PlaceEditor({
     setMoveRefused(null);
     if (locked) return;
     take(
-      edits.filter((other) => !keys.has(editKey(other))),
+      withoutEdits(edits, keys),
       // The button pressed goes with its change.
       () => draftRef.current?.focus(),
     );
+  };
+  const changeRoom = (next: Edits) => {
+    setMoveRefused(null);
+    if (!locked) take(next, () => undefined);
   };
   const select = (ref: string) => {
     setMoveRefused(null);
@@ -516,22 +550,27 @@ export function PlaceEditor({
       const version = chosen ?? newest;
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
+      // Also after another version was opened: a lost save can arrive late.
+      const left = lost !== null && another ? onFoundSave(fresh.check.checked, edits) : edits;
+      if (left !== edits) form.edit(left);
+      // It is settled now: the server refuses a save that has not seen every version.
+      if (another) setLost(null);
       // The rooms of this version may be others than those the member said yes to.
-      const shown = roomsShown({ opened: fresh, edits }, accepted.current);
+      const shown = roomsShown({ opened: fresh, edits: left }, accepted.current);
       const returning = roomsReturning(shown, accepted.current);
       if (returning.length > 0) {
-        const kept = withoutRooms({ opened: fresh, edits }, accepted.current);
+        const kept = withoutRooms({ opened: fresh, edits: left }, accepted.current);
         form.edit(kept);
         accepted.current = roomsShown({ opened: fresh, edits: kept }, accepted.current);
         setQuestion({
           open: true,
           rooms: returning,
           shown,
-          next: edits,
+          next: left,
           then: () => undefined,
           cancel: CANCEL_ON_NEWER,
         });
-      }
+      } else accepted.current = shown;
       setMadeOn((held) => (pending.length === 0 ? null : (held ?? rows)));
       setCarried(new Set(pending));
       setVersions(list);
@@ -637,23 +676,6 @@ export function PlaceEditor({
           </Banner>
         )}
         <VersionLimitNotice used={used} />
-        <RoomReturnsDialog
-          open={question?.open === true}
-          rooms={question?.rooms ?? []}
-          cancel={question?.cancel ?? CANCEL_CHANGE}
-          returnFocus={() => draftRef.current}
-          onConfirm={() => {
-            if (question === null) return;
-            setQuestion({ ...question, open: false });
-            if (locked || !form.edit(question.next)) return;
-            accepted.current = question.shown;
-            question.then();
-          }}
-          onCancel={() => {
-            if (question !== null) setQuestion({ ...question, open: false });
-          }}
-        />
-
         <div className="tx-editor">
           <div className="tx-places__column">
             <PlacesCard
@@ -724,6 +746,12 @@ export function PlaceEditor({
                 )}
                 <AreaInspector
                   opened={opened}
+                  edits={edits}
+                  canEdit={canRemove}
+                  locked={locked}
+                  onChange={(ref, to) => {
+                    changeRoom(withRoom(opened.check.checked, edits, ref, to));
+                  }}
                   levelRef={levelRef}
                   selectedRef={areaRef}
                   onSelect={setAreaRef}
@@ -802,6 +830,11 @@ export function PlaceEditor({
               replaced={replaced}
               locked={locked}
               draftRef={draftRef}
+              waiting={waiting}
+              onKeep={(ref) => {
+                changeRoom(withRoomAgain(opened.check.checked, edits, ref));
+                draftRef.current?.focus();
+              }}
               onUndo={undo}
               onUndoAll={() => {
                 undo(new Set(edits.map(editKey)));
@@ -825,6 +858,34 @@ export function PlaceEditor({
             )}
           </div>
         </div>
+        {/* After the window for a room, which closes first: the focus goes back to its button. */}
+        <RoomReturnsDialog
+          open={question?.open === true}
+          rooms={question?.rooms ?? []}
+          cancel={question?.cancel ?? CANCEL_CHANGE}
+          returnFocus={() => draftRef.current}
+          onClearNames={
+            question?.rooms.every(
+              ({ name, room }) =>
+                name === null || roomFixed(opened.check.checked, room.properties.ref) === null,
+            ) === true
+              ? () => {
+                  const next = withNamesCleared(
+                    opened.check.checked,
+                    question.next,
+                    question.rooms,
+                  );
+                  answer(next, roomsShown({ opened, edits: next }, question.shown));
+                }
+              : null
+          }
+          onConfirm={() => {
+            if (question !== null) answer(question.next, question.shown);
+          }}
+          onCancel={() => {
+            if (question !== null) setQuestion({ ...question, open: false });
+          }}
+        />
       </div>
     </EditorPage>
   );

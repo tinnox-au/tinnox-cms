@@ -13,6 +13,8 @@ export interface ConfirmDialogProps {
   /** The verb and the object: "Delete file", "Revoke player". */
   readonly confirmLabel: string;
   readonly cancelLabel?: string;
+  /** Another way to say yes, between the two: `<testId>-other`. */
+  readonly other?: { readonly label: string; readonly onChoose: () => void } | undefined;
   /** `danger` fills the confirming button red. */
   readonly tone?: 'default' | 'danger';
   /** The action is running: both buttons hold, and the dialog cannot be dismissed. */
@@ -43,6 +45,7 @@ export function ConfirmDialog({
   describedBy,
   confirmLabel,
   cancelLabel = 'Cancel',
+  other,
   tone = 'default',
   busy = false,
   waiting = false,
@@ -71,6 +74,15 @@ export function ConfirmDialog({
           >
             {cancelLabel}
           </Button>
+          {other !== undefined && (
+            <Button
+              onClick={other.onChoose}
+              aria-disabled={busy || waiting || undefined}
+              data-testid={testId === undefined ? undefined : `${testId}-other`}
+            >
+              {other.label}
+            </Button>
+          )}
           <Button
             variant={tone === 'danger' ? 'danger-solid' : 'primary'}
             onClick={onConfirm}

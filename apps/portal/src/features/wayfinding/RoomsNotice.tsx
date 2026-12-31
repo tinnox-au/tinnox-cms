@@ -43,7 +43,10 @@ export function RoomsNotice({
       {left.length > 0 && (
         <Banner tone="warn" title="Rooms that do not follow their places">
           {lines(left, testId)}
-          <p>To change a room, change it in the map file and import the map again.</p>
+          <p>
+            To change a room, choose it under “Inspect rooms” where you edit the places. One that
+            cannot be changed there is changed in the map file, which is then imported again.
+          </p>
         </Banner>
       )}
     </>

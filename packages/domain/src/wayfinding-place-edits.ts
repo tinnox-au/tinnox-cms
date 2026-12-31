@@ -1,8 +1,10 @@
 import {
+  isWayfindingAreaEdit,
   isWayfindingEmergencyKind,
   WayfindingPlaceEditSchema,
   wayfindingRefKey,
   type WayfindingCoordinate,
+  type WayfindingDrawingEdit,
   type WayfindingPlaceAdd,
   type WayfindingPlaceEdit,
   type WayfindingPlaceEditKind,
@@ -20,6 +22,7 @@ import {
   type CheckedWayfindingMap,
   type DeepReadonly,
 } from './wayfinding-checked.ts';
+import { withRoomEdits, type WayfindingRoomChange } from './wayfinding-drawing-edits.ts';
 import {
   inPolygon,
   item,
@@ -44,6 +47,9 @@ import { wayfindingRoomsFollowing, type WayfindingRoomFollows } from './wayfindi
 // edits hide, remove, show again or rename is hidden, shown or renamed with it, and the
 // answer says which rooms and why not the others. No other area changes: a place that is added
 // changes none.
+//
+// The list may also say something of a room itself (wayfinding-drawing-edits.ts). That comes after
+// the rooms have followed, which happens once, on the areas of the map as it was.
 
 export const WAYFINDING_PLACE_EDIT_REFUSALS = [
   'value_refused',
@@ -58,6 +64,10 @@ export const WAYFINDING_PLACE_EDIT_REFUSALS = [
   'door_hidden',
   'nothing_public',
   'map_refused',
+  'area_unknown',
+  'area_fixed',
+  'area_changed',
+  'area_disagrees',
 ] as const;
 export type WayfindingPlaceEditRefusalCode = (typeof WAYFINDING_PLACE_EDIT_REFUSALS)[number];
 
@@ -72,7 +82,10 @@ export interface WayfindingPlaceEditRefusal {
   readonly index: number | null;
   /** Which thing of a place that is added is at fault. An edit of another kind names it itself. */
   readonly thing?: WayfindingPlaceThing;
-  /** The place, by its reference as the map writes it; as the edit wrote it when unknown. */
+  /**
+   * The place, by its reference as the map writes it; as the edit wrote it when unknown. Null for
+   * an edit of a room: a place may have the same reference.
+   */
   readonly ref: string | null;
   /** Stable: tests and pages key on it. The message may be reworded. */
   readonly code: WayfindingPlaceEditRefusalCode;
@@ -84,9 +97,12 @@ export type WayfindingPlaceEditsResult = {
   /**
    * What the edits do to the rooms of the places they hide, remove, show again or rename. A
    * refused result has them too: without the edits whose value was refused, but with those that
-   * the checker refuses on the map they make.
+   * the checker refuses on the map they make. A room that an edit of its own made otherwise is
+   * not among them.
    */
   readonly rooms: readonly WayfindingRoomFollows[];
+  /** What the edits of the rooms themselves made of each, after it followed its place. */
+  readonly changes: readonly WayfindingRoomChange[];
 } & (
   | Extract<WayfindingCheckV2Result, { ok: true }>
   | {
@@ -227,18 +243,8 @@ function withValue(place: Place, edit: Exclude<WayfindingPlaceEdit, WayfindingPl
   }
 }
 
-/**
- * Applies `edits` to `base` and checks the result. Two edits may name one place when they set
- * different things of it; a place added or removed has its own edit alone. `base` is not
- * changed.
- *
- * It costs one run of the checker (some milliseconds for a shopping centre, 0.3 s at the format's
- * limits), so a drag calls it when the place is let go, not at every movement.
- */
-export function applyWayfindingPlaceEdits(
-  base: CheckedWayfindingMap,
-  edits: readonly WayfindingPlaceEdit[],
-): WayfindingPlaceEditsResult {
+/** The map as `edits` leave it, not checked, with the places they remove still in it, hidden. */
+function replay(base: CheckedWayfindingMap, edits: readonly WayfindingDrawingEdit[]) {
   assertCheckedWayfindingMap(base);
   const { map } = base;
   const frame = localFrame(wayfindingMapCentre(map));
@@ -303,7 +309,12 @@ export function applyWayfindingPlaceEdits(
     }
   };
 
+  const ofRooms: { index: number; given: unknown }[] = [];
   edits.forEach((given, index) => {
+    if (isWayfindingAreaEdit(membersOf(given) as WayfindingDrawingEdit)) {
+      ofRooms.push({ index, given });
+      return;
+    }
     // Parsed before anything of it is used: a list may come from a file or another program.
     let read = WayfindingPlaceEditSchema.safeParse(given);
     const issue = read.error?.issues[0];
@@ -391,16 +402,63 @@ export function applyWayfindingPlaceEdits(
     { ...map, places: { ...map.places, features: places } },
     removed,
   );
+  const { map: after, changes, refusals: ofThose } = withRoomEdits(map, followed.map, ofRooms);
+  refusals.push(...ofThose);
+  // What a room did with its place is not said where an edit of its own then made it otherwise.
+  const own = new Map(changes.map(({ room, now }) => [room.properties.ref, now.properties]));
+  const rooms = followed.rooms.filter(({ does, place, room: { properties } }) => {
+    const now = own.get(properties.ref);
+    if (now === undefined) return true;
+    return does === 'hidden'
+      ? now.audience === 'hidden'
+      : does === 'left' &&
+          place.properties.audience === 'hidden' &&
+          properties.audience === 'public' &&
+          now.audience === 'public';
+  });
+  return { map: after, places, removed, refusals, rooms, changes, setBy, indexOf, levelOf };
+}
+
+type Replayed = ReturnType<typeof replay>;
+
+/**
+ * The areas as `edits` leave them, and what they do to each: as `applyWayfindingPlaceEdits` says it,
+ * without the checker's run.
+ */
+export function wayfindingRoomsAfter(
+  base: CheckedWayfindingMap,
+  edits: readonly WayfindingDrawingEdit[],
+): Pick<Replayed, 'rooms' | 'changes' | 'refusals'> & Pick<Replayed['map'], 'areas'> {
+  const { rooms, changes, refusals, map } = replay(base, edits);
+  return { rooms, changes, refusals, areas: map.areas };
+}
+
+/**
+ * Applies `edits` to `base` and checks the result. Two edits may name one place when they set
+ * different things of it; a place added or removed has its own edit alone. `base` is not
+ * changed.
+ *
+ * It costs one run of the checker (some milliseconds for a shopping centre, 0.3 s at the format's
+ * limits), so a drag calls it when the place is let go, not at every movement.
+ */
+export function applyWayfindingPlaceEdits(
+  base: CheckedWayfindingMap,
+  edits: readonly WayfindingDrawingEdit[],
+): WayfindingPlaceEditsResult {
+  const { map, places, removed, refusals, rooms, changes, setBy, indexOf, levelOf } = replay(
+    base,
+    edits,
+  );
   const kept =
     removed.size === 0
       ? places
       : places.filter(({ properties }) => !removed.has(wayfindingRefKey(properties.ref)));
   const result = checkWayfindingMapV2({
-    ...followed.map,
+    ...map,
     places: { ...map.places, features: kept },
   });
   if (result.ok) {
-    if (refusals.length === 0) return { ...result, rooms: followed.rooms };
+    if (refusals.length === 0) return { ...result, rooms, changes };
   } else {
     let unlisted = false;
     for (const fault of result.faults) {
@@ -467,7 +525,8 @@ export function applyWayfindingPlaceEdits(
   return {
     ok: false,
     refusals: refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last)),
-    rooms: followed.rooms,
+    rooms,
+    changes,
   };
 }
 

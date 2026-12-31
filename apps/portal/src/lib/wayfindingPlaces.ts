@@ -2,8 +2,8 @@
  * The place editor of a wayfinding map (docs/wayfinding-plan.md, step 5.1 and section 14.43): the
  * pure part. No DOM and no React.
  *
- * A draft is a list of edits (`WayfindingPlaceEdit`), each one thing of one place by reference,
- * one place removed or one added whole (changes before it is saved go into that edit),
+ * A draft is a list of edits (`WayfindingDrawingEdit`), each one thing of one place or room by
+ * reference, one place removed or one added whole (changes before it is saved go into that edit),
  * held by the page until it is saved as a new version. So a change is undone by leaving its edit
  * out, and the same edits can be put on a newer version of the map when somebody saved one
  * meanwhile. What a map may be is the checker's to say, through `applyWayfindingPlaceEdits`; this
@@ -13,14 +13,19 @@
  * never in an address.
  */
 import {
+  isWayfindingAreaEdit,
   isWayfindingEmergencyKind,
   WAYFINDING_EMERGENCY_NAMES,
+  WayfindingAreaEditSchema,
   wayfindingPlaceNameKey,
   wayfindingRefKey,
   type WayfindingAppDto,
+  type WayfindingAreaEdit,
+  type WayfindingAreaKindV2,
   type WayfindingAudience,
   type WayfindingCategoryV2,
   type WayfindingCoordinate,
+  type WayfindingDrawingEdit,
   type WayfindingLinkDto,
   type WayfindingPlaceAdd,
   type WayfindingPlaceEdit,
@@ -34,11 +39,14 @@ import {
   buildWayfindingGraphV2,
   inPolygon,
   WAYFINDING_SCREEN_KIND_ORDER,
+  wayfindingAreaKey,
   wayfindingDoorsV2,
   wayfindingMapMetres,
   type WayfindingMapPoint,
   wayfindingOnLevel,
   wayfindingReachV2,
+  wayfindingRoomFixed,
+  wayfindingRoomsAfter,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingPlaceEditRefusal,
@@ -85,6 +93,22 @@ export const PLACE_KIND_LABELS: { readonly [K in WayfindingPlaceKindV2]: string 
   gate: 'Gate',
   dock: 'Dock',
   weighbridge: 'Weighbridge',
+};
+
+/** What a person reads for each kind of area. */
+export const AREA_KIND_LABELS: { readonly [K in WayfindingAreaKindV2]: string } = {
+  room: 'Room',
+  shop: 'Shop',
+  corridor: 'Corridor',
+  lobby: 'Lobby',
+  toilet: 'Toilet',
+  stairs: 'Stairs',
+  lift: 'Lift',
+  escalator: 'Escalator',
+  building: 'Building',
+  yard: 'Yard',
+  parking: 'Parking',
+  other: 'Other',
 };
 
 export const AUDIENCE_LABELS: { readonly [A in WayfindingAudience]: string } = {
@@ -267,10 +291,10 @@ function nameApart(row: PlaceRow, rows: readonly PlaceRow[]): string {
 
 // ------------------------------------------------------------------------------- the edits
 
-type Edits = readonly WayfindingPlaceEdit[];
+type Edits = readonly WayfindingDrawingEdit[];
 
-/** One thing of one place: what two edits may not both set. */
-export const editKey = ({ edit, ref }: Pick<WayfindingPlaceEdit, 'edit' | 'ref'>): string =>
+/** One thing of one place or room: what two edits may not both set. */
+export const editKey = ({ edit, ref }: Pick<WayfindingDrawingEdit, 'edit' | 'ref'>): string =>
   `${edit}:${wayfindingRefKey(ref)}`;
 
 /** The value as the map would store it, to compare by. */
@@ -375,7 +399,10 @@ export function withEdit(
   if (edit.edit === 'remove') {
     // Undo restores the opened version, never a name or move the removal superseded.
     const key = wayfindingRefKey(edit.ref);
-    const rest = edits.filter((other) => wayfindingRefKey(other.ref) !== key);
+    const its = edits.filter(
+      (other) => !isWayfindingAreaEdit(other) && wayfindingRefKey(other.ref) === key,
+    );
+    const rest = withoutEdits(edits, new Set(its.map(editKey)));
     return add !== null && rowOf(rows, edit.ref) === undefined ? rest : [...rest, edit];
   }
   if (add !== null && isHeld(rowOf(rows, add.ref), add)) {
@@ -398,14 +425,215 @@ export function withEdit(
     now !== undefined &&
     (Array.isArray(edit.to) ? stored(now) === stored(edit.to) : now === edit.to);
   const at = edits.findIndex((other) => editKey(other) === key);
-  if (same) return edits.filter((other) => editKey(other) !== key);
+  if (same) return withoutEdits(edits, new Set([key]));
   return at === -1 ? [...edits, edit] : edits.with(at, edit);
 }
 
-/** The edits that would change the map: those it does not already hold. */
-export function pendingEdits(rows: readonly PlaceRow[], edits: Edits): Edits {
-  return edits.filter((edit) => !isHeld(rowOf(rows, edit.ref), edit));
+/** `edits` without those named, and without a room name that was cleared for one of them. */
+export const withoutEdits = (edits: Edits, keys: ReadonlySet<string>): Edits =>
+  edits.filter(
+    (edit) =>
+      !keys.has(editKey(edit)) &&
+      !(
+        isWayfindingAreaEdit(edit) &&
+        edit.undoneWith !== null &&
+        keys.has(editKey({ edit: 'audience', ref: edit.undoneWith }))
+      ),
+  );
+
+/**
+ * The edits that would change the map: those it does not already hold. What it holds of a room is
+ * a change all the same where the room would follow its place away from it.
+ */
+export function pendingEdits(checked: CheckedWayfindingMap, edits: Edits): Edits {
+  const rows = placeRows(checked.map);
+  const left = edits.filter(
+    (edit) => isWayfindingAreaEdit(edit) || !isHeld(rowOf(rows, edit.ref), edit),
+  );
+  let followed: Areas | null = null;
+  return left.filter((edit) => {
+    if (!isWayfindingAreaEdit(edit)) return true;
+    const room = areaOf(checked.map.areas, edit.ref);
+    if (room === undefined || !holds(room, edit)) return true;
+    followed ??= roomsFollowed(checked, left);
+    const now = areaOf(followed, edit.ref);
+    return now !== undefined && !holds(now, edit);
+  });
 }
+
+/**
+ * `edits` without a choice to show a room that changes nothing now: once the place it was made for
+ * is as it was, it would come back unseen with that place's next change. A hide may come back.
+ */
+export function settledEdits(checked: CheckedWayfindingMap, edits: Edits): Edits {
+  if (!edits.some(({ edit }) => edit === 'area_audience')) return edits;
+  const live = new Set(pendingEdits(checked, edits));
+  return edits.filter(
+    (edit) => edit.edit !== 'area_audience' || edit.to === 'hidden' || live.has(edit),
+  );
+}
+
+// ------------------------------------------------------------------------------- the rooms
+
+type Area = WayfindingRoomFollows['room'];
+type Areas = CheckedWayfindingMap['map']['areas'];
+
+const areaOf = ({ features }: Areas, ref: string): Area | undefined =>
+  features.find(({ properties }) => wayfindingRefKey(properties.ref) === wayfindingRefKey(ref));
+
+const holds = ({ properties: { name, audience } }: Area, edit: WayfindingAreaEdit): boolean =>
+  stored(edit.to) === stored(edit.edit === 'area_name' ? name : audience);
+
+/** The rooms as they follow the places of a draft, without what it says of the rooms themselves. */
+const roomsFollowed = (checked: CheckedWayfindingMap, edits: Edits): Areas =>
+  wayfindingRoomsAfter(
+    checked,
+    edits.filter((edit) => !isWayfindingAreaEdit(edit)),
+  ).areas;
+
+/** What an edit may set of a room. */
+export interface RoomValues {
+  readonly name: string | null;
+  readonly audience: WayfindingAudience;
+}
+
+/** What the draft says of a room: by an edit of its own, else as the room follows its place. */
+export function roomValues(
+  checked: CheckedWayfindingMap,
+  edits: Edits,
+  ref: string,
+): RoomValues | null {
+  const room = areaOf(roomsFollowed(checked, edits), ref);
+  if (room === undefined) return null;
+  let { name, audience } = room.properties;
+  for (const edit of edits) {
+    if (!isWayfindingAreaEdit(edit) || wayfindingRefKey(edit.ref) !== wayfindingRefKey(ref)) {
+      continue;
+    }
+    if (edit.edit === 'area_name') name = edit.to;
+    else audience = edit.to;
+  }
+  return { name, audience };
+}
+
+/** Whether a change of this room is refused as it is: "Before you save" says why. */
+export function roomWaits(checked: CheckedWayfindingMap, edits: Edits, ref: string): boolean {
+  if (!edits.some(isWayfindingAreaEdit)) return false;
+  const pending = pendingEdits(checked, edits);
+  return wayfindingRoomsAfter(checked, pending).refusals.some(({ index }) => {
+    const edit = index === null ? undefined : pending[index];
+    return (
+      edit !== undefined &&
+      isWayfindingAreaEdit(edit) &&
+      wayfindingRefKey(edit.ref) === wayfindingRefKey(ref)
+    );
+  });
+}
+
+/**
+ * `edits` on a version that a save whose answer was lost may have made. A room that is there all
+ * that they say of it is not changed any more. Of one that is not, every change stays as it was
+ * made: they are put on, or wait, together. A hide and a name taken away stay in any case, as
+ * changes of the room as it is there: the version may be another member's, and what they take from
+ * visitors must not come back unsaid when an older one is opened.
+ */
+export function onFoundSave(checked: CheckedWayfindingMap, edits: Edits): Edits {
+  const left = new Set(
+    pendingEdits(checked, edits)
+      .filter(isWayfindingAreaEdit)
+      .map(({ ref }) => wayfindingRefKey(ref)),
+  );
+  return edits.flatMap((edit) => {
+    if (!isWayfindingAreaEdit(edit) || left.has(wayfindingRefKey(edit.ref))) return [edit];
+    const room = areaOf(checked.map.areas, edit.ref);
+    return room !== undefined && (hidesRoom(edit) || edit.to === null)
+      ? [{ ...edit, was: wayfindingAreaKey(room) }]
+      : [];
+  });
+}
+
+/**
+ * `edits` with a room set to these values, chosen on the map as it is now and knowing which places
+ * the draft takes off the visitors' map. What the room has without an edit is no edit, but one that
+ * the member made before stays: it holds when the place no longer asks for the same.
+ * `undoneWith` is the place that its name is cleared for.
+ */
+export function withRoom(
+  checked: CheckedWayfindingMap,
+  edits: Edits,
+  ref: string,
+  to: RoomValues,
+  undoneWith: string | null = null,
+): Edits {
+  const [room, followed] = [checked.map.areas, roomsFollowed(checked, edits)].map((areas) =>
+    areaOf(areas, ref),
+  );
+  if (room === undefined || followed === undefined) return edits;
+  const left = new Map(
+    editedRows(checked.map, edits).map((row) => [wayfindingRefKey(row.ref), row.audience]),
+  );
+  const its = {
+    ref: room.properties.ref,
+    was: wayfindingAreaKey(room),
+    despite: placeRows(checked.map).flatMap(({ ref: place, audience }) =>
+      audience === 'public' && left.get(wayfindingRefKey(place)) !== 'public' ? [place] : [],
+    ),
+  };
+  const next = [
+    { edit: 'area_name', to: to.name, ...its, undoneWith },
+    { edit: 'area_audience', to: to.audience, ...its, undoneWith: null },
+  ].flatMap((edit): WayfindingAreaEdit[] => {
+    // The name as the map would keep it. One it cannot have is refused under "Before you save".
+    const one = WayfindingAreaEditSchema.safeParse(edit).data ?? (edit as WayfindingAreaEdit);
+    const had = edits.filter(isWayfindingAreaEdit).find((other) => editKey(other) === editKey(one));
+    // A hide, or a name taken away, is the member's own also where they chose otherwise just before.
+    // A hide is undone by itself alone, never with a place.
+    const hides = hidesRoom(one);
+    const again = had?.to === one.to || hides || one.to === null ? had : undefined;
+    if (holds(followed, one) && again === undefined) return [];
+    return [{ ...one, undoneWith: hides ? null : (undoneWith ?? again?.undoneWith ?? null) }];
+  });
+  const keys = new Set(
+    ['area_name', 'area_audience'].map((edit) => editKey({ edit, ref } as WayfindingAreaEdit)),
+  );
+  return [...edits.filter((edit) => !keys.has(editKey(edit))), ...next];
+}
+
+/** `edits` with what they say of a room chosen again, on the map as it is now. */
+export function withRoomAgain(checked: CheckedWayfindingMap, edits: Edits, ref: string): Edits {
+  const values = roomValues(checked, edits, ref);
+  return values === null ? edits : withRoom(checked, edits, ref, values);
+}
+
+/** `edits` that show these rooms with no name, each undone with the place that brings it back. */
+export const withNamesCleared = (
+  checked: CheckedWayfindingMap,
+  edits: Edits,
+  rooms: readonly RoomShown[],
+): Edits =>
+  rooms.reduce((all, { place, room: { properties }, name }) => {
+    const values = name === null ? null : roomValues(checked, all, properties.ref);
+    if (values === null) return all;
+    return withRoom(checked, all, properties.ref, { ...values, name: null }, place);
+  }, edits);
+
+/** Why a room can only be looked at in the editor, or null when it can be changed. */
+export function roomFixed(checked: CheckedWayfindingMap, ref: string): string | null {
+  const room = areaOf(checked.map.areas, ref);
+  return room === undefined ? null : wayfindingRoomFixed(room);
+}
+
+const areaWord = ({ properties: { kind } }: Area): string => AREA_KIND_LABELS[kind].toLowerCase();
+
+/** What tells a room from others in a list: its level and name. */
+const roomNameKey = ({ properties: { level, name } }: Area): string =>
+  JSON.stringify([level, wayfindingPlaceNameKey(name ?? '')]);
+
+/** A room as the list of changes names it, with its reference where another one is called so. */
+const roomTitle = (room: Area, twins: boolean): string => {
+  const { ref, name, kind } = room.properties;
+  return `${AREA_KIND_LABELS[kind]} ${name === null ? 'with no name' : `“${name}”`}${twins ? `, ${ref}` : ''}`;
+};
 
 /**
  * The places as the edits leave them, a value the checker will refuse included, as typed. Those
@@ -417,6 +645,7 @@ export function editedRows(map: CheckedWayfindingMap['map'], edits: Edits): read
   const added: PlaceRow[] = [];
   const byRef = new Map<string, Partial<PlaceRow> | null>();
   for (const edit of edits) {
+    if (isWayfindingAreaEdit(edit)) continue;
     if (edit.edit === 'add') {
       if (rowOf(rows, edit.ref) !== undefined) continue;
       added.push({
@@ -462,9 +691,9 @@ export function awayFrom(from: WayfindingMapPoint, to: WayfindingMapPoint): stri
 /** One change of the draft, in words. */
 export interface ChangeLine {
   readonly key: string;
-  readonly edit: WayfindingPlaceEdit;
+  readonly edit: WayfindingDrawingEdit;
   /**
-   * The place as the map names it, told apart from another of its name on the level, or its
+   * The place or room as the map names it, told apart from another of its name on the level, or its
    * reference when this version has no such place.
    */
   readonly place: string;
@@ -473,6 +702,8 @@ export interface ChangeLine {
   readonly what: string;
   readonly from: string | null;
   readonly to: string | null;
+  /** The place whose change, when it is undone, takes this one along: a name cleared for it. */
+  readonly undoneWith?: string;
 }
 
 const valueText = (edit: WayfindingPlaceEdit): string | null => {
@@ -498,7 +729,31 @@ export function changeLines(
   edits: Edits,
 ): ChangeLine[] {
   const everyRow = [...rows, ...editedRows(map, edits)];
+  const shows = new Set(edits.filter(showsPlace).map(({ ref }) => wayfindingRefKey(ref)));
+  const called = new Map<string, number>();
+  for (const room of edits.some(isWayfindingAreaEdit) ? map.areas.features : []) {
+    called.set(roomNameKey(room), (called.get(roomNameKey(room)) ?? 0) + 1);
+  }
   return edits.map((edit) => {
+    if (isWayfindingAreaEdit(edit)) {
+      const room = areaOf(map.areas, edit.ref);
+      const text = (value: string | null) =>
+        edit.edit === 'area_name' ? (value ?? NONE) : AUDIENCE_LABELS[value as WayfindingAudience];
+      const was = room?.properties[edit.edit === 'area_name' ? 'name' : 'audience'];
+      return {
+        key: editKey(edit),
+        edit,
+        place:
+          room === undefined ? edit.ref : roomTitle(room, (called.get(roomNameKey(room)) ?? 0) > 1),
+        level: room === undefined ? null : levelName(map, room.properties.level),
+        what: edit.edit === 'area_name' ? 'Room name' : 'Who sees this room',
+        from: was === undefined || was === edit.to ? null : text(was),
+        to: text(edit.to),
+        ...(edit.undoneWith !== null && shows.has(wayfindingRefKey(edit.undoneWith))
+          ? { undoneWith: rowOf(everyRow, edit.undoneWith)?.name ?? edit.undoneWith }
+          : {}),
+      };
+    }
     const row = rowOf(rows, edit.ref);
     if (edit.edit === 'add') {
       return {
@@ -540,9 +795,11 @@ export function replacedElsewhere(
   edits: Edits,
 ): ReadonlySet<string> {
   return new Set(
-    pendingEdits(now, edits)
+    edits
       .filter((edit) => {
-        if (edit.edit === 'add') return false;
+        // A room that is another now is the checker's to refuse, until its change is chosen again.
+        if (edit.edit === 'add' || isWayfindingAreaEdit(edit)) return false;
+        if (isHeld(rowOf(now, edit.ref), edit)) return false;
         const [was, is] = [rowOf(before, edit.ref), rowOf(now, edit.ref)];
         if (was === undefined || is === undefined) return false;
         if (edit.edit === 'remove') {
@@ -566,17 +823,19 @@ export function replacedElsewhere(
 
 // ----------------------------------------------------------------- rooms that would come back
 
-/** A hidden room that a draft shows with its place, as the question names it. */
+/** A room, or a room's new name, that a draft shows to visitors, as the question names it. */
 export interface RoomShown {
-  /** The place that brings it back, by its reference. */
-  readonly place: string;
-  readonly room: WayfindingRoomFollows['room'];
+  /** The place that brings it back, by its reference; null for a change of the room itself. */
+  readonly place: string | null;
+  readonly room: Area;
   /** The room's name as visitors would see it. */
   readonly name: string | null;
+  /** Visitors see the room already: it is the name that is new to them. */
+  readonly renames: boolean;
   readonly message: string;
 }
 /**
- * The rooms a draft shows with their places, each by all that a member accepts of it but the name
+ * The rooms a draft shows, each by all that a member accepts of it but the name
  * it is shown by: the room, its name in the version opened, its floor and its outline.
  */
 export type RoomsShown = ReadonlyMap<string, RoomShown>;
@@ -585,39 +844,83 @@ interface DraftOn {
   readonly opened: OpenedVersion;
   readonly edits: Edits;
 }
-const showsPlace = (edit: WayfindingPlaceEdit) => edit.edit === 'audience' && edit.to === 'public';
+const showsPlace = (edit: WayfindingDrawingEdit) =>
+  edit.edit === 'audience' && edit.to === 'public';
+const hidesRoom = (edit: WayfindingDrawingEdit) =>
+  edit.edit === 'area_audience' && edit.to === 'hidden';
 
 /**
- * The hidden rooms a draft shows with their places. A room that was `accepted` stays as it was
- * accepted while it is called by the name of its place, which the member gives and visitors see.
+ * The rooms a draft shows: hidden ones that come back with their places, and those that the member
+ * shows, renames in the visitors' sight or leaves there without their place. A room that was `accepted` stays as it was
+ * accepted while it is called by the name of its place, which the member gives and visitors see. A
+ * yes to a room with no name is none to that name. A room that the member set to Hidden is not shown.
  * It also does while its place is refused (it has no name for a moment, or stands where it may
  * not). Any other room of such a place is said once the place is put right.
  */
 export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): RoomsShown {
   const { checked } = opened.check;
-  // Only a place that is shown again brings its room back: most drafts are not worked out here.
-  if (!edits.some(showsPlace)) return new Map();
-  const result = applyWayfindingPlaceEdits(checked, pendingEdits(placeRows(checked.map), edits));
-  const refused = new Set(
-    result.ok ? [] : result.refusals.map(({ ref }) => wayfindingRefKey(ref ?? '')),
-  );
+  const pending = pendingEdits(checked, edits);
   const rows = editedRows(checked.map, edits);
-  const rooms = result.rooms.flatMap((one): [string, RoomShown][] => {
-    const { ref, name: its } = one.place.properties;
-    if (one.does !== 'shown') return [];
-    const { properties, geometry } = one.room;
-    const name = one.name ?? properties.name;
-    const level = levelName(checked.map, properties.level);
-    const key = JSON.stringify([
-      wayfindingRefKey(properties.ref),
-      properties.name,
-      level,
-      geometry.coordinates,
+  const levelOf = ({ properties }: Area) => levelName(checked.map, properties.level);
+  const keyOf = (room: Area, despite: string | null = null) =>
+    JSON.stringify([
+      wayfindingRefKey(room.properties.ref),
+      room.properties.name,
+      levelOf(room),
+      room.geometry.coordinates,
+      despite,
     ]);
+  // Most drafts are not worked out here. Only what a shown place brings back waits for the checker,
+  // which may refuse the place.
+  const result = edits.some(showsPlace) ? applyWayfindingPlaceEdits(checked, pending) : null;
+  if (result === null && !edits.some(isWayfindingAreaEdit)) return new Map();
+  const { rooms: follow, changes } = result ?? wayfindingRoomsAfter(checked, pending);
+  // Also while the hide waits, because another member changed the room.
+  const hidden = new Set(edits.filter(hidesRoom).map(({ ref }) => wayfindingRefKey(ref)));
+  const refused = new Set(
+    result?.ok === false ? result.refusals.map(({ ref }) => wayfindingRefKey(ref ?? '')) : [],
+  );
+  const own = changes.flatMap(({ room, now, despite }): [string, RoomShown][] => {
+    const { name, audience } = now.properties;
+    const old = room.properties;
+    const comes = old.audience === 'hidden';
+    if (audience === 'hidden' || hidden.has(wayfindingRefKey(old.ref))) return [];
+    if (!comes && despite === null && (name === null || name === old.name)) return [];
+    const level = levelOf(room);
+    const word = areaWord(room);
+    const of = old.name === null ? `the ${word} with no name` : `the ${word} “${old.name}”`;
+    const says = [
+      name === null
+        ? `Visitors would ${comes ? '' : 'still '}see that a ${word} is there (${level}). It has no name.`
+        : comes || name === old.name
+          ? `Visitors would ${comes ? '' : 'still '}see the ${word} “${name}” (${level}).`
+          : `Visitors would see the name “${name}” on ${of} (${level}).`,
+    ];
+    if (despite !== null) says.push(`Its place “${despite.properties.name}” would not be shown.`);
+    else if (
+      name !== null &&
+      rows.some(
+        (row) =>
+          row.audience === 'hidden' &&
+          wayfindingPlaceNameKey(row.name) === wayfindingPlaceNameKey(name),
+      )
+    ) {
+      says.push('A place that stays hidden has this name too.');
+    }
+    const key = keyOf(room, despite?.properties.ref);
+    const renames = !comes && despite === null;
+    return [[key, { place: null, room, name, renames, message: says.join(' ') }]];
+  });
+  const rooms = follow.flatMap((one): [string, RoomShown][] => {
+    const { ref, name: its } = one.place.properties;
+    if (one.does !== 'shown' || hidden.has(wayfindingRefKey(one.room.properties.ref))) return [];
+    const name = one.name ?? one.room.properties.name;
+    const level = levelOf(one.room);
+    const key = keyOf(one.room);
     const waits = refused.has(wayfindingRefKey(ref));
     const own = name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its);
     const yes = accepted.get(key);
-    if (yes !== undefined && (own || waits)) return [[key, yes]];
+    if (yes !== undefined && ((own && yes.name !== null) || waits)) return [[key, yes]];
     if (waits) return [];
     const row = rowOf(rows, ref);
     const place = row === undefined ? its : nameApart(row, rows);
@@ -628,6 +931,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
           place: ref,
           room: one.room,
           name,
+          renames: false,
           message:
             name === null
               ? `Visitors would also see that a room is around “${place}” (${level}). It has no name.`
@@ -636,7 +940,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
       ],
     ];
   });
-  return new Map(rooms);
+  return new Map([...rooms, ...own]);
 }
 
 /**
@@ -647,13 +951,16 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
 export const roomsReturning = (shown: RoomsShown, accepted: RoomsShown): RoomShown[] =>
   [...shown].flatMap(([key, room]) => (accepted.get(key)?.name === room.name ? [] : [room]));
 
-/** The draft without the edits that show a place in a room that nobody accepted. */
+/**
+ * The draft without the edits that show a room nobody accepted, or a place in it. What it says of a
+ * room that then stays hidden is kept: a name goes only where visitors see the room anyway.
+ */
 export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): Edits {
   const returning = roomsReturning(roomsShown({ opened, edits }, accepted), accepted);
   if (returning.length === 0) return edits;
   const places = new Set(
     [
-      ...returning.map(({ place }) => place),
+      ...returning.flatMap(({ place }) => place ?? []),
       // Any other place in the room would bring it back as well.
       ...editedRows(opened.check.checked.map, edits)
         .filter(({ levelRef, position }) =>
@@ -665,7 +972,16 @@ export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): 
         .map(({ ref }) => ref),
     ].map(wayfindingRefKey),
   );
-  const kept = edits.filter((edit) => !showsPlace(edit) || !places.has(wayfindingRefKey(edit.ref)));
+  const rooms = new Set(returning.map(({ room }) => wayfindingRefKey(room.properties.ref)));
+  const its = edits.filter(
+    (edit) =>
+      isWayfindingAreaEdit(edit) && !hidesRoom(edit) && rooms.has(wayfindingRefKey(edit.ref)),
+  );
+  const shows = [
+    ...its.filter(({ edit }) => edit === 'area_audience'),
+    ...edits.filter((edit) => showsPlace(edit) && places.has(wayfindingRefKey(edit.ref))),
+  ];
+  const kept = withoutEdits(edits, new Set((shows.length > 0 ? shows : its).map(editKey)));
   // With those places hidden a room may have another name. Each time at least one edit goes.
   return withoutRooms({ opened, edits: kept }, accepted);
 }
@@ -713,15 +1029,19 @@ export interface DraftUses {
 
 /** Which thing of its place a refusal of `edit` is about. */
 export const refusedThing = (
-  edit: WayfindingPlaceEdit,
+  edit: WayfindingDrawingEdit,
   refusal: WayfindingPlaceEditRefusal,
 ): WayfindingPlaceThing | null =>
-  edit.edit === 'remove' ? null : edit.edit === 'add' ? (refusal.thing ?? null) : edit.edit;
+  edit.edit === 'remove' || isWayfindingAreaEdit(edit)
+    ? null
+    : edit.edit === 'add'
+      ? (refusal.thing ?? null)
+      : edit.edit;
 
 /** Why the place may not stand where `edits` put it, or null when it may. */
 export function positionRefusal(opened: OpenedVersion, edits: Edits, ref: string): string | null {
   const { checked } = opened.check;
-  const pending = pendingEdits(placeRows(checked.map), edits);
+  const pending = pendingEdits(checked, edits);
   const result = applyWayfindingPlaceEdits(checked, pending);
   if (result.ok) return null;
   const refusal = result.refusals.find((one) => {
@@ -836,7 +1156,7 @@ function routesLost(
 export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses): DraftCheck {
   const base = opened.check;
   const before = placeRows(base.checked.map);
-  const pending = pendingEdits(before, edits);
+  const pending = pendingEdits(base.checked, edits);
   const result = applyWayfindingPlaceEdits(base.checked, pending);
   if (!result.ok) {
     // By the position in `edits`, as the page holds them.
@@ -861,7 +1181,9 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
     row?.audience === 'public' && levels.has(row.levelRef);
   const now = new Map(after.map((row) => [wayfindingRefKey(row.ref), row]));
   const was = new Map(before.map((row) => [wayfindingRefKey(row.ref), row]));
-  const edited = new Set(pending.map(({ ref }) => wayfindingRefKey(ref)));
+  const edited = new Set(
+    pending.flatMap((edit) => (isWayfindingAreaEdit(edit) ? [] : [wayfindingRefKey(edit.ref)])),
+  );
   const removed = new Set<string>();
   // Where the phone page starts when nothing names a place that visitors see.
   const [startsNow, starts] = [before, after].map((rows) => onlyKiosk(rows.filter(shown)));
@@ -907,15 +1229,54 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
 
   // A room follows its place (T24): what the save does to each, and why not to the others, of
   // every place the draft changes, also one the version opened had hidden already.
-  for (const { key, message, does } of roomsFollowing(base.checked.map, result.rooms, removed)) {
+  for (const { key, message, does, roomRef } of roomsFollowing(
+    base.checked.map,
+    result.rooms,
+    removed,
+  )) {
     effects.push({
       key: `room:${key}`,
       tone: does === 'shown' ? 'public' : 'warning',
       message:
         does === 'left'
-          ? `${message} To change the room, change it in the map file, then import the map again.`
+          ? `${message} ${roomFixed(base.checked, roomRef) === null ? 'To change the room, choose it under “Inspect rooms”.' : 'To change the room, change it in the map file, then import the map again.'}`
           : message,
     });
+  }
+  // What the member said of a room itself, against what visitors see of it now.
+  const followed = new Set(result.rooms.map(({ room }) => room.properties.ref));
+  for (const { room, now: its, despite } of result.changes) {
+    const [old, { name, audience }] = [room.properties, its.properties];
+    const the = (of: string | null) =>
+      `the ${areaWord(room)} ${of === null ? 'with no name' : `“${of}”`} (${levelName(base.checked.map, old.level)})`;
+    const key = `room:${wayfindingRefKey(old.ref)}`;
+    if (audience === 'hidden') {
+      if (old.audience === 'hidden' || followed.has(old.ref)) continue;
+      const still =
+        name !== null &&
+        after.some(
+          (row) =>
+            shown(row) &&
+            [old.name, name].some(
+              (one) =>
+                one !== null && wayfindingPlaceNameKey(one) === wayfindingPlaceNameKey(row.name),
+            ),
+        );
+      const message = `Visitors will no longer see ${the(old.name)}. The places in it are not hidden with it${still ? ', so visitors still see a place of that name' : ''}.`;
+      effects.push({ key, tone: 'warning', message });
+      continue;
+    }
+    const without = despite === null ? '' : `, without its place “${despite.properties.name}”`;
+    if (old.audience === 'hidden') {
+      const message = `Visitors will see ${the(name)} once this version is published${without}. They do not see it in the version you started from.`;
+      effects.push({ key, tone: 'public', message });
+    } else if (despite !== null || name !== null) {
+      const message =
+        name === old.name || name === null
+          ? `Visitors will still see ${the(name)}${without}.`
+          : `Visitors will see the name “${name}” on ${the(old.name)}${without}.`;
+      effects.push({ key, tone: 'public', message });
+    }
   }
 
   /** A removal also affects apps and links that still name an already hidden place. */

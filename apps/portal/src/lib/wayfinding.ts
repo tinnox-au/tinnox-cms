@@ -37,6 +37,7 @@ import {
   checkWayfindingMapV2,
   deriveWayfindingPublicMap,
   wayfindingMapMetres,
+  wayfindingRoomFixed,
   wayfindingRoomsLeftPublic,
   type WayfindingRoomFollows,
   type CheckedWayfindingMap,
@@ -513,7 +514,7 @@ export function roomsFollowing(
       switch (one.does) {
         case 'hidden':
           if (removing) {
-            return `${here} is hidden${whenRemoved}.${byName} It comes back only with a new map file, an earlier version, or another place shown in it.`;
+            return `${here} is hidden${whenRemoved}.${byName} It comes back only ${wayfindingRoomFixed(room) === null ? 'when you show it under “Inspect rooms”, ' : ''}with a new map file, an earlier version, or another place shown in it.`;
           }
           // Shown again, a room comes back only where its place stands in it.
           return `${here} is hidden ${withIt}.${byName}${one.inside ? '' : ' Showing the place again will not bring this room back.'}`;

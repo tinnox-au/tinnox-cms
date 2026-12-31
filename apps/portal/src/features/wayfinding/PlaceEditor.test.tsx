@@ -43,6 +43,7 @@ import {
   WID,
 } from './wayfinding.test-support.ts';
 import { MapFindings } from './MapFindings.tsx';
+import { RoomDialog } from './RoomDialog.tsx';
 import { WayfindingPlacesPage } from './WayfindingPlacesPage.tsx';
 
 const api = vi.hoisted(() => ({
@@ -205,6 +206,9 @@ const focused = () => {
   const at = document.activeElement;
   return at === document.body ? 'the page' : (at?.getAttribute('data-testid') ?? at?.textContent);
 };
+
+/** Until the question about rooms takes an answer: it holds each press just after it opens. */
+const held = () => new Promise((done) => setTimeout(done, 600));
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -856,6 +860,7 @@ describe('what a change does to others', () => {
 
 /** The version another member saves meanwhile. */
 const THEIRS = wayfindingVersion(4, { importedAt: '2026-12-20T03:00:00.000Z' });
+const NEXT = wayfindingVersion(5, { importedAt: '2026-12-21T03:00:00.000Z' });
 
 describe('a check that takes its time', () => {
   usePortalDocument();
@@ -1069,8 +1074,11 @@ describe('a hidden room that would come back with its place', () => {
     return map;
   };
   const question = (screen: Screen) => screen.getByTestId('places-room-returns');
-  const answer = (screen: Screen, which: 'confirm' | 'cancel') =>
-    screen.getByTestId(`places-room-returns-${which}`).click();
+  const answer = async (screen: Screen, which: 'confirm' | 'cancel') => {
+    await expect.element(question(screen)).toBeVisible();
+    await held();
+    await screen.getByTestId(`places-room-returns-${which}`).click();
+  };
   const see = (screen: Screen, who: 'Visitors' | 'Hidden') =>
     screen.getByRole('radio', { name: who }).click({ force: true });
   const seenBy = (screen: Screen, who: 'Visitors' | 'Hidden') =>
@@ -1294,7 +1302,7 @@ describe('a hidden room that would come back with its place', () => {
     await expect.element(question(screen)).toBeVisible();
     await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
     expect(textOf(question(screen))()).toContain(
-      'If you cancel, your changes that show places there are left out. Your other changes stay.',
+      'If you cancel, your changes that show these rooms, or places in them, are left out. Your other changes stay.',
     );
     await answer(screen, 'cancel');
     await expect.poll(changes(screen)).toContain('K1');
@@ -1370,7 +1378,9 @@ describe('a hidden room that would come back with its place', () => {
     await screen.getByTestId('places-start-from').selectOptions(PUBLISHED.id);
     await expect.element(question(screen)).toBeVisible();
     await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
+    await held();
     await screen.getByRole('button', { name: 'Close' }).click();
+    await expect.element(question(screen)).not.toBeVisible();
     await seenBy(screen, 'Hidden');
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
     // Back on the first version the place is hidden, so the yes given there is over.
@@ -1901,7 +1911,7 @@ describe('removing a place', () => {
         expect(warnings()).not.toContain('Old sign');
         expect(warnings()).toContain('“Food and drink”');
         expect(warnings()).toContain(
-          'It comes back only with a new map file, an earlier version, or another place shown in it.',
+          'It comes back only when you show it under “Inspect rooms”, with a new map file, an earlier version, or another place shown in it.',
         );
         expect(warnings()).toContain(
           'Shared addresses and printed codes to it will open the map with no place chosen.',
@@ -2970,12 +2980,15 @@ describe('inspecting saved outlines', () => {
         await expect
           .element(
             panel(screen).getByText(
-              'As in the version you opened. Changes you have not saved are not shown here.',
+              'The list is as in the version you opened. Choose a room to see what your changes make of it.',
             ),
           )
           .toBeVisible();
         await expect.element(details(screen)).toMatchTextContent(/Visitor kiosk.*Room.*Ground/);
-        expect(textOf(panel(screen))()).not.toContain('Help desk');
+        await expect.element(row(screen, /Visitor kiosk/)).toBeVisible();
+        await expect
+          .element(screen.getByTestId('area-draft'))
+          .toHaveTextContent('With your changes: Help desk, Visitors');
         await panel(screen).getByRole('button', { name: 'Clear choice' }).click();
         await row(screen, /Visitor kiosk/).click();
         // Past the 300 ms pause that would start another check of the pending edit.
@@ -3158,4 +3171,978 @@ describe('inspecting saved outlines', () => {
       }
     });
   }
+});
+
+describe('changing a room', () => {
+  usePortalDocument();
+
+  type Room = { readonly name?: string | null; readonly audience?: string; readonly kind?: string };
+  /** The yard with its kiosk, called “Collection”, in a room. */
+  const yardWith = (room: Room = {}, kiosk: 'public' | 'hidden' = 'public') => {
+    const map = withRoom(
+      yard({ kiosk: { name: 'Collection', audience: kiosk } }) as never,
+      'Key cupboard',
+    );
+    const { features } = map['areas'] as { features: { properties: object }[] };
+    Object.assign(features[0]!.properties, room);
+    return map;
+  };
+  const shown = { audience: 'public' };
+  const hidden = { audience: 'hidden' };
+  const saved = () => {
+    const [, checked] = api.importWayfindingVersion.mock.lastCall as [
+      string,
+      { map: { areas: { features: { properties: Record<string, unknown> }[] } } },
+    ];
+    return checked.map.areas.features[0]?.properties;
+  };
+  const inspect = async (screen: Screen) => {
+    await screen.getByRole('button', { name: 'Inspect rooms' }).click();
+    await screen
+      .getByRole('region', { name: 'Saved outlines' })
+      .getByRole('list')
+      .getByRole('button')
+      .click();
+  };
+  const dialog = (screen: Screen) => screen.getByTestId('places-room');
+  const who = (screen: Screen, name: 'Visitors' | 'Hidden') =>
+    dialog(screen).getByRole('radio', { name });
+  const change = async (screen: Screen, to: { name?: string; who?: 'Visitors' | 'Hidden' }) => {
+    await screen.getByTestId('area-change').click();
+    if (to.name !== undefined) await screen.getByTestId('places-room-name').fill(to.name);
+    if (to.who !== undefined) await who(screen, to.who).click({ force: true });
+    await screen.getByTestId('places-room-apply').click();
+    await expect.element(dialog(screen)).not.toBeVisible();
+  };
+  const question = (screen: Screen) => screen.getByTestId('places-room-returns');
+  const answer = async (screen: Screen, which: 'confirm' | 'cancel' | 'other') => {
+    await expect.element(question(screen)).toBeVisible();
+    await held();
+    await screen.getByTestId(`places-room-returns-${which}`).click();
+    await expect.element(question(screen)).not.toBeVisible();
+  };
+  const changes = (screen: Screen) => textOf(screen.getByTestId('places-changes'));
+  const save = async (screen: Screen) => {
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(5));
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+  };
+
+  it('hides and renames at once with nothing to ask, and shows the draft when opened again', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: ' Finch ', who: 'Hidden' });
+    await expect.element(question(screen)).not.toBeVisible();
+    await expect.poll(changes(screen)).toContain('Room name: Key cupboard → Finch');
+    expect(changes(screen)()).toContain('Who sees this room: Visitors → Hidden');
+    await expect
+      .element(screen.getByTestId('area-draft'))
+      .toHaveTextContent('With your changes: Finch, Hidden');
+    await screen.getByTestId('area-change').click();
+    await expect.element(screen.getByTestId('places-room-name')).toHaveValue('Finch');
+    await expect.element(who(screen, 'Hidden')).toBeChecked();
+    // Closed without Apply, what was typed is no change.
+    await screen.getByTestId('places-room-name').fill('Kite');
+    await dialog(screen).getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(changes(screen)).toContain('Finch');
+    await screen.getByTestId('area-change').click();
+    await expect.element(screen.getByTestId('places-room-name')).toHaveValue('Finch');
+    await dialog(screen).getByRole('button', { name: 'Cancel' }).click();
+    await save(screen);
+    expect(saved()).toMatchObject({ ref: 'room', name: 'Finch', audience: 'hidden', kind: 'room' });
+  });
+
+  it('T24: shows a hidden room only after its name was read, with Cancel in focus', async () => {
+    serve([[DRAFT, yardWith(hidden)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { who: 'Visitors' });
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('Visitors would see the room “Key cupboard” (Ground).');
+    await expect.poll(focused).toBe('places-room-returns-cancel');
+    expect(textOf(screen.getByTestId('places-room-returns-confirm'))()).toBe(
+      'Show it with this room name',
+    );
+    expect(screen.getByTestId('places-room-returns-other').query()).toBeNull();
+    await answer(screen, 'cancel');
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await change(screen, { who: 'Visitors' });
+    await answer(screen, 'confirm');
+    await expect
+      .poll(changes(screen))
+      .toContain('Room “Key cupboard” (Ground). Who sees this room: Hidden → Visitors');
+    // The same yes is not asked for again, and another name is.
+    await change(screen, {});
+    await expect.element(question(screen)).not.toBeVisible();
+    await change(screen, { name: 'Finch' });
+    await expect.poll(textOf(question(screen))).toContain('the room “Finch” (Ground)');
+    await answer(screen, 'confirm');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: 'Finch', audience: 'public' });
+  });
+
+  it('T24: asks before visitors see another name, and not before they see none', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: '' });
+    await expect.element(question(screen)).not.toBeVisible();
+    await expect.poll(changes(screen)).toContain('Room name: Key cupboard → none');
+    await change(screen, { name: 'Staff safe' });
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('the name “Staff safe” on the room “Key cupboard” (Ground)');
+    expect(textOf(question(screen))()).toContain('Show this room name to visitors?');
+    expect(textOf(screen.getByTestId('places-room-returns-confirm'))()).toBe('Show this room name');
+    await answer(screen, 'cancel');
+    await expect.poll(changes(screen)).toContain('→ none');
+  });
+
+  it('T24: shows a place and its room with the name cleared, as one change to undo', async () => {
+    serve([[DRAFT, yardWith(hidden, 'hidden')]]);
+    const screen = await open();
+    const show = async () => {
+      await choose(screen, /Collection/);
+      await screen
+        .getByTestId('place-fields')
+        .getByRole('radio', { name: 'Visitors' })
+        .click({ force: true });
+      await expect.element(question(screen)).toBeVisible();
+    };
+    await show();
+    await expect.poll(focused).toBe('places-room-returns-cancel');
+    expect(textOf(screen.getByTestId('places-room-returns-other'))()).toBe(
+      'Clear room name and show both',
+    );
+    await answer(screen, 'other');
+    await expect.poll(changes(screen)).toContain('Undone with “Collection” as well.');
+    expect(screen.getByRole('button', { name: /^Undo (?!all)/ }).elements()).toHaveLength(2);
+    // By itself, the name comes back, so it is asked about again.
+    await screen.getByRole('button', { name: /^Undo room name/ }).click();
+    await expect.poll(textOf(question(screen))).toContain('the room “Key cupboard”');
+    await answer(screen, 'cancel');
+    await expect.poll(changes(screen)).toContain('→ none');
+    await screen.getByRole('button', { name: /^Undo who sees it/ }).click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    // Shown again, it is asked again.
+    await show();
+    await answer(screen, 'other');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: null, audience: 'public' });
+  });
+
+  it('T24: keeps a room hidden whose place is hidden after it, and waits for the choice', async () => {
+    serve([[DRAFT, yardWith(hidden)]]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { who: 'Visitors' });
+    await answer(screen, 'confirm');
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Hidden' })
+      .click({ force: true });
+    await expect
+      .element(screen.getByTestId('places-refusals'))
+      .toMatchTextContent(
+        /off the visitors’ map, but leave the room “Key cupboard” \(Ground\) on it/,
+      );
+    await expect
+      .element(screen.getByTestId('places-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+    // The room chosen does not say otherwise.
+    const draft = textOf(screen.getByTestId('area-draft'));
+    expect(draft()).toBe('Your change of this room waits. See “Before you save”.');
+    const keep = screen.getByRole('button', { name: /^Keep my change/ });
+    await keep.click();
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('Its place “Collection” would not be shown.');
+    await answer(screen, 'cancel');
+    await expect.element(keep).toBeVisible();
+    await keep.click();
+    await answer(screen, 'confirm');
+    await expect.element(keep).not.toBeInTheDocument();
+    await expect.poll(focused).toBe('places-draft');
+    expect(draft()).toBe('With your changes: Key cupboard, Visitors');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: 'Key cupboard', audience: 'public' });
+  });
+
+  it('T24: hides both when a place is hidden again after its room was left without it', async () => {
+    serve([[DRAFT, yardWith({ ...shown, name: 'Collection' })]]);
+    const screen = await open();
+    await inspect(screen);
+    await choose(screen, /Collection/);
+    const hide = () =>
+      screen
+        .getByTestId('place-fields')
+        .getByRole('radio', { name: 'Hidden' })
+        .click({ force: true });
+    await hide();
+    await expect.poll(changes(screen)).toContain('Visitors → Hidden');
+    await change(screen, { who: 'Visitors' });
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('Visitors would still see the room “Collection” (Ground).');
+    await answer(screen, 'confirm');
+    await screen.getByRole('button', { name: /^Undo who sees it/ }).click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await hide();
+    await expect.poll(changes(screen)).toContain('Visitors → Hidden');
+    await expect.element(question(screen)).not.toBeVisible();
+    await save(screen);
+    expect(saved()).toMatchObject({ audience: 'hidden' });
+  });
+
+  it('T24: asks again on another version, where the yes given on the first was not to this', async () => {
+    serve([
+      [DRAFT, yardWith(hidden, 'hidden')],
+      [PUBLISHED, yardWith(hidden)],
+    ]);
+    const screen = await open();
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await answer(screen, 'confirm');
+    await screen.getByTestId('places-start-from').selectOptions(PUBLISHED.id);
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect.element(screen.getByTestId('places-start-from')).toBeEnabled();
+    await inspect(screen);
+    await change(screen, { who: 'Visitors' });
+    await expect
+      .poll(textOf(question(screen)))
+      .toContain('Visitors would see the room “Key cupboard” (Ground).');
+  });
+
+  it('closes the window for a room alone with Escape, and goes back to its button', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    const screen = await open();
+    await inspect(screen);
+    const button = screen.getByTestId('area-change');
+    await button.click();
+    await userEvent.type(screen.getByTestId('places-room-name'), '{Escape}');
+    await expect.element(dialog(screen)).not.toBeVisible();
+    await expect.element(button).toHaveFocus();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+  });
+
+  it('puts a change on a newer version, and waits where that room is another one there', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { who: 'Hidden' });
+    await choose(screen, /Collection/);
+    await screen.getByTestId('place-code').fill('K1');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, yardWith({ ...shown, name: 'Finch' })],
+      [DRAFT, yardWith(shown)],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect
+      .element(screen.getByTestId('places-refusals'))
+      .toMatchTextContent(/In this version the room “Finch” \(Ground\) is not as it was/);
+    await expect.poll(changes(screen)).toContain('K1');
+    await screen.getByRole('button', { name: /^Keep my change/ }).click();
+    // The button goes with the wait.
+    await expect.poll(focused).toBe('places-draft');
+    await expect.element(screen.getByTestId('places-refusals')).not.toBeInTheDocument();
+    await save(screen);
+    // Their name stays: only what was changed here is set.
+    expect(saved()).toMatchObject({ name: 'Finch', audience: 'hidden' });
+  });
+
+  it('settles a change whose save went through though its answer was lost', async () => {
+    serve([[DRAFT, yardWith(shown)]]);
+    api.importWayfindingVersion.mockImplementationOnce((_id: string, checked: { map: unknown }) => {
+      serve([
+        [THEIRS, checked.map],
+        [DRAFT, yardWith(shown)],
+      ]);
+      return Promise.reject(refused('network_error'));
+    });
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: '', who: 'Hidden' });
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    expect(api.importWayfindingVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['found again', 'opened as the newest'])(
+    'T24: starts afresh from a save whose answer was lost, once it is %s',
+    async (how) => {
+      serve([[DRAFT, yardWith(hidden)]]);
+      const screen = await open();
+      await inspect(screen);
+      await change(screen, { who: 'Visitors' });
+      await answer(screen, 'confirm');
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      let kept: unknown;
+      api.importWayfindingVersion.mockImplementationOnce((_id: string, sure: { map: unknown }) => {
+        kept = sure.map;
+        if (how === 'found again')
+          serve([
+            [THEIRS, kept],
+            [DRAFT, yardWith(hidden)],
+          ]);
+        return Promise.reject(refused('network_error'));
+      });
+      await screen.getByTestId('places-save').click();
+      if (how !== 'found again') {
+        await expect
+          .element(screen.getByText(/did not show that it went through/))
+          .toBeInTheDocument();
+        serve([
+          [THEIRS, kept],
+          [DRAFT, yardWith(hidden)],
+        ]);
+        api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+        await screen.getByTestId('places-save').click();
+        await screen.getByTestId('places-put-on-newest').click();
+      }
+      await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+      await choose(screen, /Collection/);
+      const see = (name: string) =>
+        screen.getByTestId('place-fields').getByRole('radio', { name }).click({ force: true });
+      await see('Hidden');
+      await expect.poll(changes(screen)).toContain('Visitors → Hidden');
+      // The room is a public one of this version, which this change alone would leave so.
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      expect(screen.getByTestId('places-refusals').query()).toBeNull();
+    },
+  );
+
+  it.each(['late', 'never'])(
+    'T24: loses no hide when a save with no answer arrives %s, and other versions were opened',
+    async (when) => {
+      const first = yardWith(shown);
+      serve([
+        [DRAFT, first],
+        [PUBLISHED, first],
+      ]);
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
+      const screen = await open();
+      await inspect(screen);
+      await change(screen, { name: when === 'late' ? 'Finch' : 'Key cupboard', who: 'Hidden' });
+      await choose(screen, /Collection/);
+      await screen.getByTestId('place-code').fill('K1');
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      await screen.getByTestId('places-save').click();
+      await expect
+        .element(screen.getByText(/did not show that it went through/))
+        .toBeInTheDocument();
+      const from = screen.getByTestId('places-start-from');
+      await from.selectOptions(PUBLISHED.id);
+      await expect.element(from).toHaveValue(PUBLISHED.id);
+      await expect.element(from).toBeEnabled();
+      // The member's own save, or another member's version that hides the room as well.
+      serve([
+        [THEIRS, yardWith({ ...hidden, name: when === 'late' ? 'Finch' : 'Key cupboard' })],
+        [DRAFT, first],
+        [PUBLISHED, first],
+      ]);
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      await screen.getByTestId('places-save').click();
+      await screen.getByTestId('places-put-on-newest').click();
+      await expect.element(from).toHaveValue(THEIRS.id);
+      await expect.element(from).toBeEnabled();
+      await expect.poll(changes(screen)).toContain('K1');
+      expect(changes(screen)()).not.toContain('Room');
+      // Back on the version from before, the hide is there and waits to be chosen again.
+      await from.selectOptions(PUBLISHED.id);
+      await expect.poll(changes(screen)).toContain('Who sees this room: Visitors → Hidden');
+      await screen.getByRole('button', { name: /^Keep my change/ }).click();
+      await save(screen);
+      expect(saved()).toMatchObject({ audience: 'hidden' });
+    },
+  );
+
+  /**
+   * Saves, and the answer is lost; "Put my changes on the newest version" then opens `newest`, and
+   * the page can go back to the version both began on.
+   */
+  const lostThenNewest = async (
+    screen: Screen,
+    first: ReturnType<typeof yardWith>,
+    newest: ReturnType<typeof yardWith>,
+  ) => {
+    const saveButton = screen.getByTestId('places-save');
+    const from = screen.getByTestId('places-start-from');
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
+    await expect.element(saveButton).not.toHaveAttribute('aria-disabled');
+    await saveButton.click();
+    await expect.element(screen.getByText(/did not show that it went through/)).toBeInTheDocument();
+    serve([
+      [THEIRS, newest],
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    await saveButton.click();
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.element(from).toHaveValue(THEIRS.id);
+    await expect.element(from).toBeEnabled();
+    return from;
+  };
+
+  it('T24: loses no hide to a cancel once a lost save was looked for on another version', async () => {
+    const first = yardWith(shown);
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: 'Mine', who: 'Hidden' });
+    await choose(screen, /Collection/);
+    await screen.getByTestId('place-code').fill('K1');
+    const from = await lostThenNewest(screen, first, yardWith({ ...hidden, name: 'Store 7' }));
+    await from.selectOptions(PUBLISHED.id);
+    await expect.element(from).toHaveValue(PUBLISHED.id);
+    await expect.element(from).toBeEnabled();
+    await expect.element(question(screen)).not.toBeVisible();
+    await expect.poll(changes(screen)).toContain('Who sees this room: Visitors → Hidden');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: 'Mine', audience: 'hidden' });
+  });
+
+  it('T24: brings no name back that was taken away, once a lost save was found', async () => {
+    const first = yardWith(shown);
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: '' });
+    await choose(screen, /Collection/);
+    await screen.getByTestId('place-code').fill('K1');
+    const from = await lostThenNewest(screen, first, yardWith({ ...shown, name: null }));
+    expect(changes(screen)()).not.toContain('Room name');
+    await from.selectOptions(PUBLISHED.id);
+    await expect.poll(changes(screen)).toContain('Room name: Key cupboard →');
+    await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
+    await screen.getByRole('button', { name: /^Keep my change/ }).click();
+    await save(screen);
+    expect(saved()).toMatchObject({ name: null, audience: 'public' });
+  });
+
+  it.each(['was lost', 'was found again', 'was found as the newest'])(
+    'keeps a room name that another member’s version has too when no save %s',
+    async (how) => {
+      const first = yardWith(shown);
+      const twice = yardWith({ ...shown, name: 'Finch' });
+      serve([
+        [DRAFT, first],
+        [PUBLISHED, first],
+      ]);
+      const screen = await open();
+      await inspect(screen);
+      const from = screen.getByTestId('places-start-from');
+      if (how !== 'was lost') {
+        // An earlier save, of the code alone, that is found: it is lost no more.
+        const coded = yardWith(shown);
+        const { features } = coded['places'] as {
+          features: { properties: Record<string, unknown> }[];
+        };
+        features.find(({ properties }) => properties['ref'] === 'kiosk')!.properties['code'] = 'K1';
+        await choose(screen, /Collection/);
+        await screen.getByTestId('place-code').fill('K1');
+        if (how === 'was found as the newest') await lostThenNewest(screen, first, coded);
+        else {
+          api.importWayfindingVersion.mockImplementationOnce(() => {
+            serve([
+              [THEIRS, coded],
+              [DRAFT, first],
+              [PUBLISHED, first],
+            ]);
+            return Promise.reject(refused('network_error'));
+          });
+          await expect
+            .element(screen.getByTestId('places-save'))
+            .not.toHaveAttribute('aria-disabled');
+          await screen.getByTestId('places-save').click();
+        }
+        await expect.element(from).toHaveValue(THEIRS.id);
+        await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+        // Another version has no room chosen.
+        await screen
+          .getByRole('region', { name: 'Saved outlines' })
+          .getByRole('list')
+          .getByRole('button')
+          .click();
+      }
+      await change(screen, { name: 'Finch' });
+      await answer(screen, 'confirm');
+      await expect.poll(changes(screen)).toContain('→ Finch');
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      await screen.getByTestId('places-save').click();
+      serve([
+        [NEXT, twice],
+        [DRAFT, first],
+        [PUBLISHED, first],
+        ...(how === 'was lost' ? [] : [[THEIRS, first] as const]),
+      ]);
+      await screen.getByTestId('places-put-on-newest').click();
+      await expect.element(from).toHaveValue(NEXT.id);
+      await expect.element(from).toBeEnabled();
+      await from.selectOptions(PUBLISHED.id);
+      await answer(screen, 'confirm');
+      await expect.poll(changes(screen)).toContain('Room name: Key cupboard → Finch');
+    },
+  );
+
+  it('T24: a yes on a newer version is to the draft without what a lost save made', async () => {
+    const first = yardWith(shown, 'hidden');
+    const newest = yardWith({ ...shown, name: 'Finch' }, 'hidden');
+    const { features } = newest['areas'] as { features: { properties: object }[] };
+    const safe = structuredClone(features[0]!);
+    Object.assign(safe.properties, { ref: 'safe', name: 'Safe', audience: 'hidden' });
+    features.push(safe);
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: 'Finch' });
+    await answer(screen, 'confirm');
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    const from = await lostThenNewest(screen, first, newest);
+    await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
+    await answer(screen, 'confirm');
+    await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+    await from.selectOptions(PUBLISHED.id);
+    await expect.element(from).toHaveValue(PUBLISHED.id);
+    await expect.element(from).toBeEnabled();
+    expect(changes(screen)()).toContain('Hidden → Visitors');
+    expect(changes(screen)()).not.toContain('Room name');
+  });
+
+  it('T24: asks again about a room on an older version once a lost save was found', async () => {
+    const first = yardWith(hidden, 'hidden');
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    api.importWayfindingVersion.mockImplementationOnce((_id: string, sure: { map: unknown }) => {
+      serve([
+        [THEIRS, sure.map],
+        [DRAFT, first],
+        [PUBLISHED, first],
+      ]);
+      return Promise.reject(refused('network_error'));
+    });
+    const screen = await open();
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await answer(screen, 'confirm');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    const from = screen.getByTestId('places-start-from');
+    await expect.element(from).toBeEnabled();
+    await from.selectOptions(PUBLISHED.id);
+    await expect.poll(textOf(question(screen))).toContain('the room “Key cupboard” (Ground)');
+  });
+
+  describe('a press that was meant for the window before the question', () => {
+    const { innerWidth, innerHeight } = window;
+    afterEach(() => browserPage.viewport(innerWidth, innerHeight));
+    /** The window for the hidden room on a phone, with “Visitors” chosen in it. */
+    const ready = async () => {
+      await browserPage.viewport(390, 800);
+      serve([[DRAFT, yardWith(hidden)]]);
+      const screen = await open();
+      await inspect(screen);
+      await screen.getByTestId('area-change').click();
+      await who(screen, 'Visitors').click({ force: true });
+      const box = screen.getByTestId('places-room-apply').element().getBoundingClientRect();
+      return { screen, at: [box.left + box.width / 2, box.top + box.height / 2] as const };
+    };
+    const unanswered = async (screen: Screen) => {
+      await held();
+      // An Enter that comes later is a no too, wherever the press before it fell.
+      await expect.element(screen.getByTestId('places-room-returns-cancel')).toHaveFocus();
+      await expect.element(question(screen)).toBeVisible();
+      await expect.element(screen.getByTestId('places-no-changes')).toBeInTheDocument();
+    };
+
+    it('T24: is no answer to it on a phone: a double click on Apply', async () => {
+      const { screen } = await ready();
+      await screen.getByTestId('places-room-apply').dblClick();
+      await expect.element(question(screen)).toBeVisible();
+      for (const button of question(screen).getByRole('button').elements()) {
+        expect(button.getAttribute('aria-disabled')).toBeNull();
+      }
+      await unanswered(screen);
+      // Then each answer is taken.
+      await answer(screen, 'cancel');
+      // Nor is it one when the question comes a second time.
+      await screen.getByTestId('area-change').click();
+      await who(screen, 'Visitors').click({ force: true });
+      await screen.getByTestId('places-room-apply').dblClick();
+      await expect.element(question(screen)).toBeVisible();
+      await unanswered(screen);
+      await answer(screen, 'confirm');
+      await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+    });
+
+    it('T24: nor are a second and a third tap', async () => {
+      const { screen, at } = await ready();
+      await withTouch(async () => {
+        for (let n = 0; n < 3; n++) await touch(at);
+      });
+      await unanswered(screen);
+    });
+
+    it('T24: nor is a press that begins in that time and ends after it', async () => {
+      const { screen } = await ready();
+      const yes = screen.getByTestId('places-room-returns-confirm');
+      (screen.getByTestId('places-room-apply').element() as HTMLElement).click();
+      await expect.element(question(screen)).toBeVisible();
+      const press = (event: Event) => yes.element().dispatchEvent(event);
+      press(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+      await held();
+      expect(press(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
+      press(new PointerEvent('click', { bubbles: true, pointerId: 1 }));
+      await unanswered(screen);
+      // Of a press that made no click, as of a scroll, a key and a screen reader know nothing.
+      (yes.element() as HTMLElement).focus();
+      await userEvent.type(yes, '{Enter}', { skipClick: true });
+      await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+    });
+
+    it.each([0, 250])('T24: nor is a second tap %i ms after the first', async (gap) => {
+      const { screen, at } = await ready();
+      await withTouch(async () => {
+        await touch(at);
+        if (gap > 0) await new Promise((done) => setTimeout(done, gap));
+        await touch(at);
+      });
+      await unanswered(screen);
+    });
+
+    it('nor is Enter pressed twice in the name, or held down', async () => {
+      const { screen } = await ready();
+      await userEvent.type(screen.getByTestId('places-room-name'), ' 2{Enter}{Enter}');
+      await unanswered(screen);
+      const cancel = screen.getByTestId('places-room-returns-cancel');
+      await expect.element(cancel).toHaveFocus();
+      const repeat = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(cancel.element().dispatchEvent(repeat)).toBe(false);
+      // Escape is meant for the question, however soon.
+      await userEvent.type(cancel, '{Escape}', { skipClick: true });
+      await expect.element(question(screen)).not.toBeVisible();
+    });
+  });
+
+  it('T24: keeps the member’s own hide on a newer version where the room is another', async () => {
+    const mine = yardWith(hidden, 'hidden');
+    const theirs = yardWith({ ...hidden, name: 'Store 7' }, 'hidden');
+    /** With one more hidden room round the place. */
+    const { features } = theirs['areas'] as { features: { properties: object }[] };
+    const safe = structuredClone(features[0]!);
+    Object.assign(safe.properties, { ref: 'safe', name: 'Safe' });
+    features.push(safe);
+    serve([[DRAFT, mine]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await inspect(screen);
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await answer(screen, 'confirm');
+    await change(screen, { name: 'My typed name', who: 'Hidden' });
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, theirs],
+      [DRAFT, mine],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
+    expect(textOf(question(screen))()).not.toContain('Store 7');
+    await answer(screen, 'cancel');
+    // “Your other changes stay.”
+    await expect.poll(changes(screen)).toContain('Room name: Store 7 → My typed name');
+    expect(changes(screen)()).not.toContain('Collection');
+    // The hide is there too: shown once more, the place brings back the other room alone.
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await expect.element(question(screen)).toBeVisible();
+    expect(textOf(question(screen))()).not.toContain('Store 7');
+    await answer(screen, 'confirm');
+    await expect.poll(changes(screen)).toContain('Who sees this room: Hidden');
+  });
+
+  it('T24: asks nothing of a room the member hid, and keeps the hide without its place', async () => {
+    const mine = yardWith(hidden, 'hidden');
+    serve([[DRAFT, mine]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await inspect(screen);
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await answer(screen, 'other');
+    await change(screen, { who: 'Hidden' });
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, yardWith({ ...hidden, name: 'Store 7' }, 'hidden')],
+      [DRAFT, mine],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
+    await expect.element(question(screen)).not.toBeVisible();
+    const undoHide = screen.getByRole('button', { name: /^Undo who sees this room/ });
+    // Without the hide the room would be shown, so that asks.
+    await undoHide.click();
+    await expect.poll(textOf(question(screen))).toContain('Store 7');
+    await answer(screen, 'cancel');
+    await screen.getByRole('button', { name: /^Keep my change: who sees this room/ }).click();
+    await expect.element(screen.getByTestId('places-refusals')).not.toBeInTheDocument();
+    await expect.element(question(screen)).not.toBeVisible();
+    await save(screen);
+    expect(saved()).toMatchObject({ audience: 'hidden' });
+  });
+
+  it('T24: keeps a hide applied again on a version that hides the room itself', async () => {
+    serve([
+      [DRAFT, yardWith(shown)],
+      [PUBLISHED, yardWith(hidden)],
+    ]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { who: 'Hidden' });
+    const from = screen.getByTestId('places-start-from');
+    await from.selectOptions(PUBLISHED.id);
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect.element(from).toBeEnabled();
+    await screen
+      .getByRole('region', { name: 'Saved outlines' })
+      .getByRole('list')
+      .getByRole('button')
+      .click();
+    await change(screen, {});
+    await from.selectOptions(DRAFT.id);
+    await expect.poll(changes(screen)).toContain('Who sees this room: Visitors → Hidden');
+  });
+
+  it('T24: asks for the name of the place after a yes to none, undone or typed again', async () => {
+    serve([[DRAFT, yardWith({ ...hidden, name: 'Collection' }, 'hidden')]]);
+    const screen = await open();
+    await inspect(screen);
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await answer(screen, 'other');
+    await expect.poll(changes(screen)).toContain('→ none');
+    await screen.getByRole('button', { name: /^Undo room name/ }).click();
+    await expect.poll(textOf(question(screen))).toContain('the room “Collection”');
+    await answer(screen, 'cancel');
+    await change(screen, { name: 'Collection' });
+    await expect.poll(textOf(question(screen))).toContain('the room “Collection”');
+    await answer(screen, 'cancel');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: null, audience: 'public' });
+  });
+
+  it('offers no cleared name for a room that cannot be changed', async () => {
+    const map = yardWith(hidden, 'hidden');
+    const { features } = map['areas'] as {
+      features: { geometry: { coordinates: number[][][] } }[];
+    };
+    const [ring] = features[0]!.geometry.coordinates;
+    const xs = ring!.map(([x]) => x!);
+    const west = Math.min(...xs);
+    const wide = Math.max(...xs) - west;
+    const [, south] = ring!.reduce((a, b) => (b[1]! < a[1]! ? b : a));
+    // A hole in the corner, away from the place.
+    const [w, e, s, n] = [west + wide * 0.02, west + wide * 0.05, south! + 1e-6, south! + 3e-6];
+    features[0]!.geometry.coordinates.push([
+      [w, s],
+      [w, n],
+      [e, n],
+      [e, s],
+      [w, s],
+    ]);
+    serve([[DRAFT, map]]);
+    const screen = await open();
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await expect.poll(textOf(question(screen))).toContain('Key cupboard');
+    expect(screen.getByTestId('places-room-returns-other').query()).toBeNull();
+  });
+
+  it.each(['Apply', 'a yes'])('T24: takes not %s while the map is locked', async (what) => {
+    serve([[DRAFT, yardWith(hidden)]]);
+    const screen = await open();
+    await inspect(screen);
+    await choose(screen, /Collection/);
+    await screen.getByTestId('place-code').fill('K1');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('area-change').click();
+    await who(screen, 'Visitors').click({ force: true });
+    if (what === 'a yes') {
+      await screen.getByTestId('places-room-apply').click();
+      await expect.element(question(screen)).toBeVisible();
+    }
+    // A person cannot press Save behind a window. Its answer is lost, so the map is read again.
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
+    api.listWayfindingVersions.mockReturnValue(new Promise(() => undefined));
+    (screen.getByTestId('places-save').element() as HTMLElement).click();
+    await expect
+      .element(screen.getByTestId('places-save-state'))
+      .toHaveTextContent('Checking whether the save went through…');
+    if (what === 'a yes') await answer(screen, 'confirm');
+    else await screen.getByTestId('places-room-apply').click();
+    await expect.element(dialog(screen)).not.toBeVisible();
+    await expect.element(question(screen)).not.toBeVisible();
+    expect(changes(screen)()).toContain('K1');
+    expect(changes(screen)()).not.toContain('Who sees this room');
+    // Nor does the window open.
+    const button = screen.getByTestId('area-change');
+    await expect.element(button).toHaveAttribute('aria-disabled', 'true');
+    await button.click({ force: true });
+    await expect.element(dialog(screen)).not.toBeVisible();
+  });
+
+  it('closes the window for a room before its change is applied', async () => {
+    const calls: string[] = [];
+    const screen = await render(
+      <RoomDialog
+        open
+        title="Change room Finch"
+        room={{ name: 'Finch', audience: 'hidden' }}
+        onApply={() => calls.push('apply')}
+        onClose={() => calls.push('close')}
+      />,
+    );
+    await screen.getByTestId('places-room-apply').click();
+    expect(calls).toEqual(['close', 'apply']);
+  });
+
+  it('only shows a parking area, and says where it is changed; a Viewer gets no button', async () => {
+    serve([[DRAFT, yardWith({ ...shown, kind: 'parking' })]]);
+    const screen = await open();
+    await inspect(screen);
+    await expect
+      .element(screen.getByTestId('area-fixed'))
+      .toMatchTextContent(/^Only rooms, shops.*change it in the map file/);
+    expect(screen.getByTestId('area-change').query()).toBeNull();
+    await screen.unmount();
+    serve([[DRAFT, yardWith(shown)]]);
+    const viewer = await open();
+    await expect.element(viewer.getByTestId('places-picture')).toBeVisible();
+    await viewer.asViewer();
+    await inspect(viewer);
+    await expect.element(viewer.getByTestId('area-details')).toBeVisible();
+    expect(viewer.getByTestId('area-change').query()).toBeNull();
+    expect(viewer.getByTestId('area-fixed').query()).toBeNull();
+  });
+
+  it('is done with the keyboard alone on a narrow phone, and nothing is cut off', async () => {
+    const name = 'K'.repeat(100);
+    serve([[DRAFT, yardWith({ ...hidden, name }, 'hidden')]]);
+    const screen = await open();
+    const { innerWidth, innerHeight } = window;
+    const key = (target: Locator, keys: string) =>
+      userEvent.type(target, keys, { skipClick: true });
+    const tabTo = async (target: Locator) => {
+      await expect.element(target).toBeVisible();
+      for (let n = 0; n < 40 && document.activeElement !== target.element(); n++) {
+        await userEvent.tab();
+      }
+      await expect.element(target).toHaveFocus();
+    };
+    const whole = (part: Locator) => {
+      // A text field scrolls what is typed.
+      for (const one of part.element().querySelectorAll(':not(input)')) {
+        expect(one.scrollWidth, one.className).toBeLessThanOrEqual(one.clientWidth || 320);
+      }
+    };
+    try {
+      await browserPage.viewport(320, innerHeight);
+      const toggle = screen.getByRole('button', { name: 'Inspect rooms' });
+      await tabTo(toggle);
+      await key(toggle, '{Enter}');
+      const row = screen
+        .getByRole('region', { name: 'Saved outlines' })
+        .getByRole('list')
+        .getByRole('button');
+      await tabTo(row);
+      await key(row, '{Enter}');
+      const button = screen.getByTestId('area-change');
+      await tabTo(button);
+      await key(button, '{Enter}');
+      await expect.element(dialog(screen)).toBeVisible();
+      await expect.element(dialog(screen)).toHaveAccessibleName(`Change room ${name}`);
+      whole(dialog(screen));
+      const field = screen.getByTestId('places-room-name');
+      await tabTo(field);
+      await userEvent.tab();
+      await expect.element(who(screen, 'Hidden')).toHaveFocus();
+      await key(who(screen, 'Hidden'), '{ArrowLeft}');
+      await expect.element(who(screen, 'Visitors')).toBeChecked();
+      await tabTo(field);
+      // Enter in the field applies.
+      await key(field, '{Enter}');
+      await expect.element(question(screen)).toBeVisible();
+      await expect.element(question(screen)).toHaveAccessibleDescription(new RegExp(`“${name}”`));
+      whole(question(screen));
+      const yes = screen.getByTestId('places-room-returns-confirm');
+      await tabTo(yes);
+      await held();
+      await key(yes, '{Enter}');
+      await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+      await expect.element(button).toHaveFocus();
+      // The question with three answers, too.
+      await choose(screen, /Collection/);
+      await screen.getByRole('button', { name: /^Undo who sees this room/ }).click();
+      await screen
+        .getByTestId('place-fields')
+        .getByRole('radio', { name: 'Visitors' })
+        .click({ force: true });
+      await expect.element(screen.getByTestId('places-room-returns-other')).toBeVisible();
+      whole(question(screen));
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
 });
