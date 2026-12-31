@@ -960,24 +960,26 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
 describe('PlayerApp what is closed on its maps (CMS-168)', () => {
   /**
    * A paired player that plays `manifest`, before a server with nothing to say but `closures`, and
-   * `pushed`, whose files never come.
+   * `pushed`, whose files never come, or not before `files` says so.
    */
   async function playing(
     manifest: Manifest,
     map: TestMap,
     closures: () => Response,
     pushed?: Manifest,
+    files: Promise<Response> = new Promise(() => undefined),
   ) {
     const asked: string[] = [];
+    const server = { pushed };
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
       asked.push(url);
       if (url.endsWith(ROUTES.playerClosures)) return closures();
       if (url.endsWith('/player/manifest'))
-        return pushed === undefined
+        return server.pushed === undefined
           ? new Response(null, { status: 304 })
-          : Response.json({ manifest: pushed });
-      if (url.endsWith('/player/media-urls')) return new Promise<Response>(() => undefined);
+          : Response.json({ manifest: server.pushed });
+      if (url.endsWith('/player/media-urls')) return (await files).clone();
       return new Response(null, { status: 404 });
     });
     const state = new MemoryStateStore();
@@ -999,7 +1001,7 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
     });
     await app.boot();
     const questions = () => asked.filter((url) => url.endsWith('/closures'));
-    return { app, state, platform, online, asked: questions };
+    return { app, state, platform, online, server, asked: questions };
   }
 
   it('asks at its start, draws the way round, and says so when its network goes', async () => {
@@ -1064,6 +1066,33 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
     await vi.waitFor(() => expect(p.asked()).toHaveLength(1), { timeout: 8_000 });
     expect(p.state.active?.manifest).toBe(plays);
   }, 12_000);
+
+  it('asks no more for a map whose update failed, until that is tried again', async () => {
+    const [onItsWay, other] = [await makeMap(twoWaysMapDocument()), await makeMap()];
+    const pushed = makeManifestV7([makeWayfindingItem(onItsWay.map)], {
+      publicationId: crypto.randomUUID(),
+    });
+    let answerFiles: (answer: Response) => void = () => undefined;
+    const p = await playing(
+      makeManifestV7([makeAppItem(3_600_000)]),
+      other,
+      () => Response.json({ maps: [] }),
+      pushed,
+      new Promise((resolve) => (answerFiles = resolve)),
+    );
+    await vi.waitFor(() => expect(p.asked()).toHaveLength(1), { timeout: 8_000 });
+    answerFiles(new Response(null, { status: 404 }));
+    await vi.waitFor(() => expect(p.state.staging?.phase).toBe('failed'), { timeout: 5_000 });
+    // The server wants what plays again: the record of the update stays.
+    p.server.pushed = undefined;
+    dispatchEvent(new Event('online'));
+    await new Promise((resolve) => setTimeout(resolve, 6_000));
+    expect(p.state.staging?.phase).toBe('failed');
+    expect(p.asked()).toHaveLength(1);
+    p.server.pushed = pushed;
+    dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(p.asked()).toHaveLength(2), { timeout: 5_000 });
+  }, 25_000);
 
   it('is revoked by the answer to it, as by any other', async () => {
     const map = await makeMap();

@@ -155,6 +155,10 @@ const CLOCK_SOURCE_TEXT: Readonly<Record<ClockSource, string>> = {
   device: "estimated: this device's clock (no server time yet)",
 };
 
+/** The content of an update under way. The record of one that failed stays, and may be of no use. */
+const onItsWay = (record: StagingRecord | null | undefined) =>
+  record?.phase === 'failed' ? undefined : record?.manifest;
+
 function bytes(value: number): string {
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(0)} KiB`;
   if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
@@ -778,7 +782,7 @@ export class PlayerApp {
       ask: (askSignal) => deviceApi.closures(askSignal),
       maps: async () =>
         // What is on its way first: it can become active while the store is being read.
-        [this.#session?.staging?.manifest, (await store.getActive())?.manifest]
+        [onItsWay(this.#session?.staging), (await store.getActive())?.manifest]
           .flatMap((manifest): readonly ManifestItem[] => manifest?.assets ?? [])
           .filter(isWayfindingItem)
           .map(({ map }) => map.assetId),
@@ -845,7 +849,8 @@ export class PlayerApp {
             session.heartbeat.notifyChange();
           }
           // Other content is on its way: it may bring a map.
-          if (record !== null && before?.manifest.publicationId !== record.manifest.publicationId)
+          const next = onItsWay(record);
+          if (next !== undefined && next.publicationId !== onItsWay(before)?.publicationId)
             closures.wake();
         },
       },

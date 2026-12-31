@@ -302,41 +302,58 @@ describe.each([
 });
 
 describe('a map in a playlist', () => {
-  it('comes back with what is closed, and works each answer out once', async () => {
+  it('goes round what is closed also where a kiosk takes no touch, beside other content', async () => {
     const p = await page();
-    const item = makeWayfindingItem(await p.keep());
-    const other = makeDirectoryItem();
-    const manifest = upright([item, other]);
+    const item = makeWayfindingItem(await p.keep(), { touch: TOUCH });
+    p.tell(item.map, NOTHING, null);
+    await p.show(item, upright([item, makeDirectoryItem()]));
+    expect(p.root.querySelector('button')).toBeNull();
+    expect(p.text()).toContain('1 min');
     p.tell(item.map, SHORT, 'some_closed');
-    const made = await p.maps.kioskFor(item);
-    if (!made.ok) throw new Error(made.reason);
-    /** Each map that came out of an answer, whichever it was worked out from. */
-    const worked = new Set<object>();
-    const follow = (kiosk: WayfindingKiosk): void => {
-      const real = kiosk.withClosures;
-      vi.spyOn(kiosk, 'withClosures').mockImplementation((...args) => {
-        const next = real(...args);
-        if (next !== null && next.kiosk !== kiosk && !worked.has(next.kiosk)) {
-          worked.add(next.kiosk);
-          follow(next.kiosk);
-        }
-        return next;
-      });
-    };
-    follow(made.kiosk);
-    const turns = async (said: string) => {
-      for (let turn = 0; turn < 3; turn += 1) {
-        await p.show(item, manifest);
-        expect(p.text()).toContain(said);
-        await p.show(other, manifest);
-      }
-    };
-    await turns('2 min');
-    expect(worked.size).toBe(1);
-    p.tell(item.map, { paths: ['short', 'long'], connectors: [] }, 'some_closed');
-    await turns('No route');
-    expect(worked.size).toBe(2);
+    await vi.waitFor(() => {
+      expect(p.text()).toContain(SOME);
+    });
+    expect(p.text()).toContain('2 min');
   });
+
+  it.each(['some_closed', 'may_not_know'] as const)(
+    'comes back with what is closed, and works each answer out once: %s',
+    async (notice) => {
+      const p = await page();
+      const item = makeWayfindingItem(await p.keep());
+      const other = makeDirectoryItem();
+      const manifest = upright([item, other]);
+      p.tell(item.map, SHORT, notice);
+      const made = await p.maps.kioskFor(item);
+      if (!made.ok) throw new Error(made.reason);
+      /** Each map that came out of an answer, whichever it was worked out from. */
+      const worked = new Set<object>();
+      const follow = (kiosk: WayfindingKiosk): void => {
+        const real = kiosk.withClosures;
+        vi.spyOn(kiosk, 'withClosures').mockImplementation((...args) => {
+          const next = real(...args);
+          if (next !== null && next.kiosk !== kiosk && !worked.has(next.kiosk)) {
+            worked.add(next.kiosk);
+            follow(next.kiosk);
+          }
+          return next;
+        });
+      };
+      follow(made.kiosk);
+      const turns = async (said: string) => {
+        for (let turn = 0; turn < 3; turn += 1) {
+          await p.show(item, manifest);
+          expect(p.text()).toContain(said);
+          await p.show(other, manifest);
+        }
+      };
+      await turns('2 min');
+      expect(worked.size).toBe(1);
+      p.tell(item.map, { paths: ['short', 'long'], connectors: [] }, notice);
+      await turns('No route');
+      expect(worked.size).toBe(2);
+    },
+  );
 });
 
 describe('two maps on one screen', () => {
