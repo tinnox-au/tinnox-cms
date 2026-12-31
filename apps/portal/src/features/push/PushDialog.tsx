@@ -17,7 +17,7 @@ import {
   keyForPush,
   attemptFailure,
   batchIds,
-  contentsOf,
+  defaultSelection,
   groupRows,
   heldBy,
   lastPushedLabel,
@@ -38,7 +38,6 @@ import {
   selectableIds,
   selectedInOrder,
   summariseAttempt,
-  withoutMoved,
   withPlan,
   withSelection,
   withTimeout,
@@ -204,12 +203,10 @@ export function PushDialog({
   if (plan !== null && plan !== appliedPlan) {
     setAppliedPlan(plan);
     setState((current) => {
-      if (!current.seeded) {
-        const ticked = asked ? askedIds(plan.items, asked) : preselect;
-        return withPlan(current, scopeRows(plan.items, only), ticked);
-      }
-      const next = withPlan(current, plan.items);
-      return asked ? withoutMoved(next, appliedPlan?.items ?? NO_ROWS, plan.items, asked) : next;
+      if (current.seeded) return withPlan(current, plan.items);
+      const inScope = scopeRows(plan.items, only);
+      const ticked = asked ? askedIds(inScope, asked) : defaultSelection(inScope, preselect);
+      return withPlan(current, plan.items, [...ticked]);
     });
   }
 
@@ -238,8 +235,9 @@ export function PushDialog({
   const push = () => {
     if (busy || !canPush || sendIds.length === 0) return;
     const requestedIds = sendIds;
-    const held = asked ? heldBy(state, items, asked, requestedIds) : [];
-    const contents = contentsOf(items);
+    // A press here pushes to what is ticked; one before it opened, to what was chosen then.
+    const held = send && asked ? heldBy(state, items, asked, requestedIds) : [];
+    const { rows: sentOn } = state;
     const key = keyForPush(state, requestedIds, freshKey);
     setBusy(true);
     void (async () => {
@@ -256,7 +254,7 @@ export function PushDialog({
           break;
         }
       }
-      const finished: PushAttempt = { requestedIds, results, failure, key, held, contents };
+      const finished: PushAttempt = { requestedIds, results, failure, key, held, rows: sentOn };
       const nextKey = freshKey();
       setState((current) => afterAttempt(current, finished, () => nextKey));
       // What is waiting has changed, or may have: the rows and the header count follow the API.
@@ -398,7 +396,11 @@ export function PushDialog({
             )}
             {attempt.failure !== null && (
               <div data-testid="push-error">
-                <AttemptError attempt={attempt} retries={isRetryOf(state, sendIds)} />
+                <AttemptError
+                  attempt={attempt}
+                  retries={isRetryOf(state, sendIds)}
+                  listed={planError === null}
+                />
                 {report === null && left > 0 && <p className="tx-small">{leftOutLine(left)}</p>}
               </div>
             )}
@@ -541,10 +543,13 @@ export function PushDialog({
 function AttemptError({
   attempt,
   retries,
+  listed,
 }: {
   readonly attempt: PushAttempt;
   /** The push button repeats this attempt: screens it got no answer for are still ticked. */
   readonly retries: boolean;
+  /** The list was read again after it. */
+  readonly listed: boolean;
 }) {
   const kind = attemptFailure(attempt);
   if (kind === 'role') {
@@ -567,10 +572,12 @@ function AttemptError({
       />
       <p className="tx-small tx-muted">
         {unknown
-          ? `It is not known whether every screen was given a new version. ${
+          ? `It is not known whether every screen was given a new version.${
               retries
-                ? 'Retrying is safe: the same request key is sent again, so no screen is given a second version.'
-                : 'The list shows what each one is waiting for now.'
+                ? ' Retrying is safe: the same request key is sent again, so no screen is given a second version.'
+                : listed
+                  ? ' The list shows what each one is waiting for now.'
+                  : ''
             }`
           : attempt.results.length === 0
             ? 'Nothing was pushed by this request.'

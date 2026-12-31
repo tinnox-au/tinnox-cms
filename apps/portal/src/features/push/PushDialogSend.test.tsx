@@ -229,17 +229,53 @@ describe('PushDialog: opened to send at once', () => {
       const two = { only: [ID(1), ID(4)], preselect: [ID(1), ID(4)] };
       const screen = await render(dialog(two));
       await screen.rerender(dialog({ ...two, plan: MIXED }));
+      const said = screen.getByTestId('push-error');
       await expect
-        .element(screen.getByTestId('push-error'))
+        .element(said)
         .toMatchTextContent(/The push did not complete.*not known whether.*Retrying is safe/);
-      // Someone else's push, or this one's: no tick is left, so no word of a retry.
-      const pushed = planWith({ 1: { state: 'up_to_date' }, 4: { state: 'up_to_date' } });
-      await screen.rerender(dialog({ ...two, plan: pushed }));
-      await expect
-        .element(screen.getByTestId('push-error'))
-        .not.toMatchTextContent(/Retrying|still ticked|Nothing was pushed/);
+      // No word of what the list shows now while it could not be read again.
+      const tick = screen.getByTestId(`push-row-check-${ID(1)}`);
+      const other = screen.getByTestId(`push-row-check-${ID(4)}`);
+      await screen.rerender(dialog({ ...two, plan: MIXED, planError: new Error('offline') }));
+      await tick.click();
+      await other.click();
+      await expect.element(said).not.toMatchTextContent(/Retrying|The list shows/);
+      await tick.click();
+      await screen.getByRole('button', { name: 'Retry push to 1 screen' }).click();
+      await expect.poll(() => push.mock.calls).toHaveLength(2);
+      const [first, second] = push.mock.calls;
+      expect(second).toEqual([[ID(1)], first?.[1]]);
     },
   );
+
+  it('says nothing of a retry once no screen of the lost push waits any more', async () => {
+    push.mockRejectedValueOnce(lostReply());
+    const two = { only: [ID(1), ID(4)], preselect: [ID(1), ID(4)] };
+    const screen = await render(dialog(two));
+    await screen.rerender(dialog({ ...two, plan: MIXED }));
+    await expect.element(screen.getByTestId('push-error')).toMatchTextContent(/Retrying is safe/);
+    // Someone else's push, or this one's: no tick is left, so no word of a retry.
+    const pushed = planWith({ 1: { state: 'up_to_date' }, 4: { state: 'up_to_date' } });
+    await screen.rerender(dialog({ ...two, plan: pushed }));
+    await expect
+      .element(screen.getByTestId('push-error'))
+      .not.toMatchTextContent(/Retrying|still ticked|Nothing was pushed/);
+  });
+
+  it('shows what waits now, not the answer, when the plan changed before the answer came', async () => {
+    let answer: (response: PushResponse) => void = () => undefined;
+    push.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const one = { only: [ID(2)], preselect: [ID(2)] };
+    const screen = await render(dialog(one));
+    await screen.rerender(dialog({ ...one, plan: LONG_PUSH_PLAN }));
+    await expect.poll(() => push.mock.calls).toHaveLength(1);
+    await screen.rerender(dialog({ ...one, plan: REASSIGNED }));
+    answer(published([ID(2)]));
+    await expect.element(screen.getByTestId('push-summary')).toMatchTextContent(/Pushed to 1/);
+    await expect
+      .element(screen.getByTestId(`push-row-${ID(2)}`).getByTestId('push-row-status'))
+      .toHaveTextContent('Changes waiting');
+  });
 
   it('takes a screen given something else after a lost answer for a new push, with a new key', async () => {
     push
@@ -308,7 +344,13 @@ describe('PushDialog: opened to send at once', () => {
     await screen.rerender(dialog({ ...asked, content, plan: REASSIGNED }));
     await expect.element(screen.getByTestId(`push-row-check-${ID(1)}`)).toBeChecked();
     await expect.element(screen.getByTestId(`push-row-check-${ID(2)}`)).not.toBeChecked();
-    await expect.element(screen.getByRole('button', { name: 'Push to 1 screen' })).toBeVisible();
     expect(push).not.toHaveBeenCalled();
+
+    // The person's own choice is counted: the one they did not tick was not left out.
+    push.mockImplementation((ids) => Promise.resolve(published(ids)));
+    await screen.getByRole('button', { name: 'Push to 1 screen' }).click();
+    await expect
+      .element(screen.getByTestId('push-summary'))
+      .toMatchTextContent(/Pushed to 1 screen(?!.*left out)/);
   });
 });
