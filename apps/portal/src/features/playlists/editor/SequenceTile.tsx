@@ -1,5 +1,5 @@
 import type { FitMode, Limits } from '@tinnox/contracts';
-import { useState, type DragEvent } from 'react';
+import { useId, useState, type DragEvent } from 'react';
 import { mediaFailureText } from '../../../lib/mediaDetailFacts.ts';
 import { presentMediaStatus } from '../../../lib/mediaName.ts';
 import { itemName, type DraftItem, type ItemChange } from '../../../lib/playlistDraft.ts';
@@ -115,6 +115,8 @@ export function SequenceTile({
   const [pagesOpen, setPagesOpen] = useState(false);
   const name = itemName(item);
   const position = index + 1;
+  const nameAtPosition = `${name} at position ${position}`;
+  const moveLabelId = useId();
   const notReady = media === null ? null : itemNotReadyMessage(media);
   const failure = media?.status === 'failed' ? mediaFailureText(media) : null;
   const status = presentMediaStatus(media?.status ?? 'ready', media?.kind);
@@ -206,7 +208,8 @@ export function SequenceTile({
                   min={bounds.min}
                   max={bounds.max}
                   unit="s"
-                  stepLabel={`time per page of ${name}`}
+                  aria-label={`Time per page of ${nameAtPosition}`}
+                  stepLabel={`time per page of ${nameAtPosition}`}
                   disabled={locked}
                   data-testid="playlist-editor-item-duration"
                   onChange={(durationText) => {
@@ -224,7 +227,7 @@ export function SequenceTile({
                   size="sm"
                   variant="secondary"
                   icon={FileText}
-                  aria-label={`Pages of ${name}`}
+                  aria-label={`Pages of ${nameAtPosition}`}
                   data-testid="playlist-editor-item-pages"
                   onClick={() => {
                     setPagesOpened((n) => n + 1);
@@ -264,7 +267,8 @@ export function SequenceTile({
                 min={bounds.min}
                 max={bounds.max}
                 unit="s"
-                stepLabel={`time on screen of ${name}`}
+                aria-label={`Seconds on screen of ${nameAtPosition}`}
+                stepLabel={`time on screen of ${nameAtPosition}`}
                 disabled={locked}
                 data-testid="playlist-editor-item-duration"
                 onChange={(durationText) => {
@@ -311,7 +315,7 @@ export function SequenceTile({
                     variant="secondary"
                     trailingIcon={ChevronDown}
                     aria-disabled={locked || undefined}
-                    aria-label={`Fit for ${name}: ${fitLabel(item.fit)}`}
+                    aria-label={`Fit for ${nameAtPosition}: ${fitLabel(item.fit)}`}
                     className="tx-playlist-editor-tile__fit-button"
                     data-testid="playlist-editor-item-fit"
                   >
@@ -341,10 +345,18 @@ export function SequenceTile({
 
       {!readOnly && (
         <div className="tx-playlist-editor-tile__actions">
+          {/* IconButton shows its label as a tooltip. Only the accessible name needs the position. */}
+          <span hidden id={`${moveLabelId}-earlier`}>
+            Move {nameAtPosition} earlier
+          </span>
+          <span hidden id={`${moveLabelId}-later`}>
+            Move {nameAtPosition} later
+          </span>
           <IconButton
             icon={ArrowLeft}
             size="sm"
             label={`Move ${name} earlier`}
+            aria-labelledby={`${moveLabelId}-earlier`}
             aria-disabled={index === 0 || locked || undefined}
             data-action="earlier"
             data-testid="playlist-editor-item-earlier"
@@ -356,6 +368,7 @@ export function SequenceTile({
             icon={ArrowRight}
             size="sm"
             label={`Move ${name} later`}
+            aria-labelledby={`${moveLabelId}-later`}
             aria-disabled={index === count - 1 || locked || undefined}
             data-action="later"
             data-testid="playlist-editor-item-later"

@@ -93,6 +93,11 @@ afterEach(async () => {
 });
 
 describe('Playlist preview', () => {
+  it('separates the item count from its duration in the status', async () => {
+    const screen = await show([{ ...photo, durationText: '10' }]);
+    expect(screen.getByRole('status').element().textContent).toContain('Item 1 of 1, 10 s');
+  });
+
   it('starts the hold on load, keeps the remaining time on pause and loops after the last card', async () => {
     const screen = await show([photo, web, map]);
     expect(text()).toContain('Item 1 of 3');
