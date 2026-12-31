@@ -696,6 +696,39 @@ describe('dialog state', () => {
       // For the licence the screen still waits: the reason stays beside it.
       const waiting = withPlan(afterAttempt(seeded, rejected, nextKey), [row(1, 'changes')]);
       expect(resultFor(waiting, id(1))?.outcome).toBe('rejected');
+      // Pushed by someone else meanwhile.
+      expect(resultFor(withPlan(waiting, [pushed]), id(1))).toBeUndefined();
+    });
+
+    it('drops an answer for the reason or the push that the plan showed before', () => {
+      const parked: PushPlanRow = {
+        ...row(1, 'blocked'),
+        issues: [PARKED_ISSUE],
+        lastPushedAt: PUSHED_AT,
+      };
+      const rejected = { ...result(1, 'rejected'), issues: [PARKED_ISSUE] };
+      const refused = afterAttempt(seeded, { ...attempt, results: [rejected] }, nextKey);
+      const read = withPlan(refused, [parked]);
+      expect(resultFor(withPlan(read, [{ ...parked }]), id(1))?.outcome).toBe('rejected');
+      // Then the row says why it is blocked now, and offers what mends it.
+      const empty = { ...parked, issues: [ISSUE] };
+      expect(resultFor(withPlan(read, [empty]), id(1))).toBeUndefined();
+      // Also when it is the first plan after the push, which the answer still stands beside.
+      const first = presentRow(empty, resultFor(withPlan(refused, [empty]), id(1)));
+      expect(first).toMatchObject({ issues: [ISSUE], openContent: true });
+
+      const done = withPlan(afterAttempt(seeded, answer, nextKey), [pushed]);
+      const again = { ...pushed, lastPushedAt: '2026-11-15T03:00:00.000Z' };
+      expect(resultFor(withPlan(done, [again]), id(1))).toBeUndefined();
+    });
+
+    it('does not put an earlier answer beside a push that got none', () => {
+      const rejected = { ...attempt, results: [result(1, 'rejected')] };
+      const refused = withPlan(afterAttempt(seeded, rejected, nextKey), PLAN);
+      expect(resultFor(refused, id(1))?.outcome).toBe('rejected');
+      const lost = afterAttempt(refused, { ...attempt, failure }, nextKey);
+      expect(resultFor(lost, id(1))).toBeUndefined();
+      expect(resultFor(withPlan(lost, [pushed]), id(1))).toBeUndefined();
     });
   });
 
@@ -1210,6 +1243,9 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
     expect(isRetryOf(lost, [id(1)])).toBe(true);
     const ready = [row(1, 'changes'), row(4, 'changes')];
     expect(heldBy(lost, ready, asked, [id(1)], false)).toEqual([id(4)]);
+    // One that was sent, or that the person unticked, was not left out, whatever it has since.
+    const both = [row(1, 'changes'), moved(5, 'changes'), row(4, 'changes')];
+    expect(heldBy(lost, both, chosen(1, 4, 5), [id(1)], false)).toEqual([id(4)]);
     // Pushed by someone else: nothing is owed.
     const pushed = [row(1, 'changes'), row(4, 'up_to_date')];
     expect(heldBy(lost, pushed, asked, [id(1)], false)).toEqual([]);

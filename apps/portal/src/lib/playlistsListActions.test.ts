@@ -353,7 +353,7 @@ describe('assigning a playlist to screens', () => {
   it('says what is true now, and that a push is still needed', () => {
     expect(assignResultNote('Foyer loop', 0)).toBeNull();
     expect(assignResultNote('Foyer loop', 1)).toBe(
-      '“Foyer loop” is now assigned to 1 screen. Nothing changes on a screen until you push.',
+      '“Foyer loop” was assigned to 1 screen. Nothing changes on a screen until you push.',
     );
     expect(assignResultNote('Foyer loop', 2)).toContain('assigned to 2 screens');
   });
