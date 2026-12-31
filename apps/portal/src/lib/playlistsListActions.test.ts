@@ -1,6 +1,7 @@
 import type { PushPlanResponse, PushPlanRow, PushState } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../api/client.ts';
+import type { AskedContent } from './pushDialog.ts';
 import {
   alreadyAssigned,
   alreadyHasNote,
@@ -320,6 +321,7 @@ describe('assigning a playlist to screens', () => {
       'The playlist was not assigned to any of the 4 screens',
     );
     expect(assignResultTitle('layout', 3, 0)).toBe('Layout assigned');
+    expect(assignResultTitle('layout', 1, 1, true)).toBe('Some changes could not be confirmed');
     expect(assignResultTitle('layout', 0, 4)).toBe(
       'The layout was not assigned to any of the 4 screens',
     );
@@ -358,6 +360,17 @@ describe('assigning a playlist to screens', () => {
 });
 
 describe('"Push this playlist": choosing the screens', () => {
+  /** The screens of a plan as the list of screens gives them. */
+  const listed = ({ items }: PushPlanResponse) =>
+    items.map(({ display, playlist, schedule, layout }) => {
+      const main = playlist ?? { id: PLAYLIST, name: 'Loop' };
+      return {
+        id: display.id,
+        assignedPlaylist: schedule === null && layout === null ? playlist : null,
+        assignedSchedule: schedule && { ...schedule, defaultPlaylist: main },
+        assignedLayout: layout && { ...layout, mainPlaylist: main },
+      };
+    });
   const parked = (id: string): PushPlanRow => ({
     ...row(id, 'blocked', PLAYLIST),
     issues: [{ code: 'screen_parked', path: 'playlist', message: 'This screen is parked.' }],
@@ -409,7 +422,7 @@ describe('"Push this playlist": choosing the screens', () => {
       note: 'Has this playlist',
       held: false,
     });
-    expect(startTicked(null, ASSIGNED)).toEqual([]);
+    expect(startTicked(null, ASSIGNED, [])).toEqual([]);
   });
 
   it('ticks the screens that wait for its latest changes, and no screen that has something else', () => {
@@ -421,18 +434,32 @@ describe('"Push this playlist": choosing the screens', () => {
       // It plays the playlist through a layout: ticked, it would lose the layout.
       row('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'changes', PLAYLIST, null, C),
     );
-    expect(startTicked(items, ASSIGNED)).toEqual([A, B]);
+    expect(startTicked(items, ASSIGNED, listed(items))).toEqual([A, B]);
   });
 
   it('ticks the only screen of an organisation, unless it is parked or has content of another kind', () => {
-    expect(startTicked(plan(row(A, 'up_to_date', OTHER_PLAYLIST)), ASSIGNED)).toEqual([A]);
-    expect(startTicked(plan(row(A, 'nothing_assigned', null)), ASSIGNED)).toEqual([A]);
-    expect(startTicked(plan(parked(A)), ASSIGNED)).toEqual([]);
-    expect(startTicked(plan(row(A, 'changes', PLAYLIST, B)), ASSIGNED)).toEqual([]);
-    expect(startTicked(plan(row(A, 'changes', PLAYLIST, null, C)), ASSIGNED)).toEqual([]);
-    expect(startTicked(plan(row(A, 'up_to_date', PLAYLIST)), { kind: 'layout', id: C })).toEqual(
-      [],
-    );
+    const ticked = (only: PushPlanRow, content: AskedContent = ASSIGNED) =>
+      startTicked(plan(only), content, listed(plan(only)));
+    expect(ticked(row(A, 'up_to_date', OTHER_PLAYLIST))).toEqual([A]);
+    expect(ticked(row(A, 'nothing_assigned', null))).toEqual([A]);
+    expect(ticked(parked(A))).toEqual([]);
+    expect(ticked(row(A, 'changes', PLAYLIST, B))).toEqual([]);
+    expect(ticked(row(A, 'changes', PLAYLIST, null, C))).toEqual([]);
+    expect(ticked(row(A, 'up_to_date', PLAYLIST), { kind: 'layout', id: C })).toEqual([]);
+  });
+
+  it('ticks none that the list shows with something else than the plan', () => {
+    const scheduled = listed(plan(row(A, 'changes', PLAYLIST, B)));
+    const both = plan(row(A, 'changes', PLAYLIST), row(B, 'changes', PLAYLIST));
+    const second = listed(plan(row(B, 'changes', PLAYLIST)));
+    expect(startTicked(both, ASSIGNED, [...scheduled, ...second])).toEqual([B]);
+    // Nor the only screen, whichever of the two is older, nor one of two that the plan lacks.
+    expect(startTicked(plan(row(A, 'nothing_assigned', null)), ASSIGNED, scheduled)).toEqual([]);
+    expect(startTicked(plan(row(A, 'changes', PLAYLIST)), ASSIGNED, scheduled)).toEqual([]);
+    const free = listed(plan(row(A, 'nothing_assigned', null)));
+    expect(
+      startTicked(plan(row(A, 'nothing_assigned', null)), ASSIGNED, [...free, ...second]),
+    ).toEqual([]);
   });
 });
 

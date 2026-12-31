@@ -46,11 +46,13 @@ Choose one screen or several, and send the layout to them in one go. It replaces
 
 1. In the saved layout, find **Details** and select **Push this layout**. If the button is grey, read the note under it. You may need to select **Save** first. You can also open the three-dot menu beside the layout in **Layouts** and choose **Push this layout** there.
 2. Read each screen’s name and current assignment. Tick the screens you want. Screens that already have this layout and are waiting for its latest changes are ticked for you.
-3. Check the number on the button. Select **Push to 1 screen** for one screen or **Push to 2 screens** for two. The layout is sent straight away. If a screen could not be assigned, nothing is sent and its name appears with the reason.
+3. Check the number on the button. Select **Push to 1 screen** for one screen or **Push to 2 screens** for two. The layout is sent straight away.
 4. Read the result and select **Done**.
 5. Check all the zones on the screens themselves.
 
-Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push.
+If a screen could not be assigned, nothing is sent. You’ll see its name and the reason instead of **Done**. The other screens you chose have the layout now and keep playing what they have. Put the reason right, then select **Push this layout** again. In **Layouts** you can also select **Try again**, then **Push now**.
+
+Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push. The button is grey when every screen you ticked has this layout already.
 
 ## Choose a layout on a screen’s page
 

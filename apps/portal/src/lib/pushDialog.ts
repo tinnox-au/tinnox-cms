@@ -190,6 +190,21 @@ export function defaultSelection(
 /** What the screens of a push that was asked for outside the dialog were chosen for. */
 export type AskedContent = Pick<ContentRef, 'kind' | 'id'>;
 
+/** Said when a push that was asked for can no longer be made. */
+export const PUSH_NOT_ALLOWED =
+  'Nothing was pushed: your role or the organisation’s licence no longer allows it.';
+
+/** What a screen has assigned, as one value to compare; empty for nothing. */
+function contentKey(row: PushPlanRow): string {
+  const now = planRowContent(row);
+  return now === null ? '' : `${now.kind}:${idKey(now.id)}`;
+}
+
+/** What each screen of the plan has assigned, by lower-case display id (`PushAttempt.contents`). */
+export function contentsOf(rows: readonly PushPlanRow[]): ReadonlyMap<string, string> {
+  return new Map(rows.map((row) => [idKey(row.display.id), contentKey(row)]));
+}
+
 /** Such a push: the playlist, schedule or layout, and the screens chosen for it. */
 export interface AskedPush extends AskedContent {
   readonly chosen: readonly string[];
@@ -212,30 +227,38 @@ export function askedIds(rows: readonly PushPlanRow[], asked: AskedPush): readon
 }
 
 /**
- * How many of the chosen screens a push of `sent` does not reach: blocked or parked, given
- * something else meanwhile, or gone from the plan. One that is up to date needed none, and one
- * that the person unticked was left out by them.
+ * The chosen screens a push of `sent` does not reach: blocked or parked, given something else
+ * meanwhile, or gone from the plan. One that is up to date needed none, and one that the person
+ * unticked was left out by them; one of `earlier`, left out by the attempt before, was not.
  */
-function leftOutCount(
+function leftOut(
   rows: readonly PushPlanRow[],
   asked: AskedPush,
   sent: readonly string[],
-): number {
+  earlier: readonly string[] = [],
+): readonly string[] {
+  const before = idSet(earlier);
   const reached = idSet([
     ...sent,
     ...rows
-      .filter((row) => hasContent(row, asked) && row.state !== 'blocked')
+      .filter(
+        (row) =>
+          hasContent(row, asked) &&
+          (row.state === 'up_to_date' ||
+            (row.state !== 'blocked' && !before.has(idKey(row.display.id)))),
+      )
       .map((row) => row.display.id),
   ]);
-  return asked.chosen.filter((id) => !reached.has(idKey(id))).length;
+  return asked.chosen.filter((id) => !reached.has(idKey(id)));
 }
 
-function leftOutLine(count: number): string {
-  return `${was(count)} left out: ${count === 1 ? 'it is' : 'they are'} blocked, parked or no longer ${count === 1 ? 'has' : 'have'} what you pushed.`;
+/** Said of screens that were chosen and not sent; as they were then: they may be ready by now. */
+export function leftOutLine(count: number): string {
+  return `${was(count)} left out: ${count === 1 ? 'it was' : 'they were'} blocked, parked or no longer had what you pushed.`;
 }
 
 /**
- * What a push of `ids` now reports as left out (`PushAttempt.held`): the count above for the push
+ * What a push of `ids` now reports as left out (`PushAttempt.held`): the screens above for the push
  * that was asked for, until its result was shown, and for its retry. A push of other screens after
  * it, or instead of it, owes them no word.
  */
@@ -244,10 +267,12 @@ export function heldBy(
   rows: readonly PushPlanRow[],
   asked: AskedPush,
   ids: readonly string[],
-): number {
+): readonly string[] {
   const wanted = idSet(asked.chosen);
   const open = state.results.size === 0 || isRetryOf(state, ids);
-  return open && ids.some((id) => wanted.has(idKey(id))) ? leftOutCount(rows, asked, ids) : 0;
+  return open && ids.some((id) => wanted.has(idKey(id)))
+    ? leftOut(rows, asked, ids, state.lastAttempt?.held)
+    : [];
 }
 
 /** What the dialog says when the push that was asked for has no screen to go to, else null. */
@@ -256,7 +281,7 @@ export function nothingSentNotice(
   asked: AskedPush,
 ): PushIdleNotice | null {
   if (askedIds(rows, asked).length > 0) return null;
-  const left = leftOutCount(rows, asked, []);
+  const left = leftOut(rows, asked, []).length;
   return left === 0
     ? {
         tone: 'ok',
@@ -334,19 +359,25 @@ export function newPushKey(randomUUID: () => string): string {
  *   way through (409 `conflict`: screens pushed so far keep their new version, and a repeat
  *   with the same key carries on). The next attempt must send the same key.
  * - `refused`: the server clearly answered that it did nothing. The next attempt is a new
- *   intent with a new key.
+ *   intent with a new key. A 404 or 401 says so for one screen only, not for several.
  * - `role`: the member's role no longer allows pushing (403 `forbidden`). The role may have
  *   changed part of the way through: screens pushed before keep their new version. No retry.
  */
 export type PushFailureKind = 'unknown' | 'refused' | 'role';
 
-export function classifyPushFailure(error: unknown): PushFailureKind {
+export function classifyPushFailure(error: unknown, screens = 1): PushFailureKind {
   if (isOutcomeUnknown(error)) return 'unknown';
   if (isRoleRefusal(error)) return 'role';
-  if (isApiRequestError(error) && error.status === 409 && error.code === 'conflict') {
-    return 'unknown';
-  }
-  return 'refused';
+  if (!isApiRequestError(error)) return 'refused';
+  if (error.status === 409 && error.code === 'conflict') return 'unknown';
+  // A screen deleted, or a session ended, part of the way through (SCR-33 in
+  // docs/security/controls.json): those before it may have been pushed.
+  return screens > 1 && (error.status === 404 || error.status === 401) ? 'unknown' : 'refused';
+}
+
+/** How the request that ended `attempt` failed. */
+export function attemptFailure(attempt: PushAttempt): PushFailureKind {
+  return classifyPushFailure(attempt.failure, attempt.requestedIds.length - attempt.results.length);
 }
 
 /** The largest number of screens one request may carry; a larger push is sent in batches. */
@@ -399,8 +430,10 @@ export interface PushAttempt {
   readonly failure: unknown;
   /** The Idempotency-Key the attempt sent (`keyForPush`). Left out, the state's key. */
   readonly key?: string;
-  /** How many screens were asked for and not sent (`heldBy`). */
-  readonly held?: number;
+  /** The screens that were asked for and not sent (`heldBy`). */
+  readonly held?: readonly string[];
+  /** What each screen had assigned when it was sent (`contentsOf`). */
+  readonly contents?: ReadonlyMap<string, string>;
 }
 
 export interface PushDialogState {
@@ -411,6 +444,11 @@ export interface PushDialogState {
   readonly selected: ReadonlySet<string>;
   /** The latest answer per screen in this opening, by lower-case display id. */
   readonly results: ReadonlyMap<string, PushResult>;
+  /**
+   * What each screen had when it was last sent, null when not known. One that was given something
+   * else since is taken out: its answer, and the key of its push, were for what it had.
+   */
+  readonly sent: ReadonlyMap<string, string | null>;
   /** The last finished attempt, for the summary. Null before the first. */
   readonly lastAttempt: PushAttempt | null;
   /**
@@ -427,6 +465,7 @@ export function openDialogState(key: string): PushDialogState {
     seeded: false,
     selected: new Set(),
     results: new Map(),
+    sent: new Map(),
     lastAttempt: null,
     retry: false,
   };
@@ -434,8 +473,9 @@ export function openDialogState(key: string): PushDialogState {
 
 /**
  * Applies a push plan that has just arrived. The first plan of an opening sets the default
- * selection; a later one only removes ticks from screens that can no longer be pushed to,
- * so a refresh never ticks a screen the operator did not tick.
+ * selection; a later one only removes ticks, so a refresh never ticks a screen the operator did
+ * not tick: from screens that can no longer be pushed to, and from those given something else
+ * since they were sent, whose answer goes too (`sent`).
  */
 export function withPlan(
   state: PushDialogState,
@@ -445,8 +485,17 @@ export function withPlan(
   if (!state.seeded) {
     return { ...state, seeded: true, selected: defaultSelection(rows, preselect) };
   }
-  const selected = pruneToSelectable(state.selected, rows);
-  return selected === state.selected ? state : { ...state, selected };
+  const moved = new Set(
+    [...contentsOf(rows)]
+      .filter(([id, content]) => (state.sent.get(id) ?? content) !== content)
+      .map(([id]) => id),
+  );
+  const selected = pruneToSelectable(
+    state.selected,
+    rows.filter((row) => !moved.has(idKey(row.display.id))),
+  );
+  if (moved.size === 0) return selected === state.selected ? state : { ...state, selected };
+  return { ...state, selected, sent: new Map([...state.sent].filter(([id]) => !moved.has(id))) };
 }
 
 export function withSelection(
@@ -467,11 +516,10 @@ export function mergeResults(
   return next;
 }
 
-export function resultFor(
-  results: ReadonlyMap<string, PushResult>,
-  displayId: string,
-): PushResult | undefined {
-  return results.get(idKey(displayId));
+/** The answer for a screen, while it has what was pushed. */
+export function resultFor(state: PushDialogState, displayId: string): PushResult | undefined {
+  const id = idKey(displayId);
+  return state.sent.has(id) ? state.results.get(id) : undefined;
 }
 
 /**
@@ -489,32 +537,42 @@ export function afterAttempt(
   const answered = idSet(attempt.results.map((result) => result.displayId));
   const selected = new Set<string>();
   for (const id of state.selected) if (!answered.has(idKey(id))) selected.add(id);
-  const retry = attempt.failure !== null && classifyPushFailure(attempt.failure) === 'unknown';
+  const retry = attempt.failure !== null && attemptFailure(attempt) === 'unknown';
+  // The answer for what a screen had before must not come back with what was sent now.
+  const current = new Map([...state.results].filter(([id]) => state.sent.has(id)));
+  const sent = new Map(state.sent);
+  for (const id of attempt.requestedIds) {
+    sent.set(idKey(id), attempt.contents?.get(idKey(id)) ?? null);
+  }
   return {
     ...state,
     key: retry ? (attempt.key ?? state.key) : newKey(),
     selected,
-    results: mergeResults(state.results, attempt.results),
+    results: mergeResults(current, attempt.results),
+    sent,
     lastAttempt: attempt,
     retry,
   };
 }
 
 /**
- * The screens of the last attempt whose outcome is still unknown: sent, but not answered.
- * Empty unless the state is a retry.
+ * The screens of the last attempt whose outcome is still unknown: sent, but not answered, and
+ * with what they had then. Empty unless the state is a retry.
  */
 function unansweredOfLastAttempt(state: PushDialogState): ReadonlySet<string> {
   const attempt = state.lastAttempt;
   if (!state.retry || attempt === null) return new Set();
   const answered = idSet(attempt.results.map((result) => result.displayId));
-  return idSet(attempt.requestedIds.filter((id) => !answered.has(idKey(id))));
+  return idSet(
+    attempt.requestedIds.filter((id) => !answered.has(idKey(id)) && state.sent.has(idKey(id))),
+  );
 }
 
 /**
  * True when pushing `ids` now repeats the intent whose outcome is unknown: every screen is
  * one that attempt sent and got no answer for. Unticking some of them keeps it the same
- * intent, narrowed; ticking any other screen makes it a new one.
+ * intent, narrowed; ticking any other screen, or one that was given something else since, makes
+ * it a new one: the API would answer the old key with what it published before.
  */
 export function isRetryOf(state: PushDialogState, ids: readonly string[]): boolean {
   if (ids.length === 0) return false;
@@ -646,11 +704,7 @@ export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemp
     );
   }
   if (summary.unanswered > 0) {
-    lines.push(
-      `${was(summary.unanswered)} not answered for. ${
-        summary.unanswered === 1 ? 'It is' : 'They are'
-      } still ticked.`,
-    );
+    lines.push(`${was(summary.unanswered)} not answered for.`);
   }
   if (summary.unchanged > 0) {
     lines.push(`${was(summary.unchanged)} already up to date, so nothing new was made.`);
@@ -674,7 +728,11 @@ export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemp
       lines,
     };
   }
-  if (summary.rejected > 0 || summary.unanswered > 0) {
+  // Never "no screen": one that was not answered for may have been given it.
+  if (summary.unanswered > 0) {
+    return { tone: 'danger', title: 'Not every screen was answered for', lines };
+  }
+  if (summary.rejected > 0) {
     return { tone: 'danger', title: 'No screen was given a new version', lines };
   }
   if (held > 0) return { tone: 'warn', title: 'Nothing was pushed', lines };

@@ -129,7 +129,7 @@ None of section 5 has been run on the bench: NovaLCT was not run (no Windows PC)
 3. Make a playlist with that one image, Fit **Contain**. An image exactly the size of its area is drawn at scale 1.
 4. On the screen's page, in the **Content** card, choose that playlist: **Assign playlist**, or **Change** and then **Choose a playlist…**. Press **Assign only**: step 6 pushes it.
 5. Check the screen's **Working hours** tab. Outside its working hours the wall is black and the status reads **Standing by**, not **In sync**. Do the check inside working hours, or clear them for the visit, note what they were, and put them back in section 8.
-6. **Push to screens**, and wait for the status in the summary card to read **In sync**.
+6. Press **Push to this screen**, and wait for the status in the summary card to read **In sync**.
 
 ## 7. Check the four corners
 
@@ -161,9 +161,9 @@ Record, for the site's file:
 
 ## 8. Restore the content
 
-1. In the screen's **Content** card choose the real playlist or schedule.
+1. In the screen's **Content** card choose the real playlist or schedule, and press **Assign only**: step 3 pushes it, once the working hours are back.
 2. If you cleared the working hours in step 6.5, set them again on the **Working hours** tab and **Save working hours**.
-3. **Push to screens**, and wait for the status to read **In sync** (or **Standing by** outside working hours).
+3. Press **Push to this screen**, and wait for the status to read **In sync** (or **Standing by** outside working hours).
 4. Look at the wall.
 
 Keep the test playlist, unassigned, for later visits.

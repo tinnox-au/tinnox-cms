@@ -19,7 +19,7 @@ import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
-import { ASSIGN_ONLY, PICKER_WORDS } from './pickerWords.ts';
+import { ASSIGN_ONLY, ASSIGNED_NOW, PICKER_WORDS } from './pickerWords.ts';
 
 /** The props a thin picker (schedules, layouts) passes on unchanged. */
 export interface LibraryPickerProps<T> {
@@ -148,7 +148,7 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
             alternative={
               push && {
                 label: ASSIGN_ONLY,
-                held: chosen === undefined || chosen.id === currentId,
+                heldReason: chosen?.id === currentId ? ASSIGNED_NOW : null,
                 onConfirm: () => {
                   if (chosen !== undefined) onConfirm(chosen);
                 },

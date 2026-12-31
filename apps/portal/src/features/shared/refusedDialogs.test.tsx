@@ -133,6 +133,7 @@ const assignFailure = (error: ApiRequestError) => (
       doneCount: 0,
       total: 1,
       push: false,
+      unsure: false,
     }}
     retrying={false}
     onRetry={nothing}

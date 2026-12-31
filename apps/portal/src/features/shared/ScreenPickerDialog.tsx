@@ -4,7 +4,7 @@ import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { isAbort, isApiRequestError } from '../../api/client.ts';
 import { PICKER_NO_SCREENS } from '../../lib/guidance.ts';
-import { assignedContent } from '../../lib/assignedContent.ts';
+import { assignedContent, sameContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
 import { matchesTagFilter } from '../../lib/tagColours.ts';
@@ -68,8 +68,13 @@ export interface ScreenPickerDialogProps {
    * `(count) => \`Assign to ${count} screens\``.
    */
   readonly confirmLabel?: string | ((count: number) => string);
-  /** Display ids that are ticked when the dialog opens. They are listed first, so all are in sight. */
-  readonly initialSelectedIds?: readonly string[];
+  /**
+   * Display ids that are ticked when the dialog opens. They are listed first, so all are in sight.
+   * A function gets the screens as this dialog read them, for a caller that replaces what they
+   * have: when they are read again, a tick on a screen that has something else by then goes.
+   */
+  readonly initialSelectedIds?:
+    readonly string[] | ((displays: readonly DisplayDto[]) => readonly string[]);
   /**
    * False while the caller still reads what `initialSelectedIds`, `disabledReason` and `rowNote`
    * depend on: the screens wait for it, and what starts ticked is read then. Default true.
@@ -83,8 +88,8 @@ export interface ScreenPickerDialogProps {
   readonly alternative?: {
     readonly label: string;
     readonly onConfirm: (displays: readonly DisplayDto[]) => void;
-    /** It would do nothing for the screens chosen now. */
-    readonly held: (displays: readonly DisplayDto[]) => boolean;
+    /** Why it would do nothing for the screens chosen now, or null. */
+    readonly heldReason: (displays: readonly DisplayDto[]) => string | null;
   };
   /** The caller is saving: the dialog cannot be dismissed and the button shows it. */
   readonly busy?: boolean;
@@ -110,6 +115,7 @@ interface ScreensData {
 
 const LOADING = { status: 'loading' } as const;
 const NO_IDS: ReadonlySet<string> = new Set();
+const NO_SCREENS: readonly DisplayDto[] = [];
 
 async function loadScreens(signal: AbortSignal): Promise<ScreensData> {
   const statuses = api.listDisplayStatuses(signal).then(
@@ -169,32 +175,51 @@ export function ScreenPickerDialog({
   const { state: loaded, reload } = useLoadWhileOpen(open, loadScreens);
   const state = ready || loaded.status === 'error' ? loaded : LOADING;
   const [selected, setSelected] = useState<ReadonlySet<string>>(NO_IDS);
-  const [seeded, setSeeded] = useState(false);
+  // The screens the ticks were last checked against; null until the first read of an opening.
+  const [checked, setChecked] = useState<readonly DisplayDto[] | null>(null);
   const [query, setQuery] = useState('');
   const [tagIds, setTagIds] = useState<ReadonlySet<string>>(new Set());
   // The ticks when the search or the tags last changed (`hiddenTicked`).
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const [wasOpen, setWasOpen] = useState(open);
+  const listed = state.status === 'ready' ? state.data.displays : NO_SCREENS;
+  const replaces = typeof initialSelectedIds === 'function';
+  const first = new Set(replaces ? initialSelectedIds(listed) : initialSelectedIds);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setSeeded(false);
+      setChecked(null);
       setSelected(NO_IDS);
       setQuery('');
       setTagIds(new Set());
       setKept(new Set());
     }
-  }
-  if (open && ready && !seeded) {
-    setSeeded(true);
-    setSelected(new Set(initialSelectedIds));
+  } else if (open && state.status === 'ready' && listed !== checked) {
+    setChecked(listed);
+    if (checked === null) {
+      setSelected(first);
+      // The search may have been typed before they were known.
+      setKept(first);
+    } else if (replaces) {
+      const had = new Map(checked.map((display) => [display.id, assignedContent(display)]));
+      const moved = listed.filter(
+        (display) =>
+          had.has(display.id) &&
+          !sameContent(had.get(display.id) ?? null, assignedContent(display)),
+      );
+      setSelected(
+        setMany(
+          selected,
+          moved.map((display) => display.id),
+          false,
+        ),
+      );
+    }
   }
 
   const bodyRef = useRef<HTMLDivElement>(null);
   useSettledFocus(bodyRef, state.status);
 
-  const first = new Set(initialSelectedIds);
-  const listed = state.status === 'ready' ? state.data.displays : [];
   const displays = [
     ...listed.filter((display) => first.has(display.id)),
     ...listed.filter((display) => !first.has(display.id)),
@@ -308,7 +333,7 @@ export function ScreenPickerDialog({
             alternative={
               alternative && {
                 label: alternative.label,
-                held: !canConfirm || alternative.held(chosen),
+                heldReason: canConfirm ? alternative.heldReason(chosen) : null,
                 onConfirm: () => {
                   alternative.onConfirm(chosen);
                 },

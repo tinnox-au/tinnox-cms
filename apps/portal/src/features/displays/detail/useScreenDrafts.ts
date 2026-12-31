@@ -12,6 +12,7 @@ import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/use
 import { assignedContent, assignmentPatch, type ContentRef } from '../../../lib/assignedContent.ts';
 import { displayFormFromDto, type DisplayFormValues } from '../../../lib/displayForm.ts';
 import { patchOf, sendChanges } from '../../../lib/patchOf.ts';
+import { PUSH_NOT_ALLOWED } from '../../../lib/pushDialog.ts';
 import {
   alertsDirty,
   sameTagIds,
@@ -34,7 +35,7 @@ import {
 import { soundProvenFrom, soundReport, soundSavedText } from '../../../lib/screenSound.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
 import { tagDeltaBetween } from '../../../lib/tagColours.ts';
-import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 
@@ -192,6 +193,7 @@ export function useScreenDrafts({
 }: ScreenDraftsOptions): ScreenDrafts {
   const toast = useToast();
   const push = usePush();
+  const mayPush = useCan('push.publish');
   const refreshSession = useRefreshSession();
   const name = display.name;
 
@@ -330,7 +332,8 @@ export function useScreenDrafts({
     onSaved: (saved, { base, draft, value }) => {
       onChanged(saved);
       if (draft !== null && value.push) {
-        push.openDialog({ only: [saved.id], preselect: [saved.id], send: draft });
+        if (mayPush) push.openDialog({ only: [saved.id], preselect: [saved.id], send: draft });
+        else toast.info(`${draft.name} assigned`, { detail: PUSH_NOT_ALLOWED });
         // What the page shows was not sent to be assigned; someone else may have changed it since.
         if (saved === base) onReread();
         return;

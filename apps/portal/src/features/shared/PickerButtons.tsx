@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button } from '../../ui/index.ts';
+import { Button, Tooltip } from '../../ui/index.ts';
 
 /** What a picker of content for given screens takes to push as well (CMS-268). */
 export interface PickerPush<T> {
@@ -17,7 +17,13 @@ export interface PickerButtonsProps {
   readonly held: boolean;
   /** A quieter button before the main one, that does something else with the same choice. */
   readonly alternative?:
-    { readonly label: string; readonly onConfirm: () => void; readonly held: boolean } | undefined;
+    | {
+        readonly label: string;
+        readonly onConfirm: () => void;
+        /** Why it would do nothing for what is chosen, or null. */
+        readonly heldReason: string | null;
+      }
+    | undefined;
   readonly busy: boolean;
   readonly testId: string;
 }
@@ -32,22 +38,25 @@ export function PickerButtons({
   testId,
 }: PickerButtonsProps) {
   const [byAlternative, setByAlternative] = useState(false);
+  const heldReason = alternative?.heldReason ?? null;
   if (byAlternative && !busy) setByAlternative(false);
   return (
     <>
       {alternative !== undefined && (
-        <Button
-          variant="ghost"
-          busy={busy && byAlternative}
-          aria-disabled={alternative.held || busy || undefined}
-          onClick={() => {
-            setByAlternative(true);
-            alternative.onConfirm();
-          }}
-          data-testid={`${testId}-alternative`}
-        >
-          {alternative.label}
-        </Button>
+        <Tooltip content={heldReason ?? ''} describe disabled={heldReason === null}>
+          <Button
+            variant="ghost"
+            busy={busy && byAlternative}
+            aria-disabled={held || heldReason !== null || busy || undefined}
+            onClick={() => {
+              setByAlternative(true);
+              alternative.onConfirm();
+            }}
+            data-testid={`${testId}-alternative`}
+          >
+            {alternative.label}
+          </Button>
+        </Tooltip>
       )}
       <Button
         variant="primary"

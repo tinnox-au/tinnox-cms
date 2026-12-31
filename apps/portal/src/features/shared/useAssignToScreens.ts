@@ -10,10 +10,12 @@ import {
 } from '../../lib/bulkOutcome.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
 import { assignedMessage } from '../../lib/playlistEditor.ts';
+import { PUSH_NOT_ALLOWED } from '../../lib/pushDialog.ts';
 import { bulkWords, isWriteUnconfirmed, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { useToast } from '../../ui/index.ts';
 import { usePush } from '../push/PushContext.tsx';
-import type { AssignRequest } from './AssignPicker.tsx';
+import { idsOf, type AssignRequest } from './AssignPicker.tsx';
 
 /** The screens of one run that were not assigned, as the page lists them. */
 interface AssignFailures {
@@ -54,6 +56,7 @@ export function useAssignToScreens(
   onAssigned?: (assigned: number) => void,
 ): AssignForm {
   const push = usePush();
+  const mayPush = useCan('push.publish');
   const toast = useToast();
   const assign = useDraftSave({
     name: null,
@@ -104,9 +107,11 @@ export function useAssignToScreens(
     onSaved: (outcome, { value }) => {
       if (mayHaveAssigned(outcome)) onAssigned?.(outcome.done.length);
       if (value.push) {
-        if (outcome.failed.length === 0) {
-          push.openDialog({ only: value.chosen, preselect: value.chosen, send: { kind, id } });
-        }
+        if (outcome.failed.length > 0) return;
+        const chosen = idsOf(value.chosen);
+        const names = value.chosen.map((display) => display.name);
+        if (mayPush) push.openDialog({ only: chosen, preselect: chosen, send: { kind, id } });
+        else toast.info(assignedMessage(kind, names), { detail: PUSH_NOT_ALLOWED });
         return;
       }
       if (outcome.done.length === 0) return;

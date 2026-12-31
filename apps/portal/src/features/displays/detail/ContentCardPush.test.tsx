@@ -5,6 +5,7 @@
 import type {
   DisplayDto,
   LayoutDto,
+  LicenceSummary,
   PlaylistSummaryDto,
   PushPlanResponse,
   PushResponse,
@@ -18,6 +19,11 @@ import { ApiRequestError } from '../../../api/client.ts';
 import { display, Host, layout, playlist, schedule } from '../../../dialogScans.test-support.tsx';
 import type { ContentKind } from '../../../lib/assignedContent.ts';
 import { ID } from '../../../lib/mediaLibrary.test-support.ts';
+import {
+  ACTIVE_LICENCE,
+  LOCKED_LICENCE,
+  WithSession,
+} from '../../../session/session.test-support.tsx';
 import { PushProvider } from '../../push/PushContext.tsx';
 import { ContentCard } from './ContentCard.tsx';
 import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
@@ -32,24 +38,32 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../../api/index.ts', () => ({ api }));
 
-/** One of each kind: what a screen that has it shows, and what the pickers list. */
+const PLAYLISTS = [playlist(2), { ...playlist(5), itemCount: 0 }];
+const SCHEDULES = [schedule(3), schedule(6)];
+const LAYOUTS = [layout(4), layout(7)];
+const LOOP = { id: ID(8), name: 'Lobby loop' };
+
+/** What a screen shows that was given the content with this id. */
+const GIVEN = {
+  assignedPlaylistId: (id) => ({ assignedPlaylist: named(PLAYLISTS, id) }),
+  assignedScheduleId: (id) => ({
+    assignedSchedule: { ...named(SCHEDULES, id), defaultPlaylist: LOOP },
+  }),
+  assignedLayoutId: (id) => ({ assignedLayout: { ...named(LAYOUTS, id), mainPlaylist: LOOP } }),
+} satisfies Record<string, (id: string) => Partial<DisplayDto>>;
+
+/** One of each kind. */
 const CONTENT = {
-  playlist: { assignedPlaylist: { id: ID(2), name: 'Playlist 2' } },
-  schedule: {
-    assignedSchedule: {
-      id: ID(3),
-      name: 'Schedule 3',
-      defaultPlaylist: { id: ID(8), name: 'Lobby loop' },
-    },
-  },
-  layout: {
-    assignedLayout: {
-      id: ID(4),
-      name: 'Layout 4',
-      mainPlaylist: { id: ID(8), name: 'Lobby loop' },
-    },
-  },
+  playlist: GIVEN.assignedPlaylistId(ID(2)),
+  schedule: GIVEN.assignedScheduleId(ID(3)),
+  layout: GIVEN.assignedLayoutId(ID(4)),
 } satisfies Record<ContentKind, Partial<DisplayDto>>;
+
+function named(items: readonly { readonly id: string; readonly name: string }[], id: string) {
+  const found = items.find((item) => item.id === id);
+  if (found === undefined) throw new Error(`Nothing has the id ${id}`);
+  return { id: found.id, name: found.name };
+}
 
 /** What the server holds: a PATCH changes it and the push plan reads it. */
 let stored: DisplayDto;
@@ -58,15 +72,15 @@ const reread = vi.fn<() => void>();
 beforeEach(() => {
   vi.resetAllMocks();
   stored = display(1);
-  api.listPlaylists.mockResolvedValue([playlist(2), { ...playlist(5), itemCount: 0 }]);
-  api.listSchedules.mockResolvedValue([schedule(3), schedule(6)]);
-  api.listLayouts.mockResolvedValue([layout(4), layout(7)]);
+  api.listPlaylists.mockResolvedValue(PLAYLISTS);
+  api.listSchedules.mockResolvedValue(SCHEDULES);
+  api.listLayouts.mockResolvedValue(LAYOUTS);
   api.patchDisplay.mockImplementation((_id, patch) => {
-    const [key] = Object.keys(patch);
-    const kind = (['playlist', 'schedule', 'layout'] as const).find((one) =>
-      key?.toLowerCase().includes(one),
-    );
-    stored = display(1, kind && CONTENT[kind]);
+    const [[key, id] = [], ...more] = Object.entries(patch) as [keyof typeof GIVEN, string][];
+    if (key === undefined || id === undefined || more.length > 0) {
+      throw new Error(`Not one content: ${JSON.stringify(patch)}`);
+    }
+    stored = display(1, GIVEN[key](id));
     return Promise.resolve(stored);
   });
   api.getPushPlan.mockImplementation(() =>
@@ -74,7 +88,12 @@ beforeEach(() => {
       items: [
         {
           display: { id: stored.id, name: stored.name },
-          playlist: stored.assignedPlaylist,
+          // With a schedule its default playlist, with a layout its main zone's, as the API does.
+          playlist:
+            stored.assignedPlaylist ??
+            stored.assignedSchedule?.defaultPlaylist ??
+            stored.assignedLayout?.mainPlaylist ??
+            null,
           schedule: stored.assignedSchedule,
           layout: stored.assignedLayout,
           state: 'never_pushed' as const,
@@ -113,14 +132,17 @@ function Page({ start }: { readonly start: DisplayDto }) {
   );
 }
 
-const renderCard = (start: DisplayDto = stored) =>
-  render(
-    <Host>
+const page = (start: DisplayDto, licence: LicenceSummary = ACTIVE_LICENCE) => (
+  <Host>
+    <WithSession role="owner" licence={licence}>
       <PushProvider>
         <Page start={start} />
       </PushProvider>
-    </Host>,
-  );
+    </WithSession>
+  </Host>
+);
+
+const renderCard = (start: DisplayDto = stored) => render(page(start));
 
 describe('ContentCard: "Push to this screen"', () => {
   it.each([
@@ -169,7 +191,7 @@ describe('ContentCard: "Push to this screen"', () => {
       .element(screen.getByTestId('push-summary'))
       .toMatchTextContent(/Pushed to 1 screen/);
     expect(api.patchDisplay).not.toHaveBeenCalled();
-    expect(api.push).toHaveBeenCalledOnce();
+    expect(api.push.mock.calls.map(([ids]) => ids)).toEqual([[ID(1)]]);
     expect(reread).toHaveBeenCalledOnce();
   });
 
@@ -222,9 +244,25 @@ describe('ContentCard: "Push to this screen"', () => {
     await expect
       .element(screen.getByText('Nothing changes on the screen until you push.', { exact: true }))
       .toBeVisible();
-    expect(api.patchDisplay).toHaveBeenCalledOnce();
+    expect(api.patchDisplay.mock.calls).toEqual([[ID(1), { assignedPlaylistId: ID(2) }]]);
     expect(api.push).not.toHaveBeenCalled();
     await expect.element(screen.getByTestId('push-dialog-body')).not.toBeInTheDocument();
+  });
+
+  it('says that nothing was pushed, and why, when the licence ended while it was assigned', async () => {
+    let answer: (display: DisplayDto) => void = () => undefined;
+    api.patchDisplay.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const screen = await renderCard();
+    await screen.getByTestId('screen-detail-choose-playlist').click();
+    await screen.getByRole('radio', { name: /Playlist 2/ }).click();
+    await screen.getByRole('button', { name: 'Push to this screen' }).click();
+    await expect.poll(() => api.patchDisplay.mock.calls).toHaveLength(1);
+    await screen.rerender(page(stored, LOCKED_LICENCE));
+    answer(display(1, CONTENT.playlist));
+    await expect
+      .element(screen.getByText(/Playlist 2 assigned.*Nothing was pushed: your role or/))
+      .toBeVisible();
+    expect(api.push).not.toHaveBeenCalled();
   });
 
   it('pushes nothing when the assignment is refused, and keeps the choice', async () => {
@@ -262,13 +300,15 @@ describe('ContentCard: "Push to this screen"', () => {
       .not.toBeInTheDocument();
     await expect
       .element(screen.getByRole('dialog', { name: 'What should “Screen 1” show?' }))
-      .toMatchTextContent(/Nothing changes on the screen until you push\./);
+      .toMatchTextContent(
+        /Nothing changes on the screen until you push\. This playlist has no items yet, so it cannot be pushed until it has some\./,
+      );
     // The dialog's button, not the card's of the same name behind it.
     await screen.getByTestId('screen-detail-playlist-picker-confirm').click();
     await expect
       .element(screen.getByText('Nothing changes on the screen until you push.', { exact: true }))
       .toBeVisible();
-    expect(api.patchDisplay).toHaveBeenCalledOnce();
+    expect(api.patchDisplay.mock.calls).toEqual([[ID(1), { assignedPlaylistId: ID(5) }]]);
     expect(api.push).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import type { DisplayDto } from '@tinnox/contracts';
+import { useState } from 'react';
 import { api } from '../../api/index.ts';
 import type { AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import type { AssignableKind } from '../../lib/assignedContent.ts';
@@ -13,7 +14,7 @@ import {
 } from '../../lib/playlistsListActions.ts';
 import { pushButtonLabel } from '../../lib/pushDialog.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
-import { ASSIGN_ONLY } from './pickerWords.ts';
+import { ASSIGN_ONLY, EMPTY_PLAYLIST_NOTE } from './pickerWords.ts';
 import { ScreenPickerDialog } from './ScreenPickerDialog.tsx';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 
@@ -30,7 +31,7 @@ export interface AssignRequest {
   /** The chosen screens that do not have the content yet. */
   readonly displays: readonly DisplayDto[];
   /** Every chosen screen, with those that have it already. */
-  readonly chosen: readonly string[];
+  readonly chosen: readonly DisplayDto[];
   /**
    * Push to the chosen once `displays` have the content; false for "Assign only". One of them
    * that could not be assigned holds the push for all.
@@ -44,7 +45,7 @@ export function usePushesItem(item: AssignableItem | null): boolean {
 }
 
 const loadPlan = (signal: AbortSignal) => api.getPushPlan(signal);
-const idsOf = (displays: readonly DisplayDto[]) => displays.map((display) => display.id);
+export const idsOf = (displays: readonly DisplayDto[]) => displays.map((display) => display.id);
 
 export interface AssignPickerProps {
   readonly kind: AssignableKind;
@@ -74,7 +75,12 @@ export function AssignPicker({
   onChosen,
   testId,
 }: AssignPickerProps) {
-  const pushes = usePushesItem(item);
+  // As it was when the picker opened: a role or a licence lost meanwhile does not change what the
+  // buttons do under the person's hands. The server decides, and the result says so.
+  const pushesNow = usePushesItem(item);
+  const [opening, setOpening] = useState({ open, pushes: pushesNow });
+  if (open !== opening.open) setOpening({ open, pushes: open ? pushesNow : opening.pushes });
+  const { pushes } = opening;
   const { state } = useLoadWhileOpen(open && pushes, loadPlan);
   // Null also when it could not be read: the screens are listed all the same.
   const plan = state.status === 'ready' ? state.data : null;
@@ -88,14 +94,13 @@ export function AssignPicker({
       <>
         <strong className="tx-break">{item?.name}</strong>, as last saved,{' '}
         {assignNote(kind, chosen)}
-        {item?.itemCount === 0 &&
-          ' This playlist has no items yet, so it cannot be pushed until it has some.'}
+        {item?.itemCount === 0 && ` ${EMPTY_PLAYLIST_NOTE}`}
       </>
     ),
     confirmLabel: assignConfirmLabel,
     disabledReason: (display: DisplayDto) => alreadyAssigned(display, content),
     onConfirm: (displays: readonly DisplayDto[]) => {
-      onChosen({ displays, chosen: idsOf(displays), push: false });
+      onChosen({ displays, chosen: displays, push: false });
     },
   };
 
@@ -107,7 +112,7 @@ export function AssignPicker({
     description: (chosen: readonly DisplayDto[]) => pushThisNote(kind, chosen),
     confirmLabel: (count: number) => pushButtonLabel(count, false),
     ready: state.status !== 'loading',
-    initialSelectedIds: startTicked(plan, content),
+    initialSelectedIds: (displays: readonly DisplayDto[]) => startTicked(plan, content, displays),
     disabledReason: (display: DisplayDto) => {
       const already = noteOf(display);
       return already?.held === true ? already.note : null;
@@ -115,13 +120,16 @@ export function AssignPicker({
     rowNote: (display: DisplayDto) => noteOf(display)?.note ?? null,
     alternative: {
       label: ASSIGN_ONLY,
-      held: (displays: readonly DisplayDto[]) => missing(displays).length === 0,
+      heldReason: (displays: readonly DisplayDto[]) =>
+        missing(displays).length === 0
+          ? `Nothing to assign: every screen you ticked has this ${kind} already.`
+          : null,
       onConfirm: (displays: readonly DisplayDto[]) => {
-        onChosen({ displays: missing(displays), chosen: idsOf(displays), push: false });
+        onChosen({ displays: missing(displays), chosen: displays, push: false });
       },
     },
     onConfirm: (displays: readonly DisplayDto[]) => {
-      onChosen({ displays: missing(displays), chosen: idsOf(displays), push: true });
+      onChosen({ displays: missing(displays), chosen: displays, push: true });
     },
   };
 

@@ -26,7 +26,7 @@ import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
-import { ASSIGN_ONLY, PICKER_WORDS } from './pickerWords.ts';
+import { ASSIGN_ONLY, ASSIGNED_NOW, EMPTY_PLAYLIST_NOTE, PICKER_WORDS } from './pickerWords.ts';
 
 export interface PlaylistPickerDialogProps {
   readonly open: boolean;
@@ -153,7 +153,17 @@ export function PlaylistPickerDialog({
       onClose={onClose}
       returnFocus={returnFocus}
       title={title}
-      description={pushes?.description ?? description}
+      description={
+        pushes?.description ??
+        // The row has it too, on one line that a phone cuts.
+        (push !== undefined && chosen?.itemCount === 0 ? (
+          <>
+            {description} {EMPTY_PLAYLIST_NOTE}
+          </>
+        ) : (
+          description
+        ))
+      }
       size="md"
       busy={busy}
       drafts={drafts}
@@ -178,7 +188,7 @@ export function PlaylistPickerDialog({
             alternative={
               pushes && {
                 label: ASSIGN_ONLY,
-                held: !canConfirm || choice === currentId,
+                heldReason: canConfirm && choice === currentId ? ASSIGNED_NOW : null,
                 onConfirm: () => {
                   onConfirm(chosen ?? null);
                 },
