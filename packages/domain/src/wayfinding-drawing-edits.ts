@@ -161,6 +161,8 @@ export interface WayfindingRoomChange {
   readonly now: Area;
   /** A place that the draft takes off the visitors' map, while the member chose to leave this room. */
   readonly despite: WayfindingRoomFollows['place'] | null;
+  /** Only its outline is drawn: what else it is now, it is because it follows its places. */
+  readonly outlineOnly: boolean;
 }
 
 /**
@@ -213,7 +215,11 @@ export function withRoomEdits(
     const [key, word] = [wayfindingRefKey(edit.ref), `new ${edit.to.kind}`];
     const fault = outlineFault(item(area.geometry.coordinates, 0));
     if (at.has(key)) {
-      refuse(index, 'area_exists', 'A room you add is in this version already. Undo adding it.');
+      refuse(
+        index,
+        'area_exists',
+        'A room you added is in this version already, and is not as you drew it. Undo adding it to leave it so, or choose “Keep my change”.',
+      );
     } else if (!levels.has(edit.to.level)) {
       broken.add(key);
       refuse(
@@ -323,6 +329,7 @@ export function withRoomEdits(
   }
   const changes = [...taken].map(([n, its]): WayfindingRoomChange => {
     const [room, now] = [item(before, n), item(areas, n)];
+    const outlineOnly = its.every(({ edit }) => edit.edit === 'area_outline');
     // A room that following its places left public anyway, as for another place in it, undoes no
     // hide: unless it now has the name of a place that goes.
     const [{ audience, name }, is] = [
@@ -335,7 +342,7 @@ export function withRoomEdits(
       is.audience === 'hidden' ||
       (audience === 'public' && !(names && goneNames.has(wayfindingPlaceNameKey(is.name))))
     ) {
-      return { room, now, despite: null };
+      return { room, now, despite: null, outlineOnly };
     }
     /** The place among these that leaves the room public. */
     const leaves = (places: readonly string[]) =>
@@ -346,7 +353,7 @@ export function withRoomEdits(
       ).find(({ why }) => why === 'hidden')?.place ?? null;
     const chosen = new Set(its.flatMap(({ edit }) => edit.despite.map(wayfindingRefKey)));
     const place = leaves([...gone].filter((key) => !chosen.has(key)));
-    if (place === null) return { room, now, despite: leaves([...gone]) };
+    if (place === null) return { room, now, despite: leaves([...gone]), outlineOnly };
     const hidden: Area = { ...now, properties: { ...now.properties, audience: 'hidden' } };
     areas[n] = hidden;
     refusals.push({
@@ -355,7 +362,7 @@ export function withRoomEdits(
       code: 'area_disagrees',
       message: `Your changes take “${place.properties.name}” off the visitors’ map, but leave ${called(now)} on it. The room stays hidden until you choose: undo one of the two changes, or choose “Keep my change” to show the room without the place.`,
     });
-    return { room, now: hidden, despite: null };
+    return { room, now: hidden, despite: null, outlineOnly };
   });
   return {
     map: { ...followed, areas: { ...followed.areas, features: areas } },
@@ -489,6 +496,7 @@ function outlineRefusals(
       refusals.push({
         index,
         ref: null,
+        rooms: [area.properties.ref, other.properties.ref],
         code: 'areas_cross',
         message:
           how === 'same'

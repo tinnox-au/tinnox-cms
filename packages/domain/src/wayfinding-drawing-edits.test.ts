@@ -92,7 +92,12 @@ describe('an edit of a room', () => {
     expect(checked.map).toEqual(expected);
     expect(rooms).toEqual([]);
     expect(changes).toEqual([
-      { room: areaOf(base.map, 'desk'), now: areaOf(checked.map, 'desk'), despite: null },
+      {
+        room: areaOf(base.map, 'desk'),
+        now: areaOf(checked.map, 'desk'),
+        despite: null,
+        outlineOnly: false,
+      },
     ]);
     // The map given is unchanged.
     expect(areaOf(base.map, 'desk').properties).toMatchObject({ name: SECRET, audience: 'hidden' });

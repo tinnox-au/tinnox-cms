@@ -186,13 +186,13 @@ describe('what an outline changes', () => {
       fc.property(rooms, stands, shape, fc.option(shape), (areas, places, to, from) => {
         const map = wayfindingV2Fixture();
         map.areas.features = areas.map(({ shape: coordinates, audience: who, kind }, n) => ({
-          ...areaV2(`r${String(n)}`, 'g', kind as 'shop', box(0, 0, 1, 1), {
+          ...areaV2(`r${String(n)}`, 'g', kind, box(0, 0, 1, 1), {
             audience: who as 'public',
           }),
           geometry: { type: 'Polygon', coordinates },
         }));
         map.places.features = places.map(({ x, y, audience: who, kind }, n) =>
-          placeV2(`p${String(n)}`, 'g', kind as 'shop', `P${String(n)}`, [x - 2, y - 25], {
+          placeV2(`p${String(n)}`, 'g', kind, `P${String(n)}`, [x - 2, y - 25], {
             audience: who as 'public',
           }),
         );
@@ -221,7 +221,7 @@ describe('what an outline changes', () => {
         const middles = [...is.areaOf].filter(([, area]) => {
           if (area === null || area === now) return area === now;
           const [x, y] = wayfindingBoxCentre(area.geometry.coordinates)!;
-          const [[west, south], , [east, north]] = to[0]! as [number, number][] as [
+          const [[west, south], , [east, north]] = to[0]! as [
             [number, number],
             [number, number],
             [number, number],

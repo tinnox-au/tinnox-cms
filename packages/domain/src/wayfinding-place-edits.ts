@@ -94,6 +94,8 @@ export interface WayfindingPlaceEditRefusal {
    * an edit of a room: a place may have the same reference.
    */
   readonly ref: string | null;
+  /** The two rooms that cut across each other, by their references. */
+  readonly rooms?: readonly [string, string];
   /** Stable: tests and pages key on it. The message may be reworded. */
   readonly code: WayfindingPlaceEditRefusalCode;
   /** Plain English. It may name places of the map, hidden ones too: never logged. */
@@ -412,7 +414,11 @@ function replay(base: CheckedWayfindingMap, edits: readonly WayfindingDrawingEdi
   const { map: after, changes, refusals: ofThose } = withRoomEdits(map, followed.map, ofRooms);
   refusals.push(...ofThose);
   // What a room did with its place is not said where an edit of its own then made it otherwise.
-  const own = new Map(changes.map(({ room, now }) => [room.properties.ref, now.properties]));
+  const own = new Map(
+    changes.flatMap(({ room, now, outlineOnly }) =>
+      outlineOnly ? [] : [[room.properties.ref, now.properties] as const],
+    ),
+  );
   const rooms = followed.rooms.filter(({ does, place, room: { properties } }) => {
     const now = own.get(properties.ref);
     if (now === undefined) return true;

@@ -20,6 +20,8 @@ import {
   wayfindingPlaceNameKey,
   wayfindingRefKey,
   type WayfindingAppDto,
+  type WayfindingAreaAdd,
+  type WayfindingAreaChange,
   type WayfindingAreaEdit,
   type WayfindingAreaKindV2,
   type WayfindingAudience,
@@ -32,21 +34,30 @@ import {
   type WayfindingPlaceEditKind,
   type WayfindingPlaceKindV2,
   type WayfindingPlaceThing,
+  type WayfindingRoomKind,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
 import {
   applyWayfindingPlaceEdits,
   buildWayfindingGraphV2,
   inPolygon,
+  newWayfindingArea,
+  WAYFINDING_NOT_A_SHOP,
   WAYFINDING_SCREEN_KIND_ORDER,
   wayfindingAreaKey,
   wayfindingDoorsV2,
+  wayfindingFullMap,
   wayfindingMapMetres,
   type WayfindingMapPoint,
   wayfindingOnLevel,
+  wayfindingOutlineFacts,
+  wayfindingOutlineFixed,
   wayfindingReachV2,
+  wayfindingRectangleOf,
   wayfindingRoomFixed,
+  wayfindingRoomLeft,
   wayfindingRoomsAfter,
+  wayfindingSameOutline,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingPlaceEditRefusal,
@@ -429,17 +440,26 @@ export function withEdit(
   return at === -1 ? [...edits, edit] : edits.with(at, edit);
 }
 
-/** `edits` without those named, and without a room name that was cleared for one of them. */
-export const withoutEdits = (edits: Edits, keys: ReadonlySet<string>): Edits =>
-  edits.filter(
-    (edit) =>
-      !keys.has(editKey(edit)) &&
-      !(
-        isWayfindingAreaEdit(edit) &&
-        edit.undoneWith !== null &&
-        keys.has(editKey({ edit: 'audience', ref: edit.undoneWith }))
-      ),
-  );
+/**
+ * `edits` without those named, without a room name that was cleared for one of them, and without
+ * what they say of a room that is added no more. Where `on` has that room all the same (a save
+ * whose answer was lost) a hide of it stays: it goes by its own undo alone.
+ */
+export const withoutEdits = (
+  edits: Edits,
+  keys: ReadonlySet<string>,
+  on: CheckedWayfindingMap | null = null,
+): Edits =>
+  edits.filter((edit) => {
+    if (keys.has(editKey(edit))) return false;
+    if (!isWayfindingAreaEdit(edit) || edit.edit === 'area_add') return true;
+    if (keys.has(editKey({ edit: 'area_add', ref: edit.ref }))) {
+      return hidesRoom(edit) && on !== null && areaOf(on.map.areas, edit.ref) !== undefined;
+    }
+    return (
+      edit.undoneWith === null || !keys.has(editKey({ edit: 'audience', ref: edit.undoneWith }))
+    );
+  });
 
 /**
  * The edits that would change the map: those it does not already hold. What it holds of a room is
@@ -451,10 +471,12 @@ export function pendingEdits(checked: CheckedWayfindingMap, edits: Edits): Edits
     (edit) => isWayfindingAreaEdit(edit) || !isHeld(rowOf(rows, edit.ref), edit),
   );
   let followed: Areas | null = null;
+  const areas = withAdded(checked.map.areas, edits);
   return left.filter((edit) => {
     if (!isWayfindingAreaEdit(edit)) return true;
-    const room = areaOf(checked.map.areas, edit.ref);
+    const room = areaOf(edit.edit === 'area_add' ? checked.map.areas : areas, edit.ref);
     if (room === undefined || !holds(room, edit)) return true;
+    if (edit.edit === 'area_add' || edit.edit === 'area_outline') return false;
     followed ??= roomsFollowed(checked, left);
     const now = areaOf(followed, edit.ref);
     return now !== undefined && !holds(now, edit);
@@ -481,15 +503,48 @@ type Areas = CheckedWayfindingMap['map']['areas'];
 const areaOf = ({ features }: Areas, ref: string): Area | undefined =>
   features.find(({ properties }) => wayfindingRefKey(properties.ref) === wayfindingRefKey(ref));
 
-const holds = ({ properties: { name, audience } }: Area, edit: WayfindingAreaEdit): boolean =>
-  stored(edit.to) === stored(edit.edit === 'area_name' ? name : audience);
+const sameRef = (one: { readonly ref: string }, ref: string): boolean =>
+  wayfindingRefKey(one.ref) === wayfindingRefKey(ref);
+
+function holds({ properties, geometry }: Area, edit: WayfindingAreaEdit): boolean {
+  if (edit.edit === 'area_name') return stored(edit.to) === stored(properties.name);
+  if (edit.edit === 'area_audience') return edit.to === properties.audience;
+  const [outline, level, kind] =
+    edit.edit === 'area_outline'
+      ? [edit.to, properties.level, properties.kind]
+      : [edit.to.outline, edit.to.level, edit.to.kind];
+  return (
+    level === properties.level &&
+    kind === properties.kind &&
+    wayfindingSameOutline([outline], geometry.coordinates)
+  );
+}
+
+/** What a draft says of a room that is there, or that it adds. */
+const isRoomChange = (edit: WayfindingDrawingEdit): edit is WayfindingAreaChange =>
+  isWayfindingAreaEdit(edit) && edit.edit !== 'area_add';
+
+const isRoomAdd = (edit: WayfindingDrawingEdit): edit is WayfindingAreaAdd =>
+  edit.edit === 'area_add';
+
+/** The areas of a version with those that the draft adds: hidden and with no name. */
+function withAdded(areas: Areas, edits: Edits): Areas {
+  const added = edits
+    .filter(isRoomAdd)
+    .filter(({ ref }) => areaOf(areas, ref) === undefined)
+    .map(newWayfindingArea);
+  return added.length === 0 ? areas : { ...areas, features: [...areas.features, ...added] };
+}
 
 /** The rooms as they follow the places of a draft, without what it says of the rooms themselves. */
 const roomsFollowed = (checked: CheckedWayfindingMap, edits: Edits): Areas =>
-  wayfindingRoomsAfter(
-    checked,
-    edits.filter((edit) => !isWayfindingAreaEdit(edit)),
-  ).areas;
+  withAdded(
+    wayfindingRoomsAfter(
+      checked,
+      edits.filter((edit) => !isWayfindingAreaEdit(edit)),
+    ).areas,
+    edits,
+  );
 
 /** What an edit may set of a room. */
 export interface RoomValues {
@@ -511,7 +566,7 @@ export function roomValues(
       continue;
     }
     if (edit.edit === 'area_name') name = edit.to;
-    else audience = edit.to;
+    if (edit.edit === 'area_audience') audience = edit.to;
   }
   return { name, audience };
 }
@@ -565,8 +620,8 @@ export function withRoom(
   to: RoomValues,
   undoneWith: string | null = null,
 ): Edits {
-  const [room, followed] = [checked.map.areas, roomsFollowed(checked, edits)].map((areas) =>
-    areaOf(areas, ref),
+  const [room, followed] = [withAdded(checked.map.areas, edits), roomsFollowed(checked, edits)].map(
+    (areas) => areaOf(areas, ref),
   );
   if (room === undefined || followed === undefined) return edits;
   const left = new Map(
@@ -582,10 +637,10 @@ export function withRoom(
   const next = [
     { edit: 'area_name', to: to.name, ...its, undoneWith },
     { edit: 'area_audience', to: to.audience, ...its, undoneWith: null },
-  ].flatMap((edit): WayfindingAreaEdit[] => {
+  ].flatMap((edit): WayfindingAreaChange[] => {
     // The name as the map would keep it. One it cannot have is refused under "Before you save".
-    const one = WayfindingAreaEditSchema.safeParse(edit).data ?? (edit as WayfindingAreaEdit);
-    const had = edits.filter(isWayfindingAreaEdit).find((other) => editKey(other) === editKey(one));
+    const one = (WayfindingAreaEditSchema.safeParse(edit).data ?? edit) as WayfindingAreaChange;
+    const had = edits.filter(isRoomChange).find((other) => editKey(other) === editKey(one));
     // A hide, or a name taken away, is the member's own also where they chose otherwise just before.
     // A hide is undone by itself alone, never with a place.
     const hides = hidesRoom(one);
@@ -602,7 +657,216 @@ export function withRoom(
 /** `edits` with what they say of a room chosen again, on the map as it is now. */
 export function withRoomAgain(checked: CheckedWayfindingMap, edits: Edits, ref: string): Edits {
   const values = roomValues(checked, edits, ref);
-  return values === null ? edits : withRoom(checked, edits, ref, values);
+  if (values === null) return edits;
+  const add = edits.filter(isRoomAdd).find((edit) => sameRef(edit, ref));
+  let next = edits;
+  if (areaOf(checked.map.areas, ref) !== undefined) {
+    // One that is there already is added no more: what is left of it is the outline.
+    const outline =
+      edits.find((edit) => edit.edit === 'area_outline' && sameRef(edit, ref)) ?? add ?? null;
+    next = edits.filter((edit) => edit !== add);
+    if (outline?.edit === 'area_outline') next = withOutline(checked, next, ref, outline.to);
+    if (outline?.edit === 'area_add') next = withOutline(checked, next, ref, outline.to.outline);
+  }
+  return withRoom(checked, next, ref, values);
+}
+
+// ---------------------------------------------------------------------------- the outlines
+
+type Outline = WayfindingAreaAdd['to']['outline'];
+
+/** The edit that draws a room: hidden and with no name until the member says otherwise. */
+export const newRoomEdit = (
+  level: string,
+  kind: WayfindingRoomKind,
+  outline: Outline,
+): WayfindingAreaAdd => ({
+  edit: 'area_add',
+  // Made once and kept: after a save whose answer was lost, the room is known by it.
+  ref: `area-${crypto.randomUUID()}`,
+  to: { level, kind, outline },
+});
+
+/**
+ * `edits` with a room drawn so. One that is not saved yet is added with the outline instead, and
+ * what else the draft says of it is said of the room as it is then.
+ */
+export function withOutline(
+  checked: CheckedWayfindingMap,
+  edits: Edits,
+  ref: string,
+  outline: Outline,
+): Edits {
+  const saved = areaOf(checked.map.areas, ref);
+  if (saved === undefined) {
+    const add = edits.filter(isRoomAdd).find((edit) => sameRef(edit, ref));
+    if (add === undefined) return edits;
+    const next: WayfindingAreaAdd = { ...add, to: { ...add.to, outline } };
+    const [old, was] = [add, next].map((one) => wayfindingAreaKey(newWayfindingArea(one)));
+    return edits.map((edit) =>
+      edit === add
+        ? next
+        : isRoomChange(edit) && sameRef(edit, ref) && edit.was === old
+          ? { ...edit, was: was ?? edit.was }
+          : edit,
+    );
+  }
+  const edit: WayfindingAreaChange = {
+    edit: 'area_outline',
+    ref: saved.properties.ref,
+    to: outline,
+    was: wayfindingAreaKey(saved),
+    despite: [],
+    undoneWith: null,
+  };
+  const at = edits.findIndex((other) => editKey(other) === editKey(edit));
+  if (holds(saved, edit)) return edits.filter((_, n) => n !== at);
+  return at === -1 ? [...edits, edit] : edits.with(at, edit);
+}
+
+/** The areas as the draft draws them, one with a change that waits too. Names are as they were. */
+export function draftAreas(areas: Areas, edits: Edits): Areas {
+  const drawn = new Map(
+    edits.flatMap((edit) =>
+      edit.edit === 'area_outline' ? [[wayfindingRefKey(edit.ref), edit.to] as const] : [],
+    ),
+  );
+  const all = withAdded(areas, edits);
+  if (drawn.size === 0) return all;
+  return {
+    ...all,
+    features: all.features.map((area) => {
+      const outline = drawn.get(wayfindingRefKey(area.properties.ref));
+      return outline === undefined
+        ? area
+        : { ...area, geometry: { type: 'Polygon', coordinates: [outline] } };
+    }),
+  };
+}
+
+/** Why the outline of a room can only be looked at, or null when it can be drawn again. */
+export function outlineFixed(
+  checked: CheckedWayfindingMap,
+  edits: Edits,
+  ref: string,
+): string | null {
+  const room = areaOf(withAdded(checked.map.areas, edits), ref);
+  return room === undefined ? null : wayfindingOutlineFixed(room);
+}
+
+/** What is wrong with the outline that `next` gives a room, each in a sentence. */
+export interface OutlineCheck {
+  readonly refusals: readonly string[];
+  /** What the map can still hold with it. */
+  readonly left: ReturnType<typeof wayfindingRoomLeft>;
+}
+
+/** Judges what the member has drawn, at once: the rest of the check follows when it is taken. */
+export function checkOutline(
+  checked: CheckedWayfindingMap,
+  next: Edits,
+  ref: string,
+): OutlineCheck {
+  const pending = pendingEdits(checked, next);
+  const { refusals, map } = wayfindingRoomsAfter(checked, pending);
+  const full = wayfindingFullMap(map);
+  const its = refusals.filter(({ index, code, rooms }) => {
+    if (code === 'areas_cross') return rooms?.some((one) => sameRef({ ref: one }, ref)) === true;
+    const edit = index === null ? undefined : pending[index];
+    return (
+      (edit?.edit === 'area_add' || edit?.edit === 'area_outline') &&
+      sameRef(edit, ref) &&
+      code !== 'area_changed'
+    );
+  });
+  return {
+    refusals: [...its.map(({ message }) => message), ...(full === null ? [] : [full])],
+    left: wayfindingRoomLeft(map),
+  };
+}
+
+/** Names a list holds before it says how many more there are. */
+const LISTED_NAMES = 6;
+
+/**
+ * What the outline that `next` gives a room, against `edits` without it, changes for others: a
+ * sentence each. Worked out in the worker, since a large map takes long.
+ */
+export function outlineNotes(
+  { check: { checked } }: OpenedVersion,
+  edits: Edits,
+  next: Edits,
+  ref: string,
+): readonly string[] {
+  const [before, after] = [edits, next].map(
+    (draft) => wayfindingRoomsAfter(checked, pendingEdits(checked, draft)).map,
+  );
+  if (before === undefined || after === undefined) return [];
+  const facts = wayfindingOutlineFacts(before, after, ref);
+  const room = areaOf(after.areas, ref);
+  if (facts === null || room === undefined) return [];
+  const level = after.levels.features.find(
+    ({ properties }) => properties.ref === room.properties.level,
+  );
+  const quoted = (list: readonly { readonly properties: { readonly name: string } }[]) => {
+    const names = list.slice(0, LISTED_NAMES).map(({ properties }) => `“${properties.name}”`);
+    const more = list.length - names.length;
+    return `${names.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`;
+  };
+  const the = ({ properties: { kind, name } }: Area) =>
+    `the ${AREA_KIND_LABELS[kind].toLowerCase()} ${name === null ? 'with no name' : `“${name}”`}`;
+  const notes: string[] = [];
+  for (const { area, how, refused } of facts.overlaps) {
+    if (refused) continue;
+    notes.push(
+      {
+        cuts: `It covers a part of ${the(area)}.`,
+        same: `It has the same outline as ${the(area)}.`,
+        inside: `It stands inside ${the(area)}.`,
+        around: `It goes all round ${the(area)}.`,
+      }[how],
+    );
+  }
+  if (facts.gained.length > 0)
+    notes.push(`Places that would then stand in it: ${quoted(facts.gained)}.`);
+  if (facts.lost.length > 0) {
+    notes.push(
+      `Places that would no longer stand in it: ${quoted(facts.lost)}. They stay where they are.`,
+    );
+  }
+  if (facts.hides.length > 0) {
+    notes.push(
+      `Hiding one of these places later would hide this room with it: ${quoted(facts.hides)}.`,
+    );
+  }
+  if (facts.hidesNoMore.length > 0) {
+    notes.push(
+      `Hiding one of these places later would no longer hide this room: ${quoted(facts.hidesNoMore)}.`,
+    );
+  }
+  if (level?.properties.audience !== 'public') return notes;
+  const once = room.properties.audience === 'hidden' ? 'Once visitors see it, a' : 'A';
+  if (!WAYFINDING_NOT_A_SHOP.has(room.properties.kind)) {
+    notes.push(
+      `${once} tap in it on a phone ${facts.opens === null ? 'opens nothing: no place that visitors see is in it or at its door' : `opens ${quoted([facts.opens])}`}.`,
+    );
+  }
+  for (const { area, before: was, after: is } of facts.taps) {
+    const opens = is === null ? 'opens nothing' : `opens ${quoted([is])}`;
+    const did = was === is ? 'still ' : '';
+    const old =
+      was === is ? '' : was === null ? ', and opens nothing now' : `, not ${quoted([was])}`;
+    notes.push(`A tap in ${the(area)} ${did}${opens}${old}.`);
+  }
+  const its = facts.names.filter(({ area }) => area === room).map(({ place }) => place);
+  if (its.length > 0) notes.push(`In the middle of it stands the name ${quoted(its)}.`);
+  for (const { place, area } of facts.names) {
+    if (area !== room)
+      notes.push(
+        `The name ${quoted([place])} stands in it as well: that is the middle of ${the(area)}.`,
+      );
+  }
+  return notes;
 }
 
 /** `edits` that show these rooms with no name, each undone with the place that brings it back. */
@@ -688,6 +952,19 @@ export function awayFrom(from: WayfindingMapPoint, to: WayfindingMapPoint): stri
   return `${Math.hypot(east, north).toFixed(1)} m ${COMPASS[(turn + 8) % 8] ?? ''}`;
 }
 
+/** How wide and deep an outline is, or how many corners one that is no rectangle has. */
+function outlineSize(
+  map: CheckedWayfindingMap['map'],
+  outline: Areas['features'][number]['geometry']['coordinates'],
+): string {
+  const ring = outline[0] ?? [];
+  const box = wayfindingRectangleOf(ring);
+  if (box === null) return `${String(ring.length - 1)} corners`;
+  const { pointOf } = wayfindingMapMetres(map);
+  const [low, high] = [pointOf([box.west, box.south]), pointOf([box.east, box.north])];
+  return `${(high.eastM - low.eastM).toFixed(1)} m wide, ${(high.northM - low.northM).toFixed(1)} m deep`;
+}
+
 /** One change of the draft, in words. */
 export interface ChangeLine {
   readonly key: string;
@@ -729,23 +1006,54 @@ export function changeLines(
   edits: Edits,
 ): ChangeLine[] {
   const everyRow = [...rows, ...editedRows(map, edits)];
+  // A room that the draft adds is called what the draft calls it.
+  const its = new Map(
+    edits.flatMap((edit) =>
+      edit.edit === 'area_name' ? [[wayfindingRefKey(edit.ref), edit.to] as const] : [],
+    ),
+  );
+  const { features: known } = map.areas;
+  const rooms = {
+    ...map.areas,
+    features: withAdded(map.areas, edits).features.map((room, n) => {
+      const name = its.get(wayfindingRefKey(room.properties.ref));
+      return n < known.length || name === undefined
+        ? room
+        : { ...room, properties: { ...room.properties, name } };
+    }),
+  };
   const shows = new Set(edits.filter(showsPlace).map(({ ref }) => wayfindingRefKey(ref)));
   const called = new Map<string, number>();
-  for (const room of edits.some(isWayfindingAreaEdit) ? map.areas.features : []) {
+  for (const room of edits.some(isWayfindingAreaEdit) ? rooms.features : []) {
     called.set(roomNameKey(room), (called.get(roomNameKey(room)) ?? 0) + 1);
   }
   return edits.map((edit) => {
     if (isWayfindingAreaEdit(edit)) {
-      const room = areaOf(map.areas, edit.ref);
-      const text = (value: string | null) =>
-        edit.edit === 'area_name' ? (value ?? NONE) : AUDIENCE_LABELS[value as WayfindingAudience];
-      const was = room?.properties[edit.edit === 'area_name' ? 'name' : 'audience'];
-      return {
+      const room = areaOf(rooms, edit.ref);
+      const line = {
         key: editKey(edit),
         edit,
         place:
           room === undefined ? edit.ref : roomTitle(room, (called.get(roomNameKey(room)) ?? 0) > 1),
         level: room === undefined ? null : levelName(map, room.properties.level),
+      };
+      if (edit.edit === 'area_add') {
+        return { ...line, what: 'New room', from: null, to: outlineSize(map, [edit.to.outline]) };
+      }
+      if (edit.edit === 'area_outline') {
+        const [was, is] = [room?.geometry.coordinates, [edit.to]].map((outline) =>
+          outline === undefined ? null : outlineSize(map, outline),
+        );
+        return was === is
+          ? { ...line, what: 'Outline', from: null, to: `${is ?? ''}, in another position` }
+          : { ...line, what: 'Outline', from: was ?? null, to: is ?? null };
+      }
+      const text = (value: string | null) =>
+        edit.edit === 'area_name' ? (value ?? NONE) : AUDIENCE_LABELS[value as WayfindingAudience];
+      const saved = areaOf(withAdded(map.areas, edits), edit.ref);
+      const was = saved?.properties[edit.edit === 'area_name' ? 'name' : 'audience'];
+      return {
+        ...line,
         what: edit.edit === 'area_name' ? 'Room name' : 'Who sees this room',
         from: was === undefined || was === edit.to ? null : text(was),
         to: text(edit.to),
@@ -862,12 +1170,18 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
   const pending = pendingEdits(checked, edits);
   const rows = editedRows(checked.map, edits);
   const levelOf = ({ properties }: Area) => levelName(checked.map, properties.level);
+  const outlines = new Map(
+    edits.flatMap((edit) =>
+      edit.edit === 'area_outline' ? [[wayfindingRefKey(edit.ref), [edit.to]] as const] : [],
+    ),
+  );
   const keyOf = (room: Area, despite: string | null = null) =>
     JSON.stringify([
       wayfindingRefKey(room.properties.ref),
       room.properties.name,
       levelOf(room),
-      room.geometry.coordinates,
+      // As visitors would get it: another outline is asked about again.
+      outlines.get(wayfindingRefKey(room.properties.ref)) ?? room.geometry.coordinates,
       despite,
     ]);
   // Most drafts are not worked out here. Only what a shown place brings back waits for the checker,
@@ -880,7 +1194,8 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
   const refused = new Set(
     result?.ok === false ? result.refusals.map(({ ref }) => wayfindingRefKey(ref ?? '')) : [],
   );
-  const own = changes.flatMap(({ room, now, despite }): [string, RoomShown][] => {
+  const own = changes.flatMap(({ room, now, despite, outlineOnly }): [string, RoomShown][] => {
+    if (outlineOnly) return [];
     const { name, audience } = now.properties;
     const old = room.properties;
     const comes = old.audience === 'hidden';
@@ -958,6 +1273,8 @@ export const roomsReturning = (shown: RoomsShown, accepted: RoomsShown): RoomSho
 export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): Edits {
   const returning = roomsReturning(roomsShown({ opened, edits }, accepted), accepted);
   if (returning.length === 0) return edits;
+  // A room that is not saved yet comes back with no place.
+  const saved = (ref: string) => areaOf(opened.check.checked.map.areas, ref) !== undefined;
   const places = new Set(
     [
       ...returning.flatMap(({ place }) => place ?? []),
@@ -966,7 +1283,9 @@ export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): 
         .filter(({ levelRef, position }) =>
           returning.some(
             ({ room: { properties, geometry } }) =>
-              properties.level === levelRef && inPolygon(position, geometry.coordinates),
+              saved(properties.ref) &&
+              properties.level === levelRef &&
+              inPolygon(position, geometry.coordinates),
           ),
         )
         .map(({ ref }) => ref),
@@ -975,7 +1294,8 @@ export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): 
   const rooms = new Set(returning.map(({ room }) => wayfindingRefKey(room.properties.ref)));
   const its = edits.filter(
     (edit) =>
-      isWayfindingAreaEdit(edit) && !hidesRoom(edit) && rooms.has(wayfindingRefKey(edit.ref)),
+      (edit.edit === 'area_name' || (edit.edit === 'area_audience' && !hidesRoom(edit))) &&
+      rooms.has(wayfindingRefKey(edit.ref)),
   );
   const shows = [
     ...its.filter(({ edit }) => edit === 'area_audience'),
@@ -1245,10 +1565,16 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
   }
   // What the member said of a room itself, against what visitors see of it now.
   const followed = new Set(result.rooms.map(({ room }) => room.properties.ref));
-  for (const { room, now: its, despite } of result.changes) {
+  for (const { room, now: its, despite, outlineOnly } of result.changes) {
     const [old, { name, audience }] = [room.properties, its.properties];
+    const outlined = !wayfindingSameOutline(room.geometry.coordinates, its.geometry.coordinates);
     const the = (of: string | null) =>
       `the ${areaWord(room)} ${of === null ? 'with no name' : `“${of}”`} (${levelName(base.checked.map, old.level)})`;
+    if (outlined && old.audience === 'public' && audience === 'public') {
+      const message = `Visitors will see ${the(name)} with another outline once this version is published.`;
+      effects.push({ key: `outline:${wayfindingRefKey(old.ref)}`, tone: 'warning', message });
+    }
+    if (outlineOnly) continue;
     const key = `room:${wayfindingRefKey(old.ref)}`;
     if (audience === 'hidden') {
       if (old.audience === 'hidden' || followed.has(old.ref)) continue;
