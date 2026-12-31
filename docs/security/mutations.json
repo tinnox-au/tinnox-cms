@@ -9849,8 +9849,8 @@
           "title": "[B28.8] comes back with its true age, however often it is read"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "96e22a03b0d56b4423a135b0b090dd9920caa3cab7b36e17b484ae3682df289b"
+      "failedOn": "2027-01-01",
+      "digest": "094949638f67a24652a0f493e46498b8b7a2870d63aa40ebcf665e6a9ddfc6a7"
     },
     {
       "id": "kept-closures-for-any-pairing",
@@ -9873,8 +9873,8 @@
           "title": "[B28.8] belongs to the pairing the device has now"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "8ce10ef1ff47cc0dd16ca6e52bf13da6e845e120c2e5fe4f29a4501df61decd7"
+      "failedOn": "2027-01-01",
+      "digest": "825da85a64d25f6cc8e2f3733f2eb2a2ca63e43c3786c98edabd617e5259b4af"
     },
     {
       "id": "kept-closures-after-a-revocation",
@@ -9901,8 +9901,8 @@
           "title": "[B28.8] is gone after a revocation the file could not take"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "21aa41786cc50a16c8218a4212baff186f63d57139ebf9727196b89eac384140"
+      "failedOn": "2027-01-01",
+      "digest": "dbd80264bf9c1536b06f40bbee38e52c32721347a44b71e981a3b7571848ea36"
     },
     {
       "id": "kept-closures-cleared-after-the-write",
@@ -9925,8 +9925,8 @@
           "title": "[B28.8] is gone after a revocation the file could not take"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "b040d37cdf2b1801a5ab81bec08e496281851a7ba748edcce5af8861c3f291d9"
+      "failedOn": "2027-01-01",
+      "digest": "820beddea42463cb952d26d62e83bebc152f7ee0400e7cb6d32fb3ab776ab667"
     },
     {
       "id": "kept-closures-in-the-file",
@@ -9944,8 +9944,8 @@
           "title": "[B28.8] is in no file and no log line, and a restart forgets it"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "074bdf8ca9e54a586e6c44fb3d6d8e61f05dd9f2a504b9de4d4f5f0ef63c2540"
+      "failedOn": "2027-01-01",
+      "digest": "998b1c697a337247af5744f9c3f289b615defeef78964e4586aab9d6a598e915"
     },
     {
       "id": "kept-closures-for-any-page",
@@ -9963,8 +9963,8 @@
           "title": "[B28.8] refuses a request %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "dd8c3b33f922f28b6d86ec5a4c928f1f61a8cf259a213565b4a3e1a922d5e81b"
+      "failedOn": "2027-01-01",
+      "digest": "82fdbd1924cc329fe70b36e5bbc43ae04d2e7595b9ae01a07245ddf79a61e702"
     },
     {
       "id": "kept-closures-unjudged",
@@ -9982,8 +9982,8 @@
           "title": "[B28.8] refuses a body with %s, and keeps what it had"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "45dc6db3ff924a8b899e1fa6fc781ea5ce0608c3cf9fe55066980550439d85b6"
+      "failedOn": "2027-01-01",
+      "digest": "4fcfb683a11225bd85294ee554aec02bc79776cb8f2c84c3a733833e1996de90"
     },
     {
       "id": "kept-closures-any-size",
@@ -10001,8 +10001,8 @@
           "title": "[B28.8] takes the largest answer the server gives, and not a byte more than its limit"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "c32ff2a4f17ecfd8d3db5594fef4dfb57d8a9f7ec66618ec41f36a69f85df5f7"
+      "failedOn": "2027-01-01",
+      "digest": "1c6e8d4bc12d822cb6c03475d4ed46d3aa7f2225fda8f78a1a8f1952f006ea6f"
     },
     {
       "id": "kept-closures-in-the-log",
@@ -10024,8 +10024,8 @@
           "title": "[B28.8] is in no file and no log line, and a restart forgets it"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "e9d2c0d4f572e5ec3fc41d6f247dd6c337decece02f55611a992f327a90d0622"
+      "failedOn": "2027-01-01",
+      "digest": "142b646b5f48796f3194a8e0793a50f90c8a88f98729460501846f1c80dd4d4a"
     },
     {
       "id": "kept-closures-as-sure",
@@ -10043,8 +10043,8 @@
           "title": "[B28.8] is drawn with no connection, and never as sure: not even a second after the answer"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "c6979323fc64427371d44d34a7040ef130f4327923ac350fe7ee4a4cd4cfb863"
+      "failedOn": "2027-01-01",
+      "digest": "707ee1e25356c1ca21c97fb9e547e513d8457d6adf31a44017d9707cae5a0547"
     },
     {
       "id": "kept-closures-for-every-map",
@@ -10062,8 +10062,8 @@
           "title": "[B28.8] counts for its own version of a map only"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "f0a54c1b1c371c2cd05d613f0fecbd6b0a1bedaaf46c4b671c6c6b24ed2b301b"
+      "failedOn": "2027-01-01",
+      "digest": "2ce8f9fc0f27a5d13d96bb46cc2476ae7e45dcf36dd34fb73ca52faa2a6f3994"
     },
     {
       "id": "kept-closures-after-the-unpairing",
@@ -10081,8 +10081,8 @@
           "title": "[B28.8] is not taken once the screen is unpaired"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "b693dc7faf4b26460a4591d48d0b85bbe2388849b63e237e7612c938237bf808"
+      "failedOn": "2027-01-01",
+      "digest": "1e5ab621457503aa740252d7b8bcf1881c68265ce890c5e75d04afd22c28cc53"
     },
     {
       "id": "kept-closures-left-without-its-age",
@@ -10100,8 +10100,8 @@
           "title": "[B28.8] is each answer of the server as it came, with the time since its question"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "3729f425ed9705dff77cf63193bfcff0c574fce304d4b37055a772dd874d02ae"
+      "failedOn": "2027-01-01",
+      "digest": "8b2c69d3943155e2a78fa09065086e9a68ae35723e02cf5be06555a075e9a8eb"
     },
     {
       "id": "kept-closures-believed",
@@ -10124,8 +10124,8 @@
           "title": "[B28.8] takes nothing from an answer that %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "ba47c5b3e7b5632381f74c050a7de1b4d40d92de7464d3a3122cab9eba081e92"
+      "failedOn": "2027-01-01",
+      "digest": "937f10ec7be7a10dc07a3333c1406b083715390331ca163024a36c855a621a4f"
     },
     {
       "id": "kept-closures-older-over-newer",
@@ -10147,8 +10147,8 @@
           "title": "[B28.8] keeps the later answer when a write that was held up ends after it"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "a13d780e4a0d6fd7f530f50de9d9a1bf6f4447e3fa95645e45f10241bcd35836"
+      "failedOn": "2027-01-01",
+      "digest": "68762f7dd8db31e6a03c01d973faccf0a722f32ac0012be0c249dded1d1c6aec"
     },
     {
       "id": "kept-closures-over-the-server",
@@ -10166,8 +10166,8 @@
           "title": "[B28.8] changes nothing the server has said, however late it is read"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "6169420589b04f4644d2330fb557afb3d0e3855264b478b99a30cb775b27dd68"
+      "failedOn": "2027-01-01",
+      "digest": "c6775cdf9e31b2694b6b3577b5eb9e57373c01beac24d513d02278f052225d74"
     },
     {
       "id": "kept-closures-never-read",
@@ -10185,8 +10185,8 @@
           "title": "[B28.8] leads round what was closed after a restart of the page, and says that it may not know"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "3ffd36b2e03fffdcb7ce8e55da89ec5ce5e2a256777b8314b49fff070db36cbf"
+      "failedOn": "2027-01-01",
+      "digest": "2e6f2937a37ce5bf8b3eea87584daf3055178cd5cdb83a9ad93be02a91c4ab69"
     }
   ]
 }
