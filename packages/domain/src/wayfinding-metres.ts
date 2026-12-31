@@ -101,6 +101,12 @@ export function roundCoordinate(value: number): number {
   return Math.round(value * scale) / scale + 0;
 }
 
+/**
+ * Up to this far apart two walls, lines or places are at the same spot: the rounding of their stored
+ * positions. What a publish calls moved, and what the map editor calls touching, is further.
+ */
+export const WAYFINDING_SAME_M = 0.02;
+
 /** Two coordinates are the same point exactly when their keys are equal. */
 export function coordinateKey(point: Readonly<WayfindingCoordinate>): string {
   return `${point[0]},${point[1]}`;
@@ -148,6 +154,56 @@ export function inPolygon(
 ): boolean {
   const [outer, ...holes] = rings;
   return outer !== undefined && inRing(point, outer) && !holes.some((hole) => inRing(point, hole));
+}
+
+/**
+ * The part of the segment `a`-`b` within `WAYFINDING_SAME_M` of the segment `c`-`d`, from 0 at `a` to 1 at
+ * `b`, or null. What lies within a distance of a segment is convex, so it is one stretch: the
+ * hull of what lies in the disc about either end and in the strip between them.
+ */
+export function stretchBeside(a: Xy, b: Xy, c: Xy, d: Xy): [number, number] | null {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const length = Math.hypot(dx, dy);
+  let [from, to] = [Infinity, -Infinity];
+  const add = (low: number, high: number) => {
+    const [start, end] = [Math.max(0, low), Math.min(1, high)];
+    if (start <= end) [from, to] = [Math.min(from, start), Math.max(to, end)];
+  };
+  for (const centre of [c, d]) {
+    const [x, y] = [centre.x - a.x, centre.y - a.y];
+    if (length === 0) {
+      if (Math.hypot(x, y) <= WAYFINDING_SAME_M) add(0, 1);
+      continue;
+    }
+    const along = (x * dx + y * dy) / length;
+    const half = WAYFINDING_SAME_M ** 2 - ((x * dy - y * dx) / length) ** 2;
+    if (half >= 0) add((along - Math.sqrt(half)) / length, (along + Math.sqrt(half)) / length);
+  }
+  const [ex, ey] = [d.x - c.x, d.y - c.y];
+  const other = Math.hypot(ex, ey);
+  if (other > 0) {
+    // Between the ends (0 to `other` along c-d) and beside the line, each a range of t.
+    let [low, high] = [0, 1];
+    const within = (at: number, step: number, least: number, most: number) => {
+      if (step === 0) {
+        if (at < least || at > most) high = -1;
+        return;
+      }
+      const [one, two] = [(least - at) / step, (most - at) / step];
+      low = Math.max(low, Math.min(one, two));
+      high = Math.min(high, Math.max(one, two));
+    };
+    const [x, y] = [a.x - c.x, a.y - c.y];
+    within((x * ex + y * ey) / other, (dx * ex + dy * ey) / other, 0, other);
+    within(
+      (x * ey - y * ex) / other,
+      (dx * ey - dy * ex) / other,
+      -WAYFINDING_SAME_M,
+      WAYFINDING_SAME_M,
+    );
+    if (low <= high) add(low, high);
+  }
+  return from <= to ? [from, to] : null;
 }
 
 /** The point `t` of the way from `a` to `b`. The projection is linear, so this is the same point in metres. */

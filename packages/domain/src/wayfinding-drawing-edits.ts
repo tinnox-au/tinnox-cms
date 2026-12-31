@@ -2,32 +2,47 @@ import {
   WayfindingAreaEditSchema,
   wayfindingPlaceNameKey,
   wayfindingRefKey,
-  type WayfindingAreaEdit,
+  WayfindingRoomKindSchema,
+  type WayfindingAreaAdd,
+  type WayfindingAreaChange,
   type WayfindingAreaKindV2,
   type WayfindingAreaV2,
   type WayfindingCoordinate,
   type WayfindingMapV2,
 } from '@tinnox/contracts';
-import type { DeepReadonly } from './wayfinding-checked.ts';
-import { item } from './wayfinding-metres.ts';
+import { wayfindingMapCentre, type DeepReadonly } from './wayfinding-checked.ts';
+import {
+  drawnShape,
+  partsOf,
+  rectangleOf,
+  type DrawnShape,
+} from './wayfinding-drawing-geometry.ts';
+import { distanceBetweenM, item, localFrame, roundCoordinate } from './wayfinding-metres.ts';
 import type { WayfindingPlaceEditRefusal } from './wayfinding-place-edits.ts';
 import { wayfindingRoomsLeftPublic, type WayfindingRoomFollows } from './wayfinding-rooms.ts';
 
 // Edits to a map's rooms (docs/wayfinding-map-drawing-design.md, step 5): the second half of
 // `applyWayfindingPlaceEdits`, which is the one way in. The rooms have followed their places by
 // then; what the member said of a room itself comes after that, and never undoes a hide unasked.
+//
+// New rooms and new outlines (step 6) are judged at the end, as the whole draft leaves them, so
+// that the order of the edits makes no difference. What the draft does not draw is not judged: the
+// checker has no rule on how outlines lie, and a map file may hold any.
 
 type WayfindingMap = DeepReadonly<WayfindingMapV2>;
 type Area = DeepReadonly<WayfindingAreaV2>;
 
 /** The areas the map editor may change. Any other is changed in the map file. */
-export const WAYFINDING_ROOM_KINDS: readonly WayfindingAreaKindV2[] = [
-  'room',
-  'shop',
-  'corridor',
-  'lobby',
-  'toilet',
-];
+export const WAYFINDING_ROOM_KINDS: readonly WayfindingAreaKindV2[] =
+  WayfindingRoomKindSchema.options;
+
+/** Two of these never cut across each other. On any other kind of area rooms may stand. */
+const OWN_GROUND: readonly WayfindingAreaKindV2[] = ['room', 'shop', 'toilet'];
+
+/** The shortest side of a room, in metres: one step of the drawing tool. */
+export const WAYFINDING_ROOM_SIDE_M = 0.1;
+/** How much shorter such a side can be once its two ends are rounded. */
+const ROUNDED_M = 0.012;
 
 /**
  * Whether a closed ring is one plain outline: at least three corners, none of them twice, and no
@@ -100,12 +115,44 @@ export function wayfindingRoomFixed({ properties, geometry }: Area): string | nu
     : 'Its outline crosses or touches itself, so it cannot be changed here.';
 }
 
+/** Why the outline of an area may not be drawn again, in a sentence, or null when it may. */
+export const wayfindingOutlineFixed = (area: Area): string | null =>
+  wayfindingRoomFixed(area) ??
+  (rectangleOf(item(area.geometry.coordinates, 0)) === null
+    ? 'It is no rectangle with its walls to the north, east, south and west, so its outline cannot be changed here.'
+    : null);
+
 /** All of an area, to tell whether it is still the one an edit was made on. */
 export const wayfindingAreaKey = ({
   properties: { ref, level, kind, name, audience, category },
   geometry,
 }: Area): string =>
   JSON.stringify([ref, level, kind, name, audience, category ?? null, geometry.coordinates]);
+
+/** The feature that an edit adds: hidden and with no name. */
+export const newWayfindingArea = ({ ref, to }: WayfindingAreaAdd): Area => ({
+  type: 'Feature',
+  geometry: { type: 'Polygon', coordinates: [rounded(to.outline)] },
+  properties: { ref, level: to.level, kind: to.kind, name: null, audience: 'hidden' },
+});
+
+const rounded = (ring: DeepReadonly<WayfindingCoordinate[]>): WayfindingCoordinate[] =>
+  ring.map(([lon, lat]) => [roundCoordinate(lon), roundCoordinate(lat)]);
+
+/** What is wrong with an outline by itself, wherever it lies; null for one that may be drawn. */
+function outlineFault(ring: DeepReadonly<WayfindingCoordinate[]>): string | null {
+  const [lons, lats] = [ring.map(([lon]) => lon), ring.map(([, lat]) => lat)];
+  const [south, west] = [Math.min(...lats), Math.min(...lons)];
+  const short = [[Math.max(...lons), south] as const, [west, Math.max(...lats)] as const].some(
+    (to) => distanceBetweenM([west, south], to) < WAYFINDING_ROOM_SIDE_M - ROUNDED_M,
+  );
+  if (ring.length === 5 && short) {
+    return `has to be at least ${String(WAYFINDING_ROOM_SIDE_M)} m wide and deep. Put its two corners further apart.`;
+  }
+  return rectangleOf(ring) === null
+    ? 'has to be a rectangle with its walls to the north, east, south and west.'
+    : null;
+}
 
 /** What the edits of a draft made of a room. */
 export interface WayfindingRoomChange {
@@ -134,70 +181,132 @@ export function withRoomEdits(
 } {
   if (edits.length === 0) return { map: followed, changes: [], refusals: [] };
   const refusals: WayfindingPlaceEditRefusal[] = [];
-  const at = new Map(
-    base.areas.features.map(({ properties }, n) => [wayfindingRefKey(properties.ref), n]),
-  );
   const levels = new Map(
     base.levels.features.map(({ properties }) => [properties.ref, properties]),
   );
-  const areas = [...followed.areas.features];
-  const taken = new Map<number, { index: number; edit: WayfindingAreaEdit }[]>();
+  /** The rooms before the draft and after it. One that is added was hidden and had no name before. */
+  const [before, areas] = [[...base.areas.features], [...followed.areas.features]];
+  const at = new Map(before.map(({ properties }, n) => [wayfindingRefKey(properties.ref), n]));
+  const taken = new Map<number, { index: number; edit: WayfindingAreaChange }[]>();
+  /** The rooms whose outline the draft draws, with the edit that does. */
+  const drawn = new Map<number, number>();
+  const refuse = (
+    index: number,
+    code: WayfindingPlaceEditRefusal['code'],
+    message: string,
+  ): void => {
+    refusals.push({ index, ref: null, code, message });
+  };
   const called = ({ properties: { name, level } }: Area) =>
     `${name === null ? 'the room with no name' : `the room “${name}”`} (${levels.get(level)?.name ?? level})`;
 
-  for (const { index, given } of edits) {
-    const refuse = (code: WayfindingPlaceEditRefusal['code'], message: string) => {
-      refusals.push({ index, ref: null, code, message });
-    };
-    const read = WayfindingAreaEditSchema.safeParse(given);
-    if (!read.success) {
-      const [issue] = read.error.issues;
+  const read = edits.map(({ index, given }) => ({
+    index,
+    ...WayfindingAreaEditSchema.safeParse(given),
+  }));
+  // The new rooms first: another edit of the draft may be of one, wherever it stands in the list.
+  /** Those that cannot be: nothing is said of the edits of one, which wait for it. */
+  const broken = new Set<string>();
+  for (const { index, data: edit } of read) {
+    if (edit?.edit !== 'area_add') continue;
+    const area = newWayfindingArea(edit);
+    const [key, word] = [wayfindingRefKey(edit.ref), `new ${edit.to.kind}`];
+    const fault = outlineFault(item(area.geometry.coordinates, 0));
+    if (at.has(key)) {
+      refuse(index, 'area_exists', 'A room you add is in this version already. Undo adding it.');
+    } else if (!levels.has(edit.to.level)) {
+      broken.add(key);
       refuse(
+        index,
+        'level_unknown',
+        `This version has no level for a ${word}. Undo adding it, then draw it on another level.`,
+      );
+    } else if (fault !== null) {
+      broken.add(key);
+      refuse(index, 'outline_refused', `A ${word} ${fault}`);
+    } else {
+      at.set(key, before.length);
+      drawn.set(before.length, index);
+      taken.set(before.length, []);
+      before.push(area);
+      areas.push(area);
+    }
+  }
+  for (const { index, data: edit, error } of read) {
+    if (edit?.edit === 'area_add') continue;
+    if (edit === undefined) {
+      const [issue] = error?.issues ?? [];
+      refuse(
+        index,
         'value_refused',
         issue?.path[0] !== 'to'
           ? 'This is not a change a room can have.'
-          : issue.code === 'too_big'
+          : issue.code === 'too_big' && issue.origin === 'string'
             ? `The room name can be at most ${String(issue.maximum)} characters.`
             : `${issue.message.charAt(0).toUpperCase()}${issue.message.slice(1)}.`,
       );
       continue;
     }
-    const edit = read.data;
+    if (broken.has(wayfindingRefKey(edit.ref))) continue;
     const n = at.get(wayfindingRefKey(edit.ref));
-    const room = n === undefined ? undefined : base.areas.features[n];
+    const room = n === undefined ? undefined : before[n];
     if (n === undefined || room === undefined) {
-      refuse('area_unknown', 'A room you changed is not in this version. Undo that change.');
+      refuse(index, 'area_unknown', 'A room you changed is not in this version. Undo that change.');
       continue;
     }
-    const fixed = wayfindingRoomFixed(room);
-    const before = taken.get(n) ?? [];
+    const outline = edit.edit === 'area_outline' ? rounded(edit.to) : null;
+    const fixed = outline === null ? wayfindingRoomFixed(room) : wayfindingOutlineFixed(room);
+    const its = taken.get(n) ?? [];
     if (fixed !== null) {
-      refuse('area_fixed', `Undo your change of ${called(room)}. ${fixed}`);
+      refuse(index, 'area_fixed', `Undo your change of ${called(room)}. ${fixed}`);
+    } else if (outline !== null && n >= base.areas.features.length) {
+      refuse(index, 'edited_twice', 'The outline of a new room is set twice. Keep one of the two.');
     } else if (edit.was !== wayfindingAreaKey(room)) {
       refuse(
+        index,
         'area_changed',
         `In this version ${called(room)} is not as it was when you changed it. Undo your change to leave it so, or choose “Keep my change”.`,
       );
-    } else if (before.some((other) => other.edit.edit === edit.edit)) {
-      refuse('edited_twice', `One thing of ${called(room)} is set twice. Keep one of the two.`);
+    } else if (its.some((other) => other.edit.edit === edit.edit)) {
+      refuse(
+        index,
+        'edited_twice',
+        `One thing of ${called(room)} is set twice. Keep one of the two.`,
+      );
     } else if (
       edit.edit === 'area_audience' &&
       edit.to === 'public' &&
       levels.get(room.properties.level)?.audience === 'hidden'
     ) {
-      refuse('level_hidden', `Visitors cannot see ${called(room)}: its level is hidden.`);
+      refuse(index, 'level_hidden', `Visitors cannot see ${called(room)}: its level is hidden.`);
     } else {
-      taken.set(n, [...before, { index, edit }]);
       const area = item(areas, n);
-      areas[n] = {
-        ...area,
-        properties: {
-          ...area.properties,
-          ...(edit.edit === 'area_name' ? { name: edit.to } : { audience: edit.to }),
-        },
-      };
+      if (outline !== null) {
+        const fault = outlineFault(outline);
+        if (fault !== null) {
+          const word = `The ${room.properties.kind}${room.properties.name === null ? ' with no name' : ` “${room.properties.name}”`}`;
+          refuse(index, 'outline_refused', `${word} ${fault}`);
+          continue;
+        }
+        drawn.set(n, index);
+        areas[n] = { ...area, geometry: { type: 'Polygon', coordinates: [outline] } };
+      } else {
+        areas[n] = {
+          ...area,
+          properties: {
+            ...area.properties,
+            ...(edit.edit === 'area_name'
+              ? { name: edit.to }
+              : edit.edit === 'area_audience'
+                ? { audience: edit.to }
+                : {}),
+          },
+        };
+      }
+      taken.set(n, [...its, { index, edit }]);
     }
   }
+  refusals.push(...outlineRefusals(base, areas, base.areas.features.length, drawn));
 
   const was = new Map(
     base.places.features.map((place) => [wayfindingRefKey(place.properties.ref), place.properties]),
@@ -213,10 +322,13 @@ export function withRoomEdits(
     for (const { name } of [properties, old]) goneNames.add(wayfindingPlaceNameKey(name));
   }
   const changes = [...taken].map(([n, its]): WayfindingRoomChange => {
-    const [room, now] = [item(base.areas.features, n), item(areas, n)];
+    const [room, now] = [item(before, n), item(areas, n)];
     // A room that following its places left public anyway, as for another place in it, undoes no
     // hide: unless it now has the name of a place that goes.
-    const [{ audience, name }, is] = [item(followed.areas.features, n).properties, now.properties];
+    const [{ audience, name }, is] = [
+      (followed.areas.features[n] ?? room).properties,
+      now.properties,
+    ];
     const names = is.name !== null && is.name !== name;
     if (
       gone.size === 0 ||
@@ -250,4 +362,142 @@ export function withRoomEdits(
     changes,
     refusals,
   };
+}
+
+// ------------------------------------------------------------------- how the outlines lie
+
+/** How an outline lies to another that it has ground with. */
+export interface WayfindingOverlap {
+  readonly area: Area;
+  readonly how: 'cuts' | 'same' | 'inside' | 'around';
+  /** The editor does not draw the one while the other is so. */
+  readonly refused: boolean;
+}
+
+/** Finds what an area has ground with on its level. Each outline is measured once. */
+function overlapsOf(map: Pick<WayfindingMap, 'areas'>, shape: (area: Area) => DrawnShape) {
+  return (area: Area, others = map.areas.features): WayfindingOverlap[] => {
+    const mine = shape(area);
+    return others.flatMap((other): WayfindingOverlap[] => {
+      if (other === area || other.properties.level !== area.properties.level) return [];
+      const its = shape(other);
+      if (
+        its.west >= mine.east ||
+        its.east <= mine.west ||
+        its.south >= mine.north ||
+        its.north <= mine.south
+      ) {
+        return [];
+      }
+      const { shared, alone, rest } = partsOf(mine, its);
+      if (!shared) return [];
+      const how = alone ? (rest ? 'cuts' : 'around') : rest ? 'inside' : 'same';
+      const own = [area, other].every(({ properties }) => OWN_GROUND.includes(properties.kind));
+      return [{ area: other, how, refused: own && (how === 'cuts' || how === 'same') }];
+    });
+  };
+}
+
+function shapes(map: WayfindingMap) {
+  const frame = localFrame(wayfindingMapCentre(map));
+  const known = new Map<unknown, DrawnShape>();
+  return ({ geometry }: Pick<Area, 'geometry'>): DrawnShape => {
+    const shape = known.get(geometry) ?? drawnShape(frame, geometry.coordinates);
+    known.set(geometry, shape);
+    return shape;
+  };
+}
+
+/** Every area that the area `ref` has ground with, hidden ones too, in the order of the map. */
+export function wayfindingOverlaps(map: WayfindingMap, ref: string): WayfindingOverlap[] {
+  const area = map.areas.features.find(
+    ({ properties }) => wayfindingRefKey(properties.ref) === wayfindingRefKey(ref),
+  );
+  return area === undefined ? [] : overlapsOf(map, shapes(map))(area);
+}
+
+const WALLS = ['north', 'east', 'south', 'west'] as const;
+const listed = (words: readonly string[]) =>
+  words.length < 2
+    ? words.join('')
+    : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1] ?? ''}`;
+
+/**
+ * What is wrong with the outlines that a draft draws, each by its place in `areas` with its edit:
+ * out of their level, or across one another. Two that are both drawn are said once. `known` is how
+ * many of the areas the map had.
+ */
+function outlineRefusals(
+  base: WayfindingMap,
+  areas: readonly Area[],
+  known: number,
+  drawn: ReadonlyMap<number, number>,
+): WayfindingPlaceEditRefusal[] {
+  if (drawn.size === 0) return [];
+  const refusals: WayfindingPlaceEditRefusal[] = [];
+  const position = new Map(areas.map((area, n) => [area, n]));
+  const shape = shapes(base);
+  const overlaps = overlapsOf({ areas: { ...base.areas, features: areas } }, shape);
+  const called = (n: number) => {
+    const { kind, name } = item(areas, n).properties;
+    const word = name === null ? '' : ` “${name}”`;
+    return n < known
+      ? `the ${kind}${word === '' ? ' with no name' : word}`
+      : `a new ${kind}${word}`;
+  };
+  const first = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  for (const [n, index] of drawn) {
+    const area = item(areas, n);
+    const level = base.levels.features.find(
+      ({ properties }) => properties.ref === area.properties.level,
+    );
+    if (level === undefined) throw new Error('unreachable: a room is on a level');
+    const on = level.properties.name;
+    const { alone, walls } = partsOf(shape(area), shape(level));
+    if (alone) {
+      const out = new Set(walls.map((wall) => wallName(area, wall)));
+      const names = WALLS.filter((name) => out.has(name));
+      refusals.push({
+        index,
+        ref: null,
+        code: 'outside_level',
+        message:
+          names.length === 0
+            ? `A part that is cut out of ${on} would be inside ${called(n)}. Leave it outside.`
+            : `${first(called(n))} would leave ${on}: its ${listed(names)} ${names.length === 1 ? 'wall does' : 'walls do'}. Keep all of it inside.`,
+      });
+    }
+    for (const { area: other, how, refused } of overlaps(area)) {
+      const m = position.get(other) ?? -1;
+      if (!refused || (drawn.has(m) && m > n)) continue;
+      // By their references, so that the order of the edits makes no other sentence.
+      const [one, two] = [n, m].sort((a, b) =>
+        item(areas, a).properties.ref < item(areas, b).properties.ref ? 1 : -1,
+      );
+      const both = `${first(called(one ?? n))} and ${called(two ?? m)} would`;
+      refusals.push({
+        index,
+        ref: null,
+        code: 'areas_cross',
+        message:
+          how === 'same'
+            ? `${both} have the same outline on ${on}. Change one of them.`
+            : `${both} cut across each other on ${on}. Let them only touch, or put one wholly inside the other.`,
+      });
+    }
+  }
+  return refusals;
+}
+
+/** The side of a rectangle that one of its walls is on, whatever corner its ring begins at. */
+function wallName({ geometry }: Area, wall: number): (typeof WALLS)[number] {
+  const ring = item(geometry.coordinates, 0);
+  const box = rectangleOf(ring);
+  const [a, b] = [item(ring, wall), item(ring, wall + 1)];
+  if (box === null) throw new Error('unreachable: a drawn outline is a rectangle');
+  const flat = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]);
+  const beyond = flat
+    ? (a[1] + b[1]) / 2 > (box.south + box.north) / 2
+    : (a[0] + b[0]) / 2 > (box.west + box.east) / 2;
+  return flat ? (beyond ? 'north' : 'south') : beyond ? 'east' : 'west';
 }

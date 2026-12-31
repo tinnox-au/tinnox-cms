@@ -1,5 +1,5 @@
 import type {
-  WayfindingAreaEdit,
+  WayfindingAreaChange,
   WayfindingAreaKindV2,
   WayfindingAreaV2,
   WayfindingCoordinate,
@@ -50,14 +50,14 @@ const areaOf = ({ areas }: Pick<CheckedWayfindingMap['map'], 'areas'>, ref: stri
   areas.features.find(({ properties }) => properties.ref === ref)!;
 
 const more = { despite: [], undoneWith: null };
-const name = (ref: string, to: string | null, on = base): WayfindingAreaEdit => ({
+const name = (ref: string, to: string | null, on = base): WayfindingAreaChange => ({
   edit: 'area_name',
   ref,
   to,
   was: wayfindingAreaKey(areaOf(on.map, ref)),
   ...more,
 });
-const seen = (ref: string, to: 'public' | 'hidden', on = base): WayfindingAreaEdit => ({
+const seen = (ref: string, to: 'public' | 'hidden', on = base): WayfindingAreaChange => ({
   edit: 'area_audience',
   ref,
   to,
@@ -160,7 +160,7 @@ describe('an edit of a room', () => {
           { ...name('wc', 'Finch', on), was: wayfindingAreaKey(areaOf(on.map, 'desk')) },
           seen('wc', 'hidden', on),
           { ...seen('wc', 'public', on), ref: 'WC' },
-          { edit: 'area_name', ref: 'wc' } as unknown as WayfindingAreaEdit,
+          { edit: 'area_name', ref: 'wc' } as unknown as WayfindingAreaChange,
         ],
         on,
       ),
