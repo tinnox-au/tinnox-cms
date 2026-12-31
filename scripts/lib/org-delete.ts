@@ -406,7 +406,7 @@ async function plan(pool: MigratorPool, call: PlanCall, desk: Desk): Promise<voi
   const { deletion, notice } = marks;
   desk.log(`Plan for ${orgId} (${JSON.stringify(printable(marks.name))}). Nothing is changed.`);
   desk.log(`Environment ${desk.environment}, database host ${desk.databaseHost}`);
-  if (deletion?.doneAt != null) {
+  if (deletion !== null && deletion.doneAt !== null) {
     for (const line of endLines(orgId, done)) desk.log(line);
     return;
   }

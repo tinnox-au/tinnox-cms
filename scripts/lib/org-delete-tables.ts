@@ -94,7 +94,11 @@ export const START: readonly { readonly step: DeletionStep; readonly deletion: D
   { step: 'billing_account', deletion: allOf(sql`billing_account`) },
 ];
 
-/** Right after the start: two public routes lock these before the member row, so not inside it. */
+/**
+ * Right after the start: two public routes lock the first two before the member row, so not inside
+ * it. The start's own tables come again, so that a row which slipped in beside the start never
+ * stands in the way of the end.
+ */
 export const ACCESS: Group = {
   step: 'access',
   deletions: [
@@ -105,6 +109,7 @@ export const ACCESS: Group = {
       definer: true,
     },
     rowsOf(sql`alert_recipient`),
+    ...START.map(({ deletion }) => deletion),
   ],
 };
 
