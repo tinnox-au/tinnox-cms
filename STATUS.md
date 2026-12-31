@@ -423,6 +423,9 @@ PRs 212, 213, 231 merged; bench Pi on the YubiKey roots
 ### CMS-72
 from: CMS-59
 
+**Notes**
+- 31 Dec: Checked in the code on 31 Dec: PRs 121 and 122 are merged. Left: a try on the Pi with a file larger than 58 MB.
+
 ### CMS-75
 from: CMS-74
 
