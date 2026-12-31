@@ -1595,7 +1595,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               ]}
               cancel={{
                 label: 'Cancel showing',
-                words: 'If you cancel, the place stays hidden.',
+                words: 'If you cancel, this change is not made.',
               }}
               returnFocus="opener"
               onConfirm={noop}

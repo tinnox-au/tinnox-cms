@@ -340,6 +340,14 @@ export function PlaceEditor({
   /** The rooms the draft shows: the member said yes to each. */
   const accepted = useRef<RoomsShown>(new Map());
   const [question, setQuestion] = useState<RoomQuestion | null>(null);
+  // A yes gives the field its text back, and the browser puts the caret at the start of it: it
+  // goes back behind what was typed, once the question has closed.
+  const caret = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (question?.open !== false) return;
+    caret.current?.();
+    caret.current = null;
+  }, [question]);
   /**
    * Takes `next` as the draft, then does `then`. When it would show visitors a room that nobody
    * accepted, it asks first, and the draft stays as it is until the member says yes.
@@ -348,7 +356,14 @@ export function PlaceEditor({
     const shown = roomsShown({ opened, edits: next }, accepted.current);
     const rooms = roomsReturning(shown, accepted.current);
     if (rooms.length > 0) {
-      setQuestion({ open: true, rooms, shown, next, then, cancel });
+      const field = window.document.activeElement;
+      const at = field instanceof HTMLInputElement ? field.selectionStart : null;
+      const typed = () => {
+        if (at !== null)
+          caret.current = () => (field as HTMLInputElement).setSelectionRange(at, at);
+        then();
+      };
+      setQuestion({ open: true, rooms, shown, next, then: typed, cancel });
     } else if (form.edit(next)) {
       accepted.current = shown;
       then();

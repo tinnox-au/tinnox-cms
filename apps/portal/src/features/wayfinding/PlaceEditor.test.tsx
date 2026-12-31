@@ -865,6 +865,13 @@ describe('a hidden room that would come back with its place', () => {
     features[0]!.properties['audience'] = 'hidden';
     return map;
   };
+  /** The same, with the place a few metres east of its room. */
+  const storeBeside = () => {
+    const map = store('Key cupboard') as unknown as Yard;
+    const kiosk = map.places.features.find(({ properties }) => properties['ref'] === 'kiosk');
+    kiosk!.geometry.coordinates = [135.0004, -30.00001];
+    return map;
+  };
   const question = (screen: Screen) => screen.getByTestId('places-room-returns');
   const answer = (screen: Screen, which: 'confirm' | 'cancel') =>
     screen.getByTestId(`places-room-returns-${which}`).click();
@@ -958,6 +965,25 @@ describe('a hidden room that would come back with its place', () => {
     await expect.element(screen.getByTestId('place-name')).toHaveValue('Pick up');
   });
 
+  it('shows a long room name whole on a narrow phone, and reads the question out', async () => {
+    const name = 'K'.repeat(100);
+    serve([[DRAFT, store(name)]]);
+    const screen = await open();
+    await choose(screen, /Collection/);
+    const { innerWidth, innerHeight } = window;
+    try {
+      await browserPage.viewport(320, innerHeight);
+      await see(screen, 'Visitors');
+      await expect.element(question(screen)).toBeVisible();
+      await expect.element(question(screen)).toHaveAccessibleDescription(new RegExp(`“${name}”`));
+      for (const part of question(screen).element().querySelectorAll('*')) {
+        expect(part.scrollWidth, part.className).toBeLessThanOrEqual(part.clientWidth || 320);
+      }
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
+
   it('says that a room with no name would be seen', async () => {
     serve([[DRAFT, store(null)]]);
     const screen = await open();
@@ -990,12 +1016,7 @@ describe('a hidden room that would come back with its place', () => {
   });
 
   it('asks when a shown place is moved into the room, and cancelled the place stays put', async () => {
-    const map = store('Key cupboard') as unknown as Yard;
-    map.places.features.find(({ properties }) => properties['ref'] === 'kiosk')!.geometry = {
-      type: 'Point',
-      coordinates: [135.0004, -30.00001],
-    } as never;
-    serve([[DRAFT, map]]);
+    serve([[DRAFT, storeBeside()]]);
     const screen = await open();
     await choose(screen, /Collection/);
     await see(screen, 'Visitors');
@@ -1009,6 +1030,50 @@ describe('a hidden room that would come back with its place', () => {
     await screen.getByTestId('place-east').fill('-12');
     await answer(screen, 'confirm');
     await expect.element(screen.getByTestId('place-east')).toHaveValue('-12');
+  });
+
+  it('goes on where the member was typing after a yes', async () => {
+    serve([[DRAFT, storeBeside()]]);
+    const screen = await open();
+    await choose(screen, /Collection/);
+    await see(screen, 'Visitors');
+    const east = screen.getByTestId('place-east');
+    await east.clear();
+    await userEvent.type(east, '-12');
+    await answer(screen, 'confirm');
+    await expect.element(question(screen)).not.toBeVisible();
+    await expect.poll(focused).toBe('place-east');
+    await userEvent.type(east, '.5');
+    await expect.element(east).toHaveValue('-12.5');
+    // In the middle of the text as well: the “1” is taken away and put back.
+    await userEvent.type(east, '{ArrowLeft>4/}{Delete}');
+    await expect.element(east).toHaveValue('-2.5');
+    await userEvent.type(east, '1');
+    await answer(screen, 'confirm');
+    await expect.element(question(screen)).not.toBeVisible();
+    await userEvent.type(east, '{Backspace}');
+    await expect.element(east).toHaveValue('-2.5');
+  });
+
+  it('asks when a shown place is dragged into the room', async () => {
+    serve([[DRAFT, store('Key cupboard')]]);
+    const screen = await open();
+    await choose(screen, /Collection/);
+    const markX = () =>
+      screen
+        .getByTestId('places-picture')
+        .element()
+        .querySelector('[data-ref="kiosk"] .tx-places-picture__mark')!
+        .getBoundingClientRect().x;
+    const inside = markX();
+    await screen.getByTestId('place-east').fill('9');
+    await see(screen, 'Visitors');
+    await expect.poll(changes(screen)).toContain('Visitors');
+    await expect.element(question(screen)).not.toBeVisible();
+    drag(screen, 'kiosk', inside - markX(), 0);
+    await expect.poll(textOf(question(screen))).toContain(CUPBOARD);
+    await answer(screen, 'cancel');
+    await expect.element(screen.getByTestId('place-east')).toHaveValue('9');
   });
 
   /** The kiosk shown, its room accepted, then a save that another member's version came before. */
@@ -1032,6 +1097,9 @@ describe('a hidden room that would come back with its place', () => {
     const screen = await lateSave(store('Safe'));
     await expect.element(question(screen)).toBeVisible();
     await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
+    expect(textOf(question(screen))()).toContain(
+      'If you cancel, your changes that show places there are left out. Your other changes stay.',
+    );
     await answer(screen, 'cancel');
     await expect.poll(changes(screen)).toContain('K1');
     expect(changes(screen)()).not.toContain('Who sees it');
@@ -1043,6 +1111,55 @@ describe('a hidden room that would come back with its place', () => {
     await screen.getByTestId('places-save').click();
     await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
     expect(savedRoom()).toMatchObject({ name: 'Safe', audience: 'public' });
+  });
+
+  it('names every room when a newer version has two', async () => {
+    /** Two hidden places, each in a hidden room of its own when `rooms`, and one that is shown. */
+    const two = (rooms: boolean) => {
+      const map = store('Key cupboard') as unknown as Yard & {
+        areas: {
+          features: {
+            geometry: { coordinates: number[][][] };
+            properties: Record<string, unknown>;
+          }[];
+        };
+      };
+      const gate = map.places.features[0]!;
+      const lobby = structuredClone(gate);
+      gate.properties['audience'] = 'hidden';
+      Object.assign(lobby.properties, { ref: 'lobby', name: 'Lobby' });
+      lobby.geometry.coordinates = [135.00015, -30.00001];
+      map.places.features.push(lobby);
+      const [cupboard] = map.areas.features;
+      const safe = structuredClone(cupboard!);
+      Object.assign(safe.properties, { ref: 'room-2', name: 'Safe' });
+      for (const point of safe.geometry.coordinates.flat()) point[0]! -= 0.00028;
+      map.areas.features = rooms ? [cupboard!, safe] : [];
+      return map;
+    };
+    serve([[DRAFT, two(false)]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    for (const name of [/Collection/, /Front gate/]) {
+      await choose(screen, name);
+      await see(screen, 'Visitors');
+      await seenBy(screen, 'Visitors');
+    }
+    await screen.getByTestId('places-save').click();
+    serve([
+      [THEIRS, two(true)],
+      [DRAFT, two(false)],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Show these rooms to visitors?' }))
+      .toBeVisible();
+    const said = textOf(question(screen))();
+    expect(said).toContain(CUPBOARD);
+    expect(said).toContain('the room “Safe” (Ground), which “Front gate” stands in.');
+    expect(textOf(screen.getByTestId('places-room-returns-confirm'))()).toBe(
+      'Show these rooms too',
+    );
   });
 
   it('asks for another version chosen from the list as well', async () => {

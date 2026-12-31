@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { RoomShown } from '../../lib/wayfindingPlaces.ts';
 import { ConfirmDialog, type ReturnFocus } from '../../ui/index.ts';
 
@@ -23,6 +24,7 @@ export function RoomReturnsDialog({
   readonly onCancel: () => void;
 }) {
   const many = rooms.length > 1;
+  const asked = useId();
   return (
     <ConfirmDialog
       open={open}
@@ -35,14 +37,19 @@ export function RoomReturnsDialog({
             : 'Show both with this room name'
       }
       cancelLabel={cancel.label}
+      describedBy={asked}
       returnFocus={returnFocus}
       testId="places-room-returns"
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      {rooms.map(({ message }, at) => (
-        <p key={at}>{message}</p>
-      ))}
+      <div id={asked} className="tx-stack">
+        {rooms.map(({ message }, at) => (
+          <p key={at} className="tx-break">
+            {message}
+          </p>
+        ))}
+      </div>
       <p>{cancel.words}</p>
     </ConfirmDialog>
   );
