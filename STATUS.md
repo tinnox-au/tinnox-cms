@@ -925,15 +925,14 @@ from: CMS-156
 from: CMS-155
 
 **Notes**
-- 30 Dec: Michael accepted all eight recommendations of the design (pull request 446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
-- 30 Dec: Step 0, the speed test on the bench Pi, is done: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
-- 30 Dec: Step 1, the server's answer (450), is merged. Michael accepted its limit ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
+- 30 Dec: Michael accepted all eight recommendations of the design (446, 'Accept all'; DEC-62). Built in steps 0 to 8, one pull request each.
+- 30 Dec: Step 0, speed test on the bench Pi: a touch kiosk is fast enough; a screen without touch keeps its prepared map (step 5).
+- 30 Dec: Michael accepted the limit of the server's answer ('Yes'): a dozen or more screens of two organisations that never stop asking can keep other kiosks from hearing of closures. RES-168, review by 30 March 2027.
 - 30 Dec: Michael agreed ('Okay') to two changed kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
-- 30 Dec: Step 2, the route search round closures (451), is merged with all checks green.
-- 30 Dec: Step 4, the portal's sentences (452), is corrected a second time and gets its last check. Step 3, the sentences on the screens, begins.
-- 30 Dec: Step 4, the portal's sentences (452), is merged with all checks green. Steps 1, 2 and 4 are in; step 3 is being built. Nothing is released.
 - 30 Dec: Michael accepted ('Accept all four'): on small screens, while a path is closed, 'Done clears this route from the screen.' may stand after the last step. The Done button stays on every page; the lawyer who checks the privacy text is told.
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
+- 31 Dec: Steps 0 to 4 (450, 451, 452, 461) are merged with all checks green. Step 5, the player asking for closures, is next. Nothing is released.
+- 31 Dec: Michael ('allow'): 'Done clears this route from the screen.' may also move to the last page while the kiosk can't be sure which paths are closed. The lawyer is told.
 
 ### CMS-169
 
@@ -1360,11 +1359,12 @@ from: CMS-206
 
 **Notes**
 - 28 Dec: The design note (423) is merged: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
-- 30 Dec: Michael accepted all seven recommendations ('Accept all'), so building may start. For walks: splitting a corridor closed now waits as a draft until the closure ends; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
-- 30 Dec: Also accepted: publishing names every defibrillator, first aid point and assembly point whose way changes, with its own confirmation, and is refused if one loses every way on foot, until it is redrawn or hidden on purpose.
-- 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each; with more, one tick covers the floor. Taking the last way not closed now to an emergency place is allowed after a warning with its own confirmation, which the server checks.
-- 30 Dec: The design with all answers (454, DEC-63) is merged. Next is step 2b: the server refuses unsafe publishes. Its remaining risks go to Michael before it is merged.
-- 31 Dec: Step 2b (462): the server's check is built and reviewed twice; its last corrections are being reviewed. It is merged only after Michael answers its remaining risks. Step 3 is being built beside it.
+- 30 Dec: Michael accepted all seven recommendations ('Accept all'; DEC-63, 454), so building may start: a split of a corridor closed now waits as a draft; an Admin or Owner confirms each walk staff mark step-free; 'someone walked it' is asked, not stored.
+- 30 Dec: Also accepted: publishing names every emergency place whose way changes, each with its own confirmation, and is refused if one loses every way on foot.
+- 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
+- 31 Dec: Step 2b (462), the server's check, passed its last review. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
+- 31 Dec: Next: merge 462 after one last small push and green checks. Step 3 (463) is under review.
+- 31 Dec: Michael ('Yes, allow it'): the portal may run background workers from its own files, for the map check in step 4. The worker gets its own strict policy: only the portal's scripts, no connections.
 
 ### CMS-225
 from: CMS-206
@@ -1607,6 +1607,7 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 **Notes**
 - 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
 - 31 Dec: Step 1 (459) is merged. Step 2, Push this playlist and Push this layout (464), is open for review. Step 3, the same press from a screen's page and the Screens list, begins.
+- 31 Dec: Step 3, the same press from a screen's page and the Screens list (466), is open for review on top of step 2 (464). Michael asked for a code review by GPT-6.3-Astra of both before they merge; step 4 (schedules) starts after that.
 
 ### CMS-269
 
