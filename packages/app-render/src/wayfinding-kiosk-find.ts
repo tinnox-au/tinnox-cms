@@ -157,7 +157,7 @@ function listItems(ui: KioskControls, find: WayfindingKioskFindView): (() => HTM
     });
   } else {
     if (list.group?.by === 'emergency') items.push(notice(WAYFINDING_EMERGENCY_NOTE));
-    list.rows.forEach(({ name, level, action }, index) => {
+    list.rows.forEach(({ name, level, landmark, action }, index) => {
       items.push(() => {
         const text = div({ 'min-width': '0', width: '100%' });
         const sign = emergencyPlace(find.map, action.ref);
@@ -166,7 +166,22 @@ function listItems(ui: KioskControls, find: WayfindingKioskFindView): (() => HTM
           mapText(level, NAME_MAX, { ...ONE_LINE, display: 'block', 'font-weight': '400' }),
         );
         text.append(fitted(mapText(name, NAME_MAX, { ...ONE_LINE, display: 'block' })));
-        if (what === null) text.append(where);
+        if (sign === undefined && landmark !== undefined) {
+          // Keep all the space the level had on its own. Only the landmark gives way.
+          const line = div({
+            display: 'flex',
+            'white-space': 'pre',
+            'font-weight': '400',
+            overflow: 'hidden',
+          });
+          setStyles(where, { flex: 'none', 'max-width': '100%' });
+          line.append(
+            where,
+            span(' · near ', { flex: 'none' }),
+            fitted(mapText(landmark, NAME_MAX, ONE_LINE)),
+          );
+          text.append(line);
+        } else if (what === null) text.append(where);
         else {
           // What it is, then its level: only the level's name gives way.
           const line = div({ display: 'flex', 'white-space': 'pre', 'font-weight': '400' });

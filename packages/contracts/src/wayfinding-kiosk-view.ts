@@ -128,7 +128,12 @@ const groupRowSchema = z
 export type WayfindingKioskGroupRow = Readonly<z.infer<typeof groupRowSchema>>;
 
 const placeRowSchema = z
-  .object({ name: mapTextSchema, level: mapTextSchema, action: placeSchema })
+  .object({
+    name: mapTextSchema,
+    level: mapTextSchema,
+    landmark: mapTextSchema.optional(),
+    action: placeSchema,
+  })
   .strict();
 export type WayfindingKioskPlaceRow = Readonly<z.infer<typeof placeRowSchema>>;
 

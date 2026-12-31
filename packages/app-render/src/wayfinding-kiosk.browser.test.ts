@@ -588,6 +588,32 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     expect(get(m, 'to').textContent).toBe('Upper Shop');
   });
 
+  it.each([panelOf(15.6, 1920, 'portrait'), panelOf(43, 1920, 'landscape')])(
+    'keeps the level and row height and cuts only the landmark on $name',
+    async (panel) => {
+      const rows = ['<b> & Co', 'Wentworth ' + 'W'.repeat(30)].map((name, n) => ({
+        name: { map: 'Toilets' },
+        level: { map: 'Level 1' },
+        landmark: { map: name },
+        action: { kind: 'place', ref: `p${String(n)}` } as const,
+      }));
+      const m = await mount([restOf(), findOf({ list: placeList(['Toilets']) })], { panel });
+      const height = get(m, 'row-0').getBoundingClientRect().height;
+      m.drawing.update(findOf({ list: placeList([], { rows }) }));
+      const short = get(m, 'row-0');
+      const long = get(m, 'row-1');
+      expect(short.textContent).toBe('ToiletsLevel 1 · near <b> & Co');
+      expect(short.querySelector('b')).toBeNull();
+      expect(long.textContent).toMatch(/^ToiletsLevel 1 · near Wentworth W+…$/);
+      for (const row of [short, long]) {
+        expect(row.getBoundingClientRect().height).toBe(height);
+        for (const part of row.querySelectorAll('div, span')) {
+          expect(part.scrollWidth, part.textContent).toBeLessThanOrEqual(part.clientWidth);
+        }
+      }
+    },
+  );
+
   it('never cuts inside a letter: a family of emoji and an accent stay whole', async () => {
     const family = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
     for (const [letter, n] of [

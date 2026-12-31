@@ -40,6 +40,17 @@ export * from './wayfinding-rooms.ts';
 export * from './wayfinding-difference.ts';
 export * from './wayfinding-search.ts';
 export {
+  boundsOf as wayfindingBoundsOf,
+  distanceBetweenM as wayfindingDistanceBetweenM,
+  METRES_PER_DEGREE as WAYFINDING_METRES_PER_DEGREE,
+  type Bounds as WayfindingBounds,
+} from './wayfinding-metres.ts';
+export {
+  grouped as groupWayfindingEntries,
+  placeOrder as wayfindingPlaceOrder,
+  wayfindingLandmarks,
+} from './wayfinding-near.ts';
+export {
   nearestWayfindingEmergency,
   type WayfindingNearest,
   wayfindingEmergencyPlaces,

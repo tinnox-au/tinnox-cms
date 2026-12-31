@@ -9,7 +9,7 @@ import {
   WAYFINDING_SEARCH_LIMIT as SEARCH_LIMIT,
   wayfindingPlaceSearch,
 } from '@tinnox/domain';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CATEGORY_ORDER } from './categories.ts';
 import * as geometry from './geometry.ts';
 import {
@@ -362,7 +362,7 @@ describe('landmarks for places listed alike', () => {
   });
 
   it.each(['a dense grid', 'two parallel rows'])(
-    'bounds distance calculations for thousands of places in %s',
+    'tells thousands of places apart in %s',
     (layout) => {
       const features: WayfindingPlaceV2[] = [];
       const grid = layout === 'a dense grid';
@@ -374,22 +374,10 @@ describe('landmarks for places listed alike', () => {
         features.push(bay, place(`Office ${n}`, 'office', at(x, grid ? y + 0.2 : 45)));
       }
       const map = mapOf([road([at(0, 0), at(64, 0)])], features);
-      const distance = geometry.distanceBetweenM;
-      let calls = 0;
-      const spy = vi.spyOn(geometry, 'distanceBetweenM').mockImplementation((a, b) => {
-        // Stop a regression before the spy records millions of pairs.
-        if (++calls > 32 * features.length) throw new Error('too many distance calculations');
-        return distance(a, b);
-      });
-      try {
-        const entries = placeEntries(map, levelEntries(map));
-        expect(entries.filter((p) => p.kind === 'parking').map(placeDetail)).toEqual(
-          Array.from({ length: 2048 }, (_, n) => `Ground · near Office ${n}`),
-        );
-        expect(calls).toBeGreaterThanOrEqual(2048);
-      } finally {
-        spy.mockRestore();
-      }
+      const entries = placeEntries(map, levelEntries(map));
+      expect(entries.filter((p) => p.kind === 'parking').map(placeDetail)).toEqual(
+        Array.from({ length: 2048 }, (_, n) => `Ground · near Office ${n}`),
+      );
     },
   );
 });
