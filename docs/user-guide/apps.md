@@ -55,11 +55,17 @@ Give people a short message or address to scan.
 
 ## Show a heading and message
 
-Make a still notice for the screen.
+Make a still notice for the screen. The choices under **Style** apply to the heading and message together.
+
+If you don’t see **Text size**, **Weight** and **Alignment**, TINNOX hasn’t switched on these choices for you. Skip steps 3 and 4.
 
 1. In **Text**, replace **Heading** with your title, such as “Welcome to Wattle Bay”.
 2. Enter the words for the screen in **Message**. **Description** is a note for your team.
-3. Under **Style**, choose **Text colour** and **Background colour**. Check that the words are easy to read in **Preview**. Select **Save**.
+3. Under **Style**, choose a **Text size**. **Auto** picks the size from the text. If you choose **Small**, **Medium** or **Large**, the size stays the same unless the text won’t fit. A note under **Preview** tells you when the text is shown smaller.
+4. Set **Weight** to **Bold** for thicker letters or **Normal** for regular letters. Under **Alignment**, choose **Left**, **Centre** or **Right** to line up the text.
+5. Choose **Text colour** and **Background colour**. Check that the words are easy to read in **Preview**. Select **Save**.
+
+If the player is too old to use the size, weight or alignment you chose, it keeps its last content. Check **Overview** on the screen’s page for update advice.
 
 ## Put the app on a screen
 
