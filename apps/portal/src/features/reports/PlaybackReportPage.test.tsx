@@ -368,7 +368,16 @@ describe('PlaybackReportPage: the report', () => {
     await refresh.click();
     await expect.element(screen.getByTestId('playback-count')).toHaveTextContent('1 row');
     await expect.element(refresh).toHaveFocus();
-    expect(screen.getByTestId('playback-announce').element().textContent).toBe('');
+    const status = screen.getByTestId('playback-announce');
+    expect(status.element().textContent).toBe('');
+
+    // An empty answer for a new period is not the result of that Refresh.
+    getPlaybackReport.mockResolvedValue(report({ rows: [] }));
+    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Yesterday');
+    await expect
+      .element(screen.getByRole('heading', { name: 'No playback was logged in this period.' }))
+      .toBeVisible();
+    expect(status.element().textContent).toBe('');
   });
 
   it('shows a failed refresh of the report on screen by its cause, with its code and reference', async () => {
