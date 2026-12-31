@@ -1788,3 +1788,6 @@ from: CMS-295
 
 ### CMS-299
 from: CMS-285
+
+**Notes**
+- 1 Jan: Files: wayfinding-closures.browser (221), listSummary.phone (153), PlaceEditor (3706 and 3814, T24), PlaylistPreviewDialog (319). Six sessions worked on this Mac at the time. Not seen in CI. Cause not looked into
