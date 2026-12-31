@@ -8,6 +8,8 @@ export interface ConfirmDialogProps {
   readonly title: string;
   /** Names the object and says what will happen, including what cannot be undone. */
   readonly children: ReactNode;
+  /** The id of what in `children` is read out with the title. */
+  readonly describedBy?: string;
   /** The verb and the object: "Delete file", "Revoke player". */
   readonly confirmLabel: string;
   readonly cancelLabel?: string;
@@ -38,6 +40,7 @@ export function ConfirmDialog({
   open,
   title,
   children,
+  describedBy,
   confirmLabel,
   cancelLabel = 'Cancel',
   tone = 'default',
@@ -53,6 +56,7 @@ export function ConfirmDialog({
       open={open}
       onClose={onCancel}
       title={title}
+      describedBy={describedBy}
       busy={busy}
       testId={testId}
       returnFocus={returnFocus}

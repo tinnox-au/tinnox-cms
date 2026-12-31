@@ -17,6 +17,8 @@ export interface DialogProps {
   readonly title: string;
   /** One line under the title. */
   readonly description?: ReactNode;
+  /** Without a `description`: the id of what in the body is read out with the title. */
+  readonly describedBy?: string;
   /** 480, 640 and 880 px wide. Under 560 px every dialog is a full-width sheet. */
   readonly size?: 'sm' | 'md' | 'lg';
   /** The scrolling body. Mounted only while the dialog is open, so its state starts fresh. */
@@ -92,6 +94,7 @@ export function Dialog({
   onClose,
   title,
   description,
+  describedBy,
   size = 'sm',
   children,
   footer,
@@ -159,7 +162,9 @@ export function Dialog({
       // unmounted the element is closed and hidden, so the name it points to is not read. The
       // description is optional, so it is left off while it is gone.
       aria-labelledby={titleId}
-      aria-describedby={mounted && description !== undefined ? descriptionId : undefined}
+      aria-describedby={
+        !mounted ? undefined : description !== undefined ? descriptionId : describedBy
+      }
       aria-busy={held || undefined}
       tabIndex={-1}
     >

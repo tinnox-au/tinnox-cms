@@ -159,6 +159,18 @@ describe('edits that can be done', () => {
     expect(other.checked.map.areas).toEqual(base.map.areas);
   });
 
+  it('says what the other edits do to rooms when one is refused, and nothing of that one', () => {
+    const hide = { edit: 'audience', ref: PLACE_V2.room, to: 'hidden' } as const;
+    const nameless = { edit: 'name', ref: PLACE_V2.reception, to: ' ' } as const;
+    const result = applyWayfindingPlaceEdits(base, [hide, nameless]);
+    expect(result.ok).toBe(false);
+    expect(result.rooms.map((one) => [one.does, one.room.properties.ref])).toEqual([
+      ['hidden', 'r-1-01'],
+    ]);
+    const own = applyWayfindingPlaceEdits(base, [{ edit: 'name', ref: PLACE_V2.room, to: ' ' }]);
+    expect([own.ok, own.rooms]).toEqual([false, []]);
+  });
+
   it('leaves a room as it is where the rule says so, with the reason', () => {
     // A parking area holds other places: renamed with its place, never hidden.
     const { rooms, checked } = accepted([
