@@ -61,7 +61,13 @@ import {
 } from '../../ui/index.ts';
 import { AreaInspector } from './AreaInspector.tsx';
 import { MapFindings } from './MapFindings.tsx';
-import { AddPlacePanel, ChangesCard, ChecksCard, PlacesCard } from './PlaceEditorCards.tsx';
+import {
+  AddPlacePanel,
+  ChangesCard,
+  ChecksCard,
+  foundNothing,
+  PlacesCard,
+} from './PlaceEditorCards.tsx';
 import { PlaceFields } from './PlaceFields.tsx';
 import { PlacePicture } from './PlacePicture.tsx';
 import { RoomReturnsDialog } from './RoomReturnsDialog.tsx';
@@ -79,6 +85,8 @@ const changesMap = (edits: Edits, opened: OpenedVersion): boolean =>
 
 /** The pause that ends typing: the whole map is checked then, not at each key. */
 const CHECK_AFTER_MS = 300;
+/** A check that lasts so long is one a screen reader says. */
+const LONG_CHECK_MS = 1_000;
 /** How long the changes wait for whether a lost save went through, then may be edited again. */
 const REREAD_WITHIN_MS = 15_000;
 
@@ -278,7 +286,13 @@ export function PlaceEditor({
     readonly on: OpenedVersion;
     /** Null: these edits could not be checked. */
     readonly check: DraftFindings | null;
+    /** The check took long, or the one before it did not say that nothing was found. */
+    readonly news: boolean;
   } | null>(null);
+  // What was found goes with the last change: it says nothing of the next draft.
+  if (pending.length === 0 && checked !== null) setChecked(null);
+  /** The edits whose check takes long. */
+  const [slow, setSlow] = useState<Edits | null>(null);
   const [checker] = useState(draftChecker);
   useEffect(
     () => () => {
@@ -289,13 +303,26 @@ export function PlaceEditor({
   const [checkAgain, setCheckAgain] = useState(0);
   useEffect(() => {
     if (pending.length === 0) return undefined;
-    const timer = window.setTimeout(() => {
+    let current = true;
+    let long = false;
+    let timer = window.setTimeout(() => {
+      timer = window.setTimeout(() => {
+        long = true;
+        setSlow(pending);
+      }, LONG_CHECK_MS);
       const tell = (check: DraftFindings | null) => {
-        setChecked({ of: pending, on: opened, check });
+        if (!current) return;
+        setChecked((before) => ({
+          of: pending,
+          on: opened,
+          check,
+          news: long || !foundNothing(before?.check),
+        }));
       };
       checker.check({ opened, edits: pending, uses, tell });
     }, CHECK_AFTER_MS);
     return () => {
+      current = false;
       window.clearTimeout(timer);
     };
   }, [checker, opened, pending, uses, checkAgain]);
@@ -525,7 +552,7 @@ export function PlaceEditor({
     // The map that passed stays in the worker, so what is sent is checked once more, here.
     const sure = checkDraft(opened, pending, uses);
     if (sure.ok) form.submit({ checked: sure.checked, versionsSeen: opened.versionsSeen });
-    else setChecked({ of: pending, on: opened, check: sure });
+    else setChecked({ of: pending, on: opened, check: sure, news: true });
   };
 
   return (
@@ -786,6 +813,8 @@ export function PlaceEditor({
                 baseId={baseId}
                 check={check}
                 checking={!checkedNow}
+                slow={slow === pending}
+                news={checked?.news === true}
                 onCheckAgain={() => {
                   // The button goes with its message.
                   draftRef.current?.focus();

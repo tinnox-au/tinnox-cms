@@ -307,11 +307,17 @@ const EFFECT_TITLES: { readonly [T in Effect['tone']]: string } = {
   warning: 'This changes something else',
 };
 
+/** Whether a check says that nothing is in the way of these changes. */
+export const foundNothing = (check: DraftFindings | null | undefined): boolean =>
+  check?.ok === true && check.effects.length === 0 && check.warnings.length === 0;
+
 /** "Before you save": what the checker says of the draft, and what the draft does to others. */
 export function ChecksCard({
   baseId,
   check,
   checking,
+  slow,
+  news,
   onCheckAgain,
 }: {
   readonly baseId: string;
@@ -319,8 +325,15 @@ export function ChecksCard({
   readonly check: DraftFindings | null;
   /** The changes as they are now were not checked yet: `check` is of those before. */
   readonly checking: boolean;
+  /** This check takes long: only then is a screen reader told that it runs. */
+  readonly slow: boolean;
+  /** That nothing was found is told as well, and not again at each pause in typing. */
+  readonly news: boolean;
   readonly onCheckAgain: () => void;
 }) {
+  const nothing = !checking && foundNothing(check) && (
+    <p>The map checker found nothing against these changes.</p>
+  );
   return (
     <Card as="section" aria-labelledby={`${baseId}-checks`}>
       <CardHeader
@@ -328,8 +341,9 @@ export function ChecksCard({
         title="Before you save"
         size="title"
         actions={
-          <span className="tx-small tx-muted" role="status" data-testid="places-checking">
-            {checking && 'Checking…'}
+          <span className="tx-small tx-muted" data-testid="places-checking">
+            <span role="status">{checking && slow && 'Checking…'}</span>
+            {checking && !slow && 'Checking…'}
           </span>
         }
       />
@@ -374,13 +388,9 @@ export function ChecksCard({
             testId="places-warnings"
           />
         )}
-        {!checking &&
-          check?.ok === true &&
-          check.effects.length === 0 &&
-          check.warnings.length === 0 && (
-            <p>The map checker found nothing against these changes.</p>
-          )}
+        {news && nothing}
       </div>
+      {!news && nothing}
     </Card>
   );
 }

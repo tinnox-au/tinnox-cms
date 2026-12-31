@@ -874,7 +874,7 @@ describe('a check that takes its time', () => {
       await expect.poll(() => check.mock.calls.length).toBe(times);
       return check.mock.lastCall![0];
     };
-    return { screen, asked, stop };
+    return { screen, asked, stop, check };
   };
   const held = (screen: Screen) =>
     expect.element(screen.getByTestId('places-save')).toHaveAttribute('aria-disabled', 'true');
@@ -885,12 +885,10 @@ describe('a check that takes its time', () => {
     await screen.getByTestId('place-name').fill('Help desk');
     const first = await asked(1);
     await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
-    // Said by a screen reader as well.
-    await expect.element(screen.getByTestId('places-checking')).toHaveAttribute('role', 'status');
     await held(screen);
     expect(textOf(screen.getByTestId('places-checks'))()).toBe('');
     first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
-    await expect.element(screen.getByTestId('places-checking')).toBeEmptyDOMElement();
+    await expect.poll(textOf(screen.getByTestId('places-checking'))).toBe('');
     await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
     await expect.poll(textOf(screen.getByTestId('places-checks'))).toContain(NOTHING);
     // The member goes on typing: nothing passes any more, and nothing says that it did.
@@ -931,6 +929,115 @@ describe('a check that takes its time', () => {
     await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
     await screen.unmount();
     expect(stop).toHaveBeenCalled();
+  });
+
+  const CLEAN = { ok: true, effects: [], warnings: [] } as const;
+  const warned = (message: string) => ({
+    ...CLEAN,
+    effects: [{ key: 'one', tone: 'warning' as const, message }],
+  });
+
+  it('has a screen reader say what is new, and nothing at each pause in typing', async () => {
+    const { screen, asked, check } = await slow();
+    const name = screen.getByTestId('place-name');
+    /** What is read out by itself: “Checking…”, and what the check says. */
+    const readOut = () =>
+      [...document.querySelectorAll('[role="status"]')]
+        .map(({ textContent }) => textContent)
+        .filter((text) => text.includes('Checking…') || text.includes(NOTHING));
+    const seen = () =>
+      expect.poll(() => document.body.textContent.split(NOTHING).length, { interval: 10 });
+    const atOnce = () => check.mockImplementationOnce(({ tell }) => tell(CLEAN));
+    atOnce();
+    await name.fill('Help desk');
+    await seen().toBe(2);
+    expect(readOut()).toEqual([NOTHING]);
+    atOnce();
+    await name.fill('Help');
+    await seen().toBe(1);
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    expect(readOut()).toEqual([]);
+    await seen().toBe(2);
+    expect(readOut()).toEqual([]);
+    // One that takes a second is said, and so is what comes of it.
+    await name.fill('Hel');
+    const long = await asked(3);
+    await expect.poll(readOut, { timeout: 3_000 }).toEqual(['Checking…']);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    long.tell(CLEAN);
+    await expect.poll(readOut).toEqual([NOTHING]);
+    // So is that nothing is in the way any more.
+    check.mockImplementationOnce(({ tell }) => tell(warned('Something else stops.')));
+    await name.fill('He');
+    await expect.element(screen.getByText('Something else stops.')).toBeVisible();
+    atOnce();
+    await name.fill('H');
+    await expect.poll(readOut).toEqual([NOTHING]);
+  });
+
+  it('keeps what was found to be read while the next check of the same draft waits', async () => {
+    const { screen, asked } = await slow();
+    const [name, code] = [screen.getByTestId('place-name'), screen.getByTestId('place-code')];
+    const checks = screen.getByTestId('places-checks');
+    await name.fill('');
+    const first = await asked(1);
+    first.tell(findingsOf(checkDraft(first.opened, first.edits, first.uses)));
+    await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
+    const refusal = textOf(checks)();
+    await code.fill('K1');
+    const second = await asked(2);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    expect(textOf(checks)()).toBe(refusal);
+    second.tell(warned('Something else stops.'));
+    await expect.poll(textOf(checks)).toContain('Something else stops.');
+    await code.fill('K2');
+    await asked(3);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    expect(textOf(checks)()).toContain('Something else stops.');
+  });
+
+  it('forgets what was found once no change is left', async () => {
+    const { screen, asked } = await slow();
+    const name = screen.getByTestId('place-name');
+    const checks = screen.getByTestId('places-checks');
+    const none = () => expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await name.fill('Help desk');
+    const first = await asked(1);
+    first.tell(warned('Of the undone change.'));
+    await expect.poll(textOf(checks)).toContain('Of the undone change.');
+    await name.fill('Visitor kiosk');
+    await none();
+    await name.fill('Help');
+    await expect.element(screen.getByTestId('places-checking')).toHaveTextContent('Checking…');
+    expect(textOf(checks)()).toBe('');
+    // Nor does an answer count that comes after the change was undone.
+    const second = await asked(2);
+    await name.fill('Visitor kiosk');
+    await none();
+    await name.fill('Desk');
+    second.tell(warned('Of the undone change.'));
+    await asked(3);
+    expect(textOf(checks)()).toBe('');
+  });
+
+  it('shows nothing found on the version before once another one is open', async () => {
+    const { screen, asked } = await slow();
+    api.importWayfindingVersion.mockReset();
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    await screen.getByTestId('place-name').fill('Help desk');
+    const checks = screen.getByTestId('places-checks');
+    (await asked(1)).tell(warned('Of the old version.'));
+    await expect.poll(textOf(checks)).toContain('Of the old version.');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [wayfindingVersion(4), yard()],
+      [DRAFT, yard()],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    const second = await asked(2);
+    expect(second.opened.version.id).toBe(wayfindingVersion(4).id);
+    expect(textOf(screen.getByTestId('places-checking'))()).toBe('Checking…');
+    expect(textOf(checks)()).toBe('');
   });
 
   it('sends nothing that does not pass once more in the page', async () => {

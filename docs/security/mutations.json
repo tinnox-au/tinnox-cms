@@ -2609,7 +2609,7 @@
         }
       ],
       "failedOn": "2026-12-31",
-      "digest": "970f7f2cffed7bb3fa6ba49d0513acfd480f75d36186bf7116c9a80b0647d749"
+      "digest": "c04daa3aef951ba5fb290e49f3d7e675b5e4e383cba0560f076fcae169766fc8"
     },
     {
       "id": "portal-worker-file-without-policy",
@@ -2628,7 +2628,7 @@
         }
       ],
       "failedOn": "2026-12-31",
-      "digest": "aed8ac7205cc9dbd838e64a2c875f225b479a0aa2d0d0a0b7d8e0c400f6b900a"
+      "digest": "f0ff393ced46e0c5742f59c6b4c6ec0e92566dccc3916ac36949e71392cfc72b"
     },
     {
       "id": "portal-worker-may-connect",
@@ -2651,7 +2651,7 @@
         }
       ],
       "failedOn": "2026-12-31",
-      "digest": "b35899672f156e1ff0e3613beef89dc4f0f2169dd075a9f2c68080fc529187cf"
+      "digest": "db801921d7cbc8fecf47d85f02fb101775b4b84ac6fff42d698fd40eff5df2d0"
     },
     {
       "id": "portal-worker-policy-not-in-caddy",

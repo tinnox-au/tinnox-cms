@@ -75,7 +75,7 @@ function contentSecurityPolicy(): Plugin {
  */
 function workerPolicy(): Plugin {
   const swap: Connect.NextHandleFunction = (request, response, next) => {
-    if (WORKER_FILE.test(new URL(request.url ?? '/', 'http://localhost').pathname)) {
+    if (WORKER_FILE.test(request.url?.split('?')[0] ?? '')) {
       const set = response.setHeader.bind(response);
       response.setHeader = (name, value) =>
         set(name, name === 'Content-Security-Policy' ? WORKER_POLICY : value);

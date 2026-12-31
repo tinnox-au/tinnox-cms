@@ -114,7 +114,7 @@ describe('[S25.2] the built portal’s worker', () => {
       (await fetch(`${origin}${path}`)).headers.get('content-security-policy');
     expect(await policyOf(file)).toBe(WORKER_POLICY);
     const assets = (await readdir(join(dir, 'assets'))).map((name) => `/assets/${name}`);
-    const others = ['/', '/displays', ...assets.filter((path) => path !== file)];
+    const others = ['/', '//', '/displays', ...assets.filter((path) => path !== file)];
     expect(others.length).toBeGreaterThan(3);
     for (const path of others) expect(await policyOf(path), path).toBe("frame-ancestors 'none'");
   });
@@ -145,7 +145,7 @@ describe('[S25.2] the built portal’s worker', () => {
     }
   });
 
-  it('connects nowhere, not to the portal either, and loads no script of another origin', async () => {
+  it('fetches from nowhere, not from the portal either, and loads no script of another origin', async () => {
     const worker = await startWorker();
     reached = [];
     // As text: Vitest would rewrite the import() of a function.
