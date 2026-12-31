@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 278
+next_id: 279
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -68,6 +68,7 @@ None.
 | CMS-275 | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | proposed | - | 31 Dec |
 | CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | proposed | - | 31 Dec |
 | CMS-277 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | proposed | - | 31 Dec |
+| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | proposed | - | 31 Dec |
 
 ## To do
 
@@ -1680,3 +1681,6 @@ from: CMS-116
 - 31 Dec: All 2,621 tests passed in both runs; the job was cancelled within a second of finishing. Part 2 took 14 to 24 minutes in the other runs. Options: a third part, a new balance of the parts, or a higher limit.
 - 31 Dec: The component job has the same fault: on 31 Dec it was cancelled on main at its 15-minute limit (after PR 473), as Chromium's packages were slow to install. Proposal: move six slow files to part 1; limits 25 to 35, 15 to 25, and unit tests 15 to 20 minutes.
 - 31 Dec: Also on main on 31 Dec: integration part 2 was cancelled at 25 minutes after PR 466, this time before its tests had finished. That is four cancelled jobs in one day, two of them on main.
+
+### CMS-278
+from: CMS-268
