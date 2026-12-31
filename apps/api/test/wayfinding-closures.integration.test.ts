@@ -428,11 +428,12 @@ describe('adding a closure', () => {
   it('holds the times to their limits, by the instant and not by the zone it was written in', async () => {
     const START = 'startsAt';
     const END = 'endsAt';
+    const sameInstant = inMs(HOUR);
     const cases: [object, string | null][] = [
       [{ startsAt: inMs(-16 * MINUTE) }, START],
       [{ startsAt: inMs(-14 * MINUTE) }, null],
       [{ startsAt: inMs(WAYFINDING_CLOSURE_MAX_AHEAD_MS + HOUR), endsAt: inMs(181 * DAY) }, START],
-      [{ startsAt: inMs(HOUR), endsAt: inMs(HOUR) }, END],
+      [{ startsAt: sameInstant, endsAt: sameInstant }, END],
       [{ startsAt: inMs(2 * HOUR), endsAt: inMs(HOUR) }, END],
       [{ startsAt: null, endsAt: inMs(-MINUTE) }, END],
       [{ startsAt: inMs(-10 * MINUTE), endsAt: inMs(-MINUTE) }, END],

@@ -266,6 +266,7 @@ test('an Editor makes a link, sees its address and code, and revokes it; the pub
   // The dialog's own icon and its footer are both "Close" (as in closeAddMedia).
   await code.getByRole('button', { name: 'Close' }).first().click();
   await expect(code).toBeHidden();
+  await expect(code.getByTestId('wayfinding-code-address')).toHaveCount(0);
   // The list names the link by its label; its token is shown only beside its address.
   await expect(page.getByText(LINK_LABEL)).toBeVisible();
   expect(await page.locator('main').textContent()).not.toContain(token);
