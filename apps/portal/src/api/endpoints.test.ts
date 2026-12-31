@@ -1114,11 +1114,14 @@ describe('endpoints: changes', () => {
   it('pushes the chosen displays under the given Idempotency-Key', async () => {
     const { api, last, calls } = await harness(pushResponse);
     const ids: readonly string[] = Object.freeze([DISPLAY, OTHER_DISPLAY]);
-    expect(await api.push(ids, ATTEMPT_ID)).toEqual(pushResponse);
+    const contents = ids.map(
+      (displayId) => ({ displayId, kind: 'playlist', id: PLAYLIST }) as const,
+    );
+    expect(await api.push(ids, ATTEMPT_ID, contents)).toEqual(pushResponse);
     expect(calls).toHaveLength(1);
     expect(last().method).toBe('POST');
     expect(last().path).toBe(ROUTES.push);
-    expect(last().body).toEqual({ displayIds: [DISPLAY, OTHER_DISPLAY] });
+    expect(last().body).toEqual({ displayIds: [DISPLAY, OTHER_DISPLAY], contents });
     expect(last().headers[HEADERS.idempotencyKey]).toBe(ATTEMPT_ID);
     expect(last().headers[HEADERS.csrf]).toBe(CSRF);
     // The plan is a read at the same path: no key, no token.
@@ -1287,12 +1290,14 @@ describe('endpoints: answers the portal must not trust', () => {
         {
           results: [{ displayId: DISPLAY, outcome: 'published', publicationId: null, issues: [] }],
         },
-        (api) => api.push([DISPLAY], ATTEMPT_ID),
+        (api) =>
+          api.push([DISPLAY], ATTEMPT_ID, [{ displayId: DISPLAY, kind: 'playlist', id: PLAYLIST }]),
       ],
       [
         'a push result with an unknown outcome',
         { results: [{ displayId: DISPLAY, outcome: 'queued', publicationId: null, issues: [] }] },
-        (api) => api.push([DISPLAY], ATTEMPT_ID),
+        (api) =>
+          api.push([DISPLAY], ATTEMPT_ID, [{ displayId: DISPLAY, kind: 'playlist', id: PLAYLIST }]),
       ],
       [
         'an overview with a summary it does not know',

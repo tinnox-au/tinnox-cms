@@ -17,6 +17,7 @@ import {
   keyForPush,
   attemptFailure,
   batchIds,
+  contentsOf,
   defaultSelection,
   groupRows,
   heldBy,
@@ -246,7 +247,8 @@ export function PushDialog({
       // the API holds per screen, so a retry after a failure cannot push a screen twice.
       for (const batch of batchIds(requestedIds)) {
         try {
-          const answer = await withTimeout(api.push(batch, key), PUSH_TIMEOUT_MS, pushTimedOut);
+          const sending = api.push(batch, key, contentsOf(sentOn, batch));
+          const answer = await withTimeout(sending, PUSH_TIMEOUT_MS, pushTimedOut);
           results.push(...answer.results);
         } catch (error) {
           failure = error;

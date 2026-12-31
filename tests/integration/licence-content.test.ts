@@ -420,6 +420,24 @@ describe('the licence at publish and push (licence spec 6.3)', () => {
     },
   );
 
+  it('gives the licence as the reason also where the push names something else than the screen has', async () => {
+    let displayId = '';
+    let other = '';
+    const { owner } = await organisation('Licence named', 'locked', async (licensed, o) => {
+      const image = await readyImage(t, o);
+      displayId = (await createDisplay(o, licensed, 'Licence named')).id;
+      other = await createPlaylist(o, 'Licence other', [imageItem(image.id)]);
+      const has = await createPlaylist(o, 'Licence named', [imageItem(image.id)]);
+      await assignPlaylist(o, displayId, has);
+    });
+    const contents = [{ displayId, kind: 'playlist', id: other }] as const;
+    const pushed = await push(owner, [displayId], undefined, contents);
+    const issues = [licenceIssue('locked', 'playlist')];
+    expect(await pushed.json()).toEqual({
+      results: [{ displayId, outcome: 'rejected', publicationId: null, issues }],
+    });
+  });
+
   it('answers a repeat of a publish and a push made while active exactly as before once the organisation is locked, and creates nothing', async () => {
     const org = await createOrg('Licence replay');
     const owner = await signIn(t, org);

@@ -9,6 +9,7 @@
 import {
   PushRequestSchema,
   ROUTES,
+  type PushContent,
   type PushPlanResponse,
   type PushPlanRow,
   type PushResponse,
@@ -34,6 +35,7 @@ import {
   pendingCount,
   readLicenceIssuesFor,
   type DisplayAssessment,
+  type DisplayPlanRow,
 } from '../publishing.ts';
 
 /**
@@ -63,6 +65,11 @@ function toPlanRow(assessment: DisplayAssessment): PushPlanRow {
   };
 }
 
+/** Whether the display has what the request was made for. */
+function hasContent(display: DisplayPlanRow, content: PushContent): boolean {
+  return display[`assigned_${content.kind}_id`] === content.id.toLowerCase();
+}
+
 export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { db } = ctx;
 
@@ -87,12 +94,16 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
    * made answers as before, and a screen with nothing assigned is still skipped. A parked screen
    * is rejected with `screen_parked` whatever its push state (docs/licence-parked-screens-design.md
    * section 3.3).
+   * `content` is what the request was made for. It is compared with the row this transaction has
+   * locked, so nothing that was assigned meanwhile goes out instead (CMS-268). A display that has
+   * nothing now is skipped, as without it.
    */
   function pushDisplay(
     request: FastifyRequest,
     session: OperatorSession,
     displayId: string,
     key: string,
+    content: PushContent | undefined,
   ): Promise<PushResult> {
     return changeOncePerKey<PushResult>(ctx, request, {
       displayId,
@@ -127,6 +138,12 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
           displayId,
           contentPathOf(assessment),
         );
+        if (refusedByLicence.length === 0 && content && !hasContent(display, content)) {
+          return {
+            value: { displayId, outcome: 'reassigned', publicationId: null, issues: [] },
+            audit: unaudited('nothing_changed'),
+          };
+        }
         const issues = refusedByLicence.length > 0 ? refusedByLicence : assessment.issues;
         if (refusedByLicence.length > 0 || assessment.state === 'blocked') {
           // Nothing is written but the audit event: the display keeps the
@@ -196,6 +213,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
       const key = idempotencyKeyOf(request, 'push');
       // Identifiers compare without regard to letter case; the database returns lower case.
       const displayIds = body.displayIds.map((id) => id.toLowerCase());
+      const contents = new Map(body.contents?.map((one) => [one.displayId.toLowerCase(), one]));
 
       // Every id must be a display of this organisation before anything is written.
       // Another organisation's display is invisible here, so it answers like an unknown id, in a
@@ -219,7 +237,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
       // 'refused' or 'gone' outcome if people ask what happened.
       const results: PushResult[] = [];
       for (const displayId of displayIds) {
-        results.push(await pushDisplay(request, session, displayId, key));
+        results.push(await pushDisplay(request, session, displayId, key, contents.get(displayId)));
       }
       return { results };
     },

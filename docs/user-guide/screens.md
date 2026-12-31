@@ -51,6 +51,8 @@ Send one playlist to the screens you tick.
 
 For one screen, open the three-dot menu beside its name and choose **Assign content**. To send a layout to several screens, [start from the layout](layouts.md#put-the-layout-on-screens).
 
+If a screen has something else assigned when the push reaches it, that screen is left out and the result says so.
+
 Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push.
 
 ## Set working hours

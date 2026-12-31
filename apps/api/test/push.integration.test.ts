@@ -15,6 +15,7 @@ import {
   isMediaItem,
   type DisplayDto,
   type Manifest,
+  type PushContent,
   type PushPlanResponse,
   type PushPlanRow,
   type PushResult,
@@ -97,8 +98,9 @@ describe('assign, then push', () => {
     operator: Operator,
     displayIds: readonly string[],
     key?: string,
+    contents?: readonly PushContent[],
   ): Promise<PushResult[]> {
-    const response = await push(operator, displayIds, key);
+    const response = await push(operator, displayIds, key, contents);
     expect(response.status, await response.clone().text()).toBe(200);
     return PushResponseSchema.parse(await response.json()).results;
   }
@@ -1010,6 +1012,131 @@ describe('assign, then push', () => {
     });
   });
 
+  describe('POST /api/push for named content (CMS-268)', () => {
+    const named = (
+      displayId: string,
+      id: string,
+      kind: PushContent['kind'] = 'playlist',
+    ): PushContent => ({ displayId, kind, id });
+
+    it('publishes to a display that has what the push names, and leaves out one that was given something else', async () => {
+      const kept = await assigned(alice, orgA, [imageA], 'Named kept');
+      const moved = await assigned(alice, orgA, [imageA], 'Named moved');
+      const other = await createPlaylist(alice, 'Named other', [imageItem(imageB)]);
+      const [before] = await pushed(alice, [moved.displayId]);
+      await assignPlaylist(alice, moved.displayId, other);
+      const contents = [
+        named(moved.displayId.toUpperCase(), moved.playlistId),
+        named(kept.displayId, kept.playlistId.toUpperCase()),
+      ];
+      const events = (await auditEvents(alice, '&category=publication')).length;
+
+      const key = randomUUID();
+      const results = await pushed(alice, [moved.displayId, kept.displayId], key, contents);
+      expect(results).toEqual([
+        { displayId: moved.displayId, outcome: 'reassigned', publicationId: null, issues: [] },
+        {
+          displayId: kept.displayId,
+          outcome: 'published',
+          publicationId: expect.any(String) as string,
+          issues: [],
+        },
+      ]);
+      // It keeps what it was last given, and what it was given since still waits.
+      expect(await desiredPublicationId(alice, moved.displayId)).toBe(before?.publicationId);
+      expect(await publications(orgA, moved.displayId)).toHaveLength(1);
+      expect(await planRow(alice, moved.displayId)).toMatchObject({
+        state: 'changes',
+        playlist: { id: other },
+      });
+      // One row, for the publication: nothing changed on the other.
+      expect(await auditEvents(alice, '&category=publication')).toHaveLength(events + 1);
+
+      // The key made nothing for it, so once it has that playlist again a repeat publishes it.
+      await savePlaylist(alice, moved.playlistId, [imageItem(imageA, 20)]);
+      await assignPlaylist(alice, moved.displayId, moved.playlistId);
+      const again = await pushed(alice, [moved.displayId, kept.displayId], key, contents);
+      expect(again.map((r) => r.outcome)).toEqual(['published', 'published']);
+      expect(again[1]?.publicationId).toBe(results[1]?.publicationId);
+      // And a repeat after that answers as it did, whatever is assigned by then.
+      await assignPlaylist(alice, moved.displayId, other);
+      expect(await pushed(alice, [moved.displayId, kept.displayId], key, contents)).toEqual(again);
+    });
+
+    it('tells a schedule and a layout from the playlist they show', async () => {
+      const usual = await createPlaylist(alice, 'Named usual', [imageItem(imageA)]);
+      const week = await createSchedule(alice, 'Named week', usual, []);
+      const split = await createLayout(alice, 'Named split', layoutZones(usual, usual));
+      const scheduled = await createDisplay(alice, orgA, 'Named scheduled');
+      await assignSchedule(alice, scheduled.id, week.id);
+      const zoned = await createDisplay(alice, orgA, 'Named zoned');
+      await assignLayout(alice, zoned.id, split.id);
+      const both = [scheduled.id, zoned.id];
+      const outcomes = async (contents: readonly PushContent[]) =>
+        (await pushed(alice, both, undefined, contents)).map((r) => r.outcome);
+
+      expect(await outcomes([named(scheduled.id, usual), named(zoned.id, usual)])).toEqual([
+        'reassigned',
+        'reassigned',
+      ]);
+      expect(
+        await outcomes([
+          named(scheduled.id, week.id, 'layout'),
+          named(zoned.id, split.id, 'schedule'),
+        ]),
+      ).toEqual(['reassigned', 'reassigned']);
+      expect(await publications(orgA, scheduled.id)).toEqual([]);
+      expect(await publications(orgA, zoned.id)).toEqual([]);
+      expect(
+        await outcomes([
+          named(scheduled.id, week.id, 'schedule'),
+          named(zoned.id, split.id, 'layout'),
+        ]),
+      ).toEqual(['published', 'published']);
+    });
+
+    it('says reassigned, not what became of the other content: blocked, or up to date', async () => {
+      const chosen = await createPlaylist(alice, 'Named chosen', [imageItem(imageA)]);
+      const blocked = await assigned(alice, orgA, [], 'Named blocked');
+      const done = await assigned(alice, orgA, [imageB], 'Named done');
+      await pushed(alice, [done.displayId]);
+      const bare = await createDisplay(alice, orgA, 'Named bare');
+      const failures = (await auditEvents(alice, '&category=publication&result=failure')).length;
+      const ids = [blocked.displayId, done.displayId, bare.id];
+      const results = await pushed(
+        alice,
+        ids,
+        undefined,
+        ids.map((id) => named(id, chosen)),
+      );
+      // Nothing assigned is skipped, as in a push that names no content.
+      expect(results.map((r) => r.outcome)).toEqual(['reassigned', 'reassigned', 'skipped']);
+      expect(await auditEvents(alice, '&category=publication&result=failure')).toHaveLength(
+        failures,
+      );
+    });
+
+    it('answers for another organisation’s playlist as for one that was never issued', async () => {
+      const { displayId } = await assigned(alice, orgA, [imageA], 'Named foreign');
+      const theirs = await createPlaylist(bob, 'Theirs', []);
+      const [real] = await pushed(alice, [displayId], undefined, [named(displayId, theirs)]);
+      const [never] = await pushed(alice, [displayId], undefined, [named(displayId, randomUUID())]);
+      expect(real).toEqual({ displayId, outcome: 'reassigned', publicationId: null, issues: [] });
+      expect(real).toEqual(never);
+    });
+
+    it('requires the content of every listed display, once each', async () => {
+      const { displayId, playlistId } = await assigned(alice, orgA, [imageA], 'Named validated');
+      const mine = named(displayId, playlistId);
+      for (const contents of [[], [mine, mine], [named(randomUUID(), playlistId)]]) {
+        const response = await push(alice, [displayId], undefined, contents);
+        expect(response.status).toBe(400);
+        expect(((await response.json()) as ErrorBody).error.code).toBe('validation_failed');
+      }
+      expect(await publications(orgA, displayId)).toEqual([]);
+    });
+  });
+
   describe('layouts', () => {
     it('publishes every zone of a layout as one version 5 publication, then follows edits', async () => {
       const main = await createPlaylist(alice, 'Main zone loop', [imageItem(imageA, 4)]);
@@ -1502,6 +1629,7 @@ describe('assign, then push', () => {
       edit: (tx: {
         query: (text: string, values?: unknown[]) => Promise<unknown>;
       }) => Promise<void>,
+      contents?: readonly PushContent[],
     ): Promise<{ waited: boolean; results: PushResult[] }> {
       const started: { push?: Promise<Response> } = {};
       let waited = false;
@@ -1514,7 +1642,7 @@ describe('assign, then push', () => {
           const { rows } = await tx.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
           const holder = rows[0]?.pid;
           if (holder === undefined) throw new Error('no backend pid');
-          const pushing = push(alice, [displayId]);
+          const pushing = push(alice, [displayId], undefined, contents);
           started.push = pushing;
           // Answered below; a failure here must not leave it unhandled meanwhile.
           void pushing.catch(() => undefined);
@@ -1547,6 +1675,26 @@ describe('assign, then push', () => {
       const [publication] = await publications(orgA, displayId);
       expect(publication?.id).toBe(results[0]?.publicationId);
       expect(publication?.manifest.canvas).toEqual({ width: 1280, height: 720 });
+    });
+
+    it('compares what the push names with the row it holds, not with what was there when it began', async () => {
+      const { displayId, playlistId } = await assigned(alice, orgA, [imageA], 'Moved under push');
+      const other = await createPlaylist(alice, 'Given meanwhile', [imageItem(imageB)]);
+      const { waited, results } = await pushAgainstHeldEdit(
+        displayId,
+        async (tx) => {
+          await tx.query(
+            'UPDATE display SET assigned_playlist_id = $2 WHERE id = $1 AND org_id = app_org_id()',
+            [displayId, other],
+          );
+        },
+        [{ displayId, kind: 'playlist', id: playlistId }],
+      );
+      expect(waited).toBe(true);
+      expect(results).toEqual([
+        { displayId, outcome: 'reassigned', publicationId: null, issues: [] },
+      ]);
+      expect(await publications(orgA, displayId)).toEqual([]);
     });
 
     it('holds the playlist, so its items cannot change between reading the row and the items', async () => {

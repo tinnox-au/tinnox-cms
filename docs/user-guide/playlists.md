@@ -57,6 +57,8 @@ Choose one screen or several, and send the playlist to them in one go. This repl
 3. Check the number on the button. Select **Push to 1 screen** for one screen or **Push to 2 screens** for two. The playlist is sent straight away.
 4. Read the result and select **Done**. In **Screens**, [check the latest report](screens.md#check-what-the-player-reported).
 
+If a screen has something else assigned when the push reaches it, that screen is left out and the result says so.
+
 If a screen could not be assigned, nothing is sent. You’ll see its name and the reason instead of **Done**. The other screens you chose have the playlist now and keep playing what they have. Put the reason right, then select **Push this playlist** again. In **Playlists**, the result also has **Try again** and **Push now** when they can help. If it says that your role or licence no longer allows this, ask an **Owner**.
 
 Not ready to send it? Select **Assign only** instead. The screens keep playing what they have until you push. The button is grey when every screen you ticked has this playlist already.
