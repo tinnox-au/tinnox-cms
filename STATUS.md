@@ -115,7 +115,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-274 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | Michael 31 Dec | #478 | 31 Dec |
 | CMS-277 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | Michael 31 Dec | #479 | 31 Dec |
 | CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | Michael 31 Dec | #480 | 31 Dec |
 | CMS-273 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | Michael 31 Dec | #481 | 31 Dec |
@@ -126,6 +125,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-274 | 31 Dec | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | #478 |
 | CMS-270 | 31 Dec | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | #473 |
 | CMS-269 | 31 Dec | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
 | CMS-268 | 31 Dec | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | #477 |
@@ -1684,6 +1684,9 @@ from: CMS-116
 - 31 Dec: All 2,621 tests passed in both runs; the job was cancelled within a second of finishing. Part 2 took 14 to 24 minutes in the other runs. Options: a third part, a new balance of the parts, or a higher limit.
 - 31 Dec: The component job has the same fault: on 31 Dec it was cancelled on main at its 15-minute limit (after PR 473), as Chromium's packages were slow to install. Proposal: move six slow files to part 1; limits 25 to 35, 15 to 25, and unit tests 15 to 20 minutes.
 - 31 Dec: Also on main on 31 Dec: integration part 2 was cancelled at 25 minutes after PR 466, this time before its tests had finished. That is four cancelled jobs in one day, two of them on main.
+
+**Evidence**
+The two integration parts of its own CI run took 15 and 14 minutes, under a limit that is now 35; before, one part could reach its 25-minute limit with every test passed
 
 ### CMS-278
 from: CMS-268
