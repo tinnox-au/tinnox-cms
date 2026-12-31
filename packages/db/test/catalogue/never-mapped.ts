@@ -10,6 +10,9 @@
  * Keyed by the name PostgreSQL reports in the error's `constraint` field. The reasons are shared
  * where many names have the same one; each name is still listed, so a new constraint fails the
  * test until someone decides.
+ * "Never deleted" in a reason below means by product code. The staff tool org-delete deletes the
+ * rows of an organisation it has closed first (0044; docs/customer-deletion-design.md); a
+ * violation there is a bug in its order, named to staff and rolled back.
  * The reasons rest on reading: residual RES-30 in docs/security/controls.json.
  *
  * CHECK constraints are not enumerated here: tests/integration/twins.test.ts owns them (plan
@@ -330,6 +333,8 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   wayfinding_map_version_published_key: COMPOSITE_TARGET,
 
   // Named guards.
+  organization_deletion_guard:
+    'Refuses a step back, a skipped step or any other change in the record of a deletion on organization, and every change to a deleted organisation (0044). tinnox_app holds no UPDATE on organization (grants.json). Of the staff tools only org-delete (scripts/lib/org-delete.ts) writes the record, after it has read it again under the row lock, and every other staff command refuses a closed organisation before it writes, so a violation is a bug, a 500.',
   wayfinding_closure_guard:
     'Refuses any change to a cleared closure (0027). The clear (apps/api/src/routes/wayfinding-closures.ts) writes WHERE cleared_at IS NULL and answers 404 for a closure already cleared or ended, so it never reaches a cleared row.',
   wayfinding_link_guard:
@@ -351,7 +356,9 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
  */
 export const UNNAMED_GUARDS: Readonly<Record<string, string>> = {
   'public.reject_change()':
-    'Refuses every change to rows that never change (audit_event, publication, publication_asset, publication_map_asset); no product code updates or deletes them.',
+    'Refuses every change to rows that never change: UPDATE and DELETE of audit_event, and TRUNCATE of audit_event, publication, publication_asset and publication_map_asset. No product code does either.',
+  'public.publication_reject_change()':
+    'Refuses UPDATE and DELETE of publication, publication_asset and publication_map_asset, as reject_change did before 0044, but lets org-delete delete the rows of the organisation whose deletion has started, under its case and in its publications step (docs/customer-deletion-design.md, section 5). No other product code changes or deletes them.',
   'public.player_registration_guard()':
     "Refuses a change to a revoked registration or to a registration's identity; the API and sec.pairing_complete only ever revoke a registration that is still active.",
   'public.publication_map_asset_guard()':

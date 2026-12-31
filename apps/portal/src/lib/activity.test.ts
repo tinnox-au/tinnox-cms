@@ -827,6 +827,25 @@ describe('describeActivity', () => {
     expect(said('org.licence_customer', 'failure')).toBe('Correcting the Stripe customer failed');
   });
 
+  it('says that TINNOX recorded or withdrew a deletion notice, which is what a customer can still read', () => {
+    const said = (action: 'org.deletion_notice' | 'org.deletion_notice_withdrawn') =>
+      describeActivity(
+        event({
+          action,
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          result: 'success',
+        }),
+        {},
+      ).text;
+    expect(said('org.deletion_notice')).toBe(
+      'Notice that this organisation will be deleted recorded by TINNOX',
+    );
+    expect(said('org.deletion_notice_withdrawn')).toBe('Deletion notice withdrawn by TINNOX');
+  });
+
   it('says that a payment added a licence, and of one that added none that it came in and what TINNOX does', () => {
     const said = (result: 'success' | 'denied', reason?: string) =>
       describeActivity(

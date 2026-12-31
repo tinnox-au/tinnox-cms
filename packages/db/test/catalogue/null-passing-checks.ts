@@ -59,6 +59,8 @@ const NO_DESCRIPTION = 'NULL means no description.';
 const NO_ZONE_NAME = 'NULL means the zone has no name.';
 const INVITE_DETAILS =
   'The name and address are deleted when the invite closes; member_invite_open requires both while it is pending.';
+const NO_DELETION =
+  'NULL until a deletion has started; organization_deletion_start requires the case, the basis and the time together.';
 const NO_NAME_YET = 'NULL until TINNOX names the member (provision-member set-name).';
 
 /** Keyed by schema, table and constraint name. */
@@ -373,6 +375,53 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'CHECK (((removed_by IS NULL) OR (removed_at IS NOT NULL)))',
     ['removed_at', 'removed_by'],
     NULL_TESTS_ONLY,
+  ),
+
+  'public.organization.organization_deletion_basis_known': optional(
+    "CHECK ((deletion_basis = ANY (ARRAY['notice'::text, 'written_request'::text, 'restore'::text])))",
+    ['deletion_basis'],
+    NO_DELETION,
+  ),
+  'public.organization.organization_deletion_closed': total(
+    'CHECK (((deletion_started_at IS NULL) OR ((NOT wayfinding_enabled) AND (NOT web_pages_enabled))))',
+    ['deletion_started_at'],
+    'An IS NULL test beside two switches that are NOT NULL.',
+  ),
+  'public.organization.organization_deletion_notice': total(
+    'CHECK (((num_nonnulls(deletion_notice_ref, deletion_notice_at, deletion_notice_lock_at) = ANY (ARRAY[0, 3])) AND ((deletion_notice_at IS NULL) OR (deletion_notice_lock_at <= deletion_notice_at))))',
+    ['deletion_notice_at', 'deletion_notice_lock_at', 'deletion_notice_ref'],
+    'num_nonnulls is never NULL and lets all three columns through together or not at all, so the two times are compared only when both are there; with one of them missing the first part is false.',
+  ),
+  'public.organization.organization_deletion_notice_ref_format': optional(
+    "CHECK ((deletion_notice_ref ~ '^DEL-[0-9]{1,9}$'::text))",
+    ['deletion_notice_ref'],
+    'NULL while no notice is recorded; organization_deletion_notice ties it to the notice.',
+  ),
+  'public.organization.organization_deletion_notice_route': total(
+    "CHECK (((deletion_basis IS DISTINCT FROM 'notice'::text) OR ((NOT (deletion_notice_ref IS DISTINCT FROM deletion_ref)) AND (deletion_notice_ref IS NOT NULL) AND (deletion_notice_at <= deletion_started_at))))",
+    [
+      'deletion_basis',
+      'deletion_notice_at',
+      'deletion_notice_ref',
+      'deletion_ref',
+      'deletion_started_at',
+    ],
+    'On the notice route organization_deletion_start requires the start time and organization_deletion_notice the notice time once its case is there, so the comparison has both; without the case the part before it is false.',
+  ),
+  'public.organization.organization_deletion_order': total(
+    'CHECK ((((deletion_files_at IS NULL) OR ((deletion_started_at IS NOT NULL) AND (deletion_files_at >= deletion_started_at))) AND ((deletion_done_at IS NULL) OR ((deletion_files_at IS NOT NULL) AND (deletion_done_at >= deletion_files_at)))))',
+    ['deletion_done_at', 'deletion_files_at', 'deletion_started_at'],
+    'Each comparison stands behind a test that the earlier step is there: false, not NULL, when it is missing.',
+  ),
+  'public.organization.organization_deletion_ref_format': optional(
+    "CHECK ((deletion_ref ~ '^DEL-[0-9]{1,9}$'::text))",
+    ['deletion_ref'],
+    NO_DELETION,
+  ),
+  'public.organization.organization_deletion_start': total(
+    'CHECK ((num_nonnulls(deletion_ref, deletion_basis, deletion_started_at) = ANY (ARRAY[0, 3])))',
+    ['deletion_basis', 'deletion_ref', 'deletion_started_at'],
+    'num_nonnulls is never NULL.',
   ),
 
   'public.pairing_session.pairing_session_claim_fields': total(
