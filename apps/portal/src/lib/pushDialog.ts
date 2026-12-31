@@ -9,6 +9,7 @@
 import {
   ABSOLUTE,
   isPushPending,
+  type PushContent,
   type PushIssue,
   type PushOutcome,
   type PushPlanRow,
@@ -377,6 +378,15 @@ export function attemptFailure(attempt: PushAttempt): PushFailureKind {
 /** The largest number of screens one request may carry; a larger push is sent in batches. */
 export const PUSH_BATCH_SIZE = ABSOLUTE.maxPushDisplays;
 
+/** What each of the screens has in the plan the person sees (`PushRequest.contents`). */
+export function contentsOf(rows: RowsById, ids: readonly string[]): readonly PushContent[] {
+  return ids.flatMap((displayId) => {
+    const row = rows.get(idKey(displayId));
+    const content = row === undefined ? null : planRowContent(row);
+    return content === null ? [] : [{ displayId, kind: content.kind, id: content.id }];
+  });
+}
+
 /** Splits the ids into batches of at most `size`, keeping their order. */
 export function batchIds(
   ids: readonly string[],
@@ -615,6 +625,8 @@ export interface PushAttemptSummary {
    */
   readonly rejectedParked: number;
   readonly skipped: number;
+  /** Given something else between the list the person saw and their turn in the push. */
+  readonly reassigned: number;
   /** Screens that were sent and got no answer, because a request failed. */
   readonly unanswered: number;
 }
@@ -649,6 +661,7 @@ export function summariseAttempt(attempt: PushAttempt): PushAttemptSummary {
     rejectedForLicence: attempt.results.filter(rejectedForLicence).length,
     rejectedParked: attempt.results.filter(rejectedParked).length,
     skipped: count('skipped'),
+    reassigned: count('reassigned'),
     unanswered: attempt.requestedIds.filter((id) => !answered.has(idKey(id))).length,
   };
 }
@@ -670,7 +683,8 @@ function was(count: number): string {
  * screens were asked for but not sent (`PushAttempt.held`).
  */
 export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemptReport | null {
-  const answered = summary.published + summary.unchanged + summary.rejected + summary.skipped;
+  const answered =
+    summary.published + summary.unchanged + summary.rejected + summary.skipped + summary.reassigned;
   if (answered === 0) return null;
 
   const lines: string[] = [];
@@ -710,6 +724,11 @@ export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemp
   if (summary.skipped > 0) {
     lines.push(`${was(summary.skipped)} skipped: nothing is assigned.`);
   }
+  if (summary.reassigned > 0) {
+    lines.push(
+      `${was(summary.reassigned)} left out: ${summary.reassigned === 1 ? 'it was' : 'they were'} given something else just before the push.`,
+    );
+  }
   if (held > 0) {
     lines.push(leftOutLine(held));
   }
@@ -733,7 +752,7 @@ export function reportAttempt(summary: PushAttemptSummary, held = 0): PushAttemp
   if (summary.rejected > 0) {
     return { tone: 'danger', title: 'No screen was given a new version', lines };
   }
-  if (held > 0) return { tone: 'warn', title: 'Nothing was pushed', lines };
+  if (held + summary.reassigned > 0) return { tone: 'warn', title: 'Nothing was pushed', lines };
   return { tone: 'info', title: 'Nothing needed pushing', lines };
 }
 
@@ -754,6 +773,7 @@ const OUTCOME_PILL: { readonly [K in PushOutcome]: PushPill } = {
   unchanged: { label: 'Already up to date', tone: 'neutral' },
   rejected: { label: 'Rejected', tone: 'danger' },
   skipped: { label: 'Skipped', tone: 'neutral' },
+  reassigned: { label: 'Left out', tone: 'warn' },
 };
 
 export function presentPushOutcome(outcome: PushOutcome): PushPill {

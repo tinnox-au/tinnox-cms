@@ -969,7 +969,7 @@ describe('push to displays', () => {
     ]);
     expect(PUSH_PENDING_STATES).toEqual(['never_pushed', 'changes']);
     expect(PUSH_STATES.filter(isPushPending)).toEqual(['never_pushed', 'changes']);
-    expect(PUSH_OUTCOMES).toEqual(['published', 'unchanged', 'rejected', 'skipped']);
+    expect(PUSH_OUTCOMES).toEqual(['published', 'unchanged', 'rejected', 'skipped', 'reassigned']);
   });
 
   it('accepts one well-formed row for every state', () => {
@@ -1104,6 +1104,36 @@ describe('push to displays', () => {
       expect(ok(PushRequestSchema, bad), JSON.stringify(bad).slice(0, 80)).toBe(false);
   });
 
+  it('takes what every listed display was chosen for, or nothing of the kind', () => {
+    const upper = 'ABCDEF00-1111-4111-8111-111111111111';
+    const content = (displayId: string, o: Record<string, unknown> = {}) => ({
+      displayId,
+      kind: 'playlist',
+      id: U(40),
+      ...o,
+    });
+    const two = [U(1), U(2)];
+    for (const good of [
+      { displayIds: two, contents: [content(U(2)), content(U(1), { kind: 'schedule' })] },
+      { displayIds: [upper], contents: [content(upper.toLowerCase(), { kind: 'layout' })] },
+    ])
+      expect(ok(PushRequestSchema, good), JSON.stringify(good)).toBe(true);
+    for (const contents of [
+      [],
+      [content(U(1))],
+      [content(U(1)), content(U(1))],
+      [content(U(1)), content(U(3))],
+      [content(U(1)), content(U(2)), content(U(3))],
+      [content(U(1)), content(U(2), { kind: 'app' })],
+      [content(U(1)), content(U(2), { id: 'x' })],
+      [content(U(1)), content(U(2), { name: 'Loop' })],
+      null,
+    ])
+      expect(ok(PushRequestSchema, { displayIds: two, contents }), JSON.stringify(contents)).toBe(
+        false,
+      );
+  });
+
   it('ties the publication and the issues of a result to its outcome', () => {
     const result = (o: Record<string, unknown>) => ({
       displayId: U(3),
@@ -1117,6 +1147,7 @@ describe('push to displays', () => {
       result({ outcome: 'unchanged' }),
       result({ outcome: 'rejected', publicationId: null, issues: [issue] }),
       result({ outcome: 'skipped', publicationId: null }),
+      result({ outcome: 'reassigned', publicationId: null }),
     ];
     good.forEach((r, i) => expect(ok(PushResultSchema, r), `good ${i}`).toBe(true));
     expect(ok(PushResponseSchema, { results: good })).toBe(true);
@@ -1126,6 +1157,8 @@ describe('push to displays', () => {
       result({ outcome: 'rejected', issues: [issue] }),
       result({ outcome: 'rejected', publicationId: null }),
       result({ outcome: 'skipped' }),
+      result({ outcome: 'reassigned' }),
+      result({ outcome: 'reassigned', publicationId: null, issues: [issue] }),
       result({ outcome: 'skipped', publicationId: null, issues: [issue] }),
       result({ issues: [issue] }),
       result({ outcome: 'queued' }),

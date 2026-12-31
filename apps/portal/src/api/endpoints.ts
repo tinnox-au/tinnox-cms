@@ -95,6 +95,7 @@ import {
   type PlaylistInput,
   type PlaylistReplace,
   type PublishResponse,
+  type PushContent,
   type PushPlanResponse,
   type PushResponse,
   type RevokePlayerResponse,
@@ -437,10 +438,15 @@ export interface Endpoints {
    * Pushes to the chosen displays. Use one key per intent and repeat it only for the same
    * displays while the outcome is unknown (`keyForPush` in lib/pushDialog.ts). A repeat
    * returns the same publication for every display that got one under the key; a display
-   * that stored nothing under it (unchanged, skipped, rejected, not reached) is decided
-   * again and may be published by the repeat. See `PushResponseSchema`.
+   * that stored nothing under it (unchanged, skipped, rejected, reassigned, not reached) is
+   * decided again and may be published by the repeat. See `PushResponseSchema`. `contents` names
+   * what each display was chosen for: one that has something else by then is `reassigned`.
    */
-  push(displayIds: readonly string[], idempotencyKey: string): Promise<PushResponse>;
+  push(
+    displayIds: readonly string[],
+    idempotencyKey: string,
+    contents: readonly PushContent[],
+  ): Promise<PushResponse>;
 
   getOverview(signal?: AbortSignal): Promise<OverviewResponse>;
 
@@ -919,12 +925,12 @@ export function createEndpoints(client: ApiClient): Endpoints {
     getPushPlan(signal) {
       return client.request(get(ROUTES.push, signal), PushPlanResponseSchema);
     },
-    async push(displayIds, idempotencyKey) {
+    async push(displayIds, idempotencyKey, contents) {
       const answer = await client.request(
         {
           method: 'POST',
           path: ROUTES.push,
-          body: { displayIds: [...displayIds] },
+          body: { displayIds: [...displayIds], contents: [...contents] },
           headers: { [HEADERS.idempotencyKey]: idempotencyKey },
         },
         PushResponseSchema,

@@ -350,11 +350,14 @@ describe('the licence at publish and push (licence spec 6.3)', () => {
       expect(refusedEmpty.details).toEqual([licenceIssue(state, 'playlist')]);
 
       // Push: every screen with content is rejected with the licence's issue alone, whether it
-      // is up to date, never pushed or blocked by its content; a screen with nothing is skipped.
+      // is up to date, never pushed or blocked by its content, and also where the push names
+      // something else than the screen has; a screen with nothing is skipped.
       const order = ['published', 'scheduled', 'split', 'blank', 'blocked'] as const;
       const pushed = await push(
         owner,
         order.map((name) => screens[name]),
+        undefined,
+        order.map((name) => ({ displayId: screens[name], kind: 'playlist', id: playlistId })),
       );
       expect(pushed.status).toBe(200);
       const rejected = (path: 'playlist' | 'schedule' | 'layout') => ({

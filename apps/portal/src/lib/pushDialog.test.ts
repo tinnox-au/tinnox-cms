@@ -20,6 +20,7 @@ import {
   batchIds,
   attemptFailure,
   classifyPushFailure,
+  contentsOf,
   defaultSelection,
   groupRows,
   heldBy,
@@ -743,6 +744,7 @@ describe('summary of an attempt', () => {
       rejectedForLicence: 0,
       rejectedParked: 0,
       skipped: 1,
+      reassigned: 0,
       unanswered: 1,
     });
   });
@@ -777,6 +779,46 @@ describe('summary of an attempt', () => {
         code: 'licence_required',
       },
     ],
+  });
+
+  it('says that a screen given something else during the push was left out', () => {
+    const report = (...results: PushResult[]) =>
+      reportAttempt(
+        summariseAttempt({
+          requestedIds: results.map((one) => one.displayId),
+          results,
+          failure: null,
+        }),
+      );
+    expect(report(result(1, 'published'), result(2, 'reassigned'))).toMatchObject({
+      tone: 'warn',
+      title: 'Pushed to 1 of 2 screens',
+      lines: [
+        expect.stringMatching(/^1 screen was handed/),
+        '1 screen was left out: it was given something else just before the push.',
+      ],
+    });
+    expect(report(result(1, 'reassigned'), result(2, 'reassigned'))).toEqual({
+      tone: 'warn',
+      title: 'Nothing was pushed',
+      lines: ['2 screens were left out: they were given something else just before the push.'],
+    });
+  });
+
+  it('names what each screen has in the plan: its schedule or its layout before a playlist', () => {
+    const schedule = { id: id(501), name: 'Weekdays' };
+    const layout = { id: id(502), name: 'Split' };
+    const { rows } = withPlan(openDialogState('key-a'), [
+      row(1, 'changes'),
+      { ...row(2, 'changes'), schedule },
+      { ...row(3, 'changes'), layout },
+      row(4, 'changes'),
+    ]);
+    expect(contentsOf(rows, [id(3), id(1), id(2)])).toEqual([
+      { displayId: id(3), kind: 'layout', id: layout.id },
+      { displayId: id(1), kind: 'playlist', id: PLAYLIST },
+      { displayId: id(2), kind: 'schedule', id: schedule.id },
+    ]);
   });
 
   it('counts the rejections for the licence apart from those for the content', () => {
