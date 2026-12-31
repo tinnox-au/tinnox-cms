@@ -1721,3 +1721,8 @@ Merged to main with every GitHub check on the pull request green, and GPT-6.3-As
 
 **Notes**
 - 1 Jan: In work: focus after 'Try again', and the number of screens a search finds. The error on a file's tags is left out: it needs more than 50 tags, which the list does not allow, and the change proposed would not help while the tag list is closed
+
+### CMS-283
+
+**Notes**
+- 1 Jan: Not a fault customers can meet: it needs two paths drawn over the same stretch, and the map checker refuses every such map. The random test draws such maps, so it can still fail, seen once in 386,439 cases
