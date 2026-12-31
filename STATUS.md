@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 277
+next_id: 278
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -67,6 +67,7 @@ None.
 | CMS-274 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | proposed | - | 31 Dec |
 | CMS-275 | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | proposed | - | 31 Dec |
 | CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | proposed | - | 31 Dec |
+| CMS-277 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | proposed | - | 31 Dec |
 
 ## To do
 
