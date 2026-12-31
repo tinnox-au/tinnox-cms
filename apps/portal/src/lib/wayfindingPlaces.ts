@@ -531,16 +531,24 @@ export function roomWaits(checked: CheckedWayfindingMap, edits: Edits, ref: stri
 }
 
 /**
- * `edits` on a version that a save whose answer was lost may have made. A change of a room that it
- * holds is no change of that room any more. A hide stays, as one of the room as it is there: the
- * version may be another member's, and the hide must not go unsaid when an older one is opened.
+ * `edits` on a version that a save whose answer was lost may have made. A room that is there all
+ * that they say of it is not changed any more. Of one that is not, every change stays as it was
+ * made: they are put on, or wait, together. A hide and a name taken away stay in any case, as
+ * changes of the room as it is there: the version may be another member's, and what they take from
+ * visitors must not come back unsaid when an older one is opened.
  */
 export function onFoundSave(checked: CheckedWayfindingMap, edits: Edits): Edits {
-  const live = new Set(pendingEdits(checked, edits));
+  const left = new Set(
+    pendingEdits(checked, edits)
+      .filter(isWayfindingAreaEdit)
+      .map(({ ref }) => wayfindingRefKey(ref)),
+  );
   return edits.flatMap((edit) => {
-    if (!isWayfindingAreaEdit(edit) || live.has(edit)) return [edit];
+    if (!isWayfindingAreaEdit(edit) || left.has(wayfindingRefKey(edit.ref))) return [edit];
     const room = areaOf(checked.map.areas, edit.ref);
-    return room !== undefined && hidesRoom(edit) ? [{ ...edit, was: wayfindingAreaKey(room) }] : [];
+    return room !== undefined && (hidesRoom(edit) || edit.to === null)
+      ? [{ ...edit, was: wayfindingAreaKey(room) }]
+      : [];
   });
 }
 
@@ -578,10 +586,10 @@ export function withRoom(
     // The name as the map would keep it. One it cannot have is refused under "Before you save".
     const one = WayfindingAreaEditSchema.safeParse(edit).data ?? (edit as WayfindingAreaEdit);
     const had = edits.filter(isWayfindingAreaEdit).find((other) => editKey(other) === editKey(one));
-    // A hide is the member's own also where the room was theirs to show just before.
-    // It is undone by itself alone, never with a place.
+    // A hide, or a name taken away, is the member's own also where they chose otherwise just before.
+    // A hide is undone by itself alone, never with a place.
     const hides = hidesRoom(one);
-    const again = had?.to === one.to || hides ? had : undefined;
+    const again = had?.to === one.to || hides || one.to === null ? had : undefined;
     if (holds(followed, one) && again === undefined) return [];
     return [{ ...one, undoneWith: hides ? null : (undoneWith ?? again?.undoneWith ?? null) }];
   });
@@ -876,7 +884,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
     const { name, audience } = now.properties;
     const old = room.properties;
     const comes = old.audience === 'hidden';
-    if (audience === 'hidden') return [];
+    if (audience === 'hidden' || hidden.has(wayfindingRefKey(old.ref))) return [];
     if (!comes && despite === null && (name === null || name === old.name)) return [];
     const level = levelOf(room);
     const word = areaWord(room);
@@ -966,7 +974,8 @@ export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): 
   );
   const rooms = new Set(returning.map(({ room }) => wayfindingRefKey(room.properties.ref)));
   const its = edits.filter(
-    (edit) => isWayfindingAreaEdit(edit) && rooms.has(wayfindingRefKey(edit.ref)),
+    (edit) =>
+      isWayfindingAreaEdit(edit) && !hidesRoom(edit) && rooms.has(wayfindingRefKey(edit.ref)),
   );
   const shows = [
     ...its.filter(({ edit }) => edit === 'area_audience'),

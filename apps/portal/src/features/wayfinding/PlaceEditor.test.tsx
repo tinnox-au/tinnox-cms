@@ -860,6 +860,7 @@ describe('what a change does to others', () => {
 
 /** The version another member saves meanwhile. */
 const THEIRS = wayfindingVersion(4, { importedAt: '2026-12-20T03:00:00.000Z' });
+const NEXT = wayfindingVersion(5, { importedAt: '2026-12-21T03:00:00.000Z' });
 
 describe('a check that takes its time', () => {
   usePortalDocument();
@@ -3566,6 +3567,203 @@ describe('changing a room', () => {
     },
   );
 
+  /**
+   * Saves, and the answer is lost; "Put my changes on the newest version" then opens `newest`, and
+   * the page can go back to the version both began on.
+   */
+  const lostThenNewest = async (
+    screen: Screen,
+    first: ReturnType<typeof yardWith>,
+    newest: ReturnType<typeof yardWith>,
+  ) => {
+    const saveButton = screen.getByTestId('places-save');
+    const from = screen.getByTestId('places-start-from');
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('network_error'));
+    await expect.element(saveButton).not.toHaveAttribute('aria-disabled');
+    await saveButton.click();
+    await expect.element(screen.getByText(/did not show that it went through/)).toBeInTheDocument();
+    serve([
+      [THEIRS, newest],
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    await saveButton.click();
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.element(from).toHaveValue(THEIRS.id);
+    await expect.element(from).toBeEnabled();
+    return from;
+  };
+
+  it('T24: loses no hide to a cancel once a lost save was looked for on another version', async () => {
+    const first = yardWith(shown);
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: 'Mine', who: 'Hidden' });
+    await choose(screen, /Collection/);
+    await screen.getByTestId('place-code').fill('K1');
+    const from = await lostThenNewest(screen, first, yardWith({ ...hidden, name: 'Store 7' }));
+    await from.selectOptions(PUBLISHED.id);
+    await expect.element(from).toHaveValue(PUBLISHED.id);
+    await expect.element(from).toBeEnabled();
+    await expect.element(question(screen)).not.toBeVisible();
+    await expect.poll(changes(screen)).toContain('Who sees this room: Visitors → Hidden');
+    await save(screen);
+    expect(saved()).toMatchObject({ name: 'Mine', audience: 'hidden' });
+  });
+
+  it('T24: brings no name back that was taken away, once a lost save was found', async () => {
+    const first = yardWith(shown);
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: '' });
+    await choose(screen, /Collection/);
+    await screen.getByTestId('place-code').fill('K1');
+    const from = await lostThenNewest(screen, first, yardWith({ ...shown, name: null }));
+    expect(changes(screen)()).not.toContain('Room name');
+    await from.selectOptions(PUBLISHED.id);
+    await expect.poll(changes(screen)).toContain('Room name: Key cupboard →');
+    await expect.element(screen.getByTestId('places-refusals')).toBeVisible();
+    await screen.getByRole('button', { name: /^Keep my change/ }).click();
+    await save(screen);
+    expect(saved()).toMatchObject({ name: null, audience: 'public' });
+  });
+
+  it.each(['was lost', 'was found again', 'was found as the newest'])(
+    'keeps a room name that another member’s version has too when no save %s',
+    async (how) => {
+      const first = yardWith(shown);
+      const twice = yardWith({ ...shown, name: 'Finch' });
+      serve([
+        [DRAFT, first],
+        [PUBLISHED, first],
+      ]);
+      const screen = await open();
+      await inspect(screen);
+      const from = screen.getByTestId('places-start-from');
+      if (how !== 'was lost') {
+        // An earlier save, of the code alone, that is found: it is lost no more.
+        const coded = yardWith(shown);
+        const { features } = coded['places'] as {
+          features: { properties: Record<string, unknown> }[];
+        };
+        features.find(({ properties }) => properties['ref'] === 'kiosk')!.properties['code'] = 'K1';
+        await choose(screen, /Collection/);
+        await screen.getByTestId('place-code').fill('K1');
+        if (how === 'was found as the newest') await lostThenNewest(screen, first, coded);
+        else {
+          api.importWayfindingVersion.mockImplementationOnce(() => {
+            serve([
+              [THEIRS, coded],
+              [DRAFT, first],
+              [PUBLISHED, first],
+            ]);
+            return Promise.reject(refused('network_error'));
+          });
+          await expect
+            .element(screen.getByTestId('places-save'))
+            .not.toHaveAttribute('aria-disabled');
+          await screen.getByTestId('places-save').click();
+        }
+        await expect.element(from).toHaveValue(THEIRS.id);
+        await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+        // Another version has no room chosen.
+        await screen
+          .getByRole('region', { name: 'Saved outlines' })
+          .getByRole('list')
+          .getByRole('button')
+          .click();
+      }
+      await change(screen, { name: 'Finch' });
+      await answer(screen, 'confirm');
+      await expect.poll(changes(screen)).toContain('→ Finch');
+      api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+      await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+      await screen.getByTestId('places-save').click();
+      serve([
+        [NEXT, twice],
+        [DRAFT, first],
+        [PUBLISHED, first],
+        ...(how === 'was lost' ? [] : [[THEIRS, first] as const]),
+      ]);
+      await screen.getByTestId('places-put-on-newest').click();
+      await expect.element(from).toHaveValue(NEXT.id);
+      await expect.element(from).toBeEnabled();
+      await from.selectOptions(PUBLISHED.id);
+      await answer(screen, 'confirm');
+      await expect.poll(changes(screen)).toContain('Room name: Key cupboard → Finch');
+    },
+  );
+
+  it('T24: a yes on a newer version is to the draft without what a lost save made', async () => {
+    const first = yardWith(shown, 'hidden');
+    const newest = yardWith({ ...shown, name: 'Finch' }, 'hidden');
+    const { features } = newest['areas'] as { features: { properties: object }[] };
+    const safe = structuredClone(features[0]!);
+    Object.assign(safe.properties, { ref: 'safe', name: 'Safe', audience: 'hidden' });
+    features.push(safe);
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    const screen = await open();
+    await inspect(screen);
+    await change(screen, { name: 'Finch' });
+    await answer(screen, 'confirm');
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    const from = await lostThenNewest(screen, first, newest);
+    await expect.poll(textOf(question(screen))).toContain('the room “Safe” (Ground)');
+    await answer(screen, 'confirm');
+    await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+    await from.selectOptions(PUBLISHED.id);
+    await expect.element(from).toHaveValue(PUBLISHED.id);
+    await expect.element(from).toBeEnabled();
+    expect(changes(screen)()).toContain('Hidden → Visitors');
+    expect(changes(screen)()).not.toContain('Room name');
+  });
+
+  it('T24: asks again about a room on an older version once a lost save was found', async () => {
+    const first = yardWith(hidden, 'hidden');
+    serve([
+      [DRAFT, first],
+      [PUBLISHED, first],
+    ]);
+    api.importWayfindingVersion.mockImplementationOnce((_id: string, sure: { map: unknown }) => {
+      serve([
+        [THEIRS, sure.map],
+        [DRAFT, first],
+        [PUBLISHED, first],
+      ]);
+      return Promise.reject(refused('network_error'));
+    });
+    const screen = await open();
+    await choose(screen, /Collection/);
+    await screen
+      .getByTestId('place-fields')
+      .getByRole('radio', { name: 'Visitors' })
+      .click({ force: true });
+    await answer(screen, 'confirm');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    const from = screen.getByTestId('places-start-from');
+    await expect.element(from).toBeEnabled();
+    await from.selectOptions(PUBLISHED.id);
+    await expect.poll(textOf(question(screen))).toContain('the room “Key cupboard” (Ground)');
+  });
+
   describe('a press that was meant for the window before the question', () => {
     const { innerWidth, innerHeight } = window;
     afterEach(() => browserPage.viewport(innerWidth, innerHeight));
@@ -3582,6 +3780,8 @@ describe('changing a room', () => {
     };
     const unanswered = async (screen: Screen) => {
       await held();
+      // An Enter that comes later is a no too, wherever the press before it fell.
+      await expect.element(screen.getByTestId('places-room-returns-cancel')).toHaveFocus();
       await expect.element(question(screen)).toBeVisible();
       await expect.element(screen.getByTestId('places-no-changes')).toBeInTheDocument();
     };
@@ -3595,7 +3795,39 @@ describe('changing a room', () => {
       }
       await unanswered(screen);
       // Then each answer is taken.
+      await answer(screen, 'cancel');
+      // Nor is it one when the question comes a second time.
+      await screen.getByTestId('area-change').click();
+      await who(screen, 'Visitors').click({ force: true });
+      await screen.getByTestId('places-room-apply').dblClick();
+      await expect.element(question(screen)).toBeVisible();
+      await unanswered(screen);
       await answer(screen, 'confirm');
+      await expect.poll(changes(screen)).toContain('Hidden → Visitors');
+    });
+
+    it('T24: nor are a second and a third tap', async () => {
+      const { screen, at } = await ready();
+      await withTouch(async () => {
+        for (let n = 0; n < 3; n++) await touch(at);
+      });
+      await unanswered(screen);
+    });
+
+    it('T24: nor is a press that begins in that time and ends after it', async () => {
+      const { screen } = await ready();
+      const yes = screen.getByTestId('places-room-returns-confirm');
+      (screen.getByTestId('places-room-apply').element() as HTMLElement).click();
+      await expect.element(question(screen)).toBeVisible();
+      const press = (event: Event) => yes.element().dispatchEvent(event);
+      press(new PointerEvent('pointerdown', { bubbles: true }));
+      await held();
+      expect(press(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
+      (yes.element() as HTMLElement).click();
+      await unanswered(screen);
+      // The next press is one of its own.
+      (yes.element() as HTMLElement).focus();
+      await userEvent.type(yes, '{Enter}', { skipClick: true });
       await expect.poll(changes(screen)).toContain('Hidden → Visitors');
     });
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type SyntheticEvent } from 'react';
 import type { RoomShown } from '../../lib/wayfindingPlaces.ts';
 import { ConfirmDialog, type ReturnFocus } from '../../ui/index.ts';
 
@@ -39,6 +39,12 @@ export function RoomReturnsDialog({
   useEffect(() => {
     if (open) openedAt.current = performance.now();
   }, [open]);
+  // By the event's own time, as a page that was busy hears of it late. Chromium says when it was
+  // made. Firefox, and Safari's engine for a finger, say when the page heard of it, so a tap made
+  // while the page was busy can count there as an answer.
+  const held = (event: SyntheticEvent) => event.timeStamp < openedAt.current + HOLD_MS;
+  /** Whether the press under way began while the question took none. */
+  const early = useRef(false);
   // For a room the member changed by itself, the name is a field in the window before this one.
   const clears = onClearNames !== null && rooms.some(({ place, name }) => place && name !== null);
   const renames = rooms.every((room) => room.renames);
@@ -50,9 +56,16 @@ export function RoomReturnsDialog({
   return (
     <div
       className="tx-places__question"
+      onPointerDownCapture={(event) => {
+        early.current = held(event);
+      }}
+      onMouseDownCapture={(event) => {
+        // The focus stays on Cancel: on the yes, an Enter that comes later would press that.
+        if (early.current) event.preventDefault();
+      }}
       onClickCapture={(event) => {
-        // The time of the press itself, also where the page was busy and hears of it late.
-        if (event.timeStamp < openedAt.current + HOLD_MS) event.stopPropagation();
+        if (early.current || held(event)) event.stopPropagation();
+        early.current = false;
       }}
       onKeyDownCapture={(event) => {
         if (event.key === 'Enter' && event.repeat) event.preventDefault();

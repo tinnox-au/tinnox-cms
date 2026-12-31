@@ -2654,34 +2654,94 @@ describe('a room that the draft changes itself', () => {
       fc.oneof(
         fc.record({ act: fc.constant('place' as const), to: fc.constantFrom('public', 'hidden') }),
         fc.record({ act: fc.constant('call' as const), to: fc.constantFrom('Collection', 'Kite') }),
-        fc.record({
-          act: fc.constant('room' as const),
-          to: fc.record(
-            {
-              name: fc.constantFrom(null, 'Collection', 'Finch'),
-              audience: fc.constantFrom('public', 'hidden'),
-            },
-            { requiredKeys: [] },
-          ),
-        }),
+        {
+          weight: 4,
+          arbitrary: fc.record({
+            act: fc.constant('room' as const),
+            to: fc.record(
+              {
+                name: fc.constantFrom(null, 'Collection', 'Finch'),
+                audience: fc.constantFrom('public', 'hidden'),
+              },
+              { requiredKeys: [] },
+            ),
+          }),
+        },
         fc.record({ act: fc.constant('undo' as const), to: fc.nat(5) }),
         fc.record({ act: fc.constant('keep' as const), to: fc.constant(0) }),
         fc.record({ act: fc.constant('clear' as const), to: fc.constant(0) }),
-        fc.record({ act: fc.constant('open' as const), to: fc.nat(2) }),
+        // Another version, with a no or a yes to the question about its rooms.
+        {
+          weight: 2,
+          arbitrary: fc.record({
+            act: fc.constantFrom('open' as const, 'accept' as const),
+            to: fc.nat(6),
+          }),
+        },
+        // A save whose answer is lost. It is found at once, or comes late. Or the newest version is
+        // another member's then: made after it, or before it, so that it was refused.
+        {
+          weight: 3,
+          arbitrary: fc.record({
+            act: fc.constant('lose' as const),
+            to: fc.constantFrom('found', 'late', 'overtaken', 'refused'),
+          }),
+        },
       ),
-      { maxLength: 8 },
+      { maxLength: 10 },
     );
-    const versions = [shop, closed, yard({ name: 'Safe', audience: 'public' }, 'hidden')];
+    const store = yard({ name: 'Store 7', audience: 'hidden' }, 'public');
+    const versions = [
+      shop,
+      closed,
+      yard({ name: 'Safe', audience: 'public' }, 'hidden'),
+      yard({ name: null, audience: 'public' }, 'public'),
+      store,
+    ];
+    const isName = ({ edit }: WayfindingDrawingEdit) => edit === 'area_name';
+    const recorded = (edits: Draft, edit: 'area_name' | 'area_audience') =>
+      edits.some(
+        (one) => one.edit === edit && one.undoneWith === null && [null, 'hidden'].includes(one.to),
+      );
     fc.assert(
       fc.property(fc.constantFrom(...versions), steps, (first, acts) => {
         let opened = first;
         let edits: Draft = [];
         let hidden = false;
+        // The version it began on is the likeliest to be opened again.
+        const server = [first, ...versions];
+        let seen = server.length;
+        let late: OpenedVersion | null = null;
+        let lost = false;
         for (const { act, to } of acts) {
-          // Another version, with the question about its rooms cancelled.
-          if (act === 'open') {
-            opened = versions[to]!;
-            edits = withoutRooms({ opened, edits }, new Map());
+          const before = edits;
+          if (act === 'lose') {
+            const check = checkDraft(opened, pendingEdits(opened.check.checked, edits), NO_USES);
+            if (!check.ok || seen !== server.length) continue;
+            const version = (name?: string) => {
+              const map = structuredClone(check.checked.map) as unknown as Loose;
+              if (name !== undefined) map.areas.features[0]!.properties['name'] = name;
+              return openVersion(wayfindingVersion(1), 1, map);
+            };
+            if (to === 'late') late = version();
+            if (to === 'found') {
+              opened = version();
+              seen = server.push(opened);
+              edits = onFoundSave(opened.check.checked, edits);
+            }
+            if (to === 'overtaken') server.push(version(), version('Store 7'));
+            if (to === 'refused') server.push(store);
+            lost = to !== 'found';
+          }
+          if (act === 'open' || act === 'accept' || seen !== server.length) {
+            if (late !== null && seen === server.length) server.push(late);
+            late = null;
+            const another = seen !== server.length;
+            opened = server[another ? server.length - 1 : Number(to) % server.length]!;
+            seen = server.length;
+            if (lost && another) edits = onFoundSave(opened.check.checked, edits);
+            if (another) lost = false;
+            if (act !== 'accept') edits = withoutRooms({ opened, edits }, new Map());
           }
           const { checked } = opened.check;
           const rows = placeRows(checked.map);
@@ -2707,12 +2767,27 @@ describe('a room that the draft changes itself', () => {
             );
           }
           const now = changeLines(checked.map, rows, pendingEdits(checked, edits));
+          let undone = '';
           if (act === 'undo' && now.length > 0) {
             const { key } = now[to % now.length]!;
+            undone = key;
             edits = withoutEdits(edits, new Set([key]));
             if (key === 'area_audience:room') hidden = false;
           }
           edits = settledEdits(checked, edits);
+          // What takes something from visitors goes only by its own undo or by another choice.
+          if (undone !== 'area_audience:room' && !(act === 'room' && to.audience === 'public')) {
+            if (recorded(before, 'area_audience'))
+              expect(recorded(edits, 'area_audience')).toBe(true);
+          }
+          const bare = act === 'room' && to.name === null;
+          const named = act === 'room' && typeof to.name === 'string';
+          if (undone !== 'area_name:room' && !named && act !== 'clear') {
+            // Also a name typed in between is taken away with it.
+            if (recorded(before, 'area_name') || (bare && before.some(isName))) {
+              expect(edits.some((one) => isName(one) && one.to === null)).toBe(true);
+            }
+          }
           for (const { key } of changeLines(checked.map, rows, pendingEdits(checked, edits))) {
             const left = withoutEdits(edits, new Set([key]));
             expect(left.length).toBeLessThan(edits.length);
@@ -2725,7 +2800,7 @@ describe('a room that the draft changes itself', () => {
           }
         }
       }),
-      { numRuns: 300 },
+      { numRuns: 3_000 },
     );
   });
 
@@ -2818,6 +2893,55 @@ describe('a room that the draft changes itself', () => {
     // A colleague's version that hides the room too: back on the first one the hide is said.
     expect(roomWaits(shop.check.checked, kept, 'room')).toBe(true);
     expect(onFoundSave(shop.check.checked, own)).toEqual(own);
+  });
+
+  it('T24: takes a room as saved only where the version holds all that the draft says of it', () => {
+    const own = withRoomTo(shop, [], { name: 'Finch', audience: 'hidden' });
+    const theirs = yard({ name: 'Store 7', audience: 'hidden' }, 'public');
+    expect(onFoundSave(theirs.check.checked, own)).toEqual(own);
+    // Back on the version from before, nothing is asked and a cancel would take nothing.
+    expect(asked(shop, own)).toEqual([]);
+    expect(savedRoom(shop, own)).toMatchObject({ name: 'Finch', audience: 'hidden' });
+  });
+
+  it('T24: asks nothing of the name of a room whose hide waits, and a cancel leaves both', () => {
+    const elsewhere = yard({ name: 'Store 7', audience: 'public' }, 'public');
+    const split = [
+      ...withRoomTo(shop, [], { name: 'Finch' }),
+      ...withRoomTo(elsewhere, [], { audience: 'hidden' }),
+    ];
+    expect(asked(shop, split)).toEqual([]);
+    expect(withoutRooms({ opened: shop, edits: split }, new Map())).toEqual(split);
+  });
+
+  it('T24: keeps that a name was taken away, where a found save has none either', () => {
+    const seen = yard({ name: SECRET, audience: 'public' }, 'public');
+    const own = withRoomTo(seen, [], { name: null });
+    const bare = yard({ name: null, audience: 'public' }, 'public');
+    const found = bare.check.checked;
+    const kept = onFoundSave(found, own);
+    expect(kept.map(({ edit }) => edit)).toEqual(['area_name']);
+    expect(pendingEdits(found, kept)).toEqual([]);
+    // On the version from before it waits, so the old name is not saved again unsaid.
+    expect(roomWaits(seen.check.checked, kept, 'room')).toBe(true);
+    const again = withRoomAgain(seen.check.checked, kept, 'room');
+    expect(savedRoom(seen, again).name).toBeNull();
+    // Another name typed there and taken away once more is taken away all the same.
+    const twice = withRoomTo(bare, withRoomTo(bare, kept, { name: 'Finch' }), { name: null });
+    expect(pendingEdits(found, twice)).toEqual([]);
+    expect(roomWaits(seen.check.checked, twice, 'room')).toBe(true);
+  });
+
+  it('says of the room asked about alone whether its change waits', () => {
+    const two = (name: string) =>
+      yard({ name, audience: 'public' }, 'public', ({ areas }) => {
+        const other = structuredClone(areas.features[0]!);
+        Object.assign(other.properties, { ref: 'other', name: 'Other' });
+        areas.features.push(other);
+      });
+    const mine = withRoomTo(two('Finch'), [], { audience: 'hidden' });
+    const { checked } = two('Store 7').check;
+    expect(['room', 'other'].map((ref) => roomWaits(checked, mine, ref))).toEqual([true, false]);
   });
 
   it('T24: a yes to no name is none to the name of the place', () => {

@@ -255,6 +255,7 @@ export function PlaceEditor({
       if (answer === null || changesMap(form.draft, answer.fresh)) return;
       form.edit(onFoundSave(answer.fresh.check.checked, form.draft));
       accepted.current = new Map();
+      setLost(null);
       // What had the focus may be drawn again or go. With nothing in focus the page stays put.
       if (window.document.activeElement !== window.document.body) {
         focusAfter.current = draftRef.current;
@@ -552,6 +553,8 @@ export function PlaceEditor({
       // Also after another version was opened: a lost save can arrive late.
       const left = lost !== null && another ? onFoundSave(fresh.check.checked, edits) : edits;
       if (left !== edits) form.edit(left);
+      // It is settled now: the server refuses a save that has not seen every version.
+      if (another) setLost(null);
       // The rooms of this version may be others than those the member said yes to.
       const shown = roomsShown({ opened: fresh, edits: left }, accepted.current);
       const returning = roomsReturning(shown, accepted.current);
