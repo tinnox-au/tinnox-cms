@@ -1506,6 +1506,7 @@ from: CMS-6
 **Notes**
 - 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and 37 smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
 - 28 Dec: From CMS-6: small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice.
+- 31 Dec: PR 472 is open: five of the small faults that PR 425 listed (Details, Canvas, Create app, Playback report, the playlist search of Add screen). The Pairing tab is left out on purpose. The card stays open for a person's listening pass.
 
 ### CMS-252
 from: CMS-102
