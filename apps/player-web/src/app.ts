@@ -790,6 +790,7 @@ export class PlayerApp {
       clock: kioskClock,
       sleep,
       random: Math.random,
+      memory: storage.closuresFor(registration.registrationId),
       signal,
       onRevoked,
     });

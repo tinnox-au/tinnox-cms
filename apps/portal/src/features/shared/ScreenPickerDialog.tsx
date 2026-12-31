@@ -373,6 +373,9 @@ export function ScreenPickerDialog({
             testId={`${testId}-tags`}
           />
         )}
+        <span className="tx-visually-hidden" aria-live="polite" data-testid={`${testId}-found`}>
+          {state.status === 'ready' && searching ? `${countOf(shown.length, 'screen')} found` : ''}
+        </span>
         {state.status === 'loading' && (
           <SkeletonGroup label="Loading screens" className="tx-shared-picklist">
             <PickRowSkeletons />

@@ -1,5 +1,5 @@
 import { ROUTES, type MediaDto } from '@tinnox/contracts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { presentMediaStatus } from '../../../lib/mediaName.ts';
 import { ImageOff, RefreshCw } from '../../../ui/icons.ts';
 import { Button, cssVars, Icon, StatusPill } from '../../../ui/index.ts';
@@ -22,9 +22,12 @@ interface ReadyPreviewProps {
 }
 
 function ReadyPreview({ media, name, page }: ReadyPreviewProps) {
+  const preview = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<PreviewState>('loading');
   const [attempt, setAttempt] = useState(0);
+  const retryTarget = state === 'failed' || attempt > 0;
   const document = media.kind === 'document';
+  const label = document ? `Page ${String(page)} of ${name}` : `Preview of ${name}`;
   // A document's preview is the image of a page, never the PDF itself.
   const src = document ? ROUTES.mediaPage(media.id, page) : ROUTES.mediaPreview(media.id);
   const loaded = () => {
@@ -35,6 +38,10 @@ function ReadyPreview({ media, name, page }: ReadyPreviewProps) {
   };
   return (
     <div
+      ref={preview}
+      tabIndex={-1}
+      role={retryTarget ? 'group' : undefined}
+      aria-label={retryTarget ? label : undefined}
       className="tx-media-detail-preview"
       data-state={state}
       data-kind={media.kind}
@@ -51,6 +58,7 @@ function ReadyPreview({ media, name, page }: ReadyPreviewProps) {
             icon={RefreshCw}
             data-testid="media-detail-preview-retry"
             onClick={() => {
+              preview.current?.focus();
               setState('loading');
               setAttempt((value) => value + 1);
             }}
@@ -68,7 +76,7 @@ function ReadyPreview({ media, name, page }: ReadyPreviewProps) {
           muted
           playsInline
           preload="metadata"
-          aria-label={`Preview of ${name}`}
+          aria-label={label}
           // Some browsers stop at the metadata until playback starts; either event will do.
           onLoadedMetadata={loaded}
           onLoadedData={loaded}
@@ -79,7 +87,7 @@ function ReadyPreview({ media, name, page }: ReadyPreviewProps) {
           key={`${String(attempt)}:${src}`}
           className="tx-media-detail-preview__media"
           src={src}
-          alt={document ? `Page ${String(page)} of ${name}` : `Preview of ${name}`}
+          alt={label}
           decoding="async"
           draggable={false}
           onLoad={loaded}

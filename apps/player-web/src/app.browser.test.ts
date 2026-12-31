@@ -126,6 +126,7 @@ function fakePlatform(options: {
       if (options.assets === undefined) throw new Error('not used in this test');
       return options.assets;
     },
+    closuresFor: () => null,
     purgeMedia: (keep) => {
       purges.push(keep);
       return Promise.resolve();

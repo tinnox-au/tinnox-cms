@@ -48,11 +48,58 @@ async function openPicker(disabledReason?: (display: DisplayDto) => string | nul
 }
 
 describe('ScreenPickerDialog: ticks and the search', () => {
+  it.each([false, true])(
+    'announces matches without moving focus or changing the choice (multiple: %s)',
+    async (multiple) => {
+      const picker = (ready: boolean) => (
+        <Host>
+          <ScreenPickerDialog
+            open
+            ready={ready}
+            multiple={multiple}
+            initialSelectedIds={[ID(3)]}
+            onClose={() => undefined}
+            onConfirm={() => undefined}
+          />
+        </Host>
+      );
+      const screen = await render(picker(false));
+      const search = screen.getByTestId('shared-screen-picker-search');
+      const found = screen.getByTestId('shared-screen-picker-found').element();
+      expect(found.getAttribute('aria-live')).toBe('polite');
+      expect(found.textContent).toBe('');
+      await search.fill('Gym');
+      expect(found.textContent).toBe('');
+      await screen.rerender(picker(true));
+
+      const check = async (words: string, chosen = '1 of 3 screens chosen') => {
+        await expect.poll(() => found.textContent).toBe(words);
+        await expect.element(search).toHaveFocus();
+        await expect
+          .element(screen.getByRole(multiple ? 'checkbox' : 'radio', { name: /Gym entrance/ }))
+          .toBeChecked();
+        if (multiple) {
+          await expect
+            .element(screen.getByTestId('shared-screen-picker-count'))
+            .toHaveTextContent(chosen);
+        }
+      };
+      await check('1 screen found');
+      await search.fill('Gymzzz');
+      await check('0 screens found', '1 of 3 screens chosen, 1 outside this search');
+      await search.fill('');
+      await check('');
+    },
+  );
+
   it('ticks every screen of a tag at once, and lists the ticked screen the tag hides', async () => {
     const { screen, confirmed } = await openPicker();
     await screen.getByRole('checkbox', { name: /Gym entrance/ }).click();
     expect(screen.getByRole('group', { name: 'Outside this search' }).query()).toBeNull();
     await screen.getByTestId('shared-screen-picker-tags').getByText('Cafes').click();
+    await expect
+      .element(screen.getByTestId('shared-screen-picker-found'))
+      .toHaveTextContent('2 screens found');
     await screen.getByRole('checkbox', { name: 'All 2 screens found' }).click();
     const also = screen.getByRole('group', { name: 'Outside this search' });
     await expect.element(also.getByRole('checkbox', { name: /Gym entrance/ })).toBeChecked();
@@ -112,6 +159,9 @@ describe('ScreenPickerDialog: ticks and the search', () => {
   it('says that its number leaves out the found screens that cannot be ticked', async () => {
     const { screen } = await openPicker((one) => (one.id === ID(3) ? 'Already here' : null));
     await screen.getByTestId('shared-screen-picker-search').fill('n');
+    await expect
+      .element(screen.getByTestId('shared-screen-picker-found'))
+      .toHaveTextContent('3 screens found');
     await expect
       .element(screen.getByRole('checkbox', { name: 'All 2 screens found that can be ticked' }))
       .toBeVisible();

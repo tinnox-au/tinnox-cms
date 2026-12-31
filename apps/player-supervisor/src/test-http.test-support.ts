@@ -9,8 +9,11 @@ export interface RawResponse {
   readonly body: string;
 }
 
-/** Sends `text` as written and reads the answer until the server closes the connection. */
-export function sendRaw(port: number, text: string): Promise<RawResponse> {
+/**
+ * Sends `text` as written, and `rest` once it is there, and reads the answer until the server
+ * closes the connection.
+ */
+export function sendRaw(port: number, text: string, rest?: Promise<string>): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
     const socket = connect({ host: '127.0.0.1', port });
     const chunks: Buffer[] = [];
@@ -24,6 +27,7 @@ export function sendRaw(port: number, text: string): Promise<RawResponse> {
       }
     });
     socket.write(text, 'latin1');
+    void rest?.then((more) => socket.write(more, 'latin1'));
   });
 }
 

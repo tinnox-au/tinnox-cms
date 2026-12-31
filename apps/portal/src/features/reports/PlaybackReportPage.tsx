@@ -6,7 +6,16 @@ import {
   type PlaybackScreenRef,
   type PlaybackSummaryRow,
 } from '@tinnox/contracts';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ApiRequestError, isAbort, isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
@@ -20,6 +29,7 @@ import {
   PLAYBACK_GAPS_TEXT,
   PLAYBACK_MORE_TEXT,
   PLAYBACK_NAMES_NOTE,
+  PLAYBACK_NOTHING_KEPT,
   PLAYBACK_NOTHING_REPORTED,
   PLAYBACK_OBSCURED_TEXT,
   PLAYBACK_PERIODS,
@@ -45,6 +55,7 @@ import {
   playbackFilterParams,
   playbackRequestKey,
   playbackRequestOf,
+  playbackRetentionNotice,
   playbackRowKey,
   playbackSearchEmptyText,
   presetRange,
@@ -57,6 +68,7 @@ import {
   type PlaybackPeriod,
   type PlaybackRequest,
 } from '../../lib/playbackReport.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import {
   Blocks,
@@ -366,6 +378,7 @@ function ScreenSection({
  * as `report_too_large` is shown on the page and not as a broken download.
  */
 export function PlaybackReportPage() {
+  const { limits } = useSession();
   const [params, setParams] = useSearchParams();
   // The day the presets count from: fixed while the page is open, so a report left open past
   // midnight keeps the period it showed.
@@ -384,6 +397,10 @@ export function PlaybackReportPage() {
   const screensIssue = screensProblem(filter.screenIds.length, screenCount);
   const blocked = problem?.message ?? screensIssue;
   const request = useMemo(() => playbackRequestOf(filter, screenCount), [filter, screenCount]);
+  const retentionNotice =
+    request === null
+      ? null
+      : playbackRetentionNotice(request.from, today, limits.playRecordRetentionDays);
   const key = playbackRequestKey(request);
   const keyNow = useRef(key);
   useEffect(() => {
@@ -510,6 +527,30 @@ export function PlaybackReportPage() {
     report !== null &&
     report.screens.length > 0 &&
     report.screens.every((screen) => !screen.everReported);
+  const empty = report !== null && report.rows.length === 0 && !loading;
+  const emptyTitle =
+    retentionNotice !== null
+      ? PLAYBACK_NOTHING_KEPT
+      : onlyNeverReported
+        ? null
+        : PLAYBACK_NOTHING_REPORTED;
+
+  // A new filter has its own settled request, even on returning to the same dates.
+  const [refreshed, setRefreshed] = useState<Settled | null>(null);
+  const refreshedEmpty = empty && refreshed !== null && refreshed === settled;
+  const refreshHadFocus = useRef(false);
+  // React detaches the ref before the button leaves the document.
+  const trackRefresh = useCallback(
+    (button: HTMLButtonElement | null) => () => {
+      refreshHadFocus.current = document.activeElement === button;
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    if (refreshedEmpty && refreshHadFocus.current && document.activeElement === document.body) {
+      elementByTestId('playback-screens-filter')()?.focus();
+    }
+  }, [refreshedEmpty]);
 
   /** Stops a download under way: its answer belongs to the filter it was asked for. */
   const dropDownload = () => {
@@ -794,10 +835,10 @@ export function PlaybackReportPage() {
             </ul>
           </Banner>
         )}
-        {report !== null && report.rows.length === 0 && !loading ? (
-          onlyNeverReported ? null : (
+        {empty ? (
+          emptyTitle === null ? null : (
             <Card flush>
-              <EmptyState icon={ChartColumn} title={PLAYBACK_NOTHING_REPORTED} level={2}>
+              <EmptyState icon={ChartColumn} title={emptyTitle} level={2}>
                 {PLAYBACK_GAPS_TEXT}
               </EmptyState>
             </Card>
@@ -828,9 +869,13 @@ export function PlaybackReportPage() {
                     : playbackCountLabel(shown.length, rows.length, searching)}
                 </p>
                 <IconButton
+                  ref={trackRefresh}
                   icon={RefreshCw}
                   label="Refresh"
-                  onClick={reload}
+                  onClick={() => {
+                    setRefreshed(settled);
+                    reload();
+                  }}
                   data-testid="playback-refresh"
                 />
               </div>
@@ -859,9 +904,14 @@ export function PlaybackReportPage() {
           {filters}
           {downloads}
         </div>
-        {/* Says, as it happens, that a change of filter took the report away and why. */}
+        {retentionNotice !== null && (
+          <Banner tone="warn" live="polite">
+            {retentionNotice}
+          </Banner>
+        )}
+        {/* A refused filter or a refresh that took the toolbar away. */}
         <p className="tx-visually-hidden" role="status" data-testid="playback-announce">
-          {blocked === null ? '' : `No report is shown. ${blocked}`}
+          {blocked !== null ? `No report is shown. ${blocked}` : refreshedEmpty ? emptyTitle : ''}
         </p>
         {refreshFailure !== null && (
           <FailureNotice

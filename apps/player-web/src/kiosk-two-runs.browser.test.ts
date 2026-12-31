@@ -236,6 +236,11 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
         return new Response(map.data, { headers: { 'content-length': String(map.map.bytes) } });
       return Response.json({ hashes: [map.map.sha256] });
     }
+    if (path.startsWith('/local/closures/')) {
+      if (method === 'PUT') return Response.json({ version: 1 });
+      const none = JSON.stringify({ version: 0, closures: null });
+      return new Response(none, { headers: { 'content-length': String(none.length) } });
+    }
     // The updater's status and anything else: this supervisor has none.
     return Response.json({ error: 'not_found' }, { status: 404 });
   };
@@ -305,6 +310,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
               state: recorded(state, 'state'),
               persisted: true,
               assetsFor: () => recorded(assets, 'assets'),
+              closuresFor: () => null,
               purgeMedia: () => Promise.resolve(),
               estimate: () => Promise.resolve(null),
               wipe: () => Promise.resolve(),
@@ -551,6 +557,10 @@ describe.each(['browser', 'device'] as const)(
         expect(alone.said.some(({ what }) => what.endsWith('/player/plays'))).toBe(true);
 
         if (kind === 'device') {
+          // What it leaves with its supervisor of what is closed is among what is compared too.
+          expect(alone.said.map(({ what }) => what)).toContainEqual(
+            expect.stringMatching(/^PUT .*\/local\/closures\//),
+          );
           // What the page says of itself is among what is compared (alive-route.ts). A press here is
           // a made event, which moves no focus: whether a finger on a device does is not seen here.
           const reports = visited.said.filter(({ what }) => what.endsWith(ALIVE_PATH));

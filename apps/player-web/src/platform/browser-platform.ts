@@ -32,6 +32,10 @@ class BrowserStorage implements PlayerStorage {
     );
   }
 
+  closuresFor(): null {
+    return null;
+  }
+
   async purgeMedia(keep: MediaOwner | null): Promise<void> {
     if (keep === null) {
       await deleteAllMediaCaches(caches);

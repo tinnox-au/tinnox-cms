@@ -38,8 +38,10 @@ import {
 } from '@tinnox/player-state/update-route';
 import { PLAYER_RELEASE } from '../release.ts';
 import { describeError, sanitiseMessage } from '../core/errors.ts';
+import type { ClosuresMemory } from '../core/closures.ts';
 import type { PlayerPhase } from '../core/machine.ts';
 import { DeviceMediaStores, type DeviceAssetStore } from './device-asset-store.ts';
+import { deviceClosures } from './device-closures.ts';
 import { DeviceStateStore } from './device-state-store.ts';
 import { createDeviceWeb } from './device-web.ts';
 import { LocalFault, type LocalTransport } from './local-transport.ts';
@@ -189,14 +191,20 @@ class DeviceStorage implements PlayerStorage {
   // The supervisor's files on the data partition: no browser can evict them.
   readonly persisted = true;
   readonly #media: DeviceMediaStores;
+  readonly #transport: LocalTransport;
 
   constructor(transport: LocalTransport) {
+    this.#transport = transport;
     this.state = new DeviceStateStore(transport);
     this.#media = new DeviceMediaStores(transport);
   }
 
   assetsFor(owner: MediaOwner): DeviceAssetStore {
     return this.#media.storeFor(owner.orgId, owner.registrationId);
+  }
+
+  closuresFor(registrationId: string): ClosuresMemory {
+    return deviceClosures(this.#transport, registrationId);
   }
 
   async purgeMedia(keep: MediaOwner | null): Promise<void> {

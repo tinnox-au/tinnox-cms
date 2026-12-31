@@ -103,6 +103,216 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
     await writeFile(path, bytes);
   }
 
+  describe('what was closed at the last answer', () => {
+    const LIFT = 'lift-that-is-closed';
+    const MAPS = [
+      {
+        assetId: '6f1d0c52-6a57-4f0e-9d3b-2f0a6c1b7e11',
+        kept: true,
+        paths: [] as string[],
+        connectors: [LIFT],
+      },
+    ];
+    const OTHER = contractRegistration({ registrationId: 'c1d2e3f4-0a1b-4c2d-8e3f-405162738495' });
+    let nowMs = 0;
+
+    beforeEach(async () => {
+      nowMs = 5_000;
+      await reopen({ elapsed: () => nowMs });
+      await store.replaceRegistration(REGISTRATION);
+    });
+
+    /** Leaves the answer as a page does that has just seen what is there. */
+    const keep = async (registrationId = REGISTRATION_ID, ageMs = 0, maps = MAPS) => {
+      const { version } = await store.keptClosures(registrationId);
+      return store.keepClosures(registrationId, { version, ageMs, maps });
+    };
+    const kept = async (registrationId = REGISTRATION_ID) =>
+      (await store.keptClosures(registrationId)).closures;
+
+    it('[B28.8] comes back with its true age, however often it is read', async () => {
+      expect(await kept()).toBeNull();
+      expect(await keep(REGISTRATION_ID, 700)).not.toBeNull();
+      nowMs += 60_000;
+      expect(await kept()).toEqual({ ageMs: 60_700, maps: MAPS });
+      nowMs += 9 * 86_400_000;
+      expect(await kept()).toEqual({ ageMs: 777_660_700, maps: MAPS });
+    });
+
+    it.each([-3_600_000, 3_600_000])(
+      '[B28.8] is no older and no younger when the clock of the device is moved by %i ms',
+      async (by) => {
+        await reopen();
+        await keep();
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + by });
+        try {
+          const { ageMs } = (await kept())!;
+          expect(ageMs).toBeGreaterThanOrEqual(0);
+          expect(ageMs).toBeLessThan(60_000);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('is the last answer whole, also when that names fewer maps', async () => {
+      await keep();
+      await keep(REGISTRATION_ID, 0, []);
+      expect(await kept()).toEqual({ ageMs: 0, maps: [] });
+    });
+
+    it('[B28.8] is never an older answer that was held up, however young it looks', async () => {
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      // Both were written by who saw the same; the older one arrives last.
+      const newer = await store.keepClosures(REGISTRATION_ID, { version, ageMs: 900, maps: [] });
+      expect(newer).not.toBeNull();
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version, ageMs: 0, maps: MAPS }),
+      ).toBeNull();
+      expect(await kept()).toEqual({ ageMs: 900, maps: [] });
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version: newer!, ageMs: 0, maps: MAPS }),
+      ).not.toBeNull();
+    });
+
+    it('[B28.8] is never an answer that was held up over a restart of the supervisor', async () => {
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      await reopen({ elapsed: () => nowMs });
+      await keep(REGISTRATION_ID, 900, []);
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version, ageMs: 0, maps: MAPS }),
+      ).toBeNull();
+      expect(await kept()).toEqual({ ageMs: 900, maps: [] });
+    });
+
+    it('[B28.8] belongs to the pairing the device has now', async () => {
+      expect(await keep(OTHER.registrationId)).toBeNull();
+      expect(await kept()).toBeNull();
+      await keep();
+      expect(await kept(OTHER.registrationId)).toBeNull();
+      expect(await keep(OTHER.registrationId)).toBeNull();
+      expect((await kept())?.maps).toEqual(MAPS);
+    });
+
+    it.each([
+      ['a revocation', () => store.markRevoked(AT)],
+      ['a reset', () => store.reset()],
+      ['another pairing', () => store.replaceRegistration(OTHER)],
+      ['the same pairing made again', () => store.replaceRegistration(REGISTRATION)],
+      [
+        'an update that puts a registration back',
+        () =>
+          store.restoreRegistration({
+            registration: REGISTRATION,
+            seqReserved: 0,
+            active: false,
+            unreadable: [],
+          }),
+      ],
+    ])('[B28.8] is gone after %s, also when the answer is on its way', async (_name, change) => {
+      await keep();
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      const write = (of: number) =>
+        store.keepClosures(REGISTRATION_ID, { version: of, ageMs: 0, maps: MAPS });
+      const before = write(version);
+      const changed = change();
+      // Sent before the change, and there after it.
+      const onItsWay = write(version + 1);
+      const read = kept();
+      expect(await before).toBe(version + 1);
+      await changed;
+      expect(await onItsWay).toBeNull();
+      expect(await read).toBeNull();
+      const now = await store.getRegistration();
+      const stillPaired = now?.registrationId === REGISTRATION_ID && now.revokedAt === null;
+      expect((await keep()) !== null).toBe(stillPaired);
+      await change();
+      await store.replaceRegistration(REGISTRATION);
+      expect(await kept()).toBeNull();
+    });
+
+    it('[B28.8] is not taken from before a change of the pairing, also when nothing was kept then', async () => {
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      await store.replaceRegistration(REGISTRATION);
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version, ageMs: 0, maps: MAPS }),
+      ).toBeNull();
+      expect(await kept()).toBeNull();
+    });
+
+    it('[B28.8] is gone after a revocation the file could not take', async () => {
+      let full = false;
+      await reopen({
+        onWriteStep: () => {
+          if (full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+        },
+      });
+      await keep();
+      full = true;
+      await expect(store.markRevoked(AT)).rejects.toThrow('full');
+      full = false;
+      expect(await store.getRegistration()).toEqual(REGISTRATION);
+      expect(await kept()).toBeNull();
+    });
+
+    it('is gone with a registration the store has lost, and stays after a write that only failed', async () => {
+      let full = false;
+      await reopen({
+        onWriteStep: () => {
+          if (full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+        },
+      });
+      const failedWrite = async () => {
+        full = true;
+        await expect(store.putErrors([contractError(1)])).rejects.toThrow('full');
+        full = false;
+      };
+      await keep();
+      await failedWrite();
+      expect((await kept())?.maps).toEqual(MAPS);
+      await failedWrite();
+      for (const name of await directory.names()) await rm(join(directory.dir, name));
+      expect(await store.getRegistration()).toBeNull();
+      expect(await kept()).toBeNull();
+    });
+
+    it('is as old as it is when it waited for a slow write', async () => {
+      let goOn = (): void => undefined;
+      const slow = new Promise<void>((resolve) => (goOn = resolve));
+      await reopen({ elapsed: () => nowMs, onWriteStep: () => slow });
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      const write = store.putErrors([contractError(1)]);
+      const waiting = store.keepClosures(REGISTRATION_ID, { version, ageMs: 500, maps: MAPS });
+      nowMs += 3_000;
+      goOn();
+      await write;
+      await waiting;
+      expect((await kept())?.ageMs).toBe(3_500);
+    });
+
+    it('stays while anything else is written', async () => {
+      await keep();
+      await store.putStaging(contractStaging(contractManifest(2)));
+      await store.activate(REGISTRATION_ID, contractManifest(2), AT);
+      await store.putErrors([contractError(1)]);
+      await store.putClock(contractClock());
+      await store.nextHeartbeatSeq(T0);
+      expect((await kept())?.maps).toEqual(MAPS);
+    });
+
+    it('[B28.8] is in no file and no log line, and a restart forgets it', async () => {
+      await keep();
+      await store.putErrors([contractError(1)]);
+      await store.putClock(contractClock());
+      for (const name of await directory.names()) {
+        expect(await readFile(join(directory.dir, name), 'utf8')).not.toContain(LIFT);
+      }
+      expect(captured.lines.join('')).not.toContain(LIFT);
+      await reopen();
+      expect(await kept()).toBeNull();
+    });
+  });
+
   describe('the files', () => {
     it('keeps one file, readable by its user only, in a directory only its user can open', async () => {
       // Nothing is written until there is something to keep.

@@ -14,6 +14,7 @@ import {
   CONTRACT_REGISTRATION_A,
   CONTRACT_REGISTRATION_B,
   contractAsset,
+  contractRegistration,
   describeAssetStoreContract,
   describeStateStoreContract,
 } from '@tinnox/player-state/testing';
@@ -21,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AbortedError, PlayerFault } from '../core/errors.ts';
 import type { FetchLike } from './api.ts';
 import { DeviceAssetStore } from './device-asset-store.ts';
+import { deviceClosures } from './device-closures.ts';
 import { DeviceStateStore } from './device-state-store.ts';
 import { LocalFault, LocalTransport } from './local-transport.ts';
 import {
@@ -70,6 +72,59 @@ describeAssetStoreContract('DeviceAssetStore (a real supervisor process)', async
       await home.remove();
     },
   };
+});
+
+// The page's half and the supervisor's half of one address, against each other.
+describe('deviceClosures against a real supervisor process', () => {
+  it('gives the last answer to the next page of the same pairing, up to the largest', async () => {
+    const home = await makeSupervisorHome();
+    const running = await home.start();
+    try {
+      const transport = new LocalTransport(running.origin);
+      const state = new DeviceStateStore(transport);
+      const page = () => deviceClosures(transport, CONTRACT_REGISTRATION_A);
+      const { signal } = new AbortController();
+      await state.replaceRegistration(contractRegistration());
+      expect(await page().read()).toBeNull();
+
+      const map = { assetId: CONTRACT_REGISTRATION_B, kept: true, connectors: [] };
+      const maps = Array.from({ length: 2 }, (_, m) => ({
+        ...map,
+        paths: Array.from({ length: 10_000 }, (_unused, n) => `${m}-${n}`.padEnd(64, 'x')),
+      }));
+      const age = () => 1_234.5;
+      expect(JSON.stringify(maps).length).toBeGreaterThan(1_300_000);
+      await page().keep(maps, age, signal);
+      const back = await page().read();
+      expect(back?.maps).toEqual(maps);
+      expect(back?.ageMs).toBeGreaterThan(1_234.5);
+      expect(await deviceClosures(transport, CONTRACT_REGISTRATION_B).read()).toBeNull();
+
+      // A page that is going away, and the one after it, which has read and written since.
+      const [gone, next] = [page(), page()];
+      await gone.read();
+      await next.read();
+      await next.keep([], age, signal);
+      await gone.keep(maps, () => 0, signal);
+      expect((await page().read())?.maps).toEqual([]);
+      // The other way round nothing older is there either, and the next answer is taken.
+      const last = page();
+      await last.read();
+      await next.keep(maps.slice(1), age, signal);
+      await last.keep([], age, signal);
+      expect((await page().read())?.maps).toEqual(maps.slice(1));
+      await last.keep([], age, signal);
+      expect((await page().read())?.maps).toEqual([]);
+
+      await state.reset();
+      expect(await page().read()).toBeNull();
+      await page().keep(maps, age, signal);
+      expect(await page().read()).toBeNull();
+    } finally {
+      await running.stop();
+      await home.remove();
+    }
+  });
 });
 
 // What the contract above cannot say: the address DeviceAssetStore opens for a <video> or <img>

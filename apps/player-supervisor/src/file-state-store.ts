@@ -34,6 +34,12 @@
 // while the file lives, and a new registration starts the sequence again. It would matter only if
 // the ceiling were lost and the registration kept: the numbers from the clock would then be below
 // the last one the server took for as long as the lead was.
+//
+// One thing is kept here and never written: what was closed on the screen's maps at the server's
+// last answer (docs/wayfinding-kiosk-closures-design.md 5.1). It belongs to the registration, and
+// the one queue decides between an answer and a revocation that arrive together.
+import { randomInt } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { UtcTimestampSchema, type Manifest, type PlayerError } from '@tinnox/contracts';
 import {
   ActiveVersionSchema,
@@ -49,6 +55,11 @@ import {
   type StagingRecord,
   type StateStore,
 } from '@tinnox/player-state';
+import type {
+  KeepClosuresRequest,
+  KeptClosures,
+  KeptClosuresResponse,
+} from '@tinnox/player-state/closures-route';
 import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
 import type { z } from 'zod';
 import type { Log } from './log.ts';
@@ -103,6 +114,8 @@ export interface FileStateStoreOptions {
   readonly log: Log;
   /** The clock for the name of a file kept aside. */
   readonly now?: () => Date;
+  /** A timer the device's clock cannot move, in milliseconds. */
+  readonly elapsed?: () => number;
   /** HEARTBEAT_SEQ_RESERVE unless a test names another; 0 writes the file for every number. */
   readonly heartbeatSeqReserve?: number;
   /** For the fault tests (state-file.ts). */
@@ -165,6 +178,18 @@ export class FileStateStore implements StateStore {
   readonly #file: StateFile;
   readonly #log: Log;
   readonly #reserve: number;
+  readonly #elapsed: () => number;
+  /** The server's last answer about closures. Not one of `#records`: no file ever holds it. */
+  #closures: {
+    readonly registrationId: string;
+    readonly maps: KeptClosures['maps'];
+    readonly askedAtMs: number;
+  } | null = null;
+  /**
+   * Counts the changes of `#closures`: a write names the one it saw. From a random number, so
+   * that none a page learnt from the process before this one is right here.
+   */
+  #closuresVersion = randomInt(2 ** 40);
   /** The records as the file holds them: each is checked against its schema when it is read. */
   #records: StateRecords = {};
   /** The records as text, to notice a change that changes nothing. */
@@ -192,6 +217,7 @@ export class FileStateStore implements StateStore {
     this.#log = options.log;
     this.#reserve = options.heartbeatSeqReserve ?? HEARTBEAT_SEQ_RESERVE;
     if (!isSeq(this.#reserve)) throw new Error('heartbeatSeqReserve must be a whole number');
+    this.#elapsed = options.elapsed ?? (() => performance.now());
   }
 
   /**
@@ -258,6 +284,9 @@ export class FileStateStore implements StateStore {
     }
     this.#records = loaded.records;
     this.#text = JSON.stringify(loaded.records);
+    // A file lost since then has no registration, and `#commit` sees none go.
+    const now = this.#get(RECORD.registration, RegistrationRecordSchema);
+    if (now?.registrationId !== this.#closures?.registrationId) this.#closures = null;
     // Which generations hold the ceiling is not known after a failed write: the next number
     // writes it again.
     this.#seqCovered = this.#seqLast;
@@ -290,6 +319,11 @@ export class FileStateStore implements StateStore {
     options: WriteOptions = KEEP_PREVIOUS,
     always = false,
   ): Promise<void> {
+    // Before the write: a revocation the file cannot take still ends what belonged to the pairing.
+    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {
+      this.#closures = null;
+      this.#closuresVersion += 1;
+    }
     const text = JSON.stringify(records);
     // Nothing to write, and nothing to wear the storage for.
     if (!always && !options.dropPrevious && text === this.#text) return;
@@ -517,6 +551,37 @@ export class FileStateStore implements StateStore {
     return this.#alone(async () => {
       const clock = ClockRecordSchema.parse(record);
       await this.#commit({ ...this.#records, [RECORD.clock]: clock });
+    });
+  }
+
+  /**
+   * Not a method of StateStore, and no write: keeps what was closed at the server's last answer
+   * in place of the answer of `version`, and answers the new version. Null, and nothing is
+   * changed, when another took that place, or the registration is not the device's now.
+   */
+  keepClosures(
+    registrationId: string,
+    { version, ageMs, maps }: KeepClosuresRequest,
+  ): Promise<number | null> {
+    // Before the queue: the time the answer waits there is part of its age.
+    const askedAtMs = this.#elapsed() - ageMs;
+    return this.#alone(async () => {
+      const now = this.#get(RECORD.registration, RegistrationRecordSchema);
+      if (now?.registrationId !== registrationId || now.revokedAt !== null) return null;
+      if (version !== this.#closuresVersion) return null;
+      this.#closures = { registrationId, maps, askedAtMs };
+      this.#closuresVersion += 1;
+      return this.#closuresVersion;
+    });
+  }
+
+  /** What `keepClosures` kept for this registration, with its age now, and the version. */
+  keptClosures(registrationId: string): Promise<KeptClosuresResponse> {
+    return this.#alone(async () => {
+      const version = this.#closuresVersion;
+      if (this.#closures?.registrationId !== registrationId) return { version, closures: null };
+      const { maps, askedAtMs } = this.#closures;
+      return { version, closures: { ageMs: this.#elapsed() - askedAtMs, maps } };
     });
   }
 
