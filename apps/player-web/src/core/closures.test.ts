@@ -444,7 +444,8 @@ describe('what the device remembers for a page that starts again', () => {
   });
 
   it('[B28.8] is all that was closed on every map, and days later as well', async () => {
-    const both = { maps: [...answer(HALL).maps, ...answer(LIFT, true, OTHER).maps] };
+    // The second is not the published version, so the server is not sure of it.
+    const both = { maps: [...answer(HALL).maps, ...answer(LIFT, false, OTHER).maps] };
     const at = rig([fault()], [MAP, OTHER], memoryOf(both, 60 * 3_600_000).memory);
     await at.pass(1);
     expect(at.draw(MAP).now).toEqual([HALL, 'may_not_know']);
@@ -523,6 +524,68 @@ describe('what the device remembers for a page that starts again', () => {
       expect(at.asked).toEqual([0, 60]);
       expect(map.now).toEqual([LIFT, 'some_closed']);
     }
+  });
+
+  describe('when the read at the start fails', () => {
+    /** A supervisor behind a slow write: the first `fails` reads are given up after 10 seconds. */
+    function stuck(fails: number) {
+      const { memory, left } = memoryOf(answer(HALL));
+      const reads: number[] = [];
+      const start = ms();
+      const read = async () => {
+        reads.push((ms() - start) / 1000);
+        if (reads.length > fails) return memory.read();
+        await sleep(10_000);
+        throw new Error('timeout');
+      };
+      return { memory: { ...memory, read }, left, reads };
+    }
+
+    it('[B28.8] is read again, and no question waits for that', async () => {
+      const { memory, reads } = stuck(2);
+      const at = rig([fault()], [MAP], memory);
+      const without = rig([fault()], [MAP]);
+      const map = at.draw();
+      await at.pass(29);
+      expect(map.now).toEqual([NOTHING, 'may_not_know']);
+      await at.pass(300);
+      expect(map.now).toEqual([HALL, 'may_not_know']);
+      expect(reads).toEqual([0, 15, 30]);
+      expect(at.asked).toEqual(without.asked);
+    });
+
+    it('is not read again once the server has answered, whose answer is left at once', async () => {
+      const { memory, left, reads } = stuck(1);
+      const at = rig([after(12, answer(LIFT))], [MAP], memory);
+      const map = at.draw();
+      await at.pass(13);
+      expect(left).toEqual([{ ...answer(LIFT), ageMs: 12_000 }]);
+      await at.pass(40);
+      expect(reads).toEqual([0]);
+      expect(map.now).toEqual([LIFT, 'some_closed']);
+    });
+
+    it('is given up after five times, and with the registration', async () => {
+      const always = stuck(Infinity);
+      const offline = rig([fault()], [MAP], always.memory);
+      await offline.pass(600);
+      offline.abort.abort();
+      expect(always.reads).toEqual([0, 15, 30, 45, 60]);
+
+      const unpaired = stuck(1);
+      const at = rig([fault()], [MAP], unpaired.memory);
+      await at.pass(12);
+      at.abort.abort();
+      expect(vi.getTimerCount()).toBe(0);
+      await at.pass(60);
+      expect(unpaired.reads).toEqual([0]);
+    });
+
+    it('is asked for once where there is nothing', async () => {
+      const read = vi.fn(() => Promise.resolve(null));
+      await rig([fault()], [MAP], { ...memoryOf(null).memory, read }).pass(600);
+      expect(read).toHaveBeenCalledOnce();
+    });
   });
 
   it('[B28.8] is not taken once the screen is unpaired', async () => {

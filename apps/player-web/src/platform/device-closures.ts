@@ -10,7 +10,7 @@ import {
   type KeptClosures,
 } from '@tinnox/player-state/closures-route';
 import type { ClosuresMemory } from '../core/closures.ts';
-import type { LocalTransport } from './local-transport.ts';
+import { LocalFault, type LocalTransport } from './local-transport.ts';
 
 /** Deadline of one call: the supervisor answers from memory. */
 const TIMEOUT_MS = 5_000;
@@ -27,7 +27,8 @@ export function deviceClosures(transport: LocalTransport, registrationId: string
     const answer = await transport.readInMemory('closures', path, KEPT_CLOSURES_MAX_BYTES);
     if (!('bytes' in answer)) {
       absent = answer.status === 404;
-      return null;
+      if (absent) return null;
+      throw new LocalFault('status', 'closures: refused', { status: answer.status });
     }
     const json: unknown = JSON.parse(new TextDecoder().decode(answer.bytes));
     const held = KeptClosuresResponseSchema.parse(json);

@@ -21,6 +21,9 @@ const MIN_GAP_MS = 5_000;
 /** An answer older than this may no longer be true. */
 const FRESH_MS = 120_000;
 const CHECK_MS = 1_000;
+/** A read of the memory that failed is made again after this time, and this often. */
+const READ_AGAIN_MS = 5_000;
+const READS_AGAIN = 4;
 
 type Closed = Pick<PlayerClosuresResponse['maps'][number], 'paths' | 'connectors'>;
 const NOTHING: Closed = { paths: [], connectors: [] };
@@ -32,7 +35,7 @@ export type HearClosures = (
 
 /** What remembers the server's last answer for this pairing while the page starts again. */
 export interface ClosuresMemory {
-  /** The answer, and how long ago it was asked for; null when there is none. */
+  /** The answer, and how long ago it was asked for; null when there is none. Rejects on a failure. */
   read(): Promise<KeptClosures | null>;
   /**
    * Puts an answer in place of the one before it, never in place of a later one. `ageMs` says how
@@ -84,9 +87,19 @@ export class MapClosures {
    * Takes what is remembered, for maps the server has not answered for since the start. Never as
    * `kept`, however young it is: only the server can say that the screen knows what is closed.
    */
-  async #recall(): Promise<void> {
-    const { memory, clock, signal } = this.#deps;
-    const remembered = await memory?.read().catch(() => null);
+  async #recall(again = READS_AGAIN): Promise<void> {
+    const { memory, clock, sleep, signal } = this.#deps;
+    let remembered: KeptClosures | null | undefined;
+    try {
+      remembered = await memory?.read();
+    } catch {
+      // The supervisor may be busy with a slow write. No other call waits for the next try.
+      const next = () => {
+        if (again > 0 && this.#answered.size === 0)
+          this.#remembering = this.#remembering.then(() => this.#recall(again - 1));
+      };
+      void sleep(READ_AGAIN_MS, signal).then(next, () => undefined);
+    }
     if (!remembered || signal.aborted) return;
     const atMs = clock.now() - remembered.ageMs;
     for (const { assetId, paths, connectors } of remembered.maps) {
