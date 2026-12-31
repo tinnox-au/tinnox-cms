@@ -29,7 +29,7 @@ Connect the player without adding the screen again.
 
 Find out whether the file reached the library and what to change.
 
-1. In **Add media**, look for **Not sent** or **Upload failed** beside the file. Check the [file limits](media.md#check-a-file-before-you-upload-it). If the size looks exactly like the limit, try a smaller file.
+1. In **Add media**, look for **Not sent** or **Upload failed** beside the file. Check the [file limits](media.md#check-a-file-before-you-upload-it).
 2. If the file reached **All media**, select **Failed** and read the reason under its name.
 
    | Message | What to try |
