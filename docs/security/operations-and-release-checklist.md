@@ -1235,7 +1235,7 @@ Three migrations that belong between sections 8.4 and 8.5. The runner applies fi
 - **Reload open portal tabs once** (residual EAX-10), for step 4, which goes out with it or before it. The answer about a map's screens has a new field, `screens`, which the portal reads strictly: a tab from before the release no longer shows which screens have an older map. The portal and the browser player are in one image, so their order needs nothing else.
 - **Push the screens that the portal lists with an older map first.** Else they say from their next reload on that they may not know which paths are closed.
 - **Browser screens change at that reload.** Every map on them can then carry the line "Some paths are closed for now. Follow the signs." or "This screen may not know which paths are closed. Follow the signs." The second shows after a publish of the map until its screens are pushed.
-- **Linux screens** take it with their device release, which waits for steps 6 and 7 of the design.
+- **Linux screens** take it with their device release, which waits for step 7 of the design. With it the supervisor keeps the last answer in its memory over a restart of the page (step 6); a restart of the device, or of the supervisor, forgets it.
 
 ### 8.17 Next release — deleting a departed customer's data
 

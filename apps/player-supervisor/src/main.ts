@@ -3,8 +3,8 @@
  *
  * A Node service on the device that listens on 127.0.0.1 only and serves, on one origin, the
  * player bundle and its own interface under /local/: the health answer, the state interface over
- * the state file (step 7), the asset interface over the media files (step 8) and the page's alive
- * report (step 9). Beside them runs the watchdog (step 12, watchdog.ts), which restarts the
+ * the state file (step 7), the asset interface over the media files (step 8), the page's alive
+ * report (step 9) and what was closed on its maps at the server's last answer (CMS-168). Beside them runs the watchdog (step 12, watchdog.ts), which restarts the
  * browser, and then the device, when the page's reports stop, and writes each event to the
  * persistent log.
  *
@@ -32,6 +32,7 @@ import { performance } from 'node:perf_hooks';
 import process from 'node:process';
 import { aliveRoute, AliveTracker, type AliveReport } from './alive.ts';
 import { assetRoutes } from './asset-routes.ts';
+import { closuresRoutes } from './closures-routes.ts';
 import { loadConfig, type SupervisorConfig } from './config.ts';
 import { MEDIA_DIR_NAME, MediaDirectory } from './file-asset-store.ts';
 import { FileStateStore, STATE_DIR_NAME } from './file-state-store.ts';
@@ -591,6 +592,7 @@ async function main(): Promise<void> {
     routes: [
       ...stateRoutes(stores.store, onRegistration),
       stateResetRoute(stores.store, onRegistration),
+      ...closuresRoutes(stores.store),
       ...webRoutes(web),
       ...assetRoutes(stores.media),
       aliveRoute(alive, log, {

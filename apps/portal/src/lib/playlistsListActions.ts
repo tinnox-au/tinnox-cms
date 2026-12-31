@@ -319,7 +319,10 @@ export function alreadyAssigned(
     : null;
 }
 
-/** The title of the result of assigning content to screens. */
+/**
+ * The title of the result of assigning content to screens: how many were assigned, and how many
+ * were not. Those that had it already are in neither.
+ */
 export function assignResultTitle(
   kind: ContentKind,
   doneCount: number,
@@ -329,6 +332,7 @@ export function assignResultTitle(
 ): string {
   const total = doneCount + failedCount;
   if (unsure) return 'Some changes could not be confirmed';
+  if (total === 0) return 'Nothing was pushed';
   if (failedCount === 0) return `${CONTENT_KIND_LABEL[kind]} assigned`;
   if (doneCount === 0) {
     return total === 1
@@ -338,10 +342,14 @@ export function assignResultTitle(
   return `Assigned to ${doneCount} of ${countOf(total, 'screen')}`;
 }
 
-/** One sentence under that title: what was done. Null when nothing was assigned. */
-export function assignResultNote(name: string, count: number): string | null {
-  if (count <= 0) return null;
-  return `“${name}” was assigned to ${countOf(count, 'screen')}. Nothing changes on a screen until you push.`;
+/**
+ * Under that title: what was done, and how many of the chosen screens had it already, for they are
+ * listed too. Null when nothing was assigned.
+ */
+export function assignResultNote(name: string, count: number, hadIt: number): string | null {
+  if (count === 0) return null;
+  const others = hadIt === 0 ? '' : ` ${countOf(hadIt, 'other screen')} had it already.`;
+  return `“${name}” was assigned to ${countOf(count, 'screen')}.${others} Nothing changes on a screen until you push.`;
 }
 
 export interface AssignPushView {

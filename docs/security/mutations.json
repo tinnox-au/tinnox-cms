@@ -8464,8 +8464,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "cfd74c666716faacaabbf0b5f8f7af8dd6168f4aa462a589ba8fc2805f8fcf03"
+      "failedOn": "2027-01-01",
+      "digest": "95ee2f7bb9fb2d8f8bedea4003b43290b67c15f964a4c2603412e54cc62b1d4d"
     },
     {
       "id": "kiosk-session-kept-in-page",
@@ -8483,8 +8483,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "d7df15528549ed10f40758f2813eb3bf888db8796e0b4cee20c657870d3fd4fc"
+      "failedOn": "2027-01-01",
+      "digest": "ed331e182f5bcbce53adc625b322608e7c001f2fbac485a03ee2ec252c85717e"
     },
     {
       "id": "kiosk-session-marked",
@@ -8502,8 +8502,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "03117f417df09efc61e54a54fd79d8bcbabf1e4fe721225c785f7e434642a00e"
+      "failedOn": "2027-01-01",
+      "digest": "0ec740c86d4aea98b43be3bcb76a5aabafae255a496365f5835d62a3676ff75c"
     },
     {
       "id": "kiosk-modules-unlinted",
@@ -9134,8 +9134,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "3bb70a8a7a836ed3174a5bcf24541f7e4a72f69ecf2a9c02ae50a1fa08e57566"
+      "failedOn": "2027-01-01",
+      "digest": "a443f1e370540aee3bab2bdf623d89ece71391f08420d46114d0dc059d498bb8"
     },
     {
       "id": "kiosk-style-carries-letters",
@@ -9153,8 +9153,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "76ee1ec472d93e9132c3322295a7c88057f36313cdbab271865571b8da2c23fa"
+      "failedOn": "2027-01-01",
+      "digest": "f3e464614acdba6c40dd9fb1aa4f743fa4bfc6dce2ebf1e46fa6e993595604a3"
     },
     {
       "id": "kiosk-driver-imports-unlinted",
@@ -9935,6 +9935,475 @@
       ],
       "failedOn": "2026-12-31",
       "digest": "9c27e4a0a82f0cc2d4cf03351f9389358ecfd4599c813d0340cce1607b21ec1d"
+    },
+    {
+      "id": "kept-closures-young-again",
+      "change": "The supervisor counts the age of the last answer from the moment it is left there, so an answer that came late, or was asked for long before, comes back younger than it is",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "const askedAtMs = this.#elapsed() - ageMs;",
+          "replace": "const askedAtMs = this.#elapsed() - 0 * ageMs;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] comes back with its true age, however often it is read"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0093858fb69025d1d990a64e3768660fb7b5b878907da07619850c64a315554d"
+    },
+    {
+      "id": "kept-closures-for-any-pairing",
+      "change": "The supervisor keeps an answer for any registration a request names, and gives what it has to whoever asks, so the closures of an earlier pairing reach the next one",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (now?.registrationId !== registrationId || now.revokedAt !== null) return null;\n",
+          "replace": "      if (now === null) return null;\n"
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (this.#closures?.registrationId !== registrationId) return { version, closures: null };\n",
+          "replace": "      if (this.#closures === null) return { version, closures: null };\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] belongs to the pairing the device has now"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "825da85a64d25f6cc8e2f3733f2eb2a2ca63e43c3786c98edabd617e5259b4af"
+    },
+    {
+      "id": "kept-closures-after-a-revocation",
+      "change": "The last answer stays in the supervisor's memory when the registration is revoked, reset or replaced, and one for a revoked registration is still taken",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {\n      this.#closures = null;\n      this.#closuresVersion += 1;\n    }\n",
+          "replace": ""
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": " || now.revokedAt !== null) return null;",
+          "replace": ") return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is gone after %s, also when the answer is on its way"
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is gone after a revocation the file could not take"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "dbd80264bf9c1536b06f40bbee38e52c32721347a44b71e981a3b7571848ea36"
+    },
+    {
+      "id": "kept-closures-cleared-after-the-write",
+      "change": "The last answer is cleared only when the file has taken the change of the registration, so it stays when the card is full",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {\n      this.#closures = null;\n      this.#closuresVersion += 1;\n    }\n",
+          "replace": ""
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "    this.#records = records;\n    this.#text = text;\n",
+          "replace": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {\n      this.#closures = null;\n      this.#closuresVersion += 1;\n    }\n    this.#records = records;\n    this.#text = text;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is gone after a revocation the file could not take"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "820beddea42463cb952d26d62e83bebc152f7ee0400e7cb6d32fb3ab776ab667"
+    },
+    {
+      "id": "kept-closures-in-the-file",
+      "change": "The supervisor writes the last answer into the state file, beside the registration",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      this.#closures = { registrationId, maps, askedAtMs };\n",
+          "replace": "      this.#closures = { registrationId, maps, askedAtMs };\n      await this.#commit({ ...this.#records, closures: maps });\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is in no file and no log line, and a restart forgets it"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "998b1c697a337247af5744f9c3f289b615defeef78964e4586aab9d6a598e915"
+    },
+    {
+      "id": "kept-closures-for-any-page",
+      "change": "The address of the last answer is taken out of the supervisor's checks of where a request comes from, so another page on the device can read it and write it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/guard.ts",
+          "find": "  const local = isLocalPath(path);\n",
+          "replace": "  const local = isLocalPath(path);\n  if (path.startsWith('/local/closures/')) return { kind: 'accepted', method, path, query, local };\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] refuses a request %s"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "82fdbd1924cc329fe70b36e5bbc43ae04d2e7595b9ae01a07245ddf79a61e702"
+    },
+    {
+      "id": "kept-closures-unjudged",
+      "change": "The supervisor keeps any JSON it is sent as an answer about closures",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.ts",
+          "find": "KeepClosuresRequestSchema.safeParse(json);",
+          "replace": "{ success: json !== null, data: json as KeepClosuresRequest };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] refuses a body with %s, and keeps what it had"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "4fcfb683a11225bd85294ee554aec02bc79776cb8f2c84c3a733833e1996de90"
+    },
+    {
+      "id": "kept-closures-any-size",
+      "change": "The address takes a body of ten times the largest answer, so one request can fill the memory of the device's supervisor",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.ts",
+          "find": "maxBytes: KEPT_CLOSURES_MAX_BYTES }",
+          "replace": "maxBytes: KEPT_CLOSURES_MAX_BYTES * 10 }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] takes the largest answer the server gives, and not a byte more than its limit"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "79e65c603a2083f2c2f5a65b019a13b5cd46c318b64f1ad43ae424263d8f0d00"
+    },
+    {
+      "id": "kept-closures-in-the-log",
+      "change": "The supervisor writes a log line with the maps and what is closed on them each time it is left an answer",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      this.#closures = { registrationId, maps, askedAtMs };\n",
+          "replace": "      this.#closures = { registrationId, maps, askedAtMs };\n      this.#log('closures_kept', { maps: JSON.stringify(maps) });\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] writes no line for what goes well, and nothing of an answer for what does not"
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is in no file and no log line, and a restart forgets it"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "b70e3f29a40e40fcbf421355bb40811e7de72005398b3c1446cba701814cdcce"
+    },
+    {
+      "id": "kept-closures-as-sure",
+      "change": "The page counts what the supervisor remembered as an answer of the server, so after a restart without a network the screen says for two minutes that it knows what is closed",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "closed: { paths, connectors }, kept: false, atMs }",
+          "replace": "closed: { paths, connectors }, kept: true, atMs }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is drawn with no connection, and never as sure: not even a second after the answer"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "707ee1e25356c1ca21c97fb9e547e513d8457d6adf31a44017d9707cae5a0547"
+    },
+    {
+      "id": "kept-closures-for-every-map",
+      "change": "The page uses what the supervisor remembered for every map it has, not only for the version it was said of",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "this.#known.get(assetId)",
+          "replace": "(this.#known.get(assetId) ?? [...this.#known.values()][0])"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] counts for its own version of a map only"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "2ce8f9fc0f27a5d13d96bb46cc2476ae7e45dcf36dd34fb73ca52faa2a6f3994"
+    },
+    {
+      "id": "kept-closures-after-the-unpairing",
+      "change": "What the supervisor remembered is taken also when the screen was unpaired while the page waited for it",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "if (!remembered || signal.aborted) return;",
+          "replace": "if (!remembered) return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is not taken once the screen is unpaired"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "1e5ab621457503aa740252d7b8bcf1881c68265ce890c5e75d04afd22c28cc53"
+    },
+    {
+      "id": "kept-closures-left-without-its-age",
+      "change": "The page leaves each answer as one just asked for, also when the server took long",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "keep(maps, () => clock.now() - askedAtMs, signal)",
+          "replace": "keep(maps, () => 0, signal)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is each answer of the server as it came, with the time since its question"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "2c5f80c49a0abad84f8ecc43bffb3ee6355be2362ce549f4afa047574a70dee9"
+    },
+    {
+      "id": "kept-closures-believed",
+      "change": "The page takes what the supervisor answers without judging it by the schema or the size of an answer of the server",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/device-closures.ts",
+          "find": "KEPT_CLOSURES_MAX_BYTES);",
+          "replace": "Number.MAX_SAFE_INTEGER);"
+        },
+        {
+          "file": "apps/player-web/src/platform/device-closures.ts",
+          "find": "KeptClosuresResponseSchema.parse(json);",
+          "replace": "json as { version: number; closures: KeptClosures | null };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/local-transport.test.ts",
+          "title": "[B28.8] takes nothing from an answer that %s"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "937f10ec7be7a10dc07a3333c1406b083715390331ca163024a36c855a621a4f"
+    },
+    {
+      "id": "kept-closures-older-over-newer",
+      "change": "The supervisor takes a write whatever it says it takes the place of, so an answer that was held up on its way replaces the one that came after it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (version !== this.#closuresVersion) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is never an older answer that was held up, however young it looks"
+        },
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] keeps the later answer when a write that was held up ends after it"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "68762f7dd8db31e6a03c01d973faccf0a722f32ac0012be0c249dded1d1c6aec"
+    },
+    {
+      "id": "kept-closures-over-the-server",
+      "change": "What the supervisor remembered replaces the server's answer when it is read after that, so a path the server has opened is closed again",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "      if (!this.#answered.has(assetId))\n",
+          "replace": "      if (assetId !== '')\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] changes nothing the server has said, however late it is read"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "7f591d2edb0fe0e5d504032292e9adae8ed919a9856ee4a3b2c79ddcccc380b2"
+    },
+    {
+      "id": "kept-closures-never-read",
+      "change": "A page that starts does not ask the supervisor what was closed, so without a network it leads people through a closed path",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "    this.#remembering = this.#recall();\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/closures-restart.process.test.ts",
+          "title": "[B28.8] leads round what was closed after a restart of the page, and says that it may not know"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "fe4c999314eb461db1729732f9bc24f60258a987e6933d2940f589bb732962f1"
+    },
+    {
+      "id": "kept-closures-by-the-devices-clock",
+      "change": "The supervisor counts the age of what it keeps on the device's clock, which may be set back or forward meanwhile",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "options.elapsed ?? (() => performance.now())",
+          "replace": "options.elapsed ?? (() => Date.now())"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is no older and no younger when the clock of the device is moved by %i ms"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "e246fef6338f39711c7e12e14cb4f70eabb266a7fa6116294b15920fd5cf7a83"
+    },
+    {
+      "id": "kept-closures-counted-from-zero",
+      "change": "The numbers that a write names start again at 0 with the supervisor, so one that was held up over its restart can name the present one",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "#closuresVersion = randomInt(2 ** 40);",
+          "replace": "#closuresVersion = 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is never an answer that was held up over a restart of the supervisor"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "bb988ec473edf53820a525e24fb51684e2f3b169a0a9546f0050f81c366bc23f"
+    },
+    {
+      "id": "kept-closures-refused-into-the-log",
+      "change": "The supervisor logs the answer that it refuses because a later one has taken the place",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (version !== this.#closuresVersion) return null;\n",
+          "replace": "      if (version !== this.#closuresVersion) {\n        this.#log('closures_refused', { maps: JSON.stringify(maps) });\n        return null;\n      }\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] writes no line for what goes well, and nothing of an answer for what does not"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "68a069da31abade90ce0079ce0483ae92098c12eec4535a3962e168b01a4ff49"
+    },
+    {
+      "id": "kept-closures-forgotten-when-old",
+      "change": "A page that starts takes nothing that is older than two minutes, so after a night without a connection it leads through what was closed",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "if (!remembered || signal.aborted) return;",
+          "replace": "if (!remembered || signal.aborted || remembered.ageMs > FRESH_MS) return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is all that was closed on every map, and days later as well"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "357628e9ca09a044ba18117200bbe93c501123e7b8a10e4c98c230bf4737d3a2"
+    },
+    {
+      "id": "kept-closures-without-the-lifts",
+      "change": "A page that starts takes the closed paths of what is remembered, and not the closed lifts and stairs",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "closed: { paths, connectors }, kept: false, atMs }",
+          "replace": "closed: { paths, connectors: [] }, kept: false, atMs }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is all that was closed on every map, and days later as well"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "a2f7e0824ecca3a265dc8cd182c8109166d04864a30d71c563597ea0c04108e4"
+    },
+    {
+      "id": "kept-closures-stopped-by-one-failure",
+      "change": "One write to the supervisor that fails ends all the later ones, so it goes on holding an answer that is hours old",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "      .catch(() => undefined);\n  }\n",
+          "replace": "      .then(() => undefined);\n    this.#remembering.catch(() => undefined);\n  }\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is the next answer too after a read or a write that failed"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "0eecb29acb36a25fa77aecaab3fb14676e4d5adfe2def53bcf40b181370785b4"
     },
     {
       "id": "deletion-any-step",

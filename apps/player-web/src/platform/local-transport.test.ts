@@ -13,6 +13,7 @@ import {
   AliveRequestSchema,
   type AliveState,
 } from '@tinnox/player-state/alive-route';
+import { KEPT_CLOSURES_MAX_BYTES, type KeptClosures } from '@tinnox/player-state/closures-route';
 import {
   LAST_RESULTS,
   RELEASE_META_NAME,
@@ -27,6 +28,7 @@ import { AbortedError, PlayerFault } from '../core/errors.ts';
 import { PLAYER_RELEASE } from '../release.ts';
 import type { FetchLike } from './api.ts';
 import { DeviceAssetStore, DeviceMediaStores } from './device-asset-store.ts';
+import { deviceClosures } from './device-closures.ts';
 import {
   aliveReportOf,
   createDevicePlatform,
@@ -229,6 +231,122 @@ describe('DeviceStateStore', () => {
     expect(fake.sent.map((sent) => [sent.init.method, sent.url])).toEqual([
       ['POST', `${ORIGIN}/local/state/reset`],
     ]);
+  });
+});
+
+describe('the device’s memory of what is closed', () => {
+  const KEPT: KeptClosures = {
+    ageMs: 9_000,
+    maps: [{ assetId: REGISTRATION, kept: true, paths: ['hall'], connectors: [] }],
+  };
+  const PATH = `${ORIGIN}/local/closures/${REGISTRATION}`;
+  const over = (answer: () => Response | Promise<Response>, transport = fakeFetch(answer)) => ({
+    ...transport,
+    memory: deviceClosures(new LocalTransport(ORIGIN, transport.fetch), REGISTRATION),
+  });
+  /** An answer with its length, as the supervisor's have. */
+  const sized = (text: string, bytes = text.length): Response =>
+    new Response(text, { headers: { 'content-length': String(bytes) } });
+  const { signal } = new AbortController();
+
+  const age = () => KEPT.ageMs;
+  const held = (version: number, closures: KeptClosures | null = null) =>
+    sized(JSON.stringify({ version, closures }));
+
+  it('leaves each answer in place of the one it saw, and reads the last one back', async () => {
+    const answers = [held(4, KEPT), json(200, { version: 5 }), json(200, { version: 6 })];
+    const { memory, sent } = over(() => answers.shift()!);
+    expect(await memory.read()).toEqual(KEPT);
+    await memory.keep(KEPT.maps, age, signal);
+    await memory.keep([], () => 70, signal);
+    expect(sent.map(({ init, url }) => [init.method, url, init.body])).toEqual([
+      ['GET', PATH, undefined],
+      ['PUT', PATH, JSON.stringify({ version: 4, ...KEPT })],
+      ['PUT', PATH, JSON.stringify({ version: 5, ageMs: 70, maps: [] })],
+    ]);
+    expect(await over(() => held(0)).memory.read()).toBeNull();
+  });
+
+  it.each([
+    ['is not JSON', () => sized('{"version":1,"closures":{')],
+    ['has no version', () => sized(JSON.stringify({ closures: KEPT }))],
+    ['has no age', () => sized(JSON.stringify({ version: 1, closures: { maps: KEPT.maps } }))],
+    [
+      'lacks a list',
+      () => sized(JSON.stringify({ version: 1, closures: { ageMs: 0, maps: [{}] } })),
+    ],
+    ['says it in another way', () => sized(JSON.stringify({ version: 1, ...KEPT }))],
+    [
+      'is larger than any answer of the server',
+      () => sized(JSON.stringify({ version: 1, closures: KEPT }), KEPT_CLOSURES_MAX_BYTES + 1),
+    ],
+  ])('[B28.8] takes nothing from an answer that %s', async (_name, answer) => {
+    await expect(over(answer).memory.read()).rejects.toThrow();
+  });
+
+  it('is empty on a supervisor of an older release, which is asked once', async () => {
+    const older = over(() => json(404, { error: 'not_found' }));
+    expect(await older.memory.read()).toBeNull();
+    await older.memory.keep(KEPT.maps, age, signal);
+    await older.memory.keep(KEPT.maps, age, signal);
+    expect(older.sent.map(({ init }) => init.method)).toEqual(['GET']);
+  });
+
+  it.each([
+    ['was refused', () => json(409, { error: 'not_current' })],
+    ['failed', () => json(500, { error: 'internal' })],
+    ['broke off', () => Promise.reject(new TypeError('network'))],
+  ])('looks again at what is there before the write after one that %s', async (_name, answer) => {
+    const answers = [() => held(1), answer, () => held(7, KEPT), () => json(200, { version: 8 })];
+    const { memory, sent } = over(() => answers.shift()!());
+    await memory.read();
+    await memory.keep(KEPT.maps, age, signal).catch(() => undefined);
+    // The age is that of the moment the answer is sent, after the look.
+    await memory.keep([], () => sent.length, signal);
+    expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'PUT', 'GET', 'PUT']);
+    expect(sent.at(-1)?.init.body).toBe(JSON.stringify({ version: 7, ageMs: 3, maps: [] }));
+  });
+
+  it.each([
+    ['is starting', () => json(503, { error: 'starting' })],
+    // So no more than one write waits there while its card hangs.
+    ['does not answer', () => Promise.reject(new TypeError('network'))],
+  ])(
+    'writes nothing to a supervisor that %s, until it has said what is there',
+    async (_name, no) => {
+      const answers = [no, no, () => held(0), () => json(200, { version: 1 })];
+      const { memory, sent } = over(() => answers.shift()!());
+      await memory.read().catch(() => undefined);
+      await memory.keep(KEPT.maps, age, signal).catch(() => undefined);
+      await memory.keep(KEPT.maps, age, signal);
+      expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'GET', 'GET', 'PUT']);
+    },
+  );
+
+  it('gives a write up after 5 seconds, and at once with its registration', async () => {
+    const hanging = async () => {
+      const read = fakeFetch(() => held(1));
+      const memory = deviceClosures(
+        new LocalTransport(ORIGIN, (url, init) =>
+          (init?.method === 'PUT' ? hangingFetch : read.fetch)(url, init),
+        ),
+        REGISTRATION,
+      );
+      await memory.read();
+      return memory;
+    };
+    vi.useFakeTimers();
+    const late = expect((await hanging()).keep(KEPT.maps, age, signal)).rejects.toMatchObject({
+      failure: 'timeout',
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await late;
+    const unpaired = new AbortController();
+    const gone = expect(
+      (await hanging()).keep(KEPT.maps, age, unpaired.signal),
+    ).rejects.toBeInstanceOf(AbortedError);
+    unpaired.abort();
+    await gone;
   });
 });
 

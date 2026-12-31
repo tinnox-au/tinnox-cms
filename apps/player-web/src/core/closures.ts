@@ -1,9 +1,11 @@
 // What is closed on the maps of this screen (CMS-168; docs/player-protocol-v1.md section 14):
 // asked for once a minute while the screen has a map, kept in memory only, and told to each map
-// that is drawn. A screen that cannot be sure says so; it never says that a way is open because it
-// could not ask.
+// that is drawn. On the device the supervisor remembers the last answer for a page that starts
+// again with no connection. A screen that cannot be sure says so; it never says that a way is
+// open because it could not ask.
 import type { PlayerClosuresResponse, WayfindingPathsNotice } from '@tinnox/contracts';
 import type { WayfindingHeardClosures } from '@tinnox/domain';
+import type { KeptClosures } from '@tinnox/player-state/closures-route';
 import { backoffDelay, jitteredInterval } from './backoff.ts';
 import { RevokedError } from './errors.ts';
 import type { KioskClock } from './kiosk.ts';
@@ -28,6 +30,17 @@ export type HearClosures = (
   notice: WayfindingPathsNotice | null,
 ) => void;
 
+/** What remembers the server's last answer for this pairing while the page starts again. */
+export interface ClosuresMemory {
+  /** The answer, and how long ago it was asked for; null when there is none. */
+  read(): Promise<KeptClosures | null>;
+  /**
+   * Puts an answer in place of the one before it, never in place of a later one. `ageMs` says how
+   * long ago it was asked for, when it is sent. Settles within seconds, whatever happens.
+   */
+  keep(maps: KeptClosures['maps'], ageMs: () => number, signal: AbortSignal): Promise<void>;
+}
+
 export interface MapClosuresDeps {
   readonly ask: (signal: AbortSignal) => Promise<PlayerClosuresResponse>;
   /** The `assetId` of each map in the content that plays and in the content on its way. */
@@ -36,6 +49,8 @@ export interface MapClosuresDeps {
   readonly clock: KioskClock;
   readonly sleep: Sleep;
   readonly random: () => number;
+  /** Null in a browser, which has none. */
+  readonly memory: ClosuresMemory | null;
   /** The registration's life: after it nothing is asked, and no answer is taken. */
   readonly signal: AbortSignal;
   readonly onRevoked: () => void;
@@ -49,6 +64,10 @@ export class MapClosures {
     { readonly closed: Closed; readonly kept: boolean; readonly atMs: number }
   >();
   readonly #drawn = new Set<{ readonly assetId: string }>();
+  /** The maps the server has said something of since the start, whatever became of that. */
+  readonly #answered = new Set<string>();
+  /** The calls to the memory, one after the other. No question waits for them. */
+  #remembering: Promise<void> = Promise.resolve();
   #wake: AbortController | null = null;
   #woken = false;
 
@@ -57,7 +76,31 @@ export class MapClosures {
   }
 
   start(): void {
+    this.#remembering = this.#recall();
     void this.#run();
+  }
+
+  /**
+   * Takes what is remembered, for maps the server has not answered for since the start. Never as
+   * `kept`, however young it is: only the server can say that the screen knows what is closed.
+   */
+  async #recall(): Promise<void> {
+    const { memory, clock, signal } = this.#deps;
+    const remembered = await memory?.read().catch(() => null);
+    if (!remembered || signal.aborted) return;
+    const atMs = clock.now() - remembered.ageMs;
+    for (const { assetId, paths, connectors } of remembered.maps) {
+      if (!this.#answered.has(assetId))
+        this.#known.set(assetId, { closed: { paths, connectors }, kept: false, atMs });
+    }
+  }
+
+  /** Leaves an answer in the memory, after the calls before it: only what the server said. */
+  #remember(maps: KeptClosures['maps'], askedAtMs: number): void {
+    const { memory, clock, signal } = this.#deps;
+    this.#remembering = this.#remembering
+      .then(() => memory?.keep(maps, () => clock.now() - askedAtMs, signal))
+      .catch(() => undefined);
   }
 
   /** The network came back, the page shows again, or there is other content: asks now. */
@@ -132,8 +175,10 @@ export class MapClosures {
           }
           for (const { assetId, kept, paths, connectors } of maps) {
             this.#known.set(assetId, { closed: { paths, connectors }, kept, atMs: askedAtMs });
+            this.#answered.add(assetId);
           }
           failures = [...wanted].every((assetId) => answered.has(assetId)) ? 0 : failures + 1;
+          this.#remember(maps, askedAtMs);
         }
       } catch (err) {
         if (signal.aborted) return;
