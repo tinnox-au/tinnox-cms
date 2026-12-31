@@ -13,6 +13,7 @@ import {
   AliveRequestSchema,
   type AliveState,
 } from '@tinnox/player-state/alive-route';
+import { KEPT_CLOSURES_MAX_BYTES, type KeptClosures } from '@tinnox/player-state/closures-route';
 import {
   LAST_RESULTS,
   RELEASE_META_NAME,
@@ -27,6 +28,7 @@ import { AbortedError, PlayerFault } from '../core/errors.ts';
 import { PLAYER_RELEASE } from '../release.ts';
 import type { FetchLike } from './api.ts';
 import { DeviceAssetStore, DeviceMediaStores } from './device-asset-store.ts';
+import { deviceClosures } from './device-closures.ts';
 import {
   aliveReportOf,
   createDevicePlatform,
@@ -229,6 +231,74 @@ describe('DeviceStateStore', () => {
     expect(fake.sent.map((sent) => [sent.init.method, sent.url])).toEqual([
       ['POST', `${ORIGIN}/local/state/reset`],
     ]);
+  });
+});
+
+describe('the device’s memory of what is closed', () => {
+  const KEPT: KeptClosures = {
+    ageMs: 9_000,
+    maps: [{ assetId: REGISTRATION, kept: true, paths: ['hall'], connectors: [] }],
+  };
+  const PATH = `${ORIGIN}/local/closures/${REGISTRATION}`;
+  const over = (answer: () => Response, transport = fakeFetch(answer)) => ({
+    ...transport,
+    memory: deviceClosures(new LocalTransport(ORIGIN, transport.fetch), REGISTRATION),
+  });
+  /** An answer with its length, as the supervisor's have. */
+  const sized = (text: string, bytes = text.length): Response =>
+    new Response(text, { headers: { 'content-length': String(bytes) } });
+  const { signal } = new AbortController();
+
+  it('leaves an answer for its own registration, and reads it back', async () => {
+    const to = over(() => json(200, {}));
+    await to.memory.keep(KEPT, signal);
+    expect(to.sent.map(({ init, url }) => [init.method, url, init.body])).toEqual([
+      ['PUT', PATH, JSON.stringify(KEPT)],
+    ]);
+    const from = over(() => sized(JSON.stringify({ closures: KEPT })));
+    expect(await from.memory.read()).toEqual(KEPT);
+    expect(from.sent.map(({ init, url }) => [init.method, url])).toEqual([['GET', PATH]]);
+    expect(await over(() => sized('{"closures":null}')).memory.read()).toBeNull();
+  });
+
+  it.each([
+    ['is not JSON', () => sized('{"closures":{')],
+    ['has no age', () => sized(JSON.stringify({ closures: { maps: KEPT.maps } }))],
+    ['lacks a list', () => sized(JSON.stringify({ closures: { ageMs: 0, maps: [{}] } }))],
+    ['says it in another way', () => sized(JSON.stringify(KEPT))],
+    [
+      'is larger than any answer of the server',
+      () => sized(JSON.stringify({ closures: KEPT }), KEPT_CLOSURES_MAX_BYTES + 1),
+    ],
+  ])('[B28.8] takes nothing from an answer that %s', async (_name, answer) => {
+    await expect(over(answer).memory.read()).rejects.toThrow();
+  });
+
+  it('is empty on a supervisor of an older release, which is asked to keep one answer only', async () => {
+    const older = over(() => json(404, { error: 'not_found' }));
+    expect(await older.memory.read()).toBeNull();
+    await older.memory.keep(KEPT, signal);
+    await older.memory.keep(KEPT, signal);
+    expect(older.sent.map(({ init }) => init.method)).toEqual(['GET', 'PUT']);
+  });
+
+  it('is given the next answer after one it could not take', async () => {
+    const busy = over(() => json(500, { error: 'internal' }));
+    await busy.memory.keep(KEPT, signal);
+    await busy.memory.keep(KEPT, signal);
+    expect(busy.sent).toHaveLength(2);
+  });
+
+  it('gives an answer up after 5 seconds, and at once with its registration', async () => {
+    vi.useFakeTimers();
+    const memory = deviceClosures(new LocalTransport(ORIGIN, hangingFetch), REGISTRATION);
+    const late = expect(memory.keep(KEPT, signal)).rejects.toMatchObject({ failure: 'timeout' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await late;
+    const unpaired = new AbortController();
+    const gone = expect(memory.keep(KEPT, unpaired.signal)).rejects.toBeInstanceOf(AbortedError);
+    unpaired.abort();
+    await gone;
   });
 });
 

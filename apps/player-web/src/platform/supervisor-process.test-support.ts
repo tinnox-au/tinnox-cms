@@ -7,7 +7,7 @@ import { randomInt } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MAIN = fileURLToPath(new URL('../../../player-supervisor/src/main.ts', import.meta.url));
@@ -54,14 +54,18 @@ export interface SupervisorHome {
 
 /** `bundle`: the files the supervisor serves as the player's page, by name; one empty page without it. */
 export async function makeSupervisorHome(
-  bundle: Readonly<Record<string, string>> = { 'index.html': '<!doctype html>' },
+  bundle: Readonly<Record<string, string | Buffer>> = { 'index.html': '<!doctype html>' },
 ): Promise<SupervisorHome> {
   const dir = await mkdtemp(join(tmpdir(), 'player-device-'));
   const dataDir = join(dir, 'data');
   const bundleDir = join(dir, 'bundle');
   await mkdir(dataDir);
   await mkdir(bundleDir);
-  for (const [name, text] of Object.entries(bundle)) await writeFile(join(bundleDir, name), text);
+  for (const [name, content] of Object.entries(bundle)) {
+    const path = join(bundleDir, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+  }
   return {
     dataDir,
     start: async (chosen) => {

@@ -236,6 +236,9 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
         return new Response(map.data, { headers: { 'content-length': String(map.map.bytes) } });
       return Response.json({ hashes: [map.map.sha256] });
     }
+    if (path.startsWith('/local/closures/')) {
+      return Response.json(method === 'GET' ? { closures: null } : {});
+    }
     // The updater's status and anything else: this supervisor has none.
     return Response.json({ error: 'not_found' }, { status: 404 });
   };
@@ -305,6 +308,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
               state: recorded(state, 'state'),
               persisted: true,
               assetsFor: () => recorded(assets, 'assets'),
+              closuresFor: () => null,
               purgeMedia: () => Promise.resolve(),
               estimate: () => Promise.resolve(null),
               wipe: () => Promise.resolve(),

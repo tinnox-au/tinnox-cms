@@ -3,7 +3,7 @@
 The service that runs on a Linux player device beside the kiosk browser (`docs/linux-player-build-plan.md`, sections 2.2 and 2.3). It listens on `127.0.0.1` only and serves, on one origin (`http://127.0.0.1:7421` by default, `DEVICE_LOOPBACK_ORIGIN` of `@tinnox/player-state`):
 
 - the files of a built player bundle, with the player's security headers (`PLAYER_SECURITY_HEADERS`, held equal to the Vite server's by `apps/player-web/src/security-headers.test.ts`);
-- its own interface under `/local/`: `GET /local/health`, the state interface under `/local/state/`, the asset interface under `/local/assets/` with the media address of a stored asset under `/local/media/`, and the page's alive report, `POST /local/alive` (all below).
+- its own interface under `/local/`: `GET /local/health`, the state interface under `/local/state/`, the asset interface under `/local/assets/` with the media address of a stored asset under `/local/media/`, the page's alive report, `POST /local/alive`, and what was closed on its maps at the server's last answer, `/local/closures/` (all below).
 
 It refuses:
 
@@ -80,6 +80,8 @@ The known limit against OFF-06, which asks for "the last-known-good time persist
 The route takes a floor from 1 January 2026 to 1 January 2100 and an offset of at most that size in either direction, whole milliseconds; anything else is answered `400` and changes nothing. A record in the file that does not match (corrupt, or out of range) reads as none, is logged as `state_record_unreadable` with `record: clock`, and a copy of the file is kept aside, as for any other record; the player then starts its clock as at a first start. A state file written before step 16 has no `clock` record and loads as it did: nothing migrates. The clock belongs to the device, not to a registration: a new registration and a revocation keep it; a local reset removes it with every other record.
 
 **What is not proved here.** The tests stop and kill the writer at every step; they cannot cut the power. Whether a synced write survives a power cut depends on the storage, and only the hardware test T4 of the plan shows it. T4 should also read the log for `state_previous_used`: a fallback hides a lost write from the screen, not from the log.
+
+**What was closed at the last answer (CMS-168; `docs/wayfinding-kiosk-closures-design.md` 5.1).** The one thing the store keeps and never writes. After each good answer of `GET /player/closures` the page sends it with its age, `PUT /local/closures/<registrationId>`, and a page that starts asks for it once with `GET` (`{"closures":null}` when there is none). The routes are `src/closures-routes.ts`, the path and the bodies `@tinnox/player-state/closures-route`. One answer is kept, of at most 1.5 MB, for the registration the device has now: another one, or a revoked one, is answered `409 {"error":"other_registration"}`. Every change of the registration clears it, before that change is written. Its age runs on the monotonic clock. A restart of the supervisor forgets it.
 
 ## The media files
 
@@ -311,7 +313,7 @@ The web window has four test files: `src/web/root-files.test.ts` (the bytes of t
 The state file has four test files:
 
 - `src/file-state-store.test.ts` runs the `StateStore` contract suite of `@tinnox/player-state/testing`, which `apps/player-web/src/platform/idb-store.contract.test.ts` runs against the browser's IndexedDB store, and then what only the file has: the modes, the one writer, the heartbeat ceiling, and each kind of unreadable file.
-- `src/state-routes.test.ts` runs the same contract through real HTTP requests, and sends every refused request to every state route.
+- `src/state-routes.test.ts` runs the same contract through real HTTP requests, and sends every refused request to every state route. `src/closures-routes.test.ts` does the second for the address of the last answer about closures.
 - `src/state-file.fault.test.ts` stops a write, and fails it, at every step of the protocol and checks that the next start reads the old state or the new one.
 - `src/state-file.kill.test.ts` kills a writing child process (`src/state-kill.test-support.ts`) with `SIGKILL` at random moments and checks after each kill that the state file parses and holds the last change the child was told was stored or the one after it. `npm test` kills 200 times (in the `process` project), which keeps the unit run short. The plan's full count (step 7: 1,000 killed writes) is `npm run test:state-kills` from the repository root, which is `TINNOX_STATE_KILLS=1000 npx vitest run --project process apps/player-supervisor/src/state-file.kill.test.ts` (about half a minute on a laptop). No CI job runs the full count: run it by hand after a change to `src/state-file.ts` or `src/file-state-store.ts`, and write the run down here. Last run: 1 December 2026, on a macOS laptop (APFS), after the review fixes to both files: 1,000 kills, passed in 24 seconds.
 

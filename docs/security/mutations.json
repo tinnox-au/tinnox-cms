@@ -9832,6 +9832,268 @@
       ],
       "failedOn": "2026-12-31",
       "digest": "9c27e4a0a82f0cc2d4cf03351f9389358ecfd4599c813d0340cce1607b21ec1d"
+    },
+    {
+      "id": "kept-closures-young-again",
+      "change": "The supervisor counts the age of the last answer from the moment it is left there, so an answer that came late, or was asked for long before, comes back younger than it is",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "askedAtMs: this.#elapsed() - ageMs }",
+          "replace": "askedAtMs: this.#elapsed() }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] comes back with its true age, however often it is read"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-for-any-pairing",
+      "change": "The supervisor keeps an answer for any registration a request names, and gives what it has to whoever asks, so the closures of an earlier pairing reach the next one",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (now?.registrationId !== registrationId || now.revokedAt !== null) return false;\n",
+          "replace": "      if (now === null) return false;\n"
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (this.#closures?.registrationId !== registrationId) return null;\n",
+          "replace": "      if (this.#closures === null) return null;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] belongs to the pairing the device has now"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-after-a-revocation",
+      "change": "The last answer stays in the supervisor's memory when the registration is revoked, reset or replaced, and one for a revoked registration is still taken",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;\n",
+          "replace": ""
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": " || now.revokedAt !== null) return false;",
+          "replace": ") return false;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is gone after %s, also when the answer is on its way"
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is gone after a revocation the file could not take"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-cleared-after-the-write",
+      "change": "The last answer is cleared only when the file has taken the change of the registration, so it stays when the card is full",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;\n",
+          "replace": ""
+        },
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "    this.#records = records;\n    this.#text = text;\n",
+          "replace": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;\n    this.#records = records;\n    this.#text = text;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is gone after a revocation the file could not take"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-in-the-file",
+      "change": "The supervisor writes the last answer into the state file, beside the registration",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };\n",
+          "replace": "      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };\n      await this.#commit({ ...this.#records, closures: maps });\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is in no file and no log line, and a restart forgets it"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-unjudged",
+      "change": "The supervisor keeps any JSON it is sent as an answer about closures",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.ts",
+          "find": "KeptClosuresSchema.safeParse(json);",
+          "replace": "{ success: true as boolean, data: json as KeptClosures };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] refuses a body with %s, and keeps what it had"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-any-size",
+      "change": "The address takes a body of ten times the largest answer, so one request can fill the memory of the device's supervisor",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.ts",
+          "find": "maxBytes: KEPT_CLOSURES_MAX_BYTES }",
+          "replace": "maxBytes: KEPT_CLOSURES_MAX_BYTES * 10 }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] takes the largest answer the server gives, and not a byte more than its limit"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-in-the-log",
+      "change": "The supervisor logs the answer it was sent when it cannot read it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.ts",
+          "find": "          json = null;\n",
+          "replace": "          json = null;\n          process.stdout.write(String(body));\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] writes no line for what goes well, and nothing of an answer for what does not"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-as-sure",
+      "change": "The page counts what the supervisor remembered as an answer of the server, so after a restart without a network the screen says for two minutes that it knows what is closed",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "closed: { paths, connectors }, kept: false, atMs }",
+          "replace": "closed: { paths, connectors }, kept: true, atMs }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is drawn with no connection, and never as sure: not even a second after the answer"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-for-every-map",
+      "change": "The page uses what the supervisor remembered for every map it has, not only for the version it was said of",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "      if (!this.#known.has(assetId))\n",
+          "replace": "      for (const [other] of this.#known)\n        this.#known.set(other, { closed: { paths, connectors }, kept: false, atMs });\n      if (!this.#known.has(assetId))\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] counts for its own version of a map only"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-after-the-unpairing",
+      "change": "What the supervisor remembered is taken also when the screen was unpaired while the page waited for it",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "if (!remembered || signal.aborted) return;",
+          "replace": "if (!remembered) return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is not taken once the screen is unpaired"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-left-without-its-age",
+      "change": "The page leaves each answer as one just asked for, also when the server took long",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "ageMs: clock.now() - askedAtMs }, signal)",
+          "replace": "ageMs: 0 }, signal)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is each answer of the server as it came, with the time since its question"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-believed",
+      "change": "The page takes what the supervisor answers without judging it by the schema or the size of an answer of the server",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/device-closures.ts",
+          "find": "KEPT_CLOSURES_MAX_BYTES);",
+          "replace": "Number.MAX_SAFE_INTEGER);"
+        },
+        {
+          "file": "apps/player-web/src/platform/device-closures.ts",
+          "find": "KeptClosuresResponseSchema.parse(json).closures;",
+          "replace": "(json as { closures: KeptClosures }).closures;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/local-transport.test.ts",
+          "title": "[B28.8] takes nothing from an answer that %s"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-never-read",
+      "change": "A page that starts does not ask the supervisor what was closed, so without a network it leads people through a closed path",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "    void this.#recall();\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/closures-restart.process.test.ts",
+          "title": "[B28.8] leads round what was closed after a restart of the page, and says that it may not know"
+        }
+      ]
     }
   ]
 }

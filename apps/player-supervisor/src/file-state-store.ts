@@ -34,6 +34,11 @@
 // while the file lives, and a new registration starts the sequence again. It would matter only if
 // the ceiling were lost and the registration kept: the numbers from the clock would then be below
 // the last one the server took for as long as the lead was.
+//
+// One thing is kept here and never written: what was closed on the screen's maps at the server's
+// last answer (docs/wayfinding-kiosk-closures-design.md 5.1). It belongs to the registration, and
+// the one queue decides between an answer and a revocation that arrive together.
+import { performance } from 'node:perf_hooks';
 import { UtcTimestampSchema, type Manifest, type PlayerError } from '@tinnox/contracts';
 import {
   ActiveVersionSchema,
@@ -49,6 +54,7 @@ import {
   type StagingRecord,
   type StateStore,
 } from '@tinnox/player-state';
+import type { KeptClosures } from '@tinnox/player-state/closures-route';
 import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
 import type { z } from 'zod';
 import type { Log } from './log.ts';
@@ -103,6 +109,8 @@ export interface FileStateStoreOptions {
   readonly log: Log;
   /** The clock for the name of a file kept aside. */
   readonly now?: () => Date;
+  /** A timer the device's clock cannot move, in milliseconds. */
+  readonly elapsed?: () => number;
   /** HEARTBEAT_SEQ_RESERVE unless a test names another; 0 writes the file for every number. */
   readonly heartbeatSeqReserve?: number;
   /** For the fault tests (state-file.ts). */
@@ -165,6 +173,13 @@ export class FileStateStore implements StateStore {
   readonly #file: StateFile;
   readonly #log: Log;
   readonly #reserve: number;
+  readonly #elapsed: () => number;
+  /** The server's last answer about closures. Not one of `#records`: no file ever holds it. */
+  #closures: {
+    readonly registrationId: string;
+    readonly maps: KeptClosures['maps'];
+    readonly askedAtMs: number;
+  } | null = null;
   /** The records as the file holds them: each is checked against its schema when it is read. */
   #records: StateRecords = {};
   /** The records as text, to notice a change that changes nothing. */
@@ -192,6 +207,7 @@ export class FileStateStore implements StateStore {
     this.#log = options.log;
     this.#reserve = options.heartbeatSeqReserve ?? HEARTBEAT_SEQ_RESERVE;
     if (!isSeq(this.#reserve)) throw new Error('heartbeatSeqReserve must be a whole number');
+    this.#elapsed = options.elapsed ?? (() => performance.now());
   }
 
   /**
@@ -290,6 +306,8 @@ export class FileStateStore implements StateStore {
     options: WriteOptions = KEEP_PREVIOUS,
     always = false,
   ): Promise<void> {
+    // Before the write: a revocation the file cannot take still ends what belonged to the pairing.
+    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;
     const text = JSON.stringify(records);
     // Nothing to write, and nothing to wear the storage for.
     if (!always && !options.dropPrevious && text === this.#text) return;
@@ -517,6 +535,28 @@ export class FileStateStore implements StateStore {
     return this.#alone(async () => {
       const clock = ClockRecordSchema.parse(record);
       await this.#commit({ ...this.#records, [RECORD.clock]: clock });
+    });
+  }
+
+  /**
+   * Not a method of StateStore, and no write: keeps what was closed at the server's last answer
+   * in place of the answer before it. False for a registration that is not the device's now.
+   */
+  keepClosures(registrationId: string, { ageMs, maps }: KeptClosures): Promise<boolean> {
+    return this.#alone(async () => {
+      const now = this.#get(RECORD.registration, RegistrationRecordSchema);
+      if (now?.registrationId !== registrationId || now.revokedAt !== null) return false;
+      this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };
+      return true;
+    });
+  }
+
+  /** What `keepClosures` kept for this registration, with its age now; null when there is none. */
+  keptClosures(registrationId: string): Promise<KeptClosures | null> {
+    return this.#alone(async () => {
+      if (this.#closures?.registrationId !== registrationId) return null;
+      const { maps, askedAtMs } = this.#closures;
+      return { ageMs: this.#elapsed() - askedAtMs, maps };
     });
   }
 

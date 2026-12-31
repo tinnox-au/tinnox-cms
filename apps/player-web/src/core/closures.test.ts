@@ -3,7 +3,7 @@
 import type { PlayerClosuresResponse, WayfindingPathsNotice } from '@tinnox/contracts';
 import type { WayfindingHeardClosures } from '@tinnox/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MapClosures } from './closures.ts';
+import { MapClosures, type ClosuresMemory } from './closures.ts';
 import { PlayerFault, RevokedError } from './errors.ts';
 import { monotonicClock, sleep } from './timing.ts';
 
@@ -34,7 +34,11 @@ afterEach(() => {
 const ms = () => Math.round(monotonicClock.now());
 
 /** A player whose content holds `maps`, before a server that gives `answers`, the last for ever. */
-function rig(answers: (Answer | (() => Promise<Answer>))[], maps: string[] = [MAP]) {
+function rig(
+  answers: (Answer | (() => Promise<Answer>))[],
+  maps: string[] = [MAP],
+  memory: ClosuresMemory | null = null,
+) {
   const abort = new AbortController();
   const start = ms();
   const seconds = () => (ms() - start) / 1000;
@@ -69,6 +73,7 @@ function rig(answers: (Answer | (() => Promise<Answer>))[], maps: string[] = [MA
     },
     sleep,
     random: () => world.random,
+    memory,
     signal: abort.signal,
     onRevoked: () => {
       world.onRevoked();
@@ -406,5 +411,97 @@ describe('what a map on the screen hears', () => {
     at.online = false;
     await at.pass(5);
     expect(map.heard).toHaveLength(1);
+  });
+});
+
+describe('what the device remembers for a page that starts again', () => {
+  /** A memory that holds `held`, and what the page left in it. */
+  function memoryOf(held: PlayerClosuresResponse | Error | null, ageMs = 0, s = 0) {
+    const left: unknown[] = [];
+    const memory: ClosuresMemory = {
+      read: async () => {
+        if (s > 0) await sleep(s * 1000);
+        if (held instanceof Error) throw held;
+        return held === null ? null : { ...held, ageMs };
+      },
+      keep: async (closures) => {
+        left.push(closures);
+      },
+    };
+    return { memory, left };
+  }
+
+  it('[B28.8] is drawn with no connection, and never as sure: not even a second after the answer', async () => {
+    const at = rig([fault()], [MAP], memoryOf(answer(HALL), 1_000).memory);
+    const map = at.draw();
+    await at.pass(1);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+    await at.pass(3600);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+    expect(map.heard).toHaveLength(2);
+  });
+
+  it('gives way to the server’s answer, also when it is read after that', async () => {
+    const at = rig([after(2, answer(LIFT))], [MAP], memoryOf(answer(HALL)).memory);
+    const map = at.draw();
+    await at.pass(1);
+    expect(map.now).toEqual([HALL, 'may_not_know']);
+    await at.pass(2);
+    expect(map.now).toEqual([LIFT, 'some_closed']);
+    const late = rig([answer()], [MAP], memoryOf(answer(HALL), 0, 4).memory);
+    const drawn = late.draw();
+    await late.pass(6);
+    expect(drawn.now).toEqual([NOTHING, null]);
+  });
+
+  it('[B28.8] counts for its own version of a map only', async () => {
+    const at = rig([fault()], [MAP], memoryOf(answer(HALL, true, OTHER)).memory);
+    const map = at.draw();
+    await at.pass(5);
+    expect(map.now).toEqual([NOTHING, 'may_not_know']);
+  });
+
+  it('holds up no question, whether it answers late or not at all', async () => {
+    for (const held of [answer(HALL), new Error('no supervisor')]) {
+      const at = rig([answer(LIFT)], [MAP], memoryOf(held, 0, 9).memory);
+      const map = at.draw();
+      await at.pass(60);
+      expect(at.asked).toEqual([0, 60]);
+      expect(map.now).toEqual([LIFT, 'some_closed']);
+    }
+  });
+
+  it('[B28.8] is not taken once the screen is unpaired', async () => {
+    const at = rig([fault()], [MAP], memoryOf(answer(HALL), 0, 2).memory);
+    await at.pass(1);
+    at.abort.abort();
+    await at.pass(5);
+    expect(at.draw().now).toEqual([NOTHING, 'may_not_know']);
+  });
+
+  it('[B28.8] is each answer of the server as it came, with the time since its question', async () => {
+    const { memory, left } = memoryOf(answer(HALL), 7_000);
+    const at = rig([after(3, answer(LIFT)), fault(), { maps: [] }], [MAP], memory);
+    await at.pass(2);
+    // What the page has read is not written back: it would come back younger the next time.
+    expect(left).toEqual([]);
+    await at.pass(61);
+    expect(left).toEqual([{ ...answer(LIFT), ageMs: 3_000 }]);
+    // The question at 63 seconds failed; the next one was answered.
+    await at.pass(5);
+    expect(left.slice(1)).toEqual([{ maps: [], ageMs: 0 }]);
+  });
+
+  it('goes on asking when an answer cannot be left there', async () => {
+    const memory: ClosuresMemory = {
+      read: () => Promise.resolve(null),
+      keep: () => Promise.reject(new Error('no such address')),
+    };
+    const at = rig([answer(HALL)], [MAP], memory);
+    const map = at.draw();
+    await at.pass(121);
+    expect(at.asked).toEqual([0, 60, 120]);
+    expect(map.now).toEqual([HALL, 'some_closed']);
+    expect(at.onRevoked).not.toHaveBeenCalled();
   });
 });

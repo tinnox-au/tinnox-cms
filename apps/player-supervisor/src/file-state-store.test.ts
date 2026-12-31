@@ -103,6 +103,125 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
     await writeFile(path, bytes);
   }
 
+  describe('what was closed at the last answer', () => {
+    const LIFT = 'lift-that-is-closed';
+    const MAPS = [
+      {
+        assetId: '6f1d0c52-6a57-4f0e-9d3b-2f0a6c1b7e11',
+        kept: true,
+        paths: [],
+        connectors: [LIFT],
+      },
+    ];
+    const OTHER = contractRegistration({ registrationId: 'c1d2e3f4-0a1b-4c2d-8e3f-405162738495' });
+    let nowMs = 0;
+
+    beforeEach(async () => {
+      nowMs = 5_000;
+      await reopen({ elapsed: () => nowMs });
+      await store.replaceRegistration(REGISTRATION);
+    });
+
+    const keep = (registrationId = REGISTRATION_ID, ageMs = 0) =>
+      store.keepClosures(registrationId, { ageMs, maps: MAPS });
+
+    it('[B28.8] comes back with its true age, however often it is read', async () => {
+      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+      expect(await keep(REGISTRATION_ID, 700)).toBe(true);
+      nowMs += 60_000;
+      expect(await store.keptClosures(REGISTRATION_ID)).toEqual({ ageMs: 60_700, maps: MAPS });
+      nowMs += 8 * 3_600_000;
+      expect((await store.keptClosures(REGISTRATION_ID))?.ageMs).toBe(28_860_700);
+    });
+
+    it('is the last answer whole, also when that names fewer maps', async () => {
+      await keep();
+      await store.keepClosures(REGISTRATION_ID, { ageMs: 0, maps: [] });
+      expect(await store.keptClosures(REGISTRATION_ID)).toEqual({ ageMs: 0, maps: [] });
+    });
+
+    it('[B28.8] belongs to the pairing the device has now', async () => {
+      expect(await keep(OTHER.registrationId)).toBe(false);
+      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+      await keep();
+      expect(await store.keptClosures(OTHER.registrationId)).toBeNull();
+      expect(await keep(OTHER.registrationId)).toBe(false);
+      expect((await store.keptClosures(REGISTRATION_ID))?.maps).toEqual(MAPS);
+    });
+
+    it.each([
+      ['a revocation', () => store.markRevoked(AT)],
+      ['a reset', () => store.reset()],
+      ['another pairing', () => store.replaceRegistration(OTHER)],
+      ['the same pairing made again', () => store.replaceRegistration(REGISTRATION)],
+      [
+        'an update that puts a registration back',
+        () =>
+          store.restoreRegistration({
+            registration: REGISTRATION,
+            seqReserved: 0,
+            active: false,
+            unreadable: [],
+          }),
+      ],
+    ])('[B28.8] is gone after %s, also when the answer is on its way', async (_name, change) => {
+      await keep();
+      const before = keep();
+      const changed = change();
+      const after = keep();
+      const read = store.keptClosures(REGISTRATION_ID);
+      expect(await before).toBe(true);
+      await changed;
+      const now = await store.getRegistration();
+      const stillPaired = now?.registrationId === REGISTRATION_ID && now.revokedAt === null;
+      expect(await after).toBe(stillPaired);
+      if (!stillPaired) expect(await read).toBeNull();
+      // Whatever the answer above, what was kept before the change is not there after it.
+      await keep();
+      await change();
+      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+      await store.replaceRegistration(REGISTRATION);
+      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+    });
+
+    it('[B28.8] is gone after a revocation the file could not take', async () => {
+      let full = false;
+      await reopen({
+        onWriteStep: () => {
+          if (full) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+        },
+      });
+      await keep();
+      full = true;
+      await expect(store.markRevoked(AT)).rejects.toThrow('full');
+      full = false;
+      expect(await store.getRegistration()).toEqual(REGISTRATION);
+      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+    });
+
+    it('stays while anything else is written', async () => {
+      await keep();
+      await store.putStaging(contractStaging(contractManifest(2)));
+      await store.activate(REGISTRATION_ID, contractManifest(2), AT);
+      await store.putErrors([contractError(1)]);
+      await store.putClock(contractClock());
+      await store.nextHeartbeatSeq(T0);
+      expect((await store.keptClosures(REGISTRATION_ID))?.maps).toEqual(MAPS);
+    });
+
+    it('[B28.8] is in no file and no log line, and a restart forgets it', async () => {
+      await keep();
+      await store.putErrors([contractError(1)]);
+      await store.putClock(contractClock());
+      for (const name of await directory.names()) {
+        expect(await readFile(join(directory.dir, name), 'utf8')).not.toContain(LIFT);
+      }
+      expect(captured.lines.join('')).not.toContain(LIFT);
+      await reopen();
+      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+    });
+  });
+
   describe('the files', () => {
     it('keeps one file, readable by its user only, in a directory only its user can open', async () => {
       // Nothing is written until there is something to keep.

@@ -631,6 +631,12 @@
       "proof": "test"
     },
     {
+      "id": "B28.8",
+      "title": "Maps on screens, what the device remembers of it: the supervisor keeps the server's last answer about closures in its memory only, one of at most 1.5 MB, for the registration the device has now and behind the refusals of its other addresses; it is gone after a revocation, a reset, a new pairing or a restart of the supervisor, and comes back with its true age; the page judges it as an answer of the server, uses it for the map versions it names and never as proof that the screen knows what is closed",
+      "threats": ["T8", "T9"],
+      "proof": "test"
+    },
+    {
       "id": "B29.1",
       "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines and the browser loads the same addresses, none of which holds what was typed or chosen; lint and a source scan keep the modules of a session from the transports, stores, logs and loading elements they name",
       "threats": [

@@ -824,8 +824,10 @@ minute. Each map that is drawn is told of a change within a second and goes roun
 with a line that says so; a visitor's route waits while a finger is on the glass. Without a
 network, without a good answer for 2 minutes, or with a map that is not the published one, the
 line says that the screen may not know which
-paths are closed, and what was closed stays closed. The answer is in the page's memory only: after
-a restart the line shows until the first answer.
+paths are closed, and what was closed stays closed. The page keeps the
+answer in its memory only. On the device the supervisor remembers it too
+(`platform/device-closures.ts`), so a page that starts again without a network still goes round
+what was closed. Either way the line shows after a restart until the first answer.
 
 **The code** is drawn as a QR code; the player never opens it, and the link's token in it is in
 no log line, heartbeat, play record or error message.

@@ -5,6 +5,7 @@
 // (VITE_PLAYER_PLATFORM=device, build/shell-plugin.mjs) loads selected-device.ts in its place, so
 // each bundle holds the code of its own platform only.
 import type { ManifestVersion } from '@tinnox/contracts';
+import type { ClosuresMemory } from '../core/closures.ts';
 import type { PlayerPhase } from '../core/machine.ts';
 import type { PlayerAssetStore, StateStore, StorageEstimate } from '../core/types.ts';
 import type { PlatformWeb } from '../core/web.ts';
@@ -29,6 +30,8 @@ export interface PlayerStorage {
   readonly persisted: boolean | null;
   /** The media store of one organisation and registration. */
   assetsFor(owner: MediaOwner): PlayerAssetStore;
+  /** What was closed at the server's last answer, for the next start of the page; null in a browser. */
+  closuresFor(registrationId: string): ClosuresMemory | null;
   /** Removes the media of every registration but `keep` (null: of every one). Throws on failure. */
   purgeMedia(keep: MediaOwner | null): Promise<void>;
   /** Bytes used and available for media; null when the platform cannot say. */
