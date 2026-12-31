@@ -111,7 +111,6 @@ None.
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | - | 1 Jan |
 | CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | - | 1 Jan |
 | CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | - | 1 Jan |
-| CMS-291 | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | Michael 1 Jan | - | 1 Jan |
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
 | CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | - | 1 Jan |
 | CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | - | 1 Jan |
@@ -127,6 +126,7 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-290 | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | Michael 1 Jan | #497 | 1 Jan |
+| CMS-291 | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | Michael 1 Jan | #499 | 1 Jan |
 
 ## Done, last 14 days
 
