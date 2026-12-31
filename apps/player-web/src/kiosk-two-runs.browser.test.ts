@@ -134,7 +134,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     now: START,
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
   });
-  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  vi.spyOn(Math, 'random').mockReturnValue(0.25);
   let ids = 0;
   vi.spyOn(crypto, 'randomUUID').mockImplementation(() => {
     ids += 1;
@@ -545,7 +545,7 @@ describe.each(['browser', 'device'] as const)(
         // What is closed is asked at the start, when the network came back, and a minute after that
         // or when the content or the page comes back; never for what a visitor does.
         expect(visited.asked).toEqual(alone.asked);
-        const then = { push: [44], hidden: [46], storage: [] }[ending as string] ?? [77];
+        const then = { push: [44], hidden: [46], storage: [] }[ending as string] ?? [71];
         expect(alone.asked.map(Math.floor)).toEqual([0, 17, ...then]);
         expect(alone.said.length).toBeGreaterThan(20);
         expect(alone.said.some(({ what }) => what.endsWith('/player/plays'))).toBe(true);
