@@ -1652,6 +1652,7 @@ No turn to the wrong side was found in a search of over three million cases; the
 - 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. No database or permission change.
 - 31 Dec: Merged: step 1, ticked screens always in view (459); step 2, Push this playlist and Push this layout (464); step 3, the same press from a screen's page and the Screens list (466); a push names its content (469). Not tried on a real screen yet.
 - 31 Dec: Step 4, Push this schedule to many screens, begins. It is the last step.
+- 1 Jan: Live on the test server since 1 Jan, with CMS-278: the deploy was green and the served portal has the new code. Still to do: push a playlist, a layout and a schedule to two or more real screens.
 
 **Evidence**
 All four steps are merged with every GitHub check green, and GPT-6.3-Astra reviewed 464, 466, 469 and 477. Not tried on a real screen yet.
