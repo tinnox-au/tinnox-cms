@@ -55,7 +55,7 @@ export async function readStoredMap(
 /** What a screen shows when its map cannot be read: the renderer's plain state. */
 const UNREADABLE = { ok: false, reason: 'failed' } as const;
 
-/** Prepared maps kept at once; a manifest with more prepares them again in turn. */
+/** Prepared maps kept at once, of each kind; a manifest with more prepares them again in turn. */
 const KEPT = 8;
 /** Of a map that takes no touches, which nobody can leave idle. */
 const NO_TOUCH_IDLE_SECONDS = 60;
@@ -70,7 +70,9 @@ const NO_TOUCH_IDLE_SECONDS = 60;
  */
 export class MapScreens {
   readonly #assets: MapStore;
-  readonly #kept = new Map<string, Promise<WayfindingKioskResult>>();
+  /** Apart, so that many maps without touch in other zones never let go of one in use. */
+  readonly #plain = new Map<string, Promise<WayfindingKioskResult>>();
+  readonly #touch = new Map<string, Promise<WayfindingKioskResult>>();
 
   constructor(assets: MapStore) {
     this.#assets = assets;
@@ -81,25 +83,26 @@ export class MapScreens {
     const idleSeconds = item.touch?.idleSeconds ?? NO_TOUCH_IDLE_SECONDS;
     const settings = { hereRef, facingDegrees, categories, code, idleSeconds };
     const key = JSON.stringify([item.map.sha256, settings]);
-    const known = this.#kept.get(key);
+    const kept = item.touch ? this.#touch : this.#plain;
+    const known = kept.get(key);
     if (known !== undefined) {
       // Most recently used last, so the oldest is the one let go.
-      this.#kept.delete(key);
-      this.#kept.set(key, known);
+      kept.delete(key);
+      kept.set(key, known);
       return known;
     }
     const made = readStoredMap(this.#assets, item.map).then(
       (document) => prepareWayfindingKioskV2(document, settings),
       () => {
         // Not kept: the file may be readable at the next turn.
-        this.#kept.delete(key);
+        kept.delete(key);
         return UNREADABLE;
       },
     );
-    this.#kept.set(key, made);
-    for (const old of this.#kept.keys()) {
-      if (this.#kept.size <= KEPT) break;
-      this.#kept.delete(old);
+    kept.set(key, made);
+    for (const old of kept.keys()) {
+      if (kept.size <= KEPT) break;
+      kept.delete(old);
     }
     return made;
   }

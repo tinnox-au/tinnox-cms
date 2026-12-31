@@ -390,13 +390,17 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
     seen.push(document.querySelector('#stage')?.textContent ?? '');
     if (visitor) expect(inSession()).toBe(true);
   }
-  // The path under the visitor's route is closed, and the page asks when its network is back.
+  // The path under the visitor's route is closed, and the page asks when its network is back. A
+  // finger is on the glass then: the route waits until it is forgotten, and the question does not.
+  if (visitor && ending !== 'fault') {
+    const down = { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'touch' };
+    control('Back')!.dispatchEvent(new PointerEvent('pointerdown', down));
+  }
   server.closed = ['yard-path'];
   dispatchEvent(new Event('online'));
-  await pass(1);
-  seen.push(document.querySelector('#stage')?.textContent ?? '');
   // More than one turn of the map while the visitor is there.
-  await pass(23);
+  await pass(24);
+  seen.push(document.querySelector('#stage')?.textContent ?? '');
   if (visitor && ending !== 'fault') expect(inSession()).toBe(true);
 
   if (ending === 'done') await visit(() => control('Done'));

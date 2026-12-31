@@ -156,6 +156,16 @@ describe('MapScreens', () => {
     await screens.kioskFor(items[0]!);
     expect(store.reads).toBe(10);
   });
+
+  it('keeps a kiosk, however many maps without touch the other zones show', async () => {
+    const screens = new MapScreens(store);
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1092, panelLowerEdgeMm: 800 };
+    const kiosk = { ...makeWayfindingItem(yard.map), touch };
+    const first = await screens.kioskFor(kiosk);
+    for (let n = 0; n < 9; n += 1)
+      await screens.kioskFor(makeWayfindingItem(yard.map, { facingDegrees: n * 10 }));
+    expect(await screens.kioskFor(kiosk)).toBe(first);
+  });
 });
 
 describe('readStoredMap', () => {

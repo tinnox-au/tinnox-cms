@@ -958,14 +958,26 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
 });
 
 describe('PlayerApp what is closed on its maps (CMS-168)', () => {
-  /** A paired player that plays `manifest`, before a server with nothing to say but `closures`. */
-  async function playing(manifest: Manifest, map: TestMap, closures: () => Response) {
+  /**
+   * A paired player that plays `manifest`, before a server with nothing to say but `closures`, and
+   * `pushed`, whose files never come.
+   */
+  async function playing(
+    manifest: Manifest,
+    map: TestMap,
+    closures: () => Response,
+    pushed?: Manifest,
+  ) {
     const asked: string[] = [];
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
       asked.push(url);
       if (url.endsWith(ROUTES.playerClosures)) return closures();
-      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      if (url.endsWith('/player/manifest'))
+        return pushed === undefined
+          ? new Response(null, { status: 304 })
+          : Response.json({ manifest: pushed });
+      if (url.endsWith('/player/media-urls')) return new Promise<Response>(() => undefined);
       return new Response(null, { status: 404 });
     });
     const state = new MemoryStateStore();
@@ -1001,6 +1013,19 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
     });
     expect(stage.textContent).toContain('2 min');
     expect(p.asked()).toHaveLength(1);
+  }, 12_000);
+
+  it('asks for a map on its way, so that its first turn knows what is closed', async () => {
+    const plays = makeManifestV7([makeAppItem(3_600_000)]);
+    const [onItsWay, other] = [await makeMap(twoWaysMapDocument()), await makeMap()];
+    const p = await playing(
+      plays,
+      other,
+      () => Response.json({ maps: [] }),
+      makeManifestV7([makeWayfindingItem(onItsWay.map)], { publicationId: crypto.randomUUID() }),
+    );
+    await vi.waitFor(() => expect(p.asked()).toHaveLength(1), { timeout: 8_000 });
+    expect(p.state.active?.manifest).toBe(plays);
   }, 12_000);
 
   it('is revoked by the answer to it, as by any other', async () => {

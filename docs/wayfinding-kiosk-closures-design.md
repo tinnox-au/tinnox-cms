@@ -1,6 +1,6 @@
 # Wayfinding: screens and kiosks learn of closures (design note, CMS-168)
 
-Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`docs/decisions-2026-11.md`). The build steps of section 12 say what is built. Board card CMS-168. It works out option (c) of `docs/wayfinding-plan.md` section 14.42.
+Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`docs/decisions-2026-11.md`). Of the build steps in section 12, 0 to 5 are built and 6 to 8 are not. Board card CMS-168. It works out option (c) of `docs/wayfinding-plan.md` section 14.42.
 
 **Sections 1 and 2 are for the owner. The rest is for the builder.**
 
@@ -91,7 +91,7 @@ Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`
 - Each map on the glass is told of a change at most once a second. So the half second without presses (section 6) ends however often answers and the network change, and the line changes by itself when an answer gets too old.
 - The age of an answer is counted from just before its question.
 - A map without touch keeps what it last became, so its next turn in a playlist works nothing out again.
-- A kept map without touch now holds its whole network of paths, as a kiosk always did. Measured on a Mac: 0.6 MB for the invented centre, 4 MB for a map of 2,000 paths, 35 MB for one of 19,000. Up to eight maps are kept, so eight of the largest would hold about 280 MB. This was not measured on a device.
+- A kept map without touch now holds its whole network of paths, as a kiosk always did. Measured on a Mac: 0.6 MB for the invented centre, 4 MB for a map of 2,000 paths, 35 MB for one of 19,000 with two points each, and 55 MB for one near the format's limit of 100,000 points. Up to eight maps without touch are kept, and eight with it, so eight of the largest would hold about 440 MB. This was not measured on a device.
 
 ## 4. Security
 
@@ -158,7 +158,7 @@ One missed answer says nothing. The 2 minutes are one constant, raised only if t
 4. What the place is ("Defibrillator (AED)") goes from a way whose nearest is closed: the sentence about the nearest says it, on the first page. The time then stands beside the level.
 5. The sentence that there is no step-free route goes in front of the first step.
 
-**When "Done clears this route from the screen." moves** (Michael, 31 December 2026: "allow"). Under either of the two lines, so also while the screen may not know what is closed. That is: without a network; with no good answer for 2 minutes, which is no setting; after each restart until the first answer; after every publish until the new map is pushed; and for a map that was withdrawn or deleted, or while wayfinding is switched off for the organisation. After a publish, a withdrawal, a deletion or the switching off, it lasts until somebody acts. A closure that names something this version of the map does not have counts as well. The code knows no size of screen and no kind of place, only the room that is left.
+**When "Done clears this route from the screen." moves** (Michael, 31 December 2026: "allow"). Under either of the two lines, so also while the screen may not know what is closed. That is: without a network; with no good answer for 2 minutes, which is no setting; after each restart, and with a new map, until the first answer; after every publish until the new map is pushed; and for a map that was withdrawn or deleted, or while wayfinding is switched off for the organisation. After a publish, a withdrawal, a deletion or the switching off, it lasts until somebody acts. A closure that names something this version of the map does not have counts as well, also after the push, until it ends. Where no route is left, the screen has the place's name and "Done" and never this sentence, as before this work. The code knows no size of screen and no kind of place, only the room that is left.
 
 Measured in step 5, in Chromium on Linux with DejaVu Sans, on 14 screens and zones, with 336 ways of the demo shopping centre on each, half of them with long names, each under both lines. To an emergency place it moved on 15.6 to 24 inches, upright and in landscape, and in the smallest zones; where the screen may not know, also on 27 inches upright and 32 inches in landscape. To any other place it moved on 15.6 inches upright and in the smallest zones, and on 21.5 inches in landscape where the screen may not know and no step-free way was left. On 32 inches upright and on 43 and 55 inches it never moved. "Done" was on each of the 23,369 pages drawn, always in the same place.
 
