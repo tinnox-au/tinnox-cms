@@ -13,8 +13,8 @@
  * null-passing-checks.ts and member-references.ts.
  *
  * The rules the migration runner enforces on every database (the sec.* hardening, what
- * tinnox_app and tinnox_definer own, forced row-level security, the tenant policy and enabled
- * triggers: plan section 3.3, EAX-12) are not written here: they and their reader are
+ * tinnox_app and tinnox_definer own, forced row-level security, the tenant policy and its
+ * app_org_id() function, and enabled triggers: plan section 3.3, EAX-12) and their reader are in
  * packages/db/src/schema-invariants.ts, and this file calls them, so the check at deploy time
  * and this test are one source.
  */
@@ -212,8 +212,8 @@ function roleMemberships(db: pg.Client): Promise<pg.QueryResultRow[]> {
 /**
  * AG-1.4, AG-1.8, AG-1.12: who owns what, and where SECURITY DEFINER functions live. What
  * tinnox_app and tinnox_definer own, and a definer function outside sec, are the runner's rules.
- * That tinnox_migrator owns the rest is checked here only: a database with an object of the
- * administrator's in it is not one the runner should refuse to migrate.
+ * The runner also pins the owner of public.app_org_id(). Only this test requires tinnox_migrator
+ * to own the rest, so unrelated objects of the administrator do not stop a migration.
  */
 async function ownershipProblems(db: pg.Client): Promise<string[]> {
   const expected = await rows<{ object: string; owner: string }>(
@@ -1407,6 +1407,7 @@ describe('the invariants the migration runner enforces on every database (plan s
   it('all hold after the migrations: the list runMigrations checks before each COMMIT (EAX-12)', async () => {
     const facts = await readSchemaFacts(catalogue);
     expect(schemaInvariantProblems(facts)).toEqual([]);
+    expect(facts.appOrgIdFunctions).toHaveLength(1);
     // Not vacuous: the reader found the tables, and the runner's own table is not one of them.
     expect(facts.tables.length).toBeGreaterThan(20);
     expect(facts.tables.map((table) => table.name)).not.toContain('public.schema_migrations');
@@ -1901,6 +1902,30 @@ describe('each rule fails when its subject is wrong (every change is rolled back
       [
         'ALTER FUNCTION public.app_org_id() SECURITY DEFINER',
         /^public\.app_org_id\(\) is SECURITY DEFINER outside schema sec/,
+      ],
+      // The policy text and every other attribute of the function stay the same.
+      [
+        `CREATE OR REPLACE FUNCTION public.app_org_id() RETURNS uuid
+           LANGUAGE sql STABLE PARALLEL SAFE
+           AS $$ SELECT COALESCE(NULLIF(pg_catalog.current_setting('app.org_override', true), ''),
+                                NULLIF(pg_catalog.current_setting('app.org_id', true), ''))::pg_catalog.uuid $$`,
+        /^public\.app_org_id\(\) differs from db\/migrations\/0001_schema\.sql in its body\./,
+      ],
+      [
+        "ALTER FUNCTION public.app_org_id() SET statement_timeout = '1s'",
+        /^public\.app_org_id\(\) differs .* in its configuration\./,
+      ],
+      [
+        'ALTER FUNCTION public.app_org_id() IMMUTABLE',
+        /^public\.app_org_id\(\) differs .* in its volatility\./,
+      ],
+      [
+        'ALTER FUNCTION public.app_org_id() OWNER TO postgres',
+        /^public\.app_org_id\(\) differs .* in its owner\./,
+      ],
+      [
+        'CREATE FUNCTION public.app_org_id(uuid DEFAULT NULL) RETURNS uuid LANGUAGE sql AS $$ SELECT $1 $$',
+        /^public must have exactly one function named app_org_id but has 2\./,
       ],
       [
         'ALTER TABLE public.session NO FORCE ROW LEVEL SECURITY',

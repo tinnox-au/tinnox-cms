@@ -25,6 +25,17 @@ const GOOD_FUNCTION: SecFunctionFacts = {
   settings: ['search_path=pg_catalog, pg_temp'],
   executors: ['tinnox_app'],
 };
+const APP_ORG_ID = {
+  kind: 'f',
+  arguments: '',
+  result: 'uuid',
+  language: 'sql',
+  volatility: 's',
+  parallel: 's',
+  settings: null,
+  owner: 'tinnox_migrator',
+  source: " SELECT NULLIF(pg_catalog.current_setting('app.org_id', true), '')::pg_catalog.uuid ",
+};
 const TENANT_TABLE: TableFacts = {
   name: 'public.media',
   rowSecurity: true,
@@ -42,6 +53,7 @@ const DEFINER_ONLY_TABLE: TableFacts = {
 };
 const GOOD: SchemaFacts = {
   secFunctions: [GOOD_FUNCTION],
+  appOrgIdFunctions: [APP_ORG_ID],
   owned: [
     { owner: 'tinnox_definer', object: 'function sec.session_revoke(bytea)', secFunction: true },
   ],
@@ -67,6 +79,7 @@ describe('schemaInvariantProblems', () => {
   it('is every rule: one fault of each kind gives one sentence each', () => {
     const problems = schemaInvariantProblems({
       secFunctions: [{ ...GOOD_FUNCTION, settings: null }],
+      appOrgIdFunctions: [],
       owned: [{ owner: 'tinnox_app', object: 'table public.media', secFunction: false }],
       definersOutsideSec: [],
       tables: [
@@ -75,7 +88,40 @@ describe('schemaInvariantProblems', () => {
       ],
       disabledTriggers: ['public.media.media_set_updated_at [tgenabled = D]'],
     });
-    expect(problems).toHaveLength(4);
+    expect(problems).toHaveLength(5);
+  });
+});
+
+describe('public.app_org_id()', () => {
+  it('requires exactly one definition when there are tenant tables', () => {
+    for (const functions of [[], [APP_ORG_ID, { ...APP_ORG_ID, arguments: 'uuid' }]]) {
+      expect(schemaInvariantProblems({ ...GOOD, appOrgIdFunctions: functions })).toEqual([
+        expect.stringContaining(
+          `exactly one function named app_org_id but has ${functions.length}`,
+        ),
+      ]);
+    }
+    expect(schemaInvariantProblems({ ...GOOD, tables: [], appOrgIdFunctions: [] })).toEqual([]);
+  });
+
+  it('pins the signature, attributes and exact body read by every tenant policy', () => {
+    for (const change of [
+      { kind: 'w' },
+      { arguments: 'uuid DEFAULT NULL' },
+      { result: 'text' },
+      { result: 'SETOF uuid' },
+      { language: 'plpgsql' },
+      { volatility: 'i' },
+      { parallel: 'u' },
+      { settings: ['statement_timeout=1s'] },
+      { owner: 'postgres' },
+      { source: APP_ORG_ID.source.trim() },
+    ]) {
+      const facts = { ...GOOD, appOrgIdFunctions: [{ ...APP_ORG_ID, ...change }] };
+      expect(schemaInvariantProblems(facts), JSON.stringify(change)).toEqual([
+        expect.stringMatching(/^public\.app_org_id\(\) differs from/),
+      ]);
+    }
   });
 });
 
