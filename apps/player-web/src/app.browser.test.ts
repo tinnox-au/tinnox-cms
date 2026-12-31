@@ -998,10 +998,11 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
       online.mockRestore();
     });
     await app.boot();
-    return { app, state, platform, asked: () => asked.filter((url) => url.endsWith('/closures')) };
+    const questions = () => asked.filter((url) => url.endsWith('/closures'));
+    return { app, state, platform, online, asked: questions };
   }
 
-  it('asks once at its start, and draws the way round', async () => {
+  it('asks at its start, draws the way round, and says so when its network goes', async () => {
     const map = await makeMap(twoWaysMapDocument());
     const { assetId } = map.map;
     const p = await playing(makeManifestV7([makeWayfindingItem(map.map)]), map, () =>
@@ -1013,6 +1014,42 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
     });
     expect(stage.textContent).toContain('2 min');
     expect(p.asked()).toHaveLength(1);
+    // The device's clock is set a day on: the answer is as old as it was.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(stage.textContent).toContain('Some paths are closed for now.');
+    p.online.mockReturnValue(false);
+    await vi.waitFor(
+      () => expect(stage.textContent).toContain('may not know which paths are closed.'),
+      { timeout: 4_000 },
+    );
+  }, 20_000);
+
+  it('tells a map in another zone too', async () => {
+    const map = await makeMap(twoWaysMapDocument());
+    const { assetId } = map.map;
+    const half = (y: number) => ({
+      rect: { x: 0, y, width: 1920, height: 540 },
+      count: 1,
+      transition: 'cut' as const,
+      shuffle: false,
+    });
+    await playing(
+      makeManifestV7([makeAppItem(3_600_000), makeWayfindingItem(map.map)], {
+        canvas: { width: 1920, height: 1080 },
+        contentRect: null,
+        zones: [half(0), half(540)],
+      }),
+      map,
+      () => Response.json({ maps: [{ assetId, kept: true, paths: ['short'], connectors: [] }] }),
+    );
+    await vi.waitFor(
+      () =>
+        expect(document.getElementById('stage')?.textContent).toContain(
+          'Some paths are closed for now.',
+        ),
+      { timeout: 8_000 },
+    );
   }, 12_000);
 
   it('asks for a map on its way, so that its first turn knows what is closed', async () => {

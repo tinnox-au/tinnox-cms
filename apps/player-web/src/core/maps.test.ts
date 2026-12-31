@@ -77,12 +77,17 @@ describe('MapScreens', () => {
     expect(await after(120)).not.toBe(kiosk);
   });
 
-  it('prepares again for other settings of the same map', async () => {
+  it.each([
+    ['direction', { facingDegrees: 90 }],
+    ['categories', { categories: ['fashion' as const] }],
+    ['code', { code: `https://maps.example.com/#t=${'k'.repeat(43)}` }],
+  ])('prepares again for the same map with another %s', async (_, over) => {
     const screens = new MapScreens(store);
-    const north = await screens.kioskFor(makeWayfindingItem(yard.map));
-    const east = await screens.kioskFor(makeWayfindingItem(yard.map, { facingDegrees: 90 }));
-    expect(north.ok && north.kiosk.screen.facingDegrees).toBe(0);
-    expect(east.ok && east.kiosk.screen.facingDegrees).toBe(90);
+    const [plain, other] = [makeWayfindingItem(yard.map), makeWayfindingItem(yard.map, over)];
+    const first = await screens.kioskFor(plain);
+    const second = await screens.kioskFor(other);
+    if (!first.ok || !second.ok) throw new Error('expected a kiosk');
+    expect(second.kiosk.screen).not.toEqual(first.kiosk.screen);
     expect(store.reads).toBe(2);
   });
 

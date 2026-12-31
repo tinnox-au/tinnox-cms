@@ -9,8 +9,8 @@ import {
   type ManifestWayfindingMap,
   type WayfindingPathsNotice,
 } from '@tinnox/contracts';
-import type { WayfindingHeardClosures } from '@tinnox/domain';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { WayfindingHeardClosures, WayfindingKiosk } from '@tinnox/domain';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page as frame } from 'vitest/browser';
 import type { HearClosures } from '../core/closures.ts';
 import { MemoryAssetStore } from '../core/fakes.test-support.ts';
@@ -281,10 +281,28 @@ describe.each([
     expect(p.text()).toBe('This map cannot be shown.');
     expect(p.watching.size).toBe(0);
   });
+
+  it.each([
+    ['without touch', {}],
+    ['with touch', { touch: TOUCH }],
+  ])('is not waited for longer than 15 seconds, %s', async (_, over) => {
+    const p = await page();
+    const item = makeWayfindingItem(await p.keep(), over);
+    vi.spyOn(p.maps, 'kioskFor').mockReturnValue(new Promise(() => undefined));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const shown = p.show(item, upright([item]));
+    await vi.advanceTimersByTimeAsync(15_000);
+    vi.useRealTimers();
+    await shown;
+    expect(p.text()).toBe('This map cannot be shown.');
+  });
 });
 
 describe('a map in a playlist', () => {
-  it('comes back with what is closed, and nothing is worked out twice', async () => {
+  it('comes back with what is closed, and works each answer out once', async () => {
     const p = await page();
     const item = makeWayfindingItem(await p.keep());
     const other = makeDirectoryItem();
@@ -292,13 +310,32 @@ describe('a map in a playlist', () => {
     p.tell(item.map, SHORT, 'some_closed');
     const made = await p.maps.kioskFor(item);
     if (!made.ok) throw new Error(made.reason);
-    const worked = vi.spyOn(made.kiosk, 'withClosures');
-    for (let turn = 0; turn < 4; turn += 1) {
-      await p.show(item, manifest);
-      expect(p.text()).toContain('2 min');
-      await p.show(other, manifest);
-    }
-    expect(worked).toHaveBeenCalledTimes(1);
+    /** Each map that came out of an answer, whichever it was worked out from. */
+    const worked = new Set<object>();
+    const follow = (kiosk: WayfindingKiosk): void => {
+      const real = kiosk.withClosures;
+      vi.spyOn(kiosk, 'withClosures').mockImplementation((...args) => {
+        const next = real(...args);
+        if (next !== null && next.kiosk !== kiosk && !worked.has(next.kiosk)) {
+          worked.add(next.kiosk);
+          follow(next.kiosk);
+        }
+        return next;
+      });
+    };
+    follow(made.kiosk);
+    const turns = async (said: string) => {
+      for (let turn = 0; turn < 3; turn += 1) {
+        await p.show(item, manifest);
+        expect(p.text()).toContain(said);
+        await p.show(other, manifest);
+      }
+    };
+    await turns('2 min');
+    expect(worked.size).toBe(1);
+    p.tell(item.map, { paths: ['short', 'long'], connectors: [] }, 'some_closed');
+    await turns('No route');
+    expect(worked.size).toBe(2);
   });
 });
 

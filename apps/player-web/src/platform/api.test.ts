@@ -720,6 +720,21 @@ describe('what is closed on the maps (CMS-168)', () => {
     expect(error).toMatchObject(fault);
   });
 
+  it('holds nothing else when the server says to wait', async () => {
+    const { client, seen } = api(({ url }) =>
+      url.endsWith('/closures')
+        ? new Response('{}', { status: 429, headers: { 'retry-after': '40' } })
+        : new Response(null, { status: 304 }),
+    );
+    const device = client.forDevice(TOKEN);
+    await expect(device.closures()).rejects.toMatchObject({ status: 429 });
+    await device.fetchManifest(PUB);
+    expect(seen.map(({ url }) => url)).toEqual([
+      `${ORIGIN}/player/closures`,
+      `${ORIGIN}/player/manifest`,
+    ]);
+  });
+
   it('has failed after 10 seconds, also in the middle of the answer', async () => {
     vi.useFakeTimers();
     for (const answer of [

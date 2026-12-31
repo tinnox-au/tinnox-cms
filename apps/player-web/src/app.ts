@@ -777,7 +777,8 @@ export class PlayerApp {
     const closures = new MapClosures({
       ask: (askSignal) => deviceApi.closures(askSignal),
       maps: async () =>
-        [(await store.getActive())?.manifest, this.#session?.staging?.manifest]
+        // What is on its way first: it can become active while the store is being read.
+        [this.#session?.staging?.manifest, (await store.getActive())?.manifest]
           .flatMap((manifest): readonly ManifestItem[] => manifest?.assets ?? [])
           .filter(isWayfindingItem)
           .map(({ map }) => map.assetId),

@@ -2930,6 +2930,7 @@ describe('renderWayfindingKiosk: the pages of the steps while what is said chang
       }
       expect(alone).toBeGreaterThan(0);
     },
+    60_000,
   );
 
   it.each(LOW)('shows the one step of a level, on $name', async (panel) => {

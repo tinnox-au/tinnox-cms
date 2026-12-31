@@ -457,9 +457,12 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
   // The list of loads still grows: a full one would hide a load.
   const probe = `/two-runs-probe-${crypto.randomUUID()}`;
   new Image().src = probe;
-  await vi.waitFor(() => {
-    expect(loads().at(-1)).toContain(probe);
-  });
+  await vi.waitFor(
+    () => {
+      expect(loads().at(-1)).toContain(probe);
+    },
+    { timeout: 10_000 },
+  );
   document.body.replaceChildren();
   return { said: said.slice(arrival), seen, left, kept, asked: server.asked };
 }

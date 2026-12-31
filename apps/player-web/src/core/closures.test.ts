@@ -132,6 +132,11 @@ describe('when a screen asks what is closed', () => {
     at.closures.wake();
     await at.pass(60);
     expect(at.asked.length).toBeGreaterThan(0);
+    // One of two zones that draw it goes: it is still drawn.
+    at.draw().leave();
+    const before = at.asked.length;
+    await at.pass(120);
+    expect(at.asked.length).toBeGreaterThan(before);
     leave();
     const { length } = at.asked;
     await at.pass(600);
@@ -185,6 +190,25 @@ describe('when a screen asks what is closed', () => {
     expect(at.asked).toEqual([0, 10]);
   });
 
+  it('asks for the maps that are drawn while the store cannot say which there are', async () => {
+    const at = rig([answer(), answer(HALL)]);
+    const map = at.draw();
+    await at.pass(1);
+    at.maps = null;
+    await at.pass(60);
+    expect(at.asked).toEqual([0, 60]);
+    expect(map.now).toEqual([HALL, 'some_closed']);
+  });
+
+  it('asks again soon after an answer that lacks one of its maps, also one it knew', async () => {
+    const two = rig([answer(HALL)], [MAP, OTHER]);
+    await two.pass(5);
+    expect(two.asked).toEqual([0, 5]);
+    const knew = rig([answer(HALL), { maps: [] }]);
+    await knew.pass(65);
+    expect(knew.asked).toEqual([0, 60, 65]);
+  });
+
   it('counts the distance from the end of a question that failed', async () => {
     const at = rig([after(10, fault()), after(10, fault()), answer()]);
     await at.pass(35);
@@ -208,6 +232,11 @@ describe('when a screen asks what is closed', () => {
     expect(at.asked).toEqual([0]);
     await at.pass(1);
     expect(at.asked).toEqual([0, 40]);
+    // Once, and not after every question from then on.
+    await at.pass(10);
+    at.closures.wake();
+    await at.pass(1);
+    expect(at.asked).toEqual([0, 40, 50]);
   });
 
   it('asks nothing more once the screen is revoked, and says so once', async () => {
@@ -337,6 +366,19 @@ describe('what a map on the screen hears', () => {
     at.maps = [OTHER];
     await at.pass(60);
     expect(at.draw().now).toEqual([NOTHING, 'may_not_know']);
+  });
+
+  it('forgets nothing by an answer to a question from before other content came', async () => {
+    const at = rig([answer(HALL), after(8, answer(NOTHING, true, OTHER)), fault()]);
+    await at.pass(1);
+    at.maps = [OTHER];
+    at.closures.wake();
+    await at.pass(5);
+    // The map comes back while that question runs, and the next one fails.
+    at.maps = [MAP];
+    at.closures.wake();
+    await at.pass(20);
+    expect(at.draw().now).toEqual([HALL, 'some_closed']);
   });
 
   it('hears no two changes within a second, however fast the network comes and goes', async () => {

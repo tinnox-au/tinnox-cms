@@ -71,10 +71,10 @@ export class MapClosures {
    * the screen can say of it changes, at most once a second, until the returned stop is called.
    */
   watch(assetId: string, hear: HearClosures): () => void {
-    const drawn = { assetId };
-    this.#drawn.add(drawn);
     let last = this.#now(assetId);
     hear(last.closed, last.notice);
+    const drawn = { assetId };
+    this.#drawn.add(drawn);
     const stop = this.#deps.clock.every(CHECK_MS, () => {
       const next = this.#now(assetId);
       if (next.closed === last.closed && next.notice === last.notice) return;
@@ -99,7 +99,12 @@ export class MapClosures {
 
   /** Content that is being changed can leave a map drawn that the new content does not hold. */
   async #wanted(): Promise<Set<string>> {
-    const wanted = new Set(await this.#deps.maps());
+    const maps = await this.#deps.maps().catch((err: unknown) => {
+      // The store cannot be read. What is drawn is known without it, and nothing is forgotten.
+      if (this.#drawn.size === 0) throw err;
+      return [...this.#known.keys()];
+    });
+    const wanted = new Set(maps);
     for (const { assetId } of this.#drawn) wanted.add(assetId);
     return wanted;
   }
@@ -121,7 +126,9 @@ export class MapClosures {
           if (signal.aborted) return;
           const answered = new Set(maps.map(({ assetId }) => assetId));
           for (const assetId of this.#known.keys()) {
-            if (!answered.has(assetId) && !wanted.has(assetId)) this.#known.delete(assetId);
+            // Woken meanwhile: other content came, and this map may be in it.
+            if (!answered.has(assetId) && !wanted.has(assetId) && !this.#woken)
+              this.#known.delete(assetId);
           }
           for (const { assetId, kept, paths, connectors } of maps) {
             this.#known.set(assetId, { closed: { paths, connectors }, kept, atMs: askedAtMs });
