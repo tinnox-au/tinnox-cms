@@ -2589,6 +2589,109 @@
       "digest": "948c6c04e68f7ebb01fea35a8e0dcba24f5eb85686dc888d67fec9950af19623"
     },
     {
+      "id": "portal-worker-from-text",
+      "change": "The portal’s page may start a worker made of text",
+      "edits": [
+        {
+          "file": "apps/portal/index.html",
+          "find": "worker-src 'self';",
+          "replace": "worker-src 'self' blob:;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/build-checks.test.ts",
+          "title": "[S25.2] the portal’s workers"
+        },
+        {
+          "file": "apps/portal/src/worker.process.test.ts",
+          "title": "[S25.2] the built portal’s worker"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "c04daa3aef951ba5fb290e49f3d7e675b5e4e383cba0560f076fcae169766fc8"
+    },
+    {
+      "id": "portal-worker-file-without-policy",
+      "change": "Vite sends the worker’s file with the page’s header only",
+      "edits": [
+        {
+          "file": "apps/portal/vite.config.ts",
+          "find": "name === 'Content-Security-Policy' ? WORKER_POLICY : value",
+          "replace": "value"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/worker.process.test.ts",
+          "title": "[S25.2] the built portal’s worker"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "f0ff393ced46e0c5742f59c6b4c6ec0e92566dccc3916ac36949e71392cfc72b"
+    },
+    {
+      "id": "portal-worker-may-connect",
+      "change": "The worker may call the portal’s own server",
+      "edits": [
+        {
+          "file": "apps/portal/src/lib/workerPolicy.ts",
+          "find": "\"default-src 'none'; script-src 'self';",
+          "replace": "\"default-src 'none'; connect-src 'self'; script-src 'self';"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/build-checks.test.ts",
+          "title": "[S25.2] the portal’s workers"
+        },
+        {
+          "file": "apps/portal/src/worker.process.test.ts",
+          "title": "[S25.2] the built portal’s worker"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "db801921d7cbc8fecf47d85f02fb101775b4b84ac6fff42d698fd40eff5df2d0"
+    },
+    {
+      "id": "portal-worker-policy-not-in-caddy",
+      "change": "Caddy sends the worker’s file with the page’s header only",
+      "edits": [
+        {
+          "file": "infra/deploy/Caddyfile",
+          "find": "\t\theader @worker Content-Security-Policy \"default-src 'none'; script-src 'self'; worker-src 'none'; frame-ancestors 'none'\"\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/build-checks.test.ts",
+          "title": "[S25.2] the portal’s workers"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "f9389540cc2dde43a5366f55c1cf90e61e452f46960d3c14a355ddb6197419f9"
+    },
+    {
+      "id": "portal-service-worker",
+      "change": "The portal registers a service worker",
+      "edits": [
+        {
+          "file": "apps/portal/src/main.tsx",
+          "find": "import { StrictMode } from 'react';\n",
+          "replace": "import { StrictMode } from 'react';\nvoid navigator.serviceWorker.register('/sw.js');\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/build-checks.test.ts",
+          "title": "[S25.2] the portal’s workers"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "899af7294fb837efda430d3ed062db6d9fc7176472a2252a20331986063e69e3"
+    },
+    {
       "id": "cached-asset-fetched-again",
       "change": "The player treats no stored asset as cached and downloads every asset of a version",
       "edits": [

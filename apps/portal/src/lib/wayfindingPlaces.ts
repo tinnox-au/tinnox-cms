@@ -695,6 +695,22 @@ export type DraftCheck =
     }
   | { readonly ok: false; readonly refusals: readonly WayfindingPlaceEditRefusal[] };
 
+/**
+ * What a check says, without the map it passed: that one loses its proof when it is copied out of
+ * the worker it was checked in (packages/domain/src/wayfinding-checked.ts).
+ */
+export type DraftFindings =
+  Omit<Extract<DraftCheck, { ok: true }>, 'checked'> | Extract<DraftCheck, { ok: false }>;
+
+export const findingsOf = (check: DraftCheck): DraftFindings =>
+  check.ok ? { ok: true, effects: check.effects, warnings: check.warnings } : check;
+
+/** What a draft may touch beside the map. */
+export interface DraftUses {
+  readonly apps: readonly WayfindingAppDto[];
+  readonly links: readonly WayfindingLinkDto[];
+}
+
 /** Which thing of its place a refusal of `edit` is about. */
 export const refusedThing = (
   edit: WayfindingPlaceEdit,
@@ -817,14 +833,7 @@ function routesLost(
   return { lost, apart };
 }
 
-export function checkDraft(
-  opened: OpenedVersion,
-  edits: Edits,
-  uses: {
-    readonly apps: readonly WayfindingAppDto[];
-    readonly links: readonly WayfindingLinkDto[];
-  },
-): DraftCheck {
+export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses): DraftCheck {
   const base = opened.check;
   const before = placeRows(base.checked.map);
   const pending = pendingEdits(before, edits);

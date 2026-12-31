@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 279
+next_id: 280
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -25,223 +25,223 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
-| CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
-| CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
-| CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
-| CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
-| CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
-| CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
-| CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
-| CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
-| CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
-| CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
-| CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
-| CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
-| CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
-| CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec |
-| CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
-| CMS-222 | Wayfinding gap 4b: shop logos on the phone, PNG first (upload, migration and a public route; short design first) | proposed | - | 27 Dec |
-| CMS-223 | Wayfinding gap 4c: open or closed now, and dated offers and events on a place, on the phone (after 4a) | proposed | - | 27 Dec |
-| CMS-225 | Wayfinding gap 5b: import a CAD floor plan (DXF) to trace and turn into rooms (after 2d and 2e) | proposed | - | 27 Dec |
-| CMS-226 | Wayfinding gap 6: opening hours and logos on screens and kiosks, in one player release (after 4a and 4b) | proposed | - | 27 Dec |
-| CMS-227 | Wayfinding gap 7a: the phone page in a second language, checked by a native speaker | proposed | - | 27 Dec |
-| CMS-228 | Wayfinding gap 7b: place names, and the touch kiosk, in a second language (after 7a) | proposed | - | 27 Dec |
-| CMS-229 | Wayfinding gap 8a: the map inside a customer's website (changes the page's framing rule) | proposed | - | 27 Dec |
-| CMS-231 | Wayfinding gap 8c: keep the map on the phone for a second visit with no internet (changes 'the page keeps nothing') | proposed | - | 27 Dec |
-| CMS-232 | Wayfinding gap 8d: staff-only maps behind sign-in | proposed | - | 27 Dec |
-| CMS-233 | Wayfinding gap 8e: a public read-only API for a customer's developers (needs service tokens) | proposed | - | 27 Dec |
-| CMS-234 | Wayfinding gap 8f: an evacuation view on kiosks and screens (after 3b; reverses text-only emergency messages) | proposed | - | 27 Dec |
-| CMS-235 | Wayfinding gap 9a: reports of the places visitors ask for (only when a customer asks, after a privacy review; W8) | proposed | - | 27 Dec |
-| CMS-236 | Wayfinding gap 9b: live room booking and calendar connections (first customer's system only) | proposed | - | 27 Dec |
-| CMS-237 | Wayfinding gap 9c: a kiosk on a customer's own Windows PC (after the touch screen test; W15) | proposed | - | 27 Dec |
-| CMS-238 | Wayfinding gap 9d: speech on the kiosk for visitors who cannot see it (K11; needs hardware and a design) | proposed | - | 27 Dec |
-| CMS-239 | Wayfinding gap 9e: a live position indoors, as a paid pilot (W6; needs an app and equipment on each floor) | proposed | - | 27 Dec |
-| CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
-| CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
-| CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
-| CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
-| CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec |
-| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec |
+| CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov 2026 |
+| CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec 2026 |
+| CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec 2026 |
+| CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec 2026 |
+| CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec 2026 |
+| CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec 2026 |
+| CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec 2026 |
+| CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec 2026 |
+| CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec 2026 |
+| CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec 2026 |
+| CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec 2026 |
+| CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec 2026 |
+| CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec 2026 |
+| CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec 2026 |
+| CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec 2026 |
+| CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec 2026 |
+| CMS-222 | Wayfinding gap 4b: shop logos on the phone, PNG first (upload, migration and a public route; short design first) | proposed | - | 27 Dec 2026 |
+| CMS-223 | Wayfinding gap 4c: open or closed now, and dated offers and events on a place, on the phone (after 4a) | proposed | - | 27 Dec 2026 |
+| CMS-225 | Wayfinding gap 5b: import a CAD floor plan (DXF) to trace and turn into rooms (after 2d and 2e) | proposed | - | 27 Dec 2026 |
+| CMS-226 | Wayfinding gap 6: opening hours and logos on screens and kiosks, in one player release (after 4a and 4b) | proposed | - | 27 Dec 2026 |
+| CMS-227 | Wayfinding gap 7a: the phone page in a second language, checked by a native speaker | proposed | - | 27 Dec 2026 |
+| CMS-228 | Wayfinding gap 7b: place names, and the touch kiosk, in a second language (after 7a) | proposed | - | 27 Dec 2026 |
+| CMS-229 | Wayfinding gap 8a: the map inside a customer's website (changes the page's framing rule) | proposed | - | 27 Dec 2026 |
+| CMS-231 | Wayfinding gap 8c: keep the map on the phone for a second visit with no internet (changes 'the page keeps nothing') | proposed | - | 27 Dec 2026 |
+| CMS-232 | Wayfinding gap 8d: staff-only maps behind sign-in | proposed | - | 27 Dec 2026 |
+| CMS-233 | Wayfinding gap 8e: a public read-only API for a customer's developers (needs service tokens) | proposed | - | 27 Dec 2026 |
+| CMS-234 | Wayfinding gap 8f: an evacuation view on kiosks and screens (after 3b; reverses text-only emergency messages) | proposed | - | 27 Dec 2026 |
+| CMS-235 | Wayfinding gap 9a: reports of the places visitors ask for (only when a customer asks, after a privacy review; W8) | proposed | - | 27 Dec 2026 |
+| CMS-236 | Wayfinding gap 9b: live room booking and calendar connections (first customer's system only) | proposed | - | 27 Dec 2026 |
+| CMS-237 | Wayfinding gap 9c: a kiosk on a customer's own Windows PC (after the touch screen test; W15) | proposed | - | 27 Dec 2026 |
+| CMS-238 | Wayfinding gap 9d: speech on the kiosk for visitors who cannot see it (K11; needs hardware and a design) | proposed | - | 27 Dec 2026 |
+| CMS-239 | Wayfinding gap 9e: a live position indoors, as a paid pilot (W6; needs an app and equipment on each floor) | proposed | - | 27 Dec 2026 |
+| CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec 2026 |
+| CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec 2026 |
+| CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec 2026 |
+| CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
+| CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
+| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec 2026 |
+| CMS-279 | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | proposed | - | 31 Dec 2026 |
 
 ## To do
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
-| CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | Michael 26 Dec | - | 26 Dec |
-| CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec | - | 26 Dec |
-| CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
-| CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
-| CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec | - | 30 Dec |
+| CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov 2026 | - | 29 Nov 2026 |
+| CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | Michael 26 Dec 2026 | - | 26 Dec 2026 |
+| CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec 2026 | - | 26 Dec 2026 |
+| CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec 2026 | - | 26 Dec 2026 |
+| CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | - | 28 Dec 2026 |
+| CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
 
 ## In progress
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
-| CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
-| CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
-| CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
-| CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
-| CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec | - | 13 Dec |
-| CMS-112 | Wayfinding milestone: indoor and outdoor maps on touch kiosks, phones and screens (docs/wayfinding-plan.md, decisions W1 to W17) | Michael 18 Dec | - | 18 Dec |
-| CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec | #201 | 18 Dec |
-| CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec | #202 | 18 Dec |
-| CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec | - | 18 Dec |
-| CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec | - | 21 Dec |
-| CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
-| CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
-| CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
-| CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-102 | Open sign-up phase 3, smaller version: staff write an offer, the customer pays a Stripe invoice, and the licence switches on by itself | Michael 26 Dec | - | 26 Dec |
-| CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec | - | 27 Dec |
-| CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
-| CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
-| CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
-| CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 29 Dec |
-| CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec | - | 29 Dec |
-| CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 29 Dec |
-| CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec | - | 30 Dec |
-| CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 30 Dec |
-| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 31 Dec |
-| CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 31 Dec |
-| CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 31 Dec |
+| CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov 2026 | - | 25 Nov 2026 |
+| CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec 2026 | - | 3 Dec 2026 |
+| CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec 2026 | - | 4 Dec 2026 |
+| CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec 2026 | - | 9 Dec 2026 |
+| CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec 2026 | - | 10 Dec 2026 |
+| CMS-18 | Web pages on screens (stage C): sandboxed, off by default per organisation; needs the P2-06 threat review first, like CMS-3 | Michael 13 Dec 2026 | - | 13 Dec 2026 |
+| CMS-112 | Wayfinding milestone: indoor and outdoor maps on touch kiosks, phones and screens (docs/wayfinding-plan.md, decisions W1 to W17) | Michael 18 Dec 2026 | - | 18 Dec 2026 |
+| CMS-113 | Wayfinding phase 0: stage 1A landed; Michael's phone walk with his private test map (step 0.4) still to do | Michael 18 Dec 2026 | #201 | 18 Dec 2026 |
+| CMS-114 | Wayfinding phase 1: format 2 and the engine landed, with the look step; Michael's measurements on a phone and the Pi 5 (step 1.7) still to do | Michael 18 Dec 2026 | #202 | 18 Dec 2026 |
+| CMS-116 | Wayfinding phase 2: maps in the CMS, the public link, the test site (plan steps 2.1 to 2.8) | Michael 18 Dec 2026 | - | 18 Dec 2026 |
+| CMS-106 | Open sign-up phase 2: e-mail in production, contact address per organisation, warning e-mails for the holding screen (extends CMS-35, CMS-27) | Michael 21 Dec 2026 | - | 21 Dec 2026 |
+| CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec 2026 | #256 | 21 Dec 2026 |
+| CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec 2026 | - | 22 Dec 2026 |
+| CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec 2026 | - | 23 Dec 2026 |
+| CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec 2026 | - | 24 Dec 2026 |
+| CMS-102 | Open sign-up phase 3, smaller version: staff write an offer, the customer pays a Stripe invoice, and the licence switches on by itself | Michael 26 Dec 2026 | - | 26 Dec 2026 |
+| CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec 2026 | - | 27 Dec 2026 |
+| CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec 2026 | - | 27 Dec 2026 |
+| CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec 2026 | - | 27 Dec 2026 |
+| CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec 2026 | - | 28 Dec 2026 |
+| CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec 2026 | - | 29 Dec 2026 |
+| CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | Michael 29 Dec 2026 | - | 29 Dec 2026 |
+| CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | - | 29 Dec 2026 |
+| CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | Michael 30 Dec 2026 | - | 30 Dec 2026 |
+| CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec 2026 | - | 30 Dec 2026 |
+| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
+| CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
+| CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 
 ## In review
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
-| CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
-| CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | Michael 31 Dec | #480 | 31 Dec |
-| CMS-275 | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | Michael 31 Dec | #482 | 31 Dec |
-| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | Michael 31 Dec | #483 | 31 Dec |
+| CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec 2026 | #127 | 8 Dec 2026 |
+| CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
+| CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
+| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | Michael 31 Dec 2026 | #483 | 31 Dec 2026 |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
-| CMS-277 | 31 Dec | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | #479 |
-| CMS-274 | 31 Dec | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | #478 |
-| CMS-273 | 31 Dec | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | #481 |
-| CMS-270 | 31 Dec | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | #473 |
-| CMS-269 | 31 Dec | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
-| CMS-268 | 31 Dec | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | #477 |
-| CMS-267 | 31 Dec | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | #471 |
-| CMS-266 | 31 Dec | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | #475 |
-| CMS-265 | 30 Dec | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | #456 |
-| CMS-264 | 30 Dec | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | #456 |
-| CMS-262 | 30 Dec | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
-| CMS-261 | 30 Dec | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
-| CMS-259 | 30 Dec | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
-| CMS-258 | 30 Dec | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | #437 |
-| CMS-257 | 30 Dec | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
-| CMS-256 | 30 Dec | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | #440 |
-| CMS-255 | 30 Dec | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | #441 |
-| CMS-230 | 30 Dec | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | #455 |
-| CMS-217 | 30 Dec | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | #443 |
-| CMS-254 | 29 Dec | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
-| CMS-249 | 29 Dec | Media library: add several selected files to a playlist at once, in one save | #428 |
-| CMS-213 | 29 Dec | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
-| CMS-212 | 29 Dec | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | #434 |
-| CMS-205 | 29 Dec | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
-| CMS-203 | 29 Dec | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | #393 |
-| CMS-189 | 29 Dec | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | #376 |
-| CMS-148 | 29 Dec | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | #269 |
-| CMS-79 | 29 Dec | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | #368 |
-| CMS-78 | 29 Dec | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | #285 |
-| CMS-27 | 29 Dec | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | #433 |
-| CMS-248 | 28 Dec | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | #426 |
-| CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
-| CMS-246 | 28 Dec | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
-| CMS-245 | 28 Dec | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | #413 |
-| CMS-244 | 28 Dec | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | #408 |
-| CMS-219 | 28 Dec | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | #418 |
-| CMS-215 | 28 Dec | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
-| CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
-| CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
-| CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
-| CMS-207 | 28 Dec | Wayfinding gap 1a: a Share this route button on the phone page | #384 |
-| CMS-181 | 28 Dec | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | #424 |
-| CMS-180 | 28 Dec | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | #415 |
-| CMS-6 | 28 Dec | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | #425 |
-| CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
-| CMS-218 | 27 Dec | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | - |
-| CMS-211 | 27 Dec | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | #389 |
-| CMS-210 | 27 Dec | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | #386 |
-| CMS-204 | 27 Dec | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | #383 |
-| CMS-202 | 27 Dec | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
-| CMS-201 | 27 Dec | Merged on Michael's word, CI green, reviewed; not tried in Safari, Firefox, a real screen reader or on a touch screen | #373 |
-| CMS-200 | 27 Dec | Text app: size, weight and alignment, in manifest version 8; switched off until the screens read it | #385 |
-| CMS-199 | 27 Dec | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
-| CMS-197 | 27 Dec | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | #369 |
-| CMS-179 | 27 Dec | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | #399 |
-| CMS-169 | 27 Dec | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | #401 |
-| CMS-163 | 27 Dec | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | #398 |
-| CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
-| CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
-| CMS-188 | 26 Dec | Layouts: duplicate a layout from the list | #360 |
-| CMS-187 | 26 Dec | Layout editor: separate the look from the logic, so a new design replaces only the visible part | #359 |
-| CMS-186 | 26 Dec | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | #358 |
-| CMS-184 | 26 Dec | Layout editor: swap two zones by dragging, and from a zone's menu | #357 |
-| CMS-183 | 26 Dec | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
-| CMS-176 | 26 Dec | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
-| CMS-174 | 26 Dec | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | #351 |
-| CMS-162 | 26 Dec | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | #355 |
-| CMS-178 | 25 Dec | Portal: a notice 10 minutes before the 8-hour session limit, so unsaved changes can be saved in time | #349 |
-| CMS-175 | 25 Dec | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
-| CMS-173 | 25 Dec | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | #341 |
-| CMS-156 | 25 Dec | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | #350 |
-| CMS-155 | 25 Dec | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | #336 |
-| CMS-172 | 24 Dec | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | #328 |
-| CMS-171 | 24 Dec | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
-| CMS-166 | 24 Dec | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | #327 |
-| CMS-165 | 24 Dec | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | #318 |
-| CMS-161 | 24 Dec | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | #304 |
-| CMS-160 | 24 Dec | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | #305 |
-| CMS-159 | 24 Dec | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | #303 |
-| CMS-158 | 24 Dec | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | #306 |
-| CMS-157 | 24 Dec | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | #302 |
-| CMS-138 | 24 Dec | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | #275 |
-| CMS-134 | 24 Dec | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | #280 |
-| CMS-111 | 24 Dec | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | #287 |
-| CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
-| CMS-152 | 23 Dec | Layout editor: true save toast (plan question 8, option b) | #276 |
-| CMS-151 | 22 Dec | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
-| CMS-150 | 22 Dec | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
-| CMS-149 | 22 Dec | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | #272 |
-| CMS-147 | 22 Dec | Layout editor slice 3: Fill width and Fill height in a zone's actions menu (stacked on CMS-145) | #267 |
-| CMS-145 | 22 Dec | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | #266 |
-| CMS-144 | 22 Dec | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | #261 |
-| CMS-143 | 22 Dec | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
-| CMS-142 | 22 Dec | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
-| CMS-136 | 22 Dec | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | #253 |
-| CMS-129 | 22 Dec | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | #242 |
-| CMS-141 | 21 Dec | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
-| CMS-140 | 21 Dec | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
-| CMS-139 | 21 Dec | SAST: cross-module SQL text that tinnox/sql-fragments misses (forged SqlFragment, query off its handle), SAST plan Phase 1 step 5 | #255 |
-| CMS-137 | 21 Dec | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | #254 |
-| CMS-135 | 21 Dec | CI check: a pull request may not change STATUS.md (check:board in the quality job) | #252 |
-| CMS-133 | 21 Dec | SAST: player request destinations come from configuration only, not a network answer or an unchecked fetcher request (SAST Phase 1 step 3) | #251 |
-| CMS-132 | 21 Dec | Expiring SAST baseline (sast-baseline.json, check:sast): fails on a new finding, expired entry, scan error or missing SARIF (SAST Phase 0 step 2) | #249 |
-| CMS-131 | 21 Dec | Nightly mutation runs: CI re-proves a rotating share of docs/security/mutations.json each night on main, every entry within a week (CI/CD plan 11) | #247 |
-| CMS-130 | 20 Dec | Wayfinding e2e publish check matches the public title exactly: e2e part 2 failed on every PR since PR 232 | #244 |
-| CMS-128 | 20 Dec | Dependabot offers no major PostgreSQL, Node image or @types/node updates; a runtime major stays a decision | #238 |
-| CMS-127 | 20 Dec | Dependabot version updates: weekly grouped PRs for npm, actions, base and compose images, with a 7-day cooldown on new releases | #230 |
-| CMS-126 | 20 Dec | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | #229 |
-| CMS-125 | 20 Dec | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | #227 |
-| CMS-124 | 20 Dec | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
-| CMS-123 | 20 Dec | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | #223 |
-| CMS-122 | 20 Dec | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
-| CMS-121 | 20 Dec | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
-| CMS-105 | 20 Dec | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
-| CMS-64 | 20 Dec | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | #231 |
-| CMS-120 | 19 Dec | Quality job in three parallel parts behind a summary of the same name (about 6 minutes instead of 12 to 14) | #218 |
-| CMS-115 | 18 Dec | Wayfinding look step: shops by category, logos, the approved mockup, tap a place to choose it | #207 |
-| CMS-110 | 18 Dec | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | #210 |
-| CMS-109 | 17 Dec | Portal keeps its scroll position when a page changes its own tab or filter (screen tabs jumped to the top) | #203 |
+| CMS-275 | 1 Jan | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | #482 |
+| CMS-277 | 31 Dec 2026 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | #479 |
+| CMS-276 | 31 Dec 2026 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | #480 |
+| CMS-274 | 31 Dec 2026 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | #478 |
+| CMS-273 | 31 Dec 2026 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | #481 |
+| CMS-270 | 31 Dec 2026 | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | #473 |
+| CMS-269 | 31 Dec 2026 | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
+| CMS-268 | 31 Dec 2026 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | #477 |
+| CMS-267 | 31 Dec 2026 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | #471 |
+| CMS-266 | 31 Dec 2026 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | #475 |
+| CMS-265 | 30 Dec 2026 | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | #456 |
+| CMS-264 | 30 Dec 2026 | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | #456 |
+| CMS-262 | 30 Dec 2026 | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
+| CMS-261 | 30 Dec 2026 | Wayfinding phone page: fix what the review of several stops and several buildings found (430, 434) | #445 |
+| CMS-259 | 30 Dec 2026 | Layout editor: typing an edge can move the zones that touch it, as dragging does (Editor trial, 29 Dec) | #438 |
+| CMS-258 | 30 Dec 2026 | Layout editor: the preview shows a zone's picture as the screen will, with bars (Contain) or cut to fill (Cover) (Editor trial, 29 Dec) | #437 |
+| CMS-257 | 30 Dec 2026 | Layouts: small wording and size fixes from the Editor trial of 29 Dec (five points in the card) | #439 |
+| CMS-256 | 30 Dec 2026 | Screen page: the content preview draws all zones of a layout, not the main zone over the whole screen (Editor trial, 29 Dec) | #440 |
+| CMS-255 | 30 Dec 2026 | Layouts: assign a layout to screens and push it from the layout itself, as a playlist can; today only from each screen's page (Editor trial, 29 Dec) | #441 |
+| CMS-230 | 30 Dec 2026 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | #455 |
+| CMS-217 | 30 Dec 2026 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | #443 |
+| CMS-254 | 29 Dec 2026 | Test server: the release of 29 December is live, with event dates and text styling switched on; layouts in schedules stay off | - |
+| CMS-249 | 29 Dec 2026 | Media library: add several selected files to a playlist at once, in one save | #428 |
+| CMS-213 | 29 Dec 2026 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | #430 |
+| CMS-212 | 29 Dec 2026 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | #434 |
+| CMS-205 | 29 Dec 2026 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | #391 |
+| CMS-203 | 29 Dec 2026 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | #393 |
+| CMS-189 | 29 Dec 2026 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | #376 |
+| CMS-148 | 29 Dec 2026 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | #269 |
+| CMS-79 | 29 Dec 2026 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | #368 |
+| CMS-78 | 29 Dec 2026 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | #285 |
+| CMS-27 | 29 Dec 2026 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | #433 |
+| CMS-248 | 28 Dec 2026 | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | #426 |
+| CMS-247 | 28 Dec 2026 | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
+| CMS-246 | 28 Dec 2026 | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
+| CMS-245 | 28 Dec 2026 | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | #413 |
+| CMS-244 | 28 Dec 2026 | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | #408 |
+| CMS-219 | 28 Dec 2026 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | #418 |
+| CMS-215 | 28 Dec 2026 | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
+| CMS-214 | 28 Dec 2026 | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
+| CMS-209 | 28 Dec 2026 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
+| CMS-208 | 28 Dec 2026 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
+| CMS-207 | 28 Dec 2026 | Wayfinding gap 1a: a Share this route button on the phone page | #384 |
+| CMS-181 | 28 Dec 2026 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | #424 |
+| CMS-180 | 28 Dec 2026 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | #415 |
+| CMS-6 | 28 Dec 2026 | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | #425 |
+| CMS-240 | 27 Dec 2026 | Player: a push no longer cuts the first picture of its own playlist short | #387 |
+| CMS-218 | 27 Dec 2026 | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | - |
+| CMS-211 | 27 Dec 2026 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | #389 |
+| CMS-210 | 27 Dec 2026 | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | #386 |
+| CMS-204 | 27 Dec 2026 | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | #383 |
+| CMS-202 | 27 Dec 2026 | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
+| CMS-201 | 27 Dec 2026 | Merged on Michael's word, CI green, reviewed; not tried in Safari, Firefox, a real screen reader or on a touch screen | #373 |
+| CMS-200 | 27 Dec 2026 | Text app: size, weight and alignment, in manifest version 8; switched off until the screens read it | #385 |
+| CMS-199 | 27 Dec 2026 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
+| CMS-197 | 27 Dec 2026 | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | #369 |
+| CMS-179 | 27 Dec 2026 | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | #399 |
+| CMS-169 | 27 Dec 2026 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | #401 |
+| CMS-163 | 27 Dec 2026 | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | #398 |
+| CMS-198 | 26 Dec 2026 | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
+| CMS-190 | 26 Dec 2026 | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
+| CMS-188 | 26 Dec 2026 | Layouts: duplicate a layout from the list | #360 |
+| CMS-187 | 26 Dec 2026 | Layout editor: separate the look from the logic, so a new design replaces only the visible part | #359 |
+| CMS-186 | 26 Dec 2026 | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | #358 |
+| CMS-184 | 26 Dec 2026 | Layout editor: swap two zones by dragging, and from a zone's menu | #357 |
+| CMS-183 | 26 Dec 2026 | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
+| CMS-176 | 26 Dec 2026 | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
+| CMS-174 | 26 Dec 2026 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | #351 |
+| CMS-162 | 26 Dec 2026 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | #355 |
+| CMS-178 | 25 Dec 2026 | Portal: a notice 10 minutes before the 8-hour session limit, so unsaved changes can be saved in time | #349 |
+| CMS-175 | 25 Dec 2026 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
+| CMS-173 | 25 Dec 2026 | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | #341 |
+| CMS-156 | 25 Dec 2026 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | #350 |
+| CMS-155 | 25 Dec 2026 | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | #336 |
+| CMS-172 | 24 Dec 2026 | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | #328 |
+| CMS-171 | 24 Dec 2026 | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
+| CMS-166 | 24 Dec 2026 | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | #327 |
+| CMS-165 | 24 Dec 2026 | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | #318 |
+| CMS-161 | 24 Dec 2026 | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | #304 |
+| CMS-160 | 24 Dec 2026 | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | #305 |
+| CMS-159 | 24 Dec 2026 | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | #303 |
+| CMS-158 | 24 Dec 2026 | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | #306 |
+| CMS-157 | 24 Dec 2026 | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | #302 |
+| CMS-138 | 24 Dec 2026 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | #275 |
+| CMS-134 | 24 Dec 2026 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | #280 |
+| CMS-111 | 24 Dec 2026 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | #287 |
+| CMS-153 | 23 Dec 2026 | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
+| CMS-152 | 23 Dec 2026 | Layout editor: true save toast (plan question 8, option b) | #276 |
+| CMS-151 | 22 Dec 2026 | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
+| CMS-150 | 22 Dec 2026 | GitHub settings: shipped-image check required on main; secret scanning, push protection, Dependabot alerts and security updates on | - |
+| CMS-149 | 22 Dec 2026 | Layout editor slice 4: warn about screens that use the layout; default preview shape (stacked on CMS-147) | #272 |
+| CMS-147 | 22 Dec 2026 | Layout editor slice 3: Fill width and Fill height in a zone's actions menu (stacked on CMS-145) | #267 |
+| CMS-145 | 22 Dec 2026 | Layout editor slice 2: drag zone edges on the preview, select, snap (stacked on CMS-144) | #266 |
+| CMS-144 | 22 Dec 2026 | Layout editor slice 1: zone edges by number, 2 to 4 zones, Undo (docs/portal-v2/layout-canvas-editor-plan.md) | #261 |
+| CMS-143 | 22 Dec 2026 | SAST step 7: promote the triaged queries into a required Semantic SAST job in ci.yml, registered in controls.json (ci-step) | #264 |
+| CMS-142 | 22 Dec 2026 | Directory app: a built-in app type for tenant directory boards, edited like a spreadsheet (docs/portal-v2/directory-app-plan.md) | #263 |
+| CMS-136 | 22 Dec 2026 | Sign-in: password reset by e-mail, a lost authenticator reset by staff with a one-day temporary password, and the sign-in page's guide | #253 |
+| CMS-129 | 22 Dec 2026 | Downloader tests wait on the downloader's own signal (its attempt report, its part bytes), not vi.waitFor's 1 s over real I/O | #242 |
+| CMS-141 | 21 Dec 2026 | Test: the worker liveness test takes the job's start from its marker, not a poll loop (flaked on PR 257) | #258 |
+| CMS-140 | 21 Dec 2026 | SAST: storage paths from request or manifest data (object keys, device files), dropped if noisy, SAST plan Phase 1 step 6 | #257 |
+| CMS-139 | 21 Dec 2026 | SAST: cross-module SQL text that tinnox/sql-fragments misses (forged SqlFragment, query off its handle), SAST plan Phase 1 step 5 | #255 |
+| CMS-137 | 21 Dec 2026 | SAST: media-tool arguments come from the worker, not the upload (ffprobe, pdfinfo, pdftoppm option slots), SAST plan Phase 1 step 4 | #254 |
+| CMS-135 | 21 Dec 2026 | CI check: a pull request may not change STATUS.md (check:board in the quality job) | #252 |
+| CMS-133 | 21 Dec 2026 | SAST: player request destinations come from configuration only, not a network answer or an unchecked fetcher request (SAST Phase 1 step 3) | #251 |
+| CMS-132 | 21 Dec 2026 | Expiring SAST baseline (sast-baseline.json, check:sast): fails on a new finding, expired entry, scan error or missing SARIF (SAST Phase 0 step 2) | #249 |
+| CMS-131 | 21 Dec 2026 | Nightly mutation runs: CI re-proves a rotating share of docs/security/mutations.json each night on main, every entry within a week (CI/CD plan 11) | #247 |
+| CMS-130 | 20 Dec 2026 | Wayfinding e2e publish check matches the public title exactly: e2e part 2 failed on every PR since PR 232 | #244 |
+| CMS-128 | 20 Dec 2026 | Dependabot offers no major PostgreSQL, Node image or @types/node updates; a runtime major stays a decision | #238 |
+| CMS-127 | 20 Dec 2026 | Dependabot version updates: weekly grouped PRs for npm, actions, base and compose images, with a 7-day cooldown on new releases | #230 |
+| CMS-126 | 20 Dec 2026 | Report-only CodeQL (sast.yml): SQL, path and request-forgery queries on every PR, security-extended weekly (SAST plan Phase 0 step 1) | #229 |
+| CMS-125 | 20 Dec 2026 | Integration halves balanced by run time: part 1 the five slowest files, part 2 the rest, so a new file still needs no entry | #227 |
+| CMS-124 | 20 Dec 2026 | Integration tests in two parts on separate runners; the merged reports count the floor over both and fail when a part's report is missing | #224 |
+| CMS-123 | 20 Dec 2026 | Quarantined unit flakes fixed, register empty again: the YubiKey PIN read no longer races a stop signal; two supervisor tests wait on events | #223 |
+| CMS-122 | 20 Dec 2026 | Portal list pages draw their create button only once the list is known; an empty list no longer swaps away a focused one (e2e Clock flake) | #222 |
+| CMS-121 | 20 Dec 2026 | Flaky-test quarantine: CI retries Vitest tests; one that passes only on a retry is red unless the register lists it with an owner and a date | #219 |
+| CMS-105 | 20 Dec 2026 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
+| CMS-64 | 20 Dec 2026 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | #231 |
+| CMS-120 | 19 Dec 2026 | Quality job in three parallel parts behind a summary of the same name (about 6 minutes instead of 12 to 14) | #218 |
+| CMS-115 | 18 Dec 2026 | Wayfinding look step: shops by category, logos, the approved mockup, tap a place to choose it | #207 |
+| CMS-110 | 18 Dec 2026 | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | #210 |
 
 ## Parked
 
@@ -555,11 +555,6 @@ from: CMS-20
 
 ### CMS-108
 from: CMS-20
-
-### CMS-109
-
-**Evidence**
-Live on app.test after the 17 Dec deploy: a screen opened from the list, scrolled to its tabs, keeps its position when Pairing is clicked (it went to the top before), and the shell makes no scroll call
 
 ### CMS-110
 
@@ -1166,6 +1161,7 @@ from: CMS-37
 - 30 Dec: 30 Dec: Michael agreed all 16 recommendations of the design review ("Yes, agreed"). Pull request 436 is being corrected with his answers; part 2 starts only once it is merged. Still open for him: where the register of deletions is kept.
 - 30 Dec: Pull request 436 was merged with the old design, all answers still open. The corrected note with Michael's 16 answers comes in a pull request of its own. Part 2 starts only after that one is merged.
 - 30 Dec: Pull request 444 is merged: the design note on main holds Michael's 16 answers. Part 2, the build, can start on his word. No real customer is deleted before the five conditions on the note's first page are met.
+- 31 Dec: Part 2 is built on a branch, reviewed and corrected; last test run and the pull request are next.
 
 ### CMS-196
 
@@ -1517,12 +1513,12 @@ from: CMS-181
 from: CMS-6
 
 **Notes**
-- 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and 37 smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
+- 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
 - 28 Dec: From CMS-6: small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice.
-- 31 Dec: PR 472 is open: five of the small faults that PR 425 listed (Details, Canvas, Create app, Playback report, the playlist search of Add screen). The Pairing tab is left out on purpose. The card stays open for a person's listening pass.
-- 31 Dec: PR 472 is reviewed. Its CI is red only on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green.
-- 31 Dec: PR 472 is merged: focus after saving, stale field errors and the playlist counts are corrected. Left: a person listens with VoiceOver or NVDA; the Pairing tab was not part of it.
+- 31 Dec: PR 472 is merged: focus after saving, stale field errors and the playlist counts are corrected. The Pairing tab is left out on purpose.
 - 31 Dec: Listen for three things: the playlist heading may also speak when the list loads; the error summary is read again when a field is corrected; Enter in an empty Name that already has focus gives no new focus.
+- 31 Dec: Schedule editor (PR 480). Listen: is 'Moved event 3 ...' cut off when the error summary is showing? After Add event, are 'Added event 4' and the calendar's message both heard?
+- 1 Jan: Playlist editor (PR 482). Listen: is the position said twice after a move (button and announcement)? In Preview, is there a pause in 'Item 1 of 1, 10 s', and is the time joined to the item's name?
 
 ### CMS-252
 from: CMS-102
@@ -1691,6 +1687,16 @@ The proof run with a delay added fails with the old wayfinding test and passes w
 **Evidence**
 The two integration parts of its own CI run took 15 and 14 minutes, under a limit that is now 35; before, one part could reach its 25-minute limit with every test passed
 
+### CMS-275
+
+**Evidence**
+Every control of a playlist tile names its item and position, and a PDF with every page skipped shows a true total; tests hold both, and every check was green, end-to-end included. Not yet heard with a screen reader
+
+### CMS-276
+
+**Evidence**
+Adding, moving and removing an event is announced, and the playlist link names its playlist; tests hold both, and every check was green, end-to-end included. Not yet heard with a screen reader
+
 ### CMS-277
 
 **Evidence**
@@ -1698,3 +1704,8 @@ The three sentences are on main in the agreed words, each held by a test, and th
 
 ### CMS-278
 from: CMS-268
+
+### CMS-279
+
+**Notes**
+- 31 Dec: apps/media-worker/Dockerfile fetches ffmpeg with a plain ADD, which failed here on one reset connection. Proposal: fetch it with retries, keeping the same checksum. The job on PR 480 is run again after this note; its code is not the cause

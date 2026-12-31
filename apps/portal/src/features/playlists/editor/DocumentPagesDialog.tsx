@@ -64,7 +64,9 @@ export function DocumentPagesDialog({
         <span className="tx-num" role="status" data-testid="playlist-editor-pages-total">
           {result.ok
             ? `${String(result.played)} of ${countLabel(pageCount, 'page')}, ${formatDurationMs(result.totalMs)} in all`
-            : 'The total shows once every time is valid.'}
+            : result.form !== null
+              ? `0 of ${countLabel(pageCount, 'page')}`
+              : 'The total shows once every time is valid.'}
         </span>
       }
       footer={

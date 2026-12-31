@@ -42,6 +42,14 @@ afterEach(async () => {
   vi.resetAllMocks();
 });
 
+it('names the layout zone link with the current playlist name', async () => {
+  // The saved layout calls playlist 8 “Menu”, but the current list calls it “Playlist 8”.
+  const screen = await openPage('/layouts/:id');
+  await expect
+    .element(screen.getByTestId('layout-zone-0-open'))
+    .toHaveAccessibleName('Open playlist Playlist 8, in a new tab');
+});
+
 it.each([
   ['/layouts/:id', 'layout-name'],
   ['/schedules/:id', 'schedule-name'],

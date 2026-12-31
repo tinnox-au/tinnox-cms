@@ -1,4 +1,5 @@
 import { buildIdOfPage } from '../lib/buildId.ts';
+import { WORKER_POLICY } from '../lib/workerPolicy.ts';
 import type { FetchLike } from './client.ts';
 
 // The build id is read from the page, with no API header for it: residual RES-96 in
@@ -10,8 +11,8 @@ const PORTAL_PAGE = '/';
 const MAX_PAGE_CHARS = 256 * 1024;
 
 /**
- * The browser's fetch for the one read of the page (lint, eslint.config.js TRANSPORT_FILES). Not
- * the API client's: the page is no API route, carries no CSRF token and no member, and a failure
+ * The browser's fetch for the two reads of the build's own files here (lint, eslint.config.js TRANSPORT_FILES). Not
+ * the API client's: they are no API route, carry no CSRF token and no member, and a failure
  * here must not count as an API failure. Kept in this module and not exported (SEC-2), so no
  * other module reaches the network through it.
  */
@@ -39,4 +40,31 @@ export async function loadServedBuildId(
   if (!response.ok) return null;
   const html = (await response.text()).slice(0, MAX_PAGE_CHARS);
   return buildIdOfPage(html);
+}
+
+/**
+ * Whether the file of a worker is sent with the workers' policy. The browser gives a worker the
+ * policy of its own file and none without one, so the page asks before it starts any. No answer
+ * within five seconds is a no.
+ */
+export async function servedWithWorkerPolicy(
+  workerUrl: string,
+  fetcher: FetchLike = fetchPage,
+): Promise<boolean> {
+  const late = new AbortController();
+  const timer = setTimeout(() => {
+    late.abort();
+  }, 5_000);
+  try {
+    const { ok, headers } = await fetcher(workerUrl, {
+      method: 'HEAD',
+      credentials: 'omit',
+      signal: late.signal,
+    });
+    return ok && headers.get('content-security-policy') === WORKER_POLICY;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }

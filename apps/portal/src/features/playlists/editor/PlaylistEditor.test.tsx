@@ -22,7 +22,7 @@ vi.mock('../../../shell/EditorPage.tsx', async () => {
 });
 
 const T = '2026-11-14T03:00:00.000Z';
-const IMAGE = media(1, 'image');
+const IMAGE = media(1, 'image', { name: 'Welcome' });
 const VIDEO = media(2, 'video');
 
 const PLAYLIST: PlaylistDto = {
@@ -63,7 +63,7 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-async function renderAsViewer() {
+async function renderPlaylist(role: 'viewer' | 'editor', playlist = PLAYLIST) {
   listMedia.mockResolvedValue({
     items: [IMAGE, VIDEO],
     storage: { usedBytes: 0, limitBytes: 1_000_000 },
@@ -71,13 +71,13 @@ async function renderAsViewer() {
   listApps.mockResolvedValue([]);
   const router = createMemoryRouter(
     [
-      { path: '/playlists/:id', element: <PlaylistEditor initial={PLAYLIST} /> },
+      { path: '/playlists/:id', element: <PlaylistEditor initial={playlist} /> },
       { path: '/playlists', element: <p>The playlists list</p> },
     ],
-    { initialEntries: [`/playlists/${PLAYLIST.id}`] },
+    { initialEntries: [`/playlists/${playlist.id}`] },
   );
   const screen = await render(
-    <WithSession role="viewer">
+    <WithSession role={role}>
       <ToastProvider>
         <PushContext value={PUSH}>
           <RouterProvider router={router} />
@@ -88,9 +88,50 @@ async function renderAsViewer() {
   return { screen, router };
 }
 
+it('names every control by the current position of each copy of the same picture', async () => {
+  const picture = { media: IMAGE, mediaId: IMAGE.id, fit: 'cover' } as const;
+  const { screen } = await renderPlaylist('editor', {
+    ...PLAYLIST,
+    items: [
+      { ...picture, id: ID(3), position: 0, durationMs: 8_000 },
+      { ...picture, id: ID(4), position: 1, durationMs: 12_000 },
+    ],
+  });
+  const tiles = screen.getByTestId('playlist-editor-item');
+  async function checkTile(position: number, seconds: string) {
+    const tile = tiles.nth(position - 1);
+    const copy = `Welcome at position ${position}`;
+    const field = tile.getByRole('spinbutton');
+    await expect.element(tile.getByText('Seconds on screen', { exact: true })).toBeVisible();
+    await expect.element(field).toHaveAccessibleName(`Seconds on screen of ${copy}`);
+    await expect.element(field).toHaveValue(seconds);
+    for (const name of [
+      `Decrease time on screen of ${copy}`,
+      `Increase time on screen of ${copy}`,
+      `Fit for ${copy}: Cover`,
+      `Move ${copy} earlier`,
+      `Move ${copy} later`,
+      `Remove Welcome from position ${position}`,
+    ]) {
+      await expect.element(tile.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+  }
+
+  await checkTile(1, '8');
+  await checkTile(2, '12');
+  // Match the journey's Playwright getByLabel('Seconds on screen') lookup.
+  expect(screen.getByLabelText('Seconds on screen', { exact: false }).elements()).toHaveLength(2);
+  const earlier = screen.getByRole('button', { name: 'Move Welcome at position 2 earlier' });
+  await earlier.hover();
+  await expect.element(screen.getByText('Move Welcome at position 2 earlier')).toBeVisible();
+  await earlier.click();
+  await checkTile(1, '12');
+  await checkTile(2, '8');
+});
+
 describe('PlaylistEditor: as a Viewer', () => {
   it('says so, and offers no save bar, no library and nothing to drag, move or remove', async () => {
-    const { screen } = await renderAsViewer();
+    const { screen } = await renderPlaylist('viewer');
     await expect
       .element(screen.getByText('You can view this playlist. Editors make changes.'))
       .toBeVisible();
@@ -114,7 +155,7 @@ describe('PlaylistEditor: as a Viewer', () => {
   });
 
   it('leaves without asking, whatever was typed', async () => {
-    const { screen, router } = await renderAsViewer();
+    const { screen, router } = await renderPlaylist('viewer');
     const name = screen.getByTestId('playlist-editor-name');
     await name.click();
     await userEvent.type(name, 'Winter');
