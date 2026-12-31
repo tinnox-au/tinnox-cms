@@ -64,12 +64,14 @@ export const USAGE = `npm run player-release -- <command> [options]
       hold now, is required for every version above 1: the new set must follow it (no revocation
       dropped, minSequence not lowered) and be its version plus 1, since a device steps through
       the published versions.
-      A set that revokes a key the held set does not needs --first-published: the release.json of
-      each release the screens report, as it was first published. Each must verify under a key
-      active in both sets. The files given are judged, not the copies on devices: a release signed
-      again passes, and a device that holds its first copy still refuses it. The order of a
-      revocation is in infra/player-image/trust/README.md. --strand-devices revokes without them,
-      for a leaked key, when screens that go dark until someone visits them are accepted.
+      A set that revokes a key the held set does not, or leaves out one it holds as active or
+      retired, needs --first-published: the release.json of each release the screens report, as it
+      was first published. Each must start, as a device judges it, under a key active or retired in
+      both sets. The files given are judged, not the copies on devices: a release signed again
+      passes, and a device that holds its first copy still refuses it. The order of a revocation is
+      in infra/player-image/trust/README.md. --strand-devices signs such a set without them, for a
+      leaked key, when screens that go dark until someone visits them are accepted; it is refused
+      for any other set.
 
   roots --root <base64>... [--development-root <base64>]... --threshold <n> --out <new file>
       Writes roots.json from public keys.
@@ -289,10 +291,10 @@ async function keyset(
   // Before any PIN: what the person is about to sign away.
   if (strandDevices) {
     out(
-      `--${STRAND_DEVICES_OPTION}: NO RELEASE IS CHECKED. A device whose release only a key revoked here signed refuses it at its next start, and may show the holding page until someone visits it`,
+      `--${STRAND_DEVICES_OPTION}: NO RELEASE IS CHECKED. A device whose release only a key revoked or left out here signed refuses it at its next start, and may show the holding page until someone visits it`,
     );
   }
-  const { bytes, keySet, newlyRevoked } = await signKeySet({
+  const { bytes, keySet, newlyRefused } = await signKeySet({
     spec,
     roots: rootsBytes,
     rootKeys,
@@ -302,8 +304,10 @@ async function keyset(
   });
   await writeNewFile(target, bytes);
   out(`wrote key set version ${keySet.version} (${keySet.keys.size} keys) to ${target}`);
-  if (newlyRevoked.length > 0) {
-    out(`newly revoked: ${newlyRevoked.join(', ')}`);
+  if (newlyRefused.length > 0) {
+    out(
+      `releases only these keys signed no longer start: ${newlyRefused.map(({ keyId, how }) => `${keyId} (${how})`).join(', ')}`,
+    );
     if (!strandDevices) {
       out(
         `${firstPublished.length} release file(s) judged, not the copies on devices: publish this set only when every screen reports one of these releases, and none of the files was signed again since it was first published`,

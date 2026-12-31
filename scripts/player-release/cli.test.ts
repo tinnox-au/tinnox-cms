@@ -177,7 +177,7 @@ describe('the release tool', () => {
 
     const bare = await keyset('bare');
     expect(bare.code).toBe(1);
-    expect(bare.text).toContain('Retire the key first');
+    expect(bare.text).toContain('Keep the key as retired until every screen reports');
     const both = await keyset('both', '--strand-devices', '--first-published', release);
     expect(both).toEqual({
       code: 1,
@@ -189,13 +189,20 @@ describe('the release tool', () => {
 
     const judged = await keyset('judged', '--first-published', release);
     expect(judged.code, judged.text).toBe(0);
-    expect(judged.text).toContain(`newly revoked: ${oldKey.keyId}`);
+    expect(judged.text).toContain(`no longer start: ${oldKey.keyId} (revoked)`);
     expect(judged.text).toContain('1 release file(s) judged, not the copies on devices');
 
     const stranding = await keyset('stranding', '--strand-devices');
     expect(stranding.code, stranding.text).toBe(0);
     expect(stranding.text.split('\n')[0]).toContain('NO RELEASE IS CHECKED');
     expect(stranding.text).not.toContain('judged');
+
+    // Nothing newly revoked: the flag is refused, not ignored.
+    await writeFile(path('spec.json'), spec);
+    const idle = await keyset('idle', '--strand-devices');
+    expect(idle.code).toBe(1);
+    expect(idle.text).toContain('--strand-devices has nothing to do');
+    await expect(readFile(path('idle'))).rejects.toThrow('ENOENT');
   });
 
   it('refuses to sign with no key unless told --unsigned', async () => {

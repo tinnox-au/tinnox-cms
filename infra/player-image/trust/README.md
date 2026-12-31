@@ -29,7 +29,7 @@ Commit `roots.json` and `keyset.json`, never a `.pem`. The next key set is versi
 
 ## Replacing and revoking a release key
 
-Retire the key first. Revoke it only when **every screen reports a release whose first published `release.json` was signed by a key that is still active** (`docs/linux-player-update-design.md`, 3.3).
+Retire the key first. Revoke it only when **every screen reports a release whose first published `release.json` was signed by a key the new set keeps, active or retired** (`docs/linux-player-update-design.md`, 3.3).
 
 | Status in the key set | Installs a release it signed | Starts a release it signed that the device holds |
 |---|---|---|
@@ -40,12 +40,12 @@ So retiring already stops a leaked key from putting anything new on a device tha
 
 **The order.**
 
-1. **Add the new key and retire the old one.** In the next version's spec, the new key is `active`, the old one is `retired`, and every other record stays. Never leave a key out: a device then refuses its releases at start as if it were revoked, and the tool does not check for that. Sign the set with `--held`, publish it (`infra/aws/README.md`, the release file host, step 4), and raise every channel to it with `npm run player-update -- channel-move ... --keyset-version <n>`. From here a device cannot install, or fetch again, a release only the old key signed.
+1. **Add the new key and retire the old one.** In the next version's spec, the new key is `active`, the old one is `retired`, and every other record stays. Never leave a key out: a device then refuses its releases at start as if it were revoked, and the tool treats it so. Never narrow a key's sequences, products or environments either: releases outside them stop starting too, and the tool does not check for that. Sign the set with `--held`, publish it (`infra/aws/README.md`, the release file host, step 4), and raise every channel to it with `npm run player-update -- channel-move ... --keyset-version <n>`. From here a device cannot install, or fetch again, a release only the old key signed.
 2. **Ship a release under the new key.** Sign it with `--keyset <the new set>`, publish it, record it and move every channel to it (design 14.2). Move or remove every pin that names an older release.
 3. **Wait for the screens.** The newest row of `heartbeat_log` of each display names the release it runs, `r<sequence>` (design 14.4). A trial reports its own sequence too, so read it after the update window has closed. A screen that is off or offline reports nothing, and it is not done: wait for it, or accept that it may need a visit.
-4. **Revoke.** In the next version's spec the old key is `revoked`. Sign it with one `--first-published <release.json>` for each release the screens report, then publish it and raise the channels as in step 1. Give the file kept from the release's own signing run, not a copy signed again later.
+4. **Revoke.** In the next version's spec the old key is `revoked`. A release under another key that is only retired still starts, so a screen on it need not move first. Sign it with one `--first-published <release.json>` for each release the screens report, then publish it and raise the channels as in step 1. Give the file kept from the release's own signing run, not a copy signed again later.
 
-**What the tool checks.** `keyset` refuses a set that newly revokes a key without those files, and refuses a file that does not verify under a key active both in the new set and in the held one. It judges the files given, not the copies on devices: it cannot know which releases the screens report, and a release signed again passes although the copy on a device is still refused. Step 3 is the safeguard; the tool catches a release you believed was under the new key and is not.
+**What the tool checks.** `keyset` refuses a set that newly revokes a key, or leaves one out, without those files. It refuses a file a device would not start under the new set by a key that is active or retired in both sets: a key the new set brings in has signed nothing a device holds. It judges the files given, not the copies on devices: it cannot know which releases the screens report, and a release signed again passes although the copy on a device is still refused. Step 3 is the safeguard; the tool catches a release you believed was under a key the set keeps and is not.
 
 **Signing an old release again does not save a device that holds it.** The device keeps the copy it has, with the old signature. A new signature reaches only a device that no longer has that release, and only from a key whose range covers its sequence.
 
@@ -57,7 +57,7 @@ So retiring already stops a leaked key from putting anything new on a device tha
 - Flash the card again.
 - On a test image only, since a field image has no login: remove the release's directory under `/data/releases`, with that release signed again on the file host by an active key whose range covers its sequence. The device fetches it at its next try, at most 6 hours later or at a restart.
 
-**`--strand-devices`** signs a revocation with no file checked. Only the owner may decide to use it, and only for a leaked key whose releases may already be on devices, when a screen that goes dark until someone visits it is better than one that runs them.
+**`--strand-devices`** signs a set that revokes or leaves out a key with no file checked, and is refused for any other set, so it cannot stay in a command line unnoticed. Only the owner may decide to use it, and only for a leaked key whose releases may already be on devices, when a screen that goes dark until someone visits it is better than one that runs them.
 
 ## The pilot's development root (DEC-39), retired
 

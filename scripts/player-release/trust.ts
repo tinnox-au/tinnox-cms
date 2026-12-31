@@ -136,11 +136,14 @@ export interface KeySetInput<K extends Signer = Signer> {
   /** The key set devices hold now: the new one must follow it as a device would take it. */
   readonly held?: Uint8Array;
   /**
-   * For a set that newly revokes a key: the release.json of each release the screens report, as
+   * For a set that newly revokes or leaves out a key: the release.json of each release the screens report, as
    * it was first published (judgeRevocation).
    */
   readonly firstPublished?: readonly { readonly path: string; readonly bytes: Uint8Array }[];
-  /** Revokes with no such file: a leaked key, and devices that go dark are accepted. */
+  /**
+   * Signs such a set with no file: a leaked key, and devices that go dark are accepted. Refused
+   * for any other set.
+   */
   readonly strandDevices?: boolean;
 }
 
@@ -152,8 +155,8 @@ interface PreparedKeySet {
   readonly body: Buffer;
   readonly roots: Roots;
   readonly held: KeySet | null;
-  /** The keys this set revokes and the held one does not. */
-  readonly newlyRevoked: readonly string[];
+  /** The keys whose releases devices start under the held set and not under this one. */
+  readonly newlyRefused: readonly RefusedKey[];
 }
 
 const notFollowing = (version: number, held: KeySet): string =>
@@ -161,50 +164,83 @@ const notFollowing = (version: number, held: KeySet): string =>
 const needsHeld = (version: number): string =>
   `key set version ${version} needs the set devices hold now (--held): only version 1 follows none`;
 
+/** A key whose releases devices start under the held set and refuse under the new one. */
+export interface RefusedKey {
+  readonly keyId: string;
+  readonly how: 'revoked' | 'left out';
+}
+
 /**
- * The keys `keySet` revokes and `held` does not. A device refuses a release signed by one at its
- * next start, and a copy it holds is never replaced by the same release signed again
- * (docs/linux-player-update-design.md, section 3.3). So a new revocation is refused unless it is
- * given the release.json of each release the screens report, and each verifies as a device would
- * install it, under a key that is active in this set and was active in the held one: a key this
- * set brings in has signed nothing a device holds.
+ * The keys that count for a start under `held` and not under `keySet`: it revokes them, or leaves
+ * them out, which a device refuses the same way. A device refuses a release only such a key
+ * signed at its next start, and a copy it holds is never replaced by the same release signed
+ * again (docs/linux-player-update-design.md, section 3.3). So such a set is refused unless it is
+ * given the release.json of each release the screens report, and each would start as a device
+ * judges it, under a key that is active or retired in this set and was in the held one: a key
+ * this set brings in has signed nothing a device holds.
  *
  * It judges the files given and nothing else. It cannot know which releases the screens report,
  * nor that a file is the one first published: a release signed again passes here, while the copy
- * a device holds keeps its old signature and is refused.
+ * a device holds keeps its old signature and is refused. A key whose range or environments get
+ * narrower is not seen either.
  */
-function judgeRevocation(keySet: KeySet, held: KeySet | null, input: KeySetInput): string[] {
-  if (held === null) return [];
-  const heldStatus = (keyId: string) => held.keys.get(keyId)?.status;
-  const newlyRevoked = [...keySet.keys.values()]
-    .filter((key) => key.status === 'revoked' && heldStatus(key.keyId) !== 'revoked')
-    .map((key) => key.keyId);
-  if (newlyRevoked.length === 0 || input.strandDevices === true) return newlyRevoked;
+function judgeRevocation(
+  keySet: KeySet,
+  held: KeySet | null,
+  input: KeySetInput,
+): readonly RefusedKey[] {
+  const startable = new Set(
+    [...(held?.keys.values() ?? [])]
+      .filter((key) => key.status !== 'revoked')
+      .map((key) => key.keyId),
+  );
+  const refused: RefusedKey[] = [];
+  for (const keyId of startable) {
+    const status = keySet.keys.get(keyId)?.status;
+    if (status === undefined) refused.push({ keyId, how: 'left out' });
+    else if (status === 'revoked') refused.push({ keyId, how: 'revoked' });
+  }
+  if (refused.length === 0) {
+    if (input.strandDevices === true) {
+      throw new ToolError(
+        `key set version ${keySet.version} revokes or leaves out no key that devices still start releases under, so --${STRAND_DEVICES_OPTION} has nothing to do: run it again without it`,
+      );
+    }
+    return refused;
+  }
+  if (input.strandDevices === true) return refused;
+  const named = (how: RefusedKey['how']) =>
+    refused.filter((key) => key.how === how).map((key) => key.keyId);
+  const [revoked, leftOut] = [named('revoked'), named('left out')];
+  const what = `key set version ${keySet.version} ${[
+    ...(revoked.length === 0 ? [] : [`revokes ${revoked.join(', ')}`]),
+    ...(leftOut.length === 0 ? [] : [`leaves out ${leftOut.join(', ')}`]),
+  ].join(' and ')}`;
   const files = input.firstPublished ?? [];
-  const what = `key set version ${keySet.version} revokes ${newlyRevoked.join(', ')}`;
   if (files.length === 0) {
     throw new ToolError(
-      `${what}: a device whose release only that key signed refuses it at its next start, and signing the release again does not repair the copy it holds. Retire the key first, and revoke it only when every screen reports a release first published under a key still active; then give the release.json of each release they report, as first published (--${FIRST_PUBLISHED_OPTION}). For a leaked key only, see --${STRAND_DEVICES_OPTION}`,
+      `${what}: a device whose release no other key signed refuses it at its next start, and signing the release again does not repair the copy it holds. Keep the key as retired until every screen reports a release first published under a key this set keeps active or retired; then give the release.json of each release they report, as first published (--${FIRST_PUBLISHED_OPTION}). For a leaked key only, see --${STRAND_DEVICES_OPTION}`,
     );
   }
   const judged: KeySet = {
     ...keySet,
     keys: new Map(
-      [...keySet.keys].filter(
-        ([keyId, key]) => key.status !== 'active' || heldStatus(keyId) === 'active',
-      ),
+      [...keySet.keys].filter(([keyId, key]) => key.status === 'revoked' || startable.has(keyId)),
     ),
   };
   for (const { path, bytes } of files) {
     const { manifest } = readReleaseBody(bytes, path);
-    const verified = verifyRelease(bytes, installContext(judged, manifest));
+    const verified = verifyRelease(bytes, {
+      ...installContext(judged, manifest),
+      purpose: 'start',
+    });
     if (!verified.ok) {
       throw new ToolError(
-        `${what}, and ${path} does not verify under a key active both in it and in the held set (${verified.reason}): a device that holds this release would refuse it`,
+        `${what}, and ${path} would not start under it (${verified.reason}): no key that is active or retired both in it and in the held set admits it`,
       );
     }
   }
-  return newlyRevoked;
+  return refused;
 }
 
 /**
@@ -270,20 +306,20 @@ function prepareKeySet(input: KeySetInput): PreparedKeySet {
   if (!tried.ok) {
     throw new ToolError(`the device would refuse this key set (${tried.reason})`);
   }
-  const newlyRevoked = judgeRevocation(tried.keySet, held, input);
-  return { body, roots: read.roots, held, newlyRevoked };
+  const newlyRefused = judgeRevocation(tried.keySet, held, input);
+  return { body, roots: read.roots, held, newlyRefused };
 }
 
 export interface SignedKeySet {
   readonly bytes: Buffer;
   readonly keySet: KeySet;
-  /** The keys it revokes that the held set does not. */
-  readonly newlyRevoked: readonly string[];
+  /** The keys whose releases devices start under the held set and not under this one. */
+  readonly newlyRefused: readonly RefusedKey[];
 }
 
 /** The signed set, judged whole by the device's own readers, as a supervisor would take it. */
 function judgeKeySet(bytes: Buffer, prepared: PreparedKeySet, signers: number): SignedKeySet {
-  const { roots, held, newlyRevoked } = prepared;
+  const { roots, held, newlyRefused } = prepared;
   const result =
     held === null ? verifyKeySet(bytes, roots, null) : acceptKeySet(bytes, roots, held);
   if (!result.ok) {
@@ -299,7 +335,7 @@ function judgeKeySet(bytes: Buffer, prepared: PreparedKeySet, signers: number): 
   if (held !== null && result.keySet.version !== held.version + 1) {
     throw new ToolError(notFollowing(result.keySet.version, held));
   }
-  return { bytes, keySet: result.keySet, newlyRevoked };
+  return { bytes, keySet: result.keySet, newlyRefused };
 }
 
 /**
