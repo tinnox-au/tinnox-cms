@@ -1167,6 +1167,7 @@ from: CMS-37
 - 30 Dec: 30 Dec: Michael agreed all 16 recommendations of the design review ("Yes, agreed"). Pull request 436 is being corrected with his answers; part 2 starts only once it is merged. Still open for him: where the register of deletions is kept.
 - 30 Dec: Pull request 436 was merged with the old design, all answers still open. The corrected note with Michael's 16 answers comes in a pull request of its own. Part 2 starts only after that one is merged.
 - 30 Dec: Pull request 444 is merged: the design note on main holds Michael's 16 answers. Part 2, the build, can start on his word. No real customer is deleted before the five conditions on the note's first page are met.
+- 31 Dec: Part 2 is built on a branch, reviewed and corrected; last test run and the pull request are next.
 
 ### CMS-196
 
