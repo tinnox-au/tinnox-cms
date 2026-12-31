@@ -655,6 +655,7 @@ export function PlaybackReportPage() {
             icon={X}
             onClick={() => {
               setFilter({ screenIds: [] });
+              elementByTestId('playback-screens-filter')()?.focus();
             }}
             data-testid="playback-screens-all"
           >

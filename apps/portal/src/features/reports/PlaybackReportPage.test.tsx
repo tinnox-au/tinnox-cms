@@ -699,6 +699,7 @@ describe('PlaybackReportPage: the period and its limits', () => {
     await expect.element(screen.getByTestId('playback-screens')).toMatchTextContent('Foyer');
     await screen.getByRole('button', { name: 'Show all screens' }).click();
     await expect.poll(() => lastRequest()?.displayIds).toEqual([]);
+    await expect.element(screen.getByRole('button', { name: 'Filter screens' })).toHaveFocus();
   });
 });
 
