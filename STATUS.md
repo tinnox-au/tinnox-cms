@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 280
+next_id: 281
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -107,6 +107,7 @@ None.
 | CMS-279 | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | Michael 1 Jan | - | 1 Jan |
 | CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | Michael 1 Jan | - | 1 Jan |
 | CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | - | 1 Jan |
+| CMS-280 | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
