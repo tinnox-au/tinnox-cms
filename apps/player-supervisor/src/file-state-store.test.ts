@@ -231,6 +231,15 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(await kept()).toBeNull();
     });
 
+    it('[B28.8] is not taken from before a change of the pairing, also when nothing was kept then', async () => {
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      await store.replaceRegistration(REGISTRATION);
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version, ageMs: 0, maps: MAPS }),
+      ).toBeNull();
+      expect(await kept()).toBeNull();
+    });
+
     it('[B28.8] is gone after a revocation the file could not take', async () => {
       let full = false;
       await reopen({

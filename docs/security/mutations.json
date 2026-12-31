@@ -10365,7 +10365,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "357628e9ca09a044ba18117200bbe93c501123e7b8a10e4c98c230bf4737d3a2"
+      "digest": "f971a25fffd29302363626f606a42f88769b8db6fcb91ff4bb605f64c90a83e7"
     },
     {
       "id": "kept-closures-without-the-lifts",
@@ -10384,7 +10384,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "a2f7e0824ecca3a265dc8cd182c8109166d04864a30d71c563597ea0c04108e4"
+      "digest": "cf81580c25ae0f9ef47bd73edcc805de9b6e378d20a8646bcf55de3c0e150691"
     },
     {
       "id": "kept-closures-stopped-by-one-failure",
@@ -10404,6 +10404,63 @@
       ],
       "failedOn": "2027-01-01",
       "digest": "0eecb29acb36a25fa77aecaab3fb14676e4d5adfe2def53bcf40b181370785b4"
+    },
+    {
+      "id": "kept-closures-read-once",
+      "change": "A page whose read of what is remembered failed never asks again, so one slow write of the supervisor costs it what was closed for the whole outage",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "if (again > 0 && this.#answered.size === 0)",
+          "replace": "if (again > READS_AGAIN)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is read again, and no question waits for that"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "4edb378e6cfd0eee04885a9737826fdbc4ef28b913fb71dae650c280ed55bedb"
+    },
+    {
+      "id": "kept-closures-of-the-published-map-only",
+      "change": "The page leaves only the maps that the server is sure of with the supervisor, so what was closed on a version that is not the published one is forgotten",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "this.#remember(maps, askedAtMs);",
+          "replace": "this.#remember(\n            maps.filter(({ kept }) => kept),\n            askedAtMs,\n          );"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] is all that was closed on every map, and days later as well"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "37a40e07f05ba0323ce0975b5fe4daa716cf74b2f9eed6903a86a9d1c26da679"
+    },
+    {
+      "id": "kept-closures-over-a-pairing-with-none-kept",
+      "change": "A change of the pairing raises the number only when an answer was kept, so a write from before it is taken when it was the first",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      this.#closures = null;\n      this.#closuresVersion += 1;\n    }\n    const text",
+          "replace": "      if (this.#closures !== null) this.#closuresVersion += 1;\n      this.#closures = null;\n    }\n    const text"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is not taken from before a change of the pairing, also when nothing was kept then"
+        }
+      ],
+      "failedOn": "2027-01-01",
+      "digest": "fb9b1cdb2a2315363342f2540dd7e0b507e7dba5d3c85eee38ee6f5f14b631d7"
     }
   ]
 }

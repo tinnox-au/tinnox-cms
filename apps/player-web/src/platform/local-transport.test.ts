@@ -316,8 +316,9 @@ describe('the device’s memory of what is closed', () => {
     async (_name, no) => {
       const answers = [no, no, () => held(0), () => json(200, { version: 1 })];
       const { memory, sent } = over(() => answers.shift()!());
-      await memory.read().catch(() => undefined);
-      await memory.keep(KEPT.maps, age, signal).catch(() => undefined);
+      // A failure, not a memory with nothing in it: the page reads it again.
+      await expect(memory.read()).rejects.toThrow();
+      await expect(memory.keep(KEPT.maps, age, signal)).rejects.toThrow();
       await memory.keep(KEPT.maps, age, signal);
       expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'GET', 'GET', 'PUT']);
     },
