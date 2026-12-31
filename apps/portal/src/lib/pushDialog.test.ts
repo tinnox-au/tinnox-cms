@@ -18,7 +18,9 @@ import {
   afterAttempt,
   askedIds,
   batchIds,
+  attemptFailure,
   classifyPushFailure,
+  contentsOf,
   defaultSelection,
   groupRows,
   heldBy,
@@ -327,6 +329,20 @@ describe('idempotency key', () => {
     expect(classifyPushFailure(apiError(0, 'no_session', false))).toBe('refused');
   });
 
+  it('does not take a 404 or a 401 for several screens as a refusal of all (SCR-33)', () => {
+    expect(classifyPushFailure(apiError(404, 'not_found'), 2)).toBe('unknown');
+    expect(classifyPushFailure(apiError(401, 'unauthenticated'), 2)).toBe('unknown');
+    expect(classifyPushFailure(apiError(400, 'validation_failed'), 2)).toBe('refused');
+    // Of 201 screens the last alone had no answer yet.
+    const attempt = {
+      requestedIds: [id(1), id(2)],
+      results: [result(1, 'published')],
+      failure: apiError(404, 'not_found'),
+    };
+    expect(attemptFailure(attempt)).toBe('refused');
+    expect(attemptFailure({ ...attempt, results: [] })).toBe('unknown');
+  });
+
   it('treats a refusal by role as its own kind, never retried', () => {
     expect(classifyPushFailure(apiError(403, 'forbidden'))).toBe('role');
     // Not from the API's envelope: not a decision by role.
@@ -433,8 +449,8 @@ describe('dialog state', () => {
     expect(after.key).toBe('key-b');
     expect(after.retry).toBe(false);
     expect(after.selected.size).toBe(0);
-    expect(resultFor(after.results, id(1))?.outcome).toBe('published');
-    expect(resultFor(after.results, id(2))?.outcome).toBe('rejected');
+    expect(resultFor(after, id(1))?.outcome).toBe('published');
+    expect(resultFor(after, id(2))?.outcome).toBe('rejected');
     expect(after.lastAttempt).toBe(attempt);
     // The input state is untouched.
     expect(seeded.key).toBe('key-a');
@@ -528,12 +544,62 @@ describe('dialog state', () => {
     const seeded = withPlan(openDialogState('key-a'), PLAN);
     const after = afterAttempt(
       seeded,
-      { requestedIds: [id(1), id(2)], results: [], failure: apiError(404, 'not_found') },
+      { requestedIds: [id(1), id(2)], results: [], failure: apiError(400, 'validation_failed') },
       () => 'key-b',
     );
     expect(after.key).toBe('key-b');
     expect(after.retry).toBe(false);
     expect(sorted(after.selected)).toEqual([id(1), id(2)]);
+  });
+
+  it('forgets the answer, the tick and the key of a screen that was given something else since', () => {
+    const given = (n: number): PushPlanRow => ({
+      ...row(n, 'changes'),
+      schedule: { id: id(501), name: 'Weekdays' },
+    });
+    const seeded = withPlan(openDialogState('key-a'), PLAN);
+    const contents = contentsOf(PLAN);
+    const lost = afterAttempt(
+      seeded,
+      {
+        requestedIds: [id(1), id(2)],
+        results: [],
+        failure: apiError(0, 'network_error', false),
+        contents,
+      },
+      nextKey,
+    );
+    // The same content: still the retry, with its key.
+    expect(withPlan(lost, PLAN)).toBe(lost);
+    const later = withPlan(lost, [given(1), row(2, 'never_pushed')]);
+    expect(sorted(later.selected)).toEqual([id(2)]);
+    expect(isRetryOf(later, [id(2)])).toBe(true);
+    expect(keyForPush(later, [id(2)], () => 'key-new')).toBe('key-a');
+    // Ticked again by the person it is another push: the old key would answer with the old one.
+    expect(isRetryOf(later, [id(1)])).toBe(false);
+    expect(keyForPush(later, [id(1), id(2)], () => 'key-new')).toBe('key-new');
+
+    const done = afterAttempt(
+      seeded,
+      { requestedIds: [id(1)], results: [result(1, 'published')], failure: null, contents },
+      nextKey,
+    );
+    expect(resultFor(withPlan(done, [row(1, 'up_to_date')]), id(1))?.outcome).toBe('published');
+    const replaced = withPlan(done, [given(1)]);
+    expect(resultFor(replaced, id(1))).toBeUndefined();
+    // Nor does the old answer come back when the push of the new content gets none.
+    const again = afterAttempt(
+      replaced,
+      {
+        requestedIds: [id(1)],
+        results: [],
+        failure: apiError(0, 'network_error', false),
+        contents: contentsOf([given(1)]),
+      },
+      nextKey,
+    );
+    expect(resultFor(again, id(1))).toBeUndefined();
+    expect(isRetryOf(again, [id(1)])).toBe(true);
   });
 
   it('after a batch failed part of the way: keeps answers, keeps the rest ticked, keeps the key', () => {
@@ -550,7 +616,7 @@ describe('dialog state', () => {
     expect(after.key).toBe('key-a');
     expect(after.retry).toBe(true);
     expect(sorted(after.selected)).toEqual([id(2)]);
-    expect(resultFor(after.results, id(1))?.outcome).toBe('published');
+    expect(resultFor(after, id(1))?.outcome).toBe('published');
   });
 
   it('never repeats a key after a definite answer, over any sequence of attempts', () => {
@@ -591,10 +657,15 @@ describe('dialog state', () => {
       { ...result(1, 'published'), displayId: id(1).toUpperCase() },
     ]);
     expect(second.size).toBe(2);
-    expect(resultFor(second, id(1))?.outcome).toBe('published');
-    expect(resultFor(second, id(2).toUpperCase())?.outcome).toBe('published');
-    expect(resultFor(first, id(1))?.outcome).toBe('rejected');
-    expect(resultFor(second, id(9))).toBeUndefined();
+    expect(second.get(id(1))?.outcome).toBe('published');
+    expect(first.get(id(1))?.outcome).toBe('rejected');
+    const answered = afterAttempt(
+      openDialogState('key-a'),
+      { requestedIds: [id(2)], results: [result(2, 'published')], failure: null },
+      nextKey,
+    );
+    expect(resultFor(answered, id(2).toUpperCase())?.outcome).toBe('published');
+    expect(resultFor(answered, id(9))).toBeUndefined();
   });
 });
 
@@ -639,7 +710,7 @@ describe('summary of an attempt', () => {
     const report = reportAttempt(summary, 1);
     expect(report).toMatchObject({ tone: 'warn', title: 'Pushed to 2 of 3 screens' });
     expect(report?.lines.at(-1)).toBe(
-      '1 screen was left out: it is blocked, parked or no longer has what you pushed.',
+      '1 screen was left out: it was blocked, parked or no longer had what you pushed.',
     );
     expect(reportAttempt(summary, 2)?.lines.at(-1)).toContain('2 screens were left out');
     // One was up to date meanwhile, and the other did not get what it needed.
@@ -769,6 +840,13 @@ describe('summary of an attempt', () => {
     expect(unchanged?.tone).toBe('info');
     expect(unchanged?.title).toBe('Nothing needed pushing');
     expect(`${unchanged?.title} ${unchanged?.lines.join(' ')}`).not.toMatch(/^Pushed/);
+  });
+
+  it('does not say that no screen was given a version while one was not answered for', () => {
+    const lost = apiError(0, 'network_error', false);
+    const report = reportAttempt(summariseAttempt(attempt([1, 2], [result(1, 'unchanged')], lost)));
+    expect(report).toMatchObject({ tone: 'danger', title: 'Not every screen was answered for' });
+    expect(report?.lines).toContain('1 screen was not answered for.');
   });
 
   it('says which screens were not answered for when a later batch failed', () => {
@@ -980,10 +1058,10 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
     const asked = chosen(1, 2, 3, 4, 6, 77);
     const opened = openDialogState('key-a');
     // Blocked, reassigned and deleted; not the one that is up to date.
-    expect(heldBy(opened, rows, asked, [id(1), id(2)])).toBe(3);
+    expect(heldBy(opened, rows, asked, [id(1), id(2)])).toEqual([id(4), id(6), id(77)]);
     // Unticked by the person: their choice, not left out.
-    expect(heldBy(opened, rows, asked, [id(1)])).toBe(3);
-    expect(heldBy(opened, rows, asked, [id(9)])).toBe(0);
+    expect(heldBy(opened, rows, asked, [id(1)])).toEqual([id(4), id(6), id(77)]);
+    expect(heldBy(opened, rows, asked, [id(9)])).toEqual([]);
 
     // Refused as a whole: no result was shown, so the next push still says it.
     const refused = afterAttempt(
@@ -991,13 +1069,33 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
       { requestedIds: [id(1)], results: [], failure: apiError(404, 'not_found', true) },
       () => 'key-b',
     );
-    expect(heldBy(refused, rows, asked, [id(1)])).toBe(3);
+    expect(heldBy(refused, rows, asked, [id(1)])).toEqual([id(4), id(6), id(77)]);
     const answered = afterAttempt(
       opened,
       { requestedIds: [id(1)], results: [result(1, 'published')], failure: null },
       () => 'key-b',
     );
-    expect(heldBy(answered, rows, asked, [id(2)])).toBe(0);
+    expect(heldBy(answered, rows, asked, [id(2)])).toEqual([]);
+  });
+
+  it('keeps counting one it left out that became ready before the retry, until it is up to date', () => {
+    const asked = chosen(1, 4);
+    const lost = afterAttempt(
+      withPlan(openDialogState('key-a'), PLAN, [id(1)]),
+      {
+        requestedIds: [id(1)],
+        results: [],
+        failure: apiError(0, 'network_error', false),
+        held: [id(4)],
+      },
+      nextKey,
+    );
+    expect(isRetryOf(lost, [id(1)])).toBe(true);
+    expect(heldBy(lost, [row(1, 'changes'), row(4, 'changes')], asked, [id(1)])).toEqual([id(4)]);
+    // Ticked and sent, or pushed by someone else: nothing is owed.
+    const ready = [row(1, 'changes'), row(4, 'changes')];
+    expect(heldBy(lost, ready, asked, [id(1), id(4)])).toEqual([]);
+    expect(heldBy(lost, [row(1, 'changes'), row(4, 'up_to_date')], asked, [id(1)])).toEqual([]);
   });
 
   it('drops the tick of a screen that was given something else since, and keeps one set on it later', () => {

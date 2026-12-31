@@ -14,6 +14,7 @@ import {
   CONTENT_REPLACED_NOTE,
   LAYOUT_PLAYER_NOTE,
   planRowContent,
+  sameContent,
   type AssignableKind,
   type ContentRef,
 } from './assignedContent.ts';
@@ -282,21 +283,28 @@ export function alreadyHasNote(
  * The screens that start ticked there: those that have the content and wait for its latest
  * changes, and the only screen of an organisation that has one, unless it has content of another
  * kind: replacing a schedule, say, takes a tick of the person's own. None while the plan is not
- * known.
+ * known, and none that `displays`, the list the person sees, shows with something else: the two
+ * are read apart, so one can be older.
  */
 export function startTicked(
   plan: PushPlanResponse | null,
   content: Pick<ContentRef, 'kind' | 'id'>,
+  displays: readonly (Assigned & { readonly id: string })[],
 ): readonly string[] {
   if (plan === null) return [];
+  const listed = new Map(displays.map((display) => [display.id, assignedContent(display)]));
+  const agrees = (row: PushPlanRow) => {
+    const now = listed.get(row.display.id);
+    return now !== undefined && sameContent(now, planRowContent(row));
+  };
   const [only] = plan.items;
-  if (only !== undefined && plan.items.length === 1) {
+  if (only !== undefined && plan.items.length === 1 && displays.length === 1) {
     const now = planRowContent(only);
     const replaces = now !== null && now.kind !== content.kind;
-    return replaces || isParkedPlanRow(only) ? [] : [only.display.id];
+    return replaces || isParkedPlanRow(only) || !agrees(only) ? [] : [only.display.id];
   }
   return rowsWithContent(plan, content)
-    .filter((row) => isPushPending(row.state))
+    .filter((row) => isPushPending(row.state) && agrees(row))
     .map((row) => row.display.id);
 }
 
@@ -316,8 +324,11 @@ export function assignResultTitle(
   kind: AssignableKind,
   doneCount: number,
   failedCount: number,
+  /** The answer for one of the failed was lost: it may have it (SCR-11). */
+  unsure = false,
 ): string {
   const total = doneCount + failedCount;
+  if (unsure) return 'Some changes could not be confirmed';
   if (failedCount === 0) return `${CONTENT_KIND_LABEL[kind]} assigned`;
   if (doneCount === 0) {
     return total === 1

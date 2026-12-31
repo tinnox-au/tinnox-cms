@@ -38,6 +38,14 @@ export function assignedContent(
   return null;
 }
 
+/** Whether two are the same content, or both nothing. */
+export function sameContent(
+  a: Pick<ContentRef, 'kind' | 'id'> | null,
+  b: Pick<ContentRef, 'kind' | 'id'> | null,
+): boolean {
+  return a?.kind === b?.kind && a?.id === b?.id;
+}
+
 /**
  * What a push-plan row is about: its layout, else its schedule, else its playlist; null for
  * nothing assigned. A row of a layout or a schedule also carries a playlist (the main zone's

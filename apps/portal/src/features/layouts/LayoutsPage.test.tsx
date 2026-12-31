@@ -91,6 +91,8 @@ function layout(n: number): LayoutDto {
 }
 
 const ONE = layout(1);
+/** What the screens of a push were chosen for. */
+const CONTENT = { kind: 'layout', id: ONE.id } as const;
 const TWO = layout(2);
 const THREE = layout(3);
 
@@ -395,15 +397,21 @@ describe('LayoutsPage: "Push this layout"', () => {
     // "Push now" is for those that have it: the one assigned now and the one that had it.
     await screen.getByTestId('layouts-assign-push').click();
     const have = [ID(11), ID(13)];
-    expect(openDialog).toHaveBeenCalledExactlyOnceWith({ only: have, preselect: have });
+    expect(openDialog).toHaveBeenCalledExactlyOnceWith({
+      only: have,
+      preselect: have,
+      content: CONTENT,
+    });
     await expect.element(result).not.toBeInTheDocument();
   });
 
-  it('assigns and pushes in one press, and leaves the result to the push dialog', async () => {
+  it('assigns, and asks for the push in the same press, whose result the push dialog shows', async () => {
     const screen = await renderPage([ONE]);
     listDisplays.mockResolvedValue([display(11, 1920, 1080, null), display(12, 1920, 1080, null)]);
     listDisplayStatuses.mockResolvedValue([]);
-    patchDisplay.mockResolvedValue(display(11, 1920, 1080, ONE.id));
+    patchDisplay
+      .mockResolvedValueOnce(display(11, 1920, 1080, ONE.id))
+      .mockResolvedValueOnce(display(12, 1920, 1080, ONE.id));
     await screen.getByTestId('layouts-row-menu').click();
     await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
     const picker = screen.getByTestId('layouts-assign-picker');
@@ -416,7 +424,7 @@ describe('LayoutsPage: "Push this layout"', () => {
       preselect: both,
       send: { kind: 'layout', id: ONE.id },
     });
-    expect(patchDisplay).toHaveBeenCalledTimes(2);
+    expect(patchDisplay.mock.calls).toEqual(both.map((id) => [id, { assignedLayoutId: ONE.id }]));
     await expect.element(picker).not.toBeVisible();
     expect(screen.getByTestId('layouts-assign-result').query()).toBeNull();
   });
@@ -457,7 +465,45 @@ describe('LayoutsPage: "Push this layout"', () => {
     expect(openDialog).not.toHaveBeenCalled();
     await screen.getByTestId('layouts-assign-push').click();
     const both = [ID(12), ID(13)];
-    expect(openDialog).toHaveBeenCalledExactlyOnceWith({ only: both, preselect: both });
+    expect(openDialog).toHaveBeenCalledExactlyOnceWith({
+      only: both,
+      preselect: both,
+      content: CONTENT,
+    });
+  });
+
+  it('does not say that a screen was not assigned once its answer was lost, whatever the retry says', async () => {
+    const screen = await renderPage([ONE]);
+    listDisplays.mockResolvedValue([
+      display(12, 1920, 1080, null),
+      display(13, 1920, 1080, ONE.id),
+    ]);
+    listDisplayStatuses.mockResolvedValue([]);
+    const failure = (status: number, code: ApiRequestError['code'], message: string) =>
+      new ApiRequestError({ status, fromApi: status !== 0, code, message });
+    patchDisplay
+      .mockRejectedValueOnce(failure(0, 'network_error', 'No answer.'))
+      .mockRejectedValueOnce(failure(404, 'not_found', 'This screen was deleted.'));
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await picker.getByRole('checkbox', { name: 'All screens' }).click();
+    await picker.getByRole('button', { name: 'Push to 2 screens' }).click();
+    const title = screen.getByRole('dialog', { name: 'Some changes could not be confirmed' });
+    await expect.element(title).toBeVisible();
+    // The one that had it is part of what was chosen, so the result names it.
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(13)}`))
+      .toMatchTextContent(/Had it already/);
+
+    await screen.getByTestId('layouts-assign-retry').click();
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(12)}`))
+      .toMatchTextContent(/This screen was deleted\. An earlier answer was lost.*Not confirmed/);
+    await expect.element(title).toBeVisible();
+    await expect
+      .element(screen.getByTestId('layouts-assign-result').getByRole('alert'))
+      .toMatchTextContent(/may or may not have assigned.*Nothing was pushed\./);
   });
 
   it('after "Assign only" offers the push for every screen that was ticked', async () => {
@@ -476,7 +522,11 @@ describe('LayoutsPage: "Push this layout"', () => {
     await screen.getByTestId('layouts-assign-push').click();
     expect(patchDisplay).toHaveBeenCalledOnce();
     const both = [ID(12), ID(13)];
-    expect(openDialog).toHaveBeenCalledExactlyOnceWith({ only: both, preselect: both });
+    expect(openDialog).toHaveBeenCalledExactlyOnceWith({
+      only: both,
+      preselect: both,
+      content: CONTENT,
+    });
   });
 
   it('reads the push state of the layout that was assigned, and offers no push where it is blocked', async () => {

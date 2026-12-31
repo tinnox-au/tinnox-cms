@@ -228,7 +228,7 @@ describe('LayoutEditor: assigning the layout to screens', () => {
 });
 
 describe('LayoutEditor: pushing the layout', () => {
-  it('assigns and pushes in one press: the screens with changes waiting start ticked, and come first', async () => {
+  it('assigns, and asks for the push in the same press: the screens with changes waiting start ticked, and come first', async () => {
     listDisplays.mockResolvedValue([bare(1), using(2), using(3)]);
     listDisplayStatuses.mockResolvedValue([]);
     getLayout.mockResolvedValue(on(3));

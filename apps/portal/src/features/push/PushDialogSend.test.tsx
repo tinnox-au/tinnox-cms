@@ -3,12 +3,18 @@
  * dialog opens, so it sends as soon as its plan says what can be pushed, once, and only to the
  * screens that still have what they were chosen for.
  */
-import type { PushPlanResponse, PushPlanRow, PushResponse } from '@tinnox/contracts';
+import type {
+  LicenceSummary,
+  PushPlanResponse,
+  PushPlanRow,
+  PushResponse,
+} from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { Host, LONG_PUSH_PLAN } from '../../dialogScans.test-support.tsx';
 import { ApiRequestError } from '../../api/client.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
+import { LOCKED_LICENCE, WithSession } from '../../session/session.test-support.tsx';
 import { PushDialog, type PushDialogProps } from './PushDialog.tsx';
 
 const { push } = vi.hoisted(() => ({
@@ -29,6 +35,20 @@ const published = (ids: readonly string[]): PushResponse => ({
   })),
 });
 
+const lostReply = () =>
+  new ApiRequestError({
+    status: 0,
+    fromApi: false,
+    code: 'network_error',
+    message: 'The server did not answer.',
+  });
+
+/** The long plan with some rows changed, by screen number. */
+const planWith = (changes: Readonly<Record<number, Partial<PushPlanRow>>>): PushPlanResponse => ({
+  ...LONG_PUSH_PLAN,
+  items: LONG_PUSH_PLAN.items.map((row, index) => ({ ...row, ...changes[index + 1] })),
+});
+
 /** The long plan with screen 2 blocked and screen 3 up to date. */
 const MIXED: PushPlanResponse = {
   ...LONG_PUSH_PLAN,
@@ -46,20 +66,22 @@ const MIXED: PushPlanResponse = {
 };
 
 const CHOSEN = [ID(1), ID(2), ID(3), ID(4)];
-const dialog = (props: Partial<PushDialogProps>) => (
+const dialog = (props: Partial<PushDialogProps>, licence?: LicenceSummary) => (
   <Host>
-    <PushDialog
-      open
-      onClose={() => undefined}
-      only={CHOSEN}
-      preselect={CHOSEN}
-      send={{ kind: 'playlist', id: ID(8) }}
-      plan={null}
-      planLoadedAt={Date.now()}
-      planError={null}
-      reload={() => Promise.resolve()}
-      {...props}
-    />
+    <WithSession role="owner" licence={licence}>
+      <PushDialog
+        open
+        onClose={() => undefined}
+        only={CHOSEN}
+        preselect={CHOSEN}
+        send={{ kind: 'playlist', id: ID(8) }}
+        plan={null}
+        planLoadedAt={Date.now()}
+        planError={null}
+        reload={() => Promise.resolve()}
+        {...props}
+      />
+    </WithSession>
   </Host>
 );
 
@@ -135,7 +157,7 @@ describe('PushDialog: opened to send at once', () => {
     await screen.rerender(dialog({ only: two, preselect: two, plan: REASSIGNED }));
     await expect
       .element(screen.getByTestId('push-summary'))
-      .toMatchTextContent(/Pushed to 1 of 2 screens.*no longer has what you pushed/);
+      .toMatchTextContent(/Pushed to 1 of 2 screens.*no longer had what you pushed/);
     expect(push.mock.calls.map(([ids]) => ids)).toEqual([[ID(1)]]);
     await expect.element(screen.getByTestId(`push-row-check-${ID(2)}`)).not.toBeChecked();
     await expect.element(screen.getByTestId(`push-row-${ID(2)}`)).toMatchTextContent(/Not ready/);
@@ -152,14 +174,7 @@ describe('PushDialog: opened to send at once', () => {
 
   it('counts the screens left out, one that is gone too, when the push is tried again', async () => {
     push
-      .mockRejectedValueOnce(
-        new ApiRequestError({
-          status: 0,
-          fromApi: false,
-          code: 'network_error',
-          message: 'The server did not answer.',
-        }),
-      )
+      .mockRejectedValueOnce(lostReply())
       .mockImplementation((ids) => Promise.resolve(published(ids)));
     const chosen = [ID(1), ID(2), ID(77)];
     const screen = await render(dialog({ only: chosen, preselect: chosen }));
@@ -168,5 +183,132 @@ describe('PushDialog: opened to send at once', () => {
     await expect
       .element(screen.getByTestId('push-summary'))
       .toMatchTextContent(/Pushed to 1 of 3 screens.*2 screens were left out/);
+  });
+
+  it('still counts one it left out that became ready before the retry', async () => {
+    push
+      .mockRejectedValueOnce(lostReply())
+      .mockImplementation((ids) => Promise.resolve(published(ids)));
+    const two = { only: [ID(1), ID(2)], preselect: [ID(1), ID(2)] };
+    const screen = await render(dialog(two));
+    await screen.rerender(dialog({ ...two, plan: MIXED }));
+    // Said beside the lost answer too, not only with a result.
+    await expect
+      .element(screen.getByTestId('push-error'))
+      .toMatchTextContent(/not known whether every screen.*1 screen was left out/);
+    await screen.rerender(dialog({ ...two, plan: { ...LONG_PUSH_PLAN } }));
+    await screen.getByRole('button', { name: 'Retry push to 1 screen' }).click();
+    await expect
+      .element(screen.getByTestId('push-summary'))
+      .toMatchTextContent(/Pushed to 1 of 2 screens.*1 screen was left out/);
+  });
+
+  it('says that nothing was pushed when the only screen there was is gone', async () => {
+    const one = { only: [ID(1)], preselect: [ID(1)] };
+    const screen = await render(dialog(one));
+    await screen.rerender(dialog({ ...one, plan: { items: [], pendingCount: 0 } }));
+    await expect
+      .element(screen.getByTestId('push-idle').getByRole('status'))
+      .toMatchTextContent(/Nothing was pushed.*1 screen was left out/);
+    await expect.element(screen.getByText('No screens yet')).toBeVisible();
+  });
+
+  it.each([
+    ['the answer was lost', lostReply()],
+    // SCR-33: the ones before it may have been pushed.
+    [
+      'one of them was deleted during it',
+      new ApiRequestError({ status: 404, fromApi: true, code: 'not_found', message: 'Not found.' }),
+    ],
+  ])(
+    'keeps the key for a retry, and does not say that nothing went out, when %s',
+    async (_, error) => {
+      push
+        .mockRejectedValueOnce(error)
+        .mockImplementation((ids) => Promise.resolve(published(ids)));
+      const two = { only: [ID(1), ID(4)], preselect: [ID(1), ID(4)] };
+      const screen = await render(dialog(two));
+      await screen.rerender(dialog({ ...two, plan: MIXED }));
+      await expect
+        .element(screen.getByTestId('push-error'))
+        .toMatchTextContent(/The push did not complete.*not known whether.*Retrying is safe/);
+      // Someone else's push, or this one's: no tick is left, so no word of a retry.
+      const pushed = planWith({ 1: { state: 'up_to_date' }, 4: { state: 'up_to_date' } });
+      await screen.rerender(dialog({ ...two, plan: pushed }));
+      await expect
+        .element(screen.getByTestId('push-error'))
+        .not.toMatchTextContent(/Retrying|still ticked|Nothing was pushed/);
+    },
+  );
+
+  it('takes a screen given something else after a lost answer for a new push, with a new key', async () => {
+    push
+      .mockRejectedValueOnce(lostReply())
+      .mockImplementation((ids) => Promise.resolve(published(ids)));
+    const one = { only: [ID(2)], preselect: [ID(2)] };
+    const screen = await render(dialog(one));
+    await screen.rerender(dialog({ ...one, plan: LONG_PUSH_PLAN }));
+    await expect
+      .element(screen.getByRole('button', { name: 'Retry push to 1 screen' }))
+      .toBeVisible();
+    await screen.rerender(dialog({ ...one, plan: REASSIGNED }));
+    const tick = screen.getByTestId(`push-row-check-${ID(2)}`);
+    await expect.element(tick).not.toBeChecked();
+    await tick.click();
+    await screen.getByRole('button', { name: 'Push to 1 screen', exact: true }).click();
+    await expect.element(screen.getByTestId('push-summary')).toMatchTextContent(/Pushed to 1/);
+    const [first, second] = push.mock.calls.map(([, key]) => key);
+    expect(second).not.toBe(first);
+  });
+
+  it('does not show the answer for what was pushed beside what the screen was given since', async () => {
+    push.mockImplementation((ids) => Promise.resolve(published(ids)));
+    const one = { only: [ID(2)], preselect: [ID(2)] };
+    const screen = await render(dialog(one));
+    await screen.rerender(dialog({ ...one, plan: LONG_PUSH_PLAN }));
+    const status = screen.getByTestId(`push-row-${ID(2)}`).getByTestId('push-row-status');
+    await expect.element(status).toHaveTextContent('Pushed');
+    await screen.rerender(dialog({ ...one, plan: REASSIGNED }));
+    await expect.element(status).toHaveTextContent('Changes waiting');
+  });
+
+  it('says why nothing was pushed when pushing was no longer allowed by the time the plan came', async () => {
+    const screen = await render(dialog({}));
+    await screen.rerender(dialog({}, LOCKED_LICENCE));
+    await screen.rerender(dialog({ plan: MIXED }, LOCKED_LICENCE));
+    await expect
+      .element(screen.getByTestId('push-idle').getByRole('status'))
+      .toMatchTextContent(/your role or the organisation’s licence no longer allows it/);
+    await expect.element(screen.getByTestId('push-done')).toHaveTextContent('Close');
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('keeps its links from leaving while the push is on its way', async () => {
+    let answer: (response: PushResponse) => void = () => undefined;
+    push.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const onClose = vi.fn();
+    const screen = await render(dialog({ onClose }));
+    await screen.rerender(dialog({ onClose, plan: MIXED }));
+    const link = screen.getByRole('link', { name: /^Open playlist/ });
+    await expect.element(link).toHaveAttribute('aria-disabled', 'true');
+    await link.click({ force: true });
+    expect(onClose).not.toHaveBeenCalled();
+    answer(published([ID(1), ID(4)]));
+    await expect.element(screen.getByTestId('push-summary')).toBeVisible();
+    await expect.element(link).not.toHaveAttribute('aria-disabled');
+    await link.click();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('with the press still to come, leaves a screen that was given something else unticked', async () => {
+    const two = [ID(1), ID(2)];
+    const asked = { only: two, preselect: two, send: undefined };
+    const content = { kind: 'playlist', id: ID(8) } as const;
+    const screen = await render(dialog({ ...asked, content }));
+    await screen.rerender(dialog({ ...asked, content, plan: REASSIGNED }));
+    await expect.element(screen.getByTestId(`push-row-check-${ID(1)}`)).toBeChecked();
+    await expect.element(screen.getByTestId(`push-row-check-${ID(2)}`)).not.toBeChecked();
+    await expect.element(screen.getByRole('button', { name: 'Push to 1 screen' })).toBeVisible();
+    expect(push).not.toHaveBeenCalled();
   });
 });

@@ -34,6 +34,11 @@ export interface PushRequest {
    * the button is then pressed here.
    */
   readonly send?: AskedContent;
+  /**
+   * What `preselect` were chosen for, when the push button is still to be pressed here: one that
+   * was given something else meanwhile is listed with it and starts unticked.
+   */
+  readonly content?: AskedContent;
   /** The earlier name of `preselect`; used when `preselect` is left out. */
   readonly displayIds?: readonly string[];
 }
@@ -185,6 +190,7 @@ export function PushProvider({ children }: { readonly children: ReactNode }) {
         only={opening.request.only}
         preselect={opening.request.preselect ?? opening.request.displayIds}
         send={opening.request.send}
+        content={opening.request.content}
         plan={fresh ? planState.data : null}
         planLoadedAt={planState.loadedAt}
         planError={failed ? planState.error : null}
