@@ -803,10 +803,9 @@ export function outlineNotes(
   next: Edits,
   ref: string,
 ): readonly string[] {
-  const [before, after] = [edits, next].map(
-    (draft) => wayfindingRoomsAfter(checked, pendingEdits(checked, draft)).map,
-  );
-  if (before === undefined || after === undefined) return [];
+  const pending = pendingEdits(checked, next);
+  const { map: after, refusals } = wayfindingRoomsAfter(checked, pending);
+  const before = wayfindingRoomsAfter(checked, pendingEdits(checked, edits)).map;
   const facts = wayfindingOutlineFacts(before, after, ref);
   const room = areaOf(after.areas, ref);
   if (facts === null || room === undefined) return [];
@@ -820,7 +819,13 @@ export function outlineNotes(
   };
   const the = ({ properties: { kind, name } }: Area) =>
     `the ${AREA_KIND_LABELS[kind].toLowerCase()} ${name === null ? 'with no name' : `“${name}”`}`;
-  const notes: string[] = [];
+  // It can be applied, and then the draft waits.
+  const notes = refusals.flatMap(({ index, code, message }) => {
+    const edit = index === null ? undefined : pending[index];
+    return code === 'area_disagrees' && edit !== undefined && sameRef(edit, ref) ? [message] : [];
+  });
+  /** One that visitors see already may be hidden in the draft only while it waits. */
+  const unseen = (areaOf(before.areas, ref) ?? room).properties.audience === 'hidden';
   for (const { area, how, refused } of facts.overlaps) {
     if (refused) continue;
     notes.push(
@@ -840,12 +845,12 @@ export function outlineNotes(
     );
   }
   // Until then the room follows its places by the outline it has now.
-  const later = `Once this is saved${room.properties.audience === 'hidden' ? ' and visitors see the room' : ''}, hiding one of these places would`;
+  const later = `Once this is saved${unseen ? ' and visitors see the room' : ''}, hiding one of these places would`;
   if (facts.hides.length > 0) notes.push(`${later} hide the room with it: ${quoted(facts.hides)}.`);
   if (facts.hidesNoMore.length > 0)
     notes.push(`${later} no longer hide the room: ${quoted(facts.hidesNoMore)}.`);
   if (level?.properties.audience !== 'public') return notes;
-  const once = room.properties.audience === 'hidden' ? 'Once visitors see it, a' : 'A';
+  const once = unseen ? 'Once visitors see it, a' : 'A';
   if (!WAYFINDING_NOT_A_SHOP.has(room.properties.kind)) {
     notes.push(
       `${once} tap in it on a phone ${facts.opens === null ? 'opens nothing: no place that visitors see is in it or at its door' : `opens ${quoted([facts.opens])}`}.`,
@@ -1574,7 +1579,8 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
     const without = despite === null ? '' : `, without its place “${despite.properties.name}”`;
     const the = (of: string | null) =>
       `the ${areaWord(room)} ${of === null ? 'with no name' : `“${of}”`} (${levelName(base.checked.map, old.level)})`;
-    if (outlined && old.audience === 'public' && audience === 'public') {
+    const back = outlineOnly && despite !== null;
+    if (outlined && audience === 'public' && (old.audience === 'public' || back)) {
       const message = `Visitors will see ${the(name)} with another outline once this version is published${without}.`;
       effects.push({ key: `outline:${wayfindingRefKey(old.ref)}`, tone: 'warning', message });
     }

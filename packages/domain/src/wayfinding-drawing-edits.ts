@@ -261,7 +261,11 @@ export function withRoomEdits(
     const n = at.get(wayfindingRefKey(edit.ref));
     const room = n === undefined ? undefined : before[n];
     if (n === undefined || room === undefined) {
-      refuse(index, 'area_unknown', 'A room you changed is not in this version. Undo that change.');
+      refuse(
+        index,
+        'area_unknown',
+        'A room you changed is not in this version, and you do not add it. Undo that change.',
+      );
       continue;
     }
     const outline = edit.edit === 'area_outline' ? rounded(edit.to) : null;

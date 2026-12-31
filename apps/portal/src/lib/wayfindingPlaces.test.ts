@@ -3205,6 +3205,9 @@ describe('a room that the draft changes itself', () => {
       expect(roomWaits(checked, mine, 'room')).toBe(true);
       // Applied from the panel all the same: the choice is under "Before you save".
       expect(checkOutline(checked, mine, 'room').refusals).toEqual([]);
+      const said = outlineNotes(far, [see('hidden')], mine, 'room');
+      expect(said[0]).toContain('The room stays hidden until you choose');
+      expect(said.join(' ')).not.toMatch(/[Oo]nce visitors see|and visitors see the room/);
       const kept = withRoomAgain(checked, mine, 'room');
       expect(area(far, kept, 'room').properties.audience).toBe('public');
       expect(effects(far, kept).map(([, message]) => message)).toContain(
@@ -3219,6 +3222,25 @@ describe('a room that the draft changes itself', () => {
       expect(refusals(theirs, withRoomAgain(theirs.check.checked, kept, 'room'))).toEqual([
         'area_disagrees',
       ]);
+    });
+
+    it('T24: kept without a place that goes, a room that comes back with another says so', () => {
+      const on = yard({ name: 'Store', audience: 'hidden' }, 'public', ({ areas, places }) => {
+        areas.features[0]!.geometry.coordinates = [outline([8, -5, 16, 2])];
+        const till = structuredClone(places.features[0]!);
+        Object.assign(till.properties, { ref: 'till', name: 'Till', audience: 'hidden' });
+        Object.assign(till, {
+          geometry: { type: 'Point', coordinates: [135 + 12 / 96_300, -30.00001] },
+        });
+        places.features.push(till);
+      });
+      const { checked } = on.check;
+      const drawn = withOutline(checked, [], 'room', outline([20, -5, 36, 2]));
+      const draft = [...drawn, see('public', 'till'), see('hidden')];
+      expect(refusals(on, draft)).toEqual(['area_disagrees']);
+      expect(effects(on, withRoomAgain(checked, draft, 'room')).map(([, said]) => said)).toContain(
+        'Visitors will see the room “Store” (Ground) with another outline once this version is published, without its place “Collection”.',
+      );
     });
 
     it('T24: a place that comes back is not said to stand in a room drawn away from it', () => {

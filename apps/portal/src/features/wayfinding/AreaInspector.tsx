@@ -74,10 +74,11 @@ export function AreaInspector({
       .filter(({ properties }) => properties.level === levelRef)
       .map(({ properties, geometry }) => {
         // A new one is in no version: it has the name the member gave it.
-        const its = edits.find(({ edit, ref }) => edit === 'area_add' && ref === properties.ref)
-          ? roomValues(opened.check.checked, edits, properties.ref)?.name
+        const its = edits.filter(({ ref }) => ref === properties.ref);
+        const named = its.some(({ edit }) => edit === 'area_add')
+          ? its.find((edit) => edit.edit === 'area_name')?.to
           : properties.name;
-        const name = its ?? 'Unnamed';
+        const name = named ?? 'Unnamed';
         return {
           ...properties,
           name,
@@ -85,7 +86,7 @@ export function AreaInspector({
           corners: geometry.coordinates.reduce((sum, ring) => sum + ring.length - 1, 0),
         };
       });
-  }, [map, allAreas, levelRef, open, opened, edits]);
+  }, [map, allAreas, levelRef, open, edits]);
   /** What the draft does with outlines, by room. */
   const drawn = new Map(
     edits.flatMap(({ edit, ref }) =>
