@@ -2,6 +2,7 @@ import type { DisplayDto } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { SCREEN_DESCRIPTION_MAX } from '../../../lib/screenDetail.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
@@ -51,6 +52,63 @@ const PUSH: PushContextValue = {
 
 afterEach(() => {
   patchDisplay.mockReset();
+});
+
+describe('DetailsCard: as an Editor', () => {
+  const renderEditor = () =>
+    render(
+      <WithSession role="editor">
+        <ToastProvider>
+          <PushContext value={PUSH}>
+            <WithScreenDrafts display={DISPLAY} readOnly={false}>
+              {(drafts) => <DetailsCard display={DISPLAY} site={null} form={drafts.details} />}
+            </WithScreenDrafts>
+          </PushContext>
+        </ToastProvider>
+      </WithSession>,
+    );
+
+  it('focuses an empty Name on Save and clears its error when the stored name returns', async () => {
+    const screen = await renderEditor();
+    const name = screen.getByTestId('screen-detail-name');
+    const save = screen.getByTestId('screen-detail-details-save');
+    await name.fill('');
+    await save.click();
+    await expect.element(name).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(name).toHaveAccessibleDescription('Enter a name.');
+    await expect.element(name).toHaveFocus();
+
+    await name.fill(DISPLAY.name);
+    await expect.element(name).not.toHaveAttribute('aria-invalid');
+    await expect.element(save).toHaveAttribute('aria-disabled', 'true');
+    expect(patchDisplay).not.toHaveBeenCalled();
+  });
+
+  it('focuses Description on Save when only the description is too long', async () => {
+    const screen = await renderEditor();
+    const description = screen.getByTestId('screen-detail-description');
+    await description.fill('x'.repeat(SCREEN_DESCRIPTION_MAX + 1));
+    await screen.getByTestId('screen-detail-details-save').click();
+    await expect.element(description).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(description).toHaveFocus();
+    expect(patchDisplay).not.toHaveBeenCalled();
+  });
+
+  it('clears only the Name error when the stored name is typed back', async () => {
+    const screen = await renderEditor();
+    const name = screen.getByTestId('screen-detail-name');
+    const description = screen.getByTestId('screen-detail-description');
+    await name.fill('');
+    await description.fill('x'.repeat(SCREEN_DESCRIPTION_MAX + 1));
+    await screen.getByTestId('screen-detail-details-save').click();
+    await expect.element(name).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(description).toHaveAttribute('aria-invalid', 'true');
+
+    await name.fill(DISPLAY.name);
+    await expect.element(name).not.toHaveAttribute('aria-invalid');
+    await expect.element(description).toHaveAttribute('aria-invalid', 'true');
+    expect(patchDisplay).not.toHaveBeenCalled();
+  });
 });
 
 describe('DetailsCard: as a Viewer', () => {
