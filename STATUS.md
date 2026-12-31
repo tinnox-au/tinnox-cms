@@ -1514,6 +1514,7 @@ from: CMS-6
 - 31 Dec: PR 472 is open: five of the small faults that PR 425 listed (Details, Canvas, Create app, Playback report, the playlist search of Add screen). The Pairing tab is left out on purpose. The card stays open for a person's listening pass.
 - 31 Dec: PR 472 is reviewed. Its CI is red only on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green.
 - 31 Dec: PR 472 is merged: focus after saving, stale field errors and the playlist counts are corrected. Left: a person listens with VoiceOver or NVDA; the Pairing tab was not part of it.
+- 31 Dec: Listen for three things: the playlist heading may also speak when the list loads; the error summary is read again when a field is corrected; Enter in an empty Name that already has focus gives no new focus.
 
 ### CMS-252
 from: CMS-102
