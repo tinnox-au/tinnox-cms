@@ -588,6 +588,65 @@ describe('renderWayfindingKiosk: what the page is made of', () => {
     expect(get(m, 'to').textContent).toBe('Upper Shop');
   });
 
+  it.each([panelOf(15.6, 1920, 'portrait'), panelOf(43, 1920, 'landscape')])(
+    'keeps the level and row height and cuts only the landmark on $name',
+    async (panel) => {
+      const rows = ['<b> & Co', 'Wentworth ' + 'W'.repeat(30)].map((name, n) => ({
+        name: { map: 'Toilets' },
+        level: { map: 'Level 1' },
+        landmark: { map: name },
+        action: { kind: 'place', ref: `p${String(n)}` } as const,
+      }));
+      const m = await mount([restOf(), findOf({ list: placeList(['Toilets']) })], {
+        panel,
+        font: FONTS.DejaVu,
+      });
+      const height = get(m, 'row-0').getBoundingClientRect().height;
+      m.drawing.update(findOf({ list: placeList([], { rows }) }));
+      const short = get(m, 'row-0');
+      const long = get(m, 'row-1');
+      expect(short.textContent).toBe('ToiletsLevel 1 · near <b> & Co');
+      expect(short.querySelector('b')).toBeNull();
+      expect(long.textContent).toMatch(/^ToiletsLevel 1 · near Wentworth W+…$/);
+      for (const row of [short, long]) {
+        expect(row.getBoundingClientRect().height).toBe(height);
+        for (const part of row.querySelectorAll('div, span')) {
+          expect(part.scrollHeight, part.textContent).toBeLessThanOrEqual(part.clientHeight + 1);
+          expect(part.scrollWidth, part.textContent).toBeLessThanOrEqual(part.clientWidth);
+        }
+      }
+
+      for (const level of [
+        'Lower Ground Car Park',
+        'Level 1 Podium East Wing',
+        'Lower Ground Floor (Car park)',
+      ]) {
+        const places = rows.map((row) => ({ ...row, level: { map: level } }));
+        m.drawing.update(findOf({ list: placeList([], { rows: places }) }));
+        for (const id of ['row-0', 'row-1']) {
+          const row = get(m, id);
+          expect(row.getBoundingClientRect().height).toBe(height);
+          const [, where, near, mark] = row.querySelectorAll('span');
+          if (!where?.parentElement || !near || !mark) throw new Error('missing level or landmark');
+          const line = where.parentElement;
+          const box = line.getBoundingClientRect();
+          expect(where.textContent).toBe(level);
+          expect(where.scrollWidth).toBeLessThanOrEqual(where.clientWidth);
+          // A hint either fits beside the level or lies entirely below the visible line.
+          if (near.getBoundingClientRect().top >= box.bottom) {
+            expect(getComputedStyle(line).overflowY).toBe('hidden');
+            expect(mark.getBoundingClientRect().top).toBeGreaterThanOrEqual(box.bottom);
+          } else {
+            expect(near.getBoundingClientRect().right, level).toBeLessThanOrEqual(box.right);
+            expect(mark.textContent.replace(/…$/, '').length, level).toBeGreaterThanOrEqual(3);
+            expect(mark.scrollWidth, level).toBeLessThanOrEqual(mark.clientWidth);
+            expect(mark.getBoundingClientRect().right, level).toBeLessThanOrEqual(box.right);
+          }
+        }
+      }
+    },
+  );
+
   it('never cuts inside a letter: a family of emoji and an accent stay whole', async () => {
     const family = '\u{1F468}\u200d\u{1F469}\u200d\u{1F467}';
     for (const [letter, n] of [

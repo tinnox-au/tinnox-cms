@@ -2802,7 +2802,7 @@ When 2 to 20 public places of one level would be listed alike (the same name and
 - Places of a group with the same nearest landmark get no words, nor does a place with none in range. An emergency place never gets them and is never the landmark. A hidden place has no effect.
 - The map, its search, its routes and shared addresses are unchanged.
 
-**Limits.** A map made for it, with thousands of landmarks in a ring around thousands of places of shared names, took about 2 seconds to list on a desktop computer; a dense grid of the same size took 54 ms. Not measured on a phone. The touch kiosk's list still shows the name and level only: that half of the card is open and needs a player release.
+**Limits.** A map made for it, with thousands of landmarks in a ring around thousands of places of shared names, took about 2 seconds to list on a desktop computer; a dense grid of the same size took 54 ms. Not measured on a phone. The touch kiosk’s list now adds “near” and the landmark after the level (CMS-250). It compares the name and level alone because it shows neither category nor room code. This needs a player release. Two defibrillators of one name on a level still read alike, as do two buildings’ “Level 1”.
 
 ### 14.72 Several stops on the phone page (CMS-213, 29 December 2026)
 

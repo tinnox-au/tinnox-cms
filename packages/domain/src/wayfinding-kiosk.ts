@@ -7,6 +7,7 @@ import {
   WAYFINDING_V2_CATEGORIES,
   WayfindingCodeAddressSchema,
   WayfindingKioskActionSchema,
+  wayfindingEmergencyLabel,
   wayfindingRefKey,
   WayfindingRefSchema,
   type WayfindingKioskAction,
@@ -28,6 +29,7 @@ import {
   wayfindingSpokenDistanceV2,
 } from './wayfinding-directions-v2.ts';
 import { wayfindingEmergencyPlaces } from './wayfinding-emergency.ts';
+import { placeOrder, wayfindingLandmarks } from './wayfinding-near.ts';
 import type { WayfindingProfileV2 } from './wayfinding-route-v2.ts';
 import {
   closedWayfindingScreen,
@@ -43,11 +45,7 @@ import {
   type WayfindingScreenSettingsV2,
   type WayfindingScreenWayParts,
 } from './wayfinding-screen-v2.ts';
-import {
-  normaliseWayfindingSearch,
-  wayfindingByName,
-  wayfindingPlaceSearch,
-} from './wayfinding-search.ts';
+import { normaliseWayfindingSearch, wayfindingPlaceSearch } from './wayfinding-search.ts';
 
 // One visitor's session on a touch kiosk (CMS-118; docs/wayfinding-kiosk-design.md sections 3 to
 // 5, 8.6 and 11.2): every rule of it, as a state machine with no clock, no browser and nothing it
@@ -273,31 +271,50 @@ function destinationsOf({ map, view }: ReadyWayfindingScreen): readonly (Destina
     ]),
   );
   const here = wayfindingRefKey(view.here.ref);
-  return map.places.features
-    .map(({ properties }) => properties)
-    .filter((place) => place.kind !== 'kiosk' && wayfindingRefKey(place.ref) !== here)
-    .map((place) => ({
-      ref: place.ref,
-      name: place.name,
-      code: place.code,
-      kind: place.kind,
-      levelRef: place.level,
-      group: isWayfindingEmergencyKind(place.kind)
-        ? ({ by: 'emergency' } as const)
-        : place.category !== undefined
-          ? ({ by: 'category', category: place.category } as const)
-          : WAYFINDING_SCREEN_KIND_ORDER.includes(place.kind)
-            ? ({ by: 'kind', kind: place.kind } as const)
-            : null,
-      row: {
-        name: { map: place.name },
-        level: { map: levels.get(wayfindingRefKey(place.level)) ?? place.level },
-        action: { kind: 'place', ref: place.ref } as const,
-      },
-    }))
-    .sort(
-      (a, b) => wayfindingByName.compare(a.name, b.name) || wayfindingByName.compare(a.ref, b.ref),
-    );
+  const places = map.places.features.map(({ properties, geometry }) => ({
+    ref: properties.ref,
+    name: properties.name,
+    kind: properties.kind,
+    code: properties.code,
+    category: properties.category,
+    levelRef: properties.level,
+    levelLabel: levels.get(wayfindingRefKey(properties.level)) ?? properties.level,
+    lon: geometry.coordinates[0],
+    lat: geometry.coordinates[1],
+  }));
+  const listed = (place: (typeof places)[number]) =>
+    place.kind !== 'kiosk' && wayfindingRefKey(place.ref) !== here;
+  const landmarks = wayfindingLandmarks(places, (place) => {
+    if (!listed(place)) return null;
+    const what = wayfindingEmergencyLabel(place);
+    return what === null ? place.levelLabel : `${what} · ${place.levelLabel}`;
+  });
+  return places
+    .filter(listed)
+    .map((place) => {
+      const landmark = landmarks.get(place.ref);
+      return {
+        ref: place.ref,
+        name: place.name,
+        code: place.code,
+        kind: place.kind,
+        levelRef: place.levelRef,
+        group: isWayfindingEmergencyKind(place.kind)
+          ? ({ by: 'emergency' } as const)
+          : place.category !== undefined
+            ? ({ by: 'category', category: place.category } as const)
+            : WAYFINDING_SCREEN_KIND_ORDER.includes(place.kind)
+              ? ({ by: 'kind', kind: place.kind } as const)
+              : null,
+        row: {
+          name: { map: place.name },
+          level: { map: place.levelLabel },
+          ...(landmark === undefined ? {} : { landmark: { map: landmark } }),
+          action: { kind: 'place', ref: place.ref } as const,
+        },
+      };
+    })
+    .sort(placeOrder);
 }
 
 /**

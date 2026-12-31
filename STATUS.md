@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 286
+next_id: 287
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | proposed | - | 1 Jan |
 | CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | proposed | - | 1 Jan |
+| CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | proposed | - | 1 Jan |
 
 ## To do
 
@@ -115,10 +116,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | Michael 1 Jan | #491 | 1 Jan |
-| CMS-281 | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | Michael 1 Jan | #492 | 1 Jan |
-| CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec 2026 | #493 | 1 Jan |
-| CMS-280 | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | Michael 1 Jan | #494 | 1 Jan |
 
 ## Done, last 14 days
 
@@ -126,9 +123,13 @@ None.
 |---|---|---|---|
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
+| CMS-281 | 1 Jan | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | #492 |
+| CMS-280 | 1 Jan | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | #494 |
 | CMS-279 | 1 Jan | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | #487 |
 | CMS-278 | 1 Jan | After Assign only, the result says how many screens were newly assigned and how many had the content already | #483 |
 | CMS-275 | 1 Jan | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | #482 |
+| CMS-272 | 1 Jan | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | #491 |
+| CMS-250 | 1 Jan | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | #493 |
 | CMS-277 | 31 Dec 2026 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | #479 |
 | CMS-276 | 31 Dec 2026 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | #480 |
 | CMS-274 | 31 Dec 2026 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | #478 |
@@ -944,6 +945,7 @@ from: CMS-155
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
 - 1 Jan: Steps 0 to 6 (450, 451, 452, 461, 468, 490) are merged with all checks green. The player asks about once a minute, and the device remembers the last answer over a restart of the page. Nothing is released.
 - 1 Jan: Next is step 7: tests on the bench Pi and the device release. The Pi needs Michael's yes first.
+- 1 Jan: 495 is merged: a failed read of the device's memory is made again. The plan for the Pi tests and the device release is written; the measuring scripts are being made on the Mac. The Pi has not been touched.
 
 ### CMS-169
 
@@ -1326,12 +1328,10 @@ from: CMS-206
 
 **Notes**
 - 28 Dec: Design: docs/wayfinding-map-drawing-design.md, one note for CMS-216 and CMS-224.
-- 30 Dec: Michael agreed to build step 1, Inspect rooms (457): it only shows areas. Merged.
 - 30 Dec: Michael accepted all seven recommendations for drawing rooms and paths ('Accept all'), so building may start. For rooms: TINNOX prepares each floor; staff may change ordinary rooms TINNOX drew; shops that cut across each other are refused, one fully inside another is allowed.
 - 30 Dec: Follows from it: TINNOX always works from the customer's latest map, and a prepared floor needs a price and a delivery time before drawing is offered to a customer. Box and free-shape tools are released together.
-- 30 Dec: Step 2 is merged (458): before a publish the window names every walk, lift, door and room that changes, and asks whether someone walked it. Step 2b, the server's own check, is on CMS-224.
-- 31 Dec: Merged: step 3 (463), the editor asks, with the room's name, before a hidden room comes back with its place; step 4 (484), the map check runs in the background. Step 5, rename, hide or show an existing room, is being built. Nothing is released.
-- 1 Jan: Step 5 (486), rename, hide or show an existing room: the independent review found two faults to fix before the merge (a double tap answers the question unread; a Hidden choice can be lost on a newer version). Being fixed.
+- 31 Dec: Merged: step 1, Inspect rooms (457, agreed by Michael); step 2, the publish window names every change (458); step 3 (463), a hidden room is asked about by name; step 4 (484), the map check runs in the background. Step 2b is on CMS-224. Nothing is released.
+- 1 Jan: Step 5 (486), rename, hide or show an existing room, is in review and not merged. A double tap and a lost Hidden choice are fixed. The second look found one rare new way to lose a Hidden choice, after a save whose answer was lost; being fixed.
 
 ### CMS-217
 from: CMS-206
@@ -1515,6 +1515,9 @@ from: CMS-181
 **Notes**
 - 28 Dec: The kiosk's rows show name and level only. The phone's rule ('near <landmark>') is in docs/wayfinding-plan.md section 14.71. The screen directory already shows the walking time, which would be the simplest difference.
 
+**Evidence**
+The kiosk list says 'Level 1 · near Bean Theory' by the phone page's rule. A long landmark is cut, the level never. Rows were drawn and looked at. Every check was green, end-to-end included. Screens show it after the next player release
+
 ### CMS-251
 from: CMS-6
 
@@ -1673,6 +1676,9 @@ from: CMS-168
 ### CMS-272
 from: CMS-267
 
+**Evidence**
+The test accepts one proven tie in a run and nothing else. The six known seeds pass, planted faults still fail it, and a printed failure no longer passes on replay. Every check was green. One other rare cause stays open as CMS-283
+
 ### CMS-273
 from: CMS-116
 
@@ -1722,10 +1728,18 @@ Merged to main with every GitHub check on the pull request green, and GPT-6.3-As
 **Evidence**
 Both downloads are tried again for about a minute; a wrong checksum stopped the build in a proof run, and the real build passed in CI. Every check was green, end-to-end included
 
+### CMS-280
+
+**Evidence**
+The report says when the chosen dates are older than the playback we keep, and Refresh with no result keeps the focus. Every check was green; one end-to-end part needed a second run because of an unrelated test (CMS-286)
+
 ### CMS-281
 
 **Notes**
 - 1 Jan: In work: focus after 'Try again', and the number of screens a search finds. The error on a file's tags is left out: it needs more than 50 tags, which the list does not allow, and the change proposed would not help while the tag list is closed
+
+**Evidence**
+Focus stays on the preview after Try again, and the screen picker says how many screens a search found. Planted faults were caught by the new tests. Every check was green, end-to-end included. Not tried with a real screen reader
 
 ### CMS-282
 
@@ -1745,3 +1759,9 @@ Merged with all checks passed; the layout test runs with a fixed date for files 
 
 ### CMS-285
 from: CMS-270
+
+### CMS-286
+from: CMS-264
+
+**Notes**
+- 1 Jan: 1 Jan: After a click on Change the item 'Choose a playlist…' did not appear for 15 seconds. PR 494 does not touch this page. First time seen; the test is from CMS-268. Cause not proven: likely the fault of CMS-264 again, by a page movement its repair does not cover

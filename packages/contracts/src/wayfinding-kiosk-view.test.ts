@@ -129,6 +129,21 @@ describe('the kiosk’s view', () => {
     }
   });
 
+  it('accepts an optional landmark as map text and keeps the place row strict', () => {
+    const { list } = find;
+    if (list.of !== 'places') throw new Error('the example lists places');
+    const withRow = (fields: object) => ({
+      ...find,
+      list: { ...list, rows: [{ ...list.rows[0], ...fields }] },
+    });
+    for (const view of [find, withRow({ landmark: { map: 'Bean Theory' } })]) {
+      expect(WayfindingKioskViewSchema.parse(view)).toStrictEqual(view);
+    }
+    for (const fields of [{ landmark: 'Bean Theory' }, { unknown: { map: 'Bean Theory' } }]) {
+      expect(WayfindingKioskViewSchema.safeParse(withRow(fields)).success).toBe(false);
+    }
+  });
+
   it('says what closures changed: the route, or which place is the nearest of a kind', () => {
     const closed = { name: { map: 'Gym' }, level: { map: 'Ground' }, stepFree: false };
     for (const view of [
