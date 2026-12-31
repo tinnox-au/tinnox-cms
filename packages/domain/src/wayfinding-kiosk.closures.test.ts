@@ -1030,3 +1030,20 @@ describe('closures that cannot be worked out', () => {
     expect(at.act(BACK, place('shop')).route.route?.minutes).toBe(6);
   });
 });
+
+describe('an answer that names something this map does not have', () => {
+  it.each([
+    [false, 'nothing', {}],
+    [false, 'a path and a lift it has', { paths: ['hall'], connectors: ['lift'] }],
+    [false, 'one it has, in capitals', { paths: ['HALL'] }],
+    [true, 'a path it lacks', { paths: ['hall', 'gone'] }],
+    [true, 'a lift it lacks', { connectors: ['gone'] }],
+    [true, 'a lift among the paths', { paths: ['lift'] }],
+  ])('is told: %s for %s', (lacks, _, closed) => {
+    const { kiosk } = visitor();
+    const heard = { paths: [], connectors: [], ...closed };
+    expect(kiosk.lacks(heard)).toBe(lacks);
+    // Whatever is closed already.
+    expect(kiosk.withClosures(kiosk.rest, heard)?.kiosk.lacks(heard)).toBe(lacks);
+  });
+});

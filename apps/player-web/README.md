@@ -808,13 +808,24 @@ does not parse is `decode_failed` and removed.
 **Drawing** (`core/maps.ts`, `MapScreens`; `ui/presenter.ts`). The stored document is read whole
 into memory (`PlayerAssetStore.getBytes`, never a blob: on the device a blob of 16 MiB read
 from a response failed with Chromium's profile in RAM, `infra/player-image/README.md` 17.5),
-its size and SHA-256 checked again, parsed, and worked out with `prepareWayfindingScreenV2`
-once per map and item settings for the session, whichever zone shows it; the last eight are
-kept. `renderWayfinding` draws it at each turn. A map that cannot be read or shown draws "This
+its size and SHA-256 checked again, parsed, and made ready with `prepareWayfindingKioskV2`
+once per map and item settings for the session, whichever zone shows it; the last eight
+with touch and the last eight without are kept. `renderWayfinding` draws its resting view at each turn, or `renderWayfindingKiosk` where
+visitors use it by touch. A map that cannot be read or shown draws "This
 map cannot be shown." for the item's time, as a stand-in (`ShownItem.substitute`), so it writes
 no play record; a map drawn writes one by its app. Working out the invented shopping centre
-(119 directory rows) took 10 to 12 ms in Chromium on a Mac, 30 ms the first time; the Pi 5 is
-not measured.
+(119 directory rows) took 10 to 12 ms in Chromium on a Mac, 30 ms the first time, and 94 ms
+on a Pi 5 in Node; in the Pi's browser it is not measured.
+
+**What is closed** (`core/closures.ts`, `MapClosures`; since `player-web/0.15.0`;
+`docs/player-protocol-v1.md` section 14, `docs/wayfinding-kiosk-closures-design.md`). While its
+content holds a map, shown or on its way, the player asks `GET /player/closures` about once a
+minute. Each map that is drawn is told of a change within a second and goes round what is closed,
+with a line that says so; a visitor's route waits while a finger is on the glass. Without a
+network, without a good answer for 2 minutes, or with a map that is not the published one, the
+line says that the screen may not know which
+paths are closed, and what was closed stays closed. The answer is in the page's memory only: after
+a restart the line shows until the first answer.
 
 **The code** is drawn as a QR code; the player never opens it, and the link's token in it is in
 no log line, heartbeat, play record or error message.
@@ -864,10 +875,11 @@ on 2026-11-14.
 - `POST /player/heartbeat` → 200 `HeartbeatResponse`.
 - `POST /player/plays` → 200 `PlayBatchResponse` (since 0.7.0; see "Play records" for every
   other answer).
+- `GET /player/closures` → 200 `PlayerClosuresResponse` (since 0.15.0).
 - `DELETE /player/registration` → 204 or 200. Not in `ROUTES`; see the protocol document.
 - 401 on any bearer-authenticated call means revoked.
 - Redirects are refused on every call.
-- A JSON call is abandoned 15 s after it starts if the response, including its body, has
+- A JSON call is abandoned 15 s after it starts (10 s for `GET /player/closures`) if the response, including its body, has
   not finished. The loop then backs off. Shutting the loop down aborts that read as well.
 
 ## Tests

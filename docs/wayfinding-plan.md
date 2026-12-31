@@ -518,7 +518,7 @@ Gate: on a kiosk, a person who has never seen it finds a room and takes the rout
 | Step | What | Build | Review | Size |
 |---|---|---|---|---|
 | 5.1 | Place editing (name, kind, code, hours, audience, position) as drafts | Opus | Opus | L |
-| 5.2 | Closures with start and end, acting at once on the phone. A screen or a kiosk holds the map it was pushed, and a push carries no closure either, so a screen knows none (corrected 2026-12-23: this row said the next push brings it); whether a push carries them or a kiosk fetches them, so that it never draws a route through a closed path, is put to Michael in section 14.42 | Opus | Fable: it changes public output with no publish | M |
+| 5.2 | Closures with start and end, acting at once on the phone. A screen or a kiosk holds the map it was pushed, and a push carries no closure either, so a screen knows none (corrected 2026-12-23: this row said the next push brings it); whether a push carries them or a kiosk fetches them, so that it never draws a route through a closed path, was put to Michael in section 14.42. Since player 0.15.0 a screen asks for them (CMS-168, DEC-62) | Opus | Fable: it changes public output with no publish | M |
 | 5.3 | Version history and rollback (publishing an earlier version again) | Sonnet | Opus | S |
 | 5.4 | Export to IMDF and GeoJSON | Sonnet | Opus | S |
 | 5.5 | AED and emergency places shown first in the directory and on the map (Monash row 19). Built: section 14.45 | Opus | Opus | S |

@@ -3198,8 +3198,8 @@
           "title": "[B19.5] the stored-state level"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "e7d259ec89a98f87d6b4ea107c9e07dd074297c22758f0182b85866389387062"
+      "failedOn": "2026-12-31",
+      "digest": "f1db77b53c76c46691e19e45287c2a213f799de7efc884c15c7774d3f69c34ec"
     },
     {
       "id": "file-host-gets-authorization",
@@ -4996,8 +4996,8 @@
           "title": "[B19.5] the stored-state level"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "a9049c7f7bda3aa42d737e203f4992809f99e29decaea258fa757235158c1a46"
+      "failedOn": "2026-12-31",
+      "digest": "472b52e26a02bade1dfb7eb27426fa8bad37dbeca0f3d4bfc8bb04a52b21b19b"
     },
     {
       "id": "staging-map-unchecked",
@@ -8308,8 +8308,8 @@
           "title": "[B28.4] refuses a stored file of %s, before parsing it"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "6232b9084a52d49648bfb21e53a8a242b136aed8f86031154689d47dec7d8cb5"
+      "failedOn": "2026-12-31",
+      "digest": "13ae320f2eb09941461f30628c52f36a1a624a489262d4bff3bb1cbcafa510fb"
     },
     {
       "id": "stored-map-read-unbounded",
@@ -8464,8 +8464,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "6af9cd71b1403074d6a37836ba9ec4e1db215c2abeb7417ea2a0f5e676cbc8f3"
+      "failedOn": "2026-12-31",
+      "digest": "cfd74c666716faacaabbf0b5f8f7af8dd6168f4aa462a589ba8fc2805f8fcf03"
     },
     {
       "id": "kiosk-session-kept-in-page",
@@ -8483,8 +8483,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "bb19e872bf244300d26d5d06a7290d2e2e19e8509735c35b1d57b19bbc0c7bcb"
+      "failedOn": "2026-12-31",
+      "digest": "d7df15528549ed10f40758f2813eb3bf888db8796e0b4cee20c657870d3fd4fc"
     },
     {
       "id": "kiosk-session-marked",
@@ -8502,8 +8502,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "73a0f7b4a5977a1b128d83163d74b7bb6264fe7aa3d0ccc77831fba142e43698"
+      "failedOn": "2026-12-31",
+      "digest": "03117f417df09efc61e54a54fd79d8bcbabf1e4fe721225c785f7e434642a00e"
     },
     {
       "id": "kiosk-modules-unlinted",
@@ -9134,8 +9134,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-25",
-      "digest": "85f84ff1346c6eaa40033e4a7b03f0406c88006932083a846b8d580c6f71ee9f"
+      "failedOn": "2026-12-31",
+      "digest": "3bb70a8a7a836ed3174a5bcf24541f7e4a72f69ecf2a9c02ae50a1fa08e57566"
     },
     {
       "id": "kiosk-style-carries-letters",
@@ -9153,8 +9153,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-25",
-      "digest": "c217094c476eb1ba2dbcf751203da32af3a369a4ded28aded4808fd39bd0fd4c"
+      "failedOn": "2026-12-31",
+      "digest": "76ee1ec472d93e9132c3322295a7c88057f36313cdbab271865571b8da2c23fa"
     },
     {
       "id": "kiosk-driver-imports-unlinted",
