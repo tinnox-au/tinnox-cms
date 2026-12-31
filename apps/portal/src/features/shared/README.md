@@ -357,7 +357,7 @@ interface PlaylistPickerDialogProps {
   description?: ReactNode;
   confirmLabel?: string; // default "Choose playlist"; say what happens: "Assign playlist"
   push?: { label; description; onConfirm }; // the main button pushes too; `onConfirm` above is then "Assign only" beside it
-  currentId?: string | null; // chosen when the dialog opens; with allowNone, null starts on "No playlist"
+  currentId?: string | null; // chosen when the dialog opens; with allowNone, null starts on "No playlist", and left out (not known) nothing is chosen
   allowNone?: boolean; // offers "No playlist" first; default false
   noneHint?: string; // second line of "No playlist"
   drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result: busy while its save is pending, and a reload asks first

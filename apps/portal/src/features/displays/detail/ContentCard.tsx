@@ -187,8 +187,9 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
       open: picking === kind,
       onClose: closePicker,
       title: canPush ? whatToShowTitle([display]) : 'Assign content',
+      // The title has the name when it asks what the screen should show.
       description: noted(
-        `Choose the ${kind} for ${display.name}. Nothing changes on the screen until you push.`,
+        `${canPush ? '' : `Choose the ${kind} for ${display.name}. `}Nothing changes on the screen until you push.`,
       ),
       confirmLabel: `Assign ${kind}`,
       push: canPush

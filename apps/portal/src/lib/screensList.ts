@@ -407,13 +407,16 @@ export function whatToShowNote(kind: ContentKind, count: number): string {
 /**
  * The screens an assignment would change: those that do not have this playlist already. A
  * screen with a schedule or a layout has no playlist, so it counts for any playlist chosen (it
- * gets the playlist instead) and never for "no playlist".
+ * gets the playlist instead) and never for "no playlist". One of `unread` always counts: its last
+ * assignment got no answer, and what it says it has is from before that.
  */
 export function screensToAssign(
   displays: readonly DisplayDto[],
   playlistId: string | null,
+  unread: ReadonlySet<DisplayDto> = new Set(),
 ): DisplayDto[] {
   return displays.filter((display) => {
+    if (unread.has(display)) return true;
     const current = display.assignedPlaylist?.id ?? null;
     if (current === null || playlistId === null) return current !== playlistId;
     return idKey(current) !== idKey(playlistId);

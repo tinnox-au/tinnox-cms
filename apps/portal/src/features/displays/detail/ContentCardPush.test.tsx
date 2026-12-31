@@ -2,19 +2,21 @@
  * "Push to this screen" of the content card's pickers (CMS-268): one press assigns what was chosen
  * and pushes it, with the real push dialog. "Assign only" keeps the push for later.
  */
-import type {
-  DisplayDto,
-  LayoutDto,
-  LicenceSummary,
-  PlaylistSummaryDto,
-  PushPlanResponse,
-  PushResponse,
-  ScheduleSummaryDto,
+import {
+  PushPlanResponseSchema,
+  type DisplayDto,
+  type LayoutDto,
+  type LicenceSummary,
+  type PlaylistSummaryDto,
+  type PushPlanResponse,
+  type PushResponse,
+  type ScheduleSummaryDto,
 } from '@tinnox/contracts';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page as browser, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import '../../../styles/index.css';
 import { ApiRequestError } from '../../../api/client.ts';
 import { display, Host, layout, playlist, schedule } from '../../../dialogScans.test-support.tsx';
 import type { ContentKind } from '../../../lib/assignedContent.ts';
@@ -24,6 +26,7 @@ import {
   LOCKED_LICENCE,
   WithSession,
 } from '../../../session/session.test-support.tsx';
+import { setPageWidth } from '../../../testFrame.test-support.ts';
 import { PushProvider } from '../../push/PushContext.tsx';
 import { ContentCard } from './ContentCard.tsx';
 import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
@@ -62,12 +65,19 @@ const CONTENT = {
 function named(items: readonly { readonly id: string; readonly name: string }[], id: string) {
   const found = items.find((item) => item.id === id);
   if (found === undefined) throw new Error(`Nothing has the id ${id}`);
-  return { id: found.id, name: found.name };
+  return ref(found);
+}
+
+function ref({ id, name }: { readonly id: string; readonly name: string }) {
+  return { id, name };
 }
 
 /** What the server holds: a PATCH changes it and the push plan reads it. */
 let stored: DisplayDto;
 const reread = vi.fn<() => void>();
+
+const FRAME = { width: window.innerWidth, height: window.innerHeight };
+afterEach(() => browser.viewport(FRAME.width, FRAME.height));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -83,27 +93,26 @@ beforeEach(() => {
     stored = display(1, GIVEN[key](id));
     return Promise.resolve(stored);
   });
-  api.getPushPlan.mockImplementation(() =>
-    Promise.resolve({
-      items: [
-        {
-          display: { id: stored.id, name: stored.name },
-          // With a schedule its default playlist, with a layout its main zone's, as the API does.
-          playlist:
-            stored.assignedPlaylist ??
-            stored.assignedSchedule?.defaultPlaylist ??
-            stored.assignedLayout?.mainPlaylist ??
-            null,
-          schedule: stored.assignedSchedule,
-          layout: stored.assignedLayout,
-          state: 'never_pushed' as const,
-          issues: [],
-          lastPushedAt: null,
-        },
-      ],
-      pendingCount: 1,
-    }),
-  );
+  api.getPushPlan.mockImplementation(() => {
+    // With a schedule its default playlist, with a layout its main zone's, as the API does.
+    const playlist =
+      stored.assignedPlaylist ??
+      stored.assignedSchedule?.defaultPlaylist ??
+      stored.assignedLayout?.mainPlaylist ??
+      null;
+    const row = {
+      display: { id: stored.id, name: stored.name },
+      playlist,
+      schedule: stored.assignedSchedule && ref(stored.assignedSchedule),
+      layout: stored.assignedLayout && ref(stored.assignedLayout),
+      state: playlist === null ? 'nothing_assigned' : 'never_pushed',
+      issues: [],
+      lastPushedAt: null,
+    };
+    // Only what the API can send.
+    const plan = { items: [row], pendingCount: playlist === null ? 0 : 1 };
+    return Promise.resolve(PushPlanResponseSchema.parse(plan));
+  });
   api.push.mockImplementation((ids) =>
     Promise.resolve({
       results: ids.map((displayId) => ({
@@ -310,5 +319,17 @@ describe('ContentCard: "Push to this screen"', () => {
       .toBeVisible();
     expect(api.patchDisplay.mock.calls).toEqual([[ID(1), { assignedPlaylistId: ID(5) }]]);
     expect(api.push).not.toHaveBeenCalled();
+  });
+
+  it('keeps the button on a narrow phone for an empty playlist and a long screen name', async () => {
+    await setPageWidth(320, 720);
+    const name = Array.from({ length: 15 }, () => 'W'.repeat(7)).join(' ');
+    const screen = await renderCard({ ...stored, ...CONTENT.layout, name });
+    await screen.getByTestId('screen-detail-change-content').click();
+    await screen.getByRole('menuitem', { name: /^Choose a playlist/ }).click();
+    await screen.getByRole('radio', { name: /Playlist 5 No items/ }).click();
+    const confirm = screen.getByTestId('screen-detail-playlist-picker-confirm');
+    await expect.element(confirm).toHaveTextContent('Assign playlist');
+    await expect.element(confirm).toBeInViewport({ ratio: 1 });
   });
 });

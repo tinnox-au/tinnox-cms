@@ -140,6 +140,11 @@ describe('assignmentPatch (EAX-07, D24)', () => {
     ).toBeNull();
   });
 
+  it('sends it whatever it is while what the screen has is not known', () => {
+    expect(playlistAssignmentPatch(null, PLAYLIST.id)).toEqual({ assignedPlaylistId: PLAYLIST.id });
+    expect(playlistAssignmentPatch(null, null)).toEqual({ assignedPlaylistId: null });
+  });
+
   it('"Remove content" clears the kind the screen has, whichever it is', () => {
     expect(assignmentPatch(withSchedule, null)).toEqual({ assignedScheduleId: null });
     expect(assignmentPatch({ ...NOTHING, assignedLayout: LAYOUT }, null)).toEqual({

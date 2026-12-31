@@ -429,7 +429,10 @@ describe('ScreensList: "Assign content" pushes in one press (CMS-268)', () => {
       await screen.getByRole('button', { name: 'Push to this screen' }).click();
       await expect.element(screen.getByTestId('screens-assign-failures')).toBeVisible();
       await screen.getByTestId('screens-bulk-assign').click();
-      await expect.element(screen.getByRole('radio', { name: /Playlist 21/ })).toBeChecked();
+      // Not known until the list was read again: nothing is ticked.
+      const menu = screen.getByRole('radio', { name: /Playlist 21/ });
+      await expect.element(menu).not.toBeChecked();
+      await menu.click();
 
       landRead();
       patchDisplay.mockReset();
@@ -448,6 +451,50 @@ describe('ScreensList: "Assign content" pushes in one press (CMS-268)', () => {
     }
   });
 
+  it.each([
+    ['No playlist', 'Assign playlist', A, null],
+    ['Playlist 21', 'Assign only', display(1, HAS_MENU), MENU.id],
+  ])(
+    'sends "%s" to a screen whose last answer was lost, although the list still says it has that',
+    async (name, button, before, sent) => {
+      holdRead = true;
+      try {
+        const screen = await assignToAll([before]);
+        patchDisplay.mockRejectedValue(lost());
+        await screen.getByRole('radio', { name: /Playlist 22/ }).click();
+        await screen.getByRole('button', { name: 'Assign only' }).click();
+        await expect.element(screen.getByTestId('screens-assign-failures')).toBeVisible();
+
+        patchDisplay.mockReset();
+        patchDisplay.mockResolvedValue(before);
+        await screen.getByTestId('screens-bulk-assign').click();
+        await expect
+          .element(screen.getByTestId('screens-assign-confirm'))
+          .toHaveAttribute('aria-disabled', 'true');
+        await screen.getByRole('radio', { name: new RegExp(name) }).click();
+        await screen.getByRole('button', { name: button }).click();
+        await expect
+          .poll(() => patchDisplay.mock.calls)
+          .toEqual([[A.id, { assignedPlaylistId: sent }]]);
+      } finally {
+        holdRead = false;
+        landRead = () => undefined;
+      }
+    },
+  );
+
+  it('says that a schedule stays when "No playlist" went through only when tried again', async () => {
+    const screen = await assignToAll([display(1, HAS_MENU)]);
+    patchDisplay.mockRejectedValueOnce(lost());
+    const week = { id: ID(30), name: 'Shop week', defaultPlaylist: { id: ID(20), name: 'Loop' } };
+    patchDisplay.mockResolvedValue(display(1, { assignedSchedule: week }));
+    await screen.getByRole('radio', { name: /No playlist/ }).click();
+    await screen.getByRole('button', { name: 'Assign playlist' }).click();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText(/Screen 1 now has a schedule/)).toBeVisible();
+    expect(screen.getByText(/unassigned/).elements()).toHaveLength(0);
+  });
+
   it('says that nothing was pushed, and why, when the licence ended while it was assigned', async () => {
     const screen = await assignToAll([A, B, C]);
     let release: () => void = () => undefined;
@@ -460,7 +507,8 @@ describe('ScreensList: "Assign content" pushes in one press (CMS-268)', () => {
     release();
     await expect
       .element(
-        screen.getByText(/Playlist 21 assigned to 3 screens.*Nothing was pushed: your role or/),
+        // Screen 2 was not sent: only the list says that it has it.
+        screen.getByText(/Playlist 21 assigned to 2 screens.*Nothing was pushed: your role or/),
       )
       .toBeVisible();
     expect(openPush).not.toHaveBeenCalled();

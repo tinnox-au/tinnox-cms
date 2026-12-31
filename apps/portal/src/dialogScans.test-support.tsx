@@ -1181,7 +1181,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         serve: serveLists,
         element: () => (
           <Host>
-            <PlaylistPickerDialog open onClose={noop} onConfirm={noop} allowNone />
+            <PlaylistPickerDialog open onClose={noop} onConfirm={noop} currentId={null} allowNone />
           </Host>
         ),
         ready: (screen) => screen.getByText('Playlist 9'),

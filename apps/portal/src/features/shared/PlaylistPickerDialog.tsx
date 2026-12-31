@@ -53,9 +53,10 @@ export interface PlaylistPickerDialogProps {
   readonly push?: PickerPush<PlaylistSummaryDto> | undefined;
   /**
    * The playlist that is chosen when the dialog opens, for example the one assigned now.
-   * With `allowNone`, null starts on "No playlist".
+   * With `allowNone`, null starts on "No playlist"; left out, or while it is not known, nothing is
+   * chosen.
    */
-  readonly currentId?: string | null;
+  readonly currentId?: string | null | undefined;
   /** Offers "No playlist" as the first choice. Default false. */
   readonly allowNone?: boolean;
   /** The second line of "No playlist": what choosing it means here. */
@@ -98,7 +99,7 @@ export function PlaylistPickerDialog({
   description,
   confirmLabel = 'Choose playlist',
   push,
-  currentId = null,
+  currentId,
   allowNone = false,
   noneHint,
   busy: busyGiven = false,
@@ -111,13 +112,14 @@ export function PlaylistPickerDialog({
   const busy = busyGiven || savesPending(drafts);
   const groupName = useId();
   const { state, reload } = useLoadWhileOpen(open, loadPlaylists);
-  const [choice, setChoice] = useState<Choice>(currentId ?? (allowNone ? null : undefined));
+  const start: Choice = allowNone ? currentId : (currentId ?? undefined);
+  const [choice, setChoice] = useState(start);
   const [query, setQuery] = useState('');
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setChoice(currentId ?? (allowNone ? null : undefined));
+      setChoice(start);
       setQuery('');
     }
   }

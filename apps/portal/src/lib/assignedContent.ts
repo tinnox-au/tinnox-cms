@@ -100,16 +100,20 @@ const NOTHING_ASSIGNED: AssignmentFields = {
   assignedLayoutId: null,
 };
 
+/** What a screen has assigned when that is not known: no id, and not "nothing" either. */
+const UNKNOWN_ID = '';
+
 /**
  * The body that assigns the playlist `playlistId` to the screen, or null for none, or null when
  * the screen has that already. Null removes a playlist only: a schedule or a layout stays.
+ * `display` null: what the screen has is not known, so there is always a body.
  */
 export function playlistAssignmentPatch(
-  display: Assigned,
+  display: Assigned | null,
   playlistId: string | null,
 ): ChangedFields<Pick<AssignmentFields, 'assignedPlaylistId'>> | null {
   return patchOf(
-    { assignedPlaylistId: display.assignedPlaylist?.id ?? null },
+    { assignedPlaylistId: display === null ? UNKNOWN_ID : (display.assignedPlaylist?.id ?? null) },
     { assignedPlaylistId: playlistId },
   );
 }
