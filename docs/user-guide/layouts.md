@@ -60,8 +60,9 @@ Use this way when you’re already looking at one screen.
 
 1. Open **Screens** and select the screen name. Find **Content**.
 2. If something is assigned, select **Change**, then **Choose a layout…**. If you see **Nothing assigned**, select **Assign layout**.
-3. Choose the layout and select **Assign layout**. Check the name under **Content**.
-4. Check **Assigned content preview**. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. A zone too small for its name shows its number or only its outline. It’s a mock-up, so check the screen itself after the push too.
-5. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
+3. Choose the layout and select **Push to this screen**. It’s sent straight away. Read the result and select **Done**.
+4. Check **Assigned content preview**. It shows the first picture or video of each zone, fitted as this screen shows it. A zone without one, such as a clock, shows only its name. A zone too small for its name shows its number or only its outline. It’s a mock-up, so check the screen itself too.
+
+Want to see the preview before anything is sent? Select **Assign only** in step 3. When you’re happy with it, select **Push to this screen** under the preview.
 
 [Contents](README.md) · [Next page — Schedules](schedules.md)

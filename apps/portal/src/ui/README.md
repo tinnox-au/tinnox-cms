@@ -1468,6 +1468,7 @@ The frame also keeps the page's leave protection, from `drafts`: while one of th
 interface PushRequest {
   only?: readonly string[]; // list only these screens (display ids); the operator can show all
   preselect?: readonly string[]; // tick exactly these, where they have changes waiting
+  send?: { kind; id }; // "Push to ..." was pressed already: push this content to `preselect` at once
   displayIds?: readonly string[]; // earlier name of `preselect`
 }
 interface PushContextValue {
@@ -1484,8 +1485,8 @@ interface PushContextValue {
 
 ```tsx
 const push = usePush();
-<Button variant="primary" onClick={() => push.openDialog({ only: [display.id] })}>
-  Push to this screen
+<Button variant="primary" onClick={() => push.openDialog({ only: selectedIds, preselect: selectedIds })}>
+  Push
 </Button>;
 // after any save that can change what is waiting (playlist saved, playlist assigned, canvas changed):
 push.refresh();
@@ -1579,4 +1580,4 @@ Notes for the Playback report page (CMS-16, `docs/portal-v2/stage-c-playback-rep
 
 Notes for the screen pages: the feature folder and the component names keep the code's word, `display` (`features/displays/`, `DisplaysPage`); the routes, the `h1`s and every label say "screen". The selected tab of the screen page is kept in the address as `?tab=`, with `canvas` for the canvas form.
 
-The screen page's Content card (`features/displays/detail/ContentCard.tsx`) assigns a playlist, a schedule or a layout, at most one. With nothing assigned it shows "Assign playlist" (`screen-detail-choose-playlist`), "Assign schedule" (`screen-detail-choose-schedule`) and "Assign layout" (`screen-detail-choose-layout`). With content it shows the kind ("Playlist", "Schedule" or "Layout") above the name, "Open playlist", "Open schedule" or "Open layout" (`screen-detail-open-{kind}`), and one "Change" menu (`screen-detail-change-content`) with "Choose a playlist…", "Choose a schedule…", "Choose a layout…" and "Remove content"; the menu items have no test ids, so tests reach them by name. With a schedule the card adds "Default playlist: {name}" (`screen-detail-default-playlist`), and the mosaic, the summary and the preview show that default playlist. With a layout it adds "Main zone: {name}" (`screen-detail-main-playlist`), the mosaic and the summary show the main zone's playlist, and the preview draws every zone (`screen-detail-preview-zone-{n}`, by the layout editor's `LayoutZone`; CMS-256). The three pickers are `screen-detail-playlist-picker`, `screen-detail-schedule-picker` and `screen-detail-layout-picker`. When a save swaps the buttons for the menu or back, focus moves to the control that took their place. The earlier test id `screen-detail-change-playlist` no longer exists.
+The screen page's Content card (`features/displays/detail/ContentCard.tsx`) assigns a playlist, a schedule or a layout, at most one. With nothing assigned it shows "Assign playlist" (`screen-detail-choose-playlist`), "Assign schedule" (`screen-detail-choose-schedule`) and "Assign layout" (`screen-detail-choose-layout`). With content it shows the kind ("Playlist", "Schedule" or "Layout") above the name, "Open playlist", "Open schedule" or "Open layout" (`screen-detail-open-{kind}`), and one "Change" menu (`screen-detail-change-content`) with "Choose a playlist…", "Choose a schedule…", "Choose a layout…" and "Remove content"; the menu items have no test ids, so tests reach them by name. With a schedule the card adds "Default playlist: {name}" (`screen-detail-default-playlist`), and the mosaic, the summary and the preview show that default playlist. With a layout it adds "Main zone: {name}" (`screen-detail-main-playlist`), the mosaic and the summary show the main zone's playlist, and the preview draws every zone (`screen-detail-preview-zone-{n}`, by the layout editor's `LayoutZone`; CMS-256). The three pickers are `screen-detail-playlist-picker`, `screen-detail-schedule-picker` and `screen-detail-layout-picker`; their main button "Push to this screen" assigns and pushes in one press, with "Assign only" beside it (CMS-268). When a save swaps the buttons for the menu or back, focus moves to the control that took their place. The earlier test id `screen-detail-change-playlist` no longer exists.

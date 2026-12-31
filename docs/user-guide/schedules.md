@@ -71,9 +71,11 @@ Make the whole timetable the screen’s assigned content.
 
 1. Open **Screens** and select the screen name.
 2. Under **Content**, select **Assign schedule**. If the screen already has content, select **Change**, then **Choose a schedule…**.
-3. Choose the schedule and select **Assign schedule**. Check the name under **Content**.
-4. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
+3. Choose the schedule and select **Push to this screen**. It’s sent straight away.
+4. Read the result and select **Done**. Check the name under **Content**.
 5. Check the screen itself at the time of an event. **Assigned content preview** shows the default playlist even when an event is playing.
+
+Not ready to send it? Select **Assign only** instead. The screen keeps playing what it has until you push.
 
 If you change this schedule later, save it and [push the changes](playlists.md#push-saved-changes). You can keep the same assignment.
 

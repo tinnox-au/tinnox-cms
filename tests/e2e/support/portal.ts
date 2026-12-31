@@ -293,7 +293,7 @@ export async function saveSchedule(page: Page): Promise<void> {
 /**
  * On a screen's page: assigns a schedule through the schedule picker. A screen that has
  * content offers it in the "Change" menu; one with nothing assigned has an "Assign schedule"
- * button. Waits for the portal's confirmation; nothing is pushed.
+ * button. Presses "Assign only" and waits for the portal's confirmation; nothing is pushed.
  */
 export async function assignScheduleOnScreenPage(
   page: Page,
@@ -314,7 +314,7 @@ export async function assignScheduleOnScreenPage(
   await expect(picker).toBeVisible();
   await picker.getByTestId('screen-detail-schedule-picker-search').fill(scheduleName);
   await picker.getByRole('radio', { name: scheduleName }).check();
-  await picker.getByTestId('screen-detail-schedule-picker-confirm').click();
+  await picker.getByTestId('screen-detail-schedule-picker-alternative').click();
   await expect(picker).toBeHidden();
   await expect(notifications(page).getByText(`${scheduleName} assigned`)).toBeVisible();
 }
@@ -353,7 +353,7 @@ export async function saveLayout(page: Page): Promise<void> {
 /**
  * On a screen's page: assigns a layout through the layout picker. A screen that has content
  * offers it in the "Change" menu; one with nothing assigned has an "Assign layout" button.
- * Waits for the portal's confirmation; nothing is pushed.
+ * Presses "Assign only" and waits for the portal's confirmation; nothing is pushed.
  */
 export async function assignLayoutOnScreenPage(
   page: Page,
@@ -374,7 +374,7 @@ export async function assignLayoutOnScreenPage(
   await expect(picker).toBeVisible();
   await picker.getByTestId('screen-detail-layout-picker-search').fill(layoutName);
   await picker.getByRole('radio', { name: layoutName }).check();
-  await picker.getByTestId('screen-detail-layout-picker-confirm').click();
+  await picker.getByTestId('screen-detail-layout-picker-alternative').click();
   await expect(picker).toBeHidden();
   await expect(notifications(page).getByText(`${layoutName} assigned`)).toBeVisible();
 }

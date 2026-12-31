@@ -356,7 +356,8 @@ interface PlaylistPickerDialogProps {
   title?: string; // default "Choose a playlist"
   description?: ReactNode;
   confirmLabel?: string; // default "Choose playlist"; say what happens: "Assign playlist"
-  currentId?: string | null; // chosen when the dialog opens; with allowNone, null starts on "No playlist"
+  push?: { label; description; onConfirm }; // the main button pushes too; `onConfirm` above is then "Assign only" beside it
+  currentId?: string | null; // chosen when the dialog opens; with allowNone, null starts on "No playlist", and left out (not known) nothing is chosen
   allowNone?: boolean; // offers "No playlist" first; default false
   noneHint?: string; // second line of "No playlist"
   drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result: busy while its save is pending, and a reload asks first
@@ -408,9 +409,11 @@ const assign = useDraftSave({
 />;
 ```
 
-Loads `api.listPlaylists()` afresh each time it opens. A search field (name and description) over a radio list; each row shows the mosaic, the name and "3 items · 0:45". Focus starts in the search field; Tab reaches the list, arrows move the choice, Enter confirms. The current choice is scrolled into view. States: skeleton rows, load error with "Try again", "No playlists yet" with a link to Playlists, "No playlist matches" with "Clear search". The footer shows the count ("4 of 34 playlists" while searching).
+Loads `api.listPlaylists()` afresh each time it opens. A search field (name and description) over a radio list; each row shows the mosaic, the name and "3 items · 0:45". Focus starts in the search field; Tab reaches the list, arrows move the choice, Enter confirms. The current choice is scrolled into view. States: skeleton rows, load error with "Try again", "No playlists yet" with a link to Playlists, "No playlist matches" with "Clear search". The footer shows the count ("4 of 34 playlists" while searching). Only a row in view can be confirmed: while the search hides the chosen one, the buttons are held and Enter does nothing. The schedule and layout pickers do the same.
 
-Test ids: `shared-playlist-picker`, `-search`, `-none`, `-option` (each playlist radio; its `value` is the playlist id), `-confirm`.
+With `push` (CMS-268, for a role that holds `push.publish`) the main button is `push.label` ("Push to this screen", "Push to 3 screens") and `push.description` is shown in place of `description`, and "Assign only" beside it calls `onConfirm`, held for `currentId`: the screens have that already. "No playlist" and a playlist without items cannot be pushed, so for those `confirmLabel` is the one button, `description` is shown, and the empty one's row says "Cannot be pushed until it has items". The caller assigns first, then opens the push dialog with `send` (`features/push/README.md`), also for `currentId`: its latest changes may be waiting. A screen's page and the screens list do so, and read their screens again when a chosen one was not sent to be assigned because it has the content already: someone else may have changed it since. The schedule and layout pickers take the same `push`. `PickerButtons.tsx` draws the buttons of all four pickers.
+
+Test ids: `shared-playlist-picker`, `-search`, `-none`, `-option` (each playlist radio; its `value` is the playlist id), `-alternative` ("Assign only"), `-confirm`.
 
 Since stage B slice 4 a screen has at most one of a playlist, a schedule or a layout. A non-null `assignedPlaylistId` also takes a schedule or a layout off the screen, so say so in `description` when a target has one: `CONTENT_REPLACED_NOTE.playlist` in `lib/assignedContent.ts` ("A screen that has a schedule or a layout gets this playlist instead."), with `anyHasOtherContent(displays, 'playlist')` to decide. `{ assignedPlaylistId: null }` alone leaves a schedule or a layout in place, so do not offer `allowNone` for such a screen (the screens list does not); the screen page removes content with its own "Remove content" item, which sends all three ids as null. `lib/assignedContent.ts` (`assignedContent`, `planRowContent`, `contentHref`, `CONTENT_KIND_LABEL`) is the one place that says what a screen or a push-plan row is about.
 
@@ -428,6 +431,7 @@ interface SchedulePickerDialogProps {
   title?: string; // default "Choose a schedule"
   description?: ReactNode;
   confirmLabel?: string; // default "Choose schedule"; say what happens: "Assign schedule"
+  push?: { label; description; onConfirm }; // as on PlaylistPickerDialog
   currentId?: string | null; // chosen when the dialog opens
   busy?: boolean; // the caller is saving: not dismissable, button shows it
   failure?: SaveFailure | null; // the caller's form.failure, shown in the dialog by WriteErrorNotice
@@ -457,7 +461,7 @@ interface SchedulePickerDialogProps {
 
 A clone of `PlaylistPickerDialog` without the mosaic and without "none": content is removed from a screen on the screen's page. Loads `api.listSchedules()` afresh each time it opens. A search field (name, description and the default playlist's name) over a radio list; each row shows a calendar icon, the name and "Default: Reception loop · 2 events" (`scheduleSummaryLabel` in `lib/schedules.ts`). Keyboard, states and footer as in `PlaylistPickerDialog`: "No schedules yet" links to Schedules, "No schedule matches" offers "Clear search". Assigning a schedule takes a playlist off the screen (the API clears the other side).
 
-Test ids: `shared-schedule-picker`, `-search`, `-option` (each schedule radio; its `value` is the schedule id), `-confirm`.
+Test ids: `shared-schedule-picker`, `-search`, `-option` (each schedule radio; its `value` is the schedule id), `-alternative` ("Assign only"), `-confirm`.
 
 ## ScreenPickerDialog
 

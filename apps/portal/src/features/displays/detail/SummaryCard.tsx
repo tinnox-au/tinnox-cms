@@ -44,9 +44,9 @@ export interface SummaryCardProps {
 
 /**
  * The left card: what is assigned, drawn in the shape of the canvas; what the player last
- * reported; and the two actions that act on the screen as a whole. "Push to this screen" needs
- * `push.publish`, pairing and revoking `screen.pair`, deleting `screen.setup`; "Refresh status"
- * is for everyone.
+ * reported; and the two actions that act on the screen as a whole. "Push to this screen" sends
+ * what is assigned, in one press (CMS-268). It needs `push.publish`, pairing and revoking
+ * `screen.pair`, deleting `screen.setup`; "Refresh status" is for everyone.
  */
 export function SummaryCard({
   display,
