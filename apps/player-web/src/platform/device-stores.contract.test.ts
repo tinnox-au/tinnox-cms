@@ -92,17 +92,33 @@ describe('deviceClosures against a real supervisor process', () => {
         ...map,
         paths: Array.from({ length: 10_000 }, (_unused, n) => `${m}-${n}`.padEnd(64, 'x')),
       }));
-      const full = { ageMs: 1_234.5, maps };
-      expect(JSON.stringify(full).length).toBeGreaterThan(1_300_000);
-      await page().keep(full, signal);
+      const age = () => 1_234.5;
+      expect(JSON.stringify(maps).length).toBeGreaterThan(1_300_000);
+      await page().keep(maps, age, signal);
       const back = await page().read();
       expect(back?.maps).toEqual(maps);
       expect(back?.ageMs).toBeGreaterThan(1_234.5);
       expect(await deviceClosures(transport, CONTRACT_REGISTRATION_B).read()).toBeNull();
 
+      // A page that is going away, and the one after it, which has read and written since.
+      const [gone, next] = [page(), page()];
+      await gone.read();
+      await next.read();
+      await next.keep([], age, signal);
+      await gone.keep(maps, () => 0, signal);
+      expect((await page().read())?.maps).toEqual([]);
+      // The other way round nothing older is there either, and the next answer is taken.
+      const last = page();
+      await last.read();
+      await next.keep(maps.slice(1), age, signal);
+      await last.keep([], age, signal);
+      expect((await page().read())?.maps).toEqual(maps.slice(1));
+      await last.keep([], age, signal);
+      expect((await page().read())?.maps).toEqual([]);
+
       await state.reset();
       expect(await page().read()).toBeNull();
-      await page().keep(full, signal);
+      await page().keep(maps, age, signal);
       expect(await page().read()).toBeNull();
     } finally {
       await running.stop();

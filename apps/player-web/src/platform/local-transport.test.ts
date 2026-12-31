@@ -240,7 +240,7 @@ describe('the device’s memory of what is closed', () => {
     maps: [{ assetId: REGISTRATION, kept: true, paths: ['hall'], connectors: [] }],
   };
   const PATH = `${ORIGIN}/local/closures/${REGISTRATION}`;
-  const over = (answer: () => Response, transport = fakeFetch(answer)) => ({
+  const over = (answer: () => Response | Promise<Response>, transport = fakeFetch(answer)) => ({
     ...transport,
     memory: deviceClosures(new LocalTransport(ORIGIN, transport.fetch), REGISTRATION),
   });
@@ -249,54 +249,94 @@ describe('the device’s memory of what is closed', () => {
     new Response(text, { headers: { 'content-length': String(bytes) } });
   const { signal } = new AbortController();
 
-  it('leaves an answer for its own registration, and reads it back', async () => {
-    const to = over(() => json(200, {}));
-    await to.memory.keep(KEPT, signal);
-    expect(to.sent.map(({ init, url }) => [init.method, url, init.body])).toEqual([
-      ['PUT', PATH, JSON.stringify(KEPT)],
+  const age = () => KEPT.ageMs;
+  const held = (version: number, closures: KeptClosures | null = null) =>
+    sized(JSON.stringify({ version, closures }));
+
+  it('leaves each answer in place of the one it saw, and reads the last one back', async () => {
+    const answers = [held(4, KEPT), json(200, { version: 5 }), json(200, { version: 6 })];
+    const { memory, sent } = over(() => answers.shift()!);
+    expect(await memory.read()).toEqual(KEPT);
+    await memory.keep(KEPT.maps, age, signal);
+    await memory.keep([], () => 70, signal);
+    expect(sent.map(({ init, url }) => [init.method, url, init.body])).toEqual([
+      ['GET', PATH, undefined],
+      ['PUT', PATH, JSON.stringify({ version: 4, ...KEPT })],
+      ['PUT', PATH, JSON.stringify({ version: 5, ageMs: 70, maps: [] })],
     ]);
-    const from = over(() => sized(JSON.stringify({ closures: KEPT })));
-    expect(await from.memory.read()).toEqual(KEPT);
-    expect(from.sent.map(({ init, url }) => [init.method, url])).toEqual([['GET', PATH]]);
-    expect(await over(() => sized('{"closures":null}')).memory.read()).toBeNull();
+    expect(await over(() => held(0)).memory.read()).toBeNull();
   });
 
   it.each([
-    ['is not JSON', () => sized('{"closures":{')],
-    ['has no age', () => sized(JSON.stringify({ closures: { maps: KEPT.maps } }))],
-    ['lacks a list', () => sized(JSON.stringify({ closures: { ageMs: 0, maps: [{}] } }))],
-    ['says it in another way', () => sized(JSON.stringify(KEPT))],
+    ['is not JSON', () => sized('{"version":1,"closures":{')],
+    ['has no version', () => sized(JSON.stringify({ closures: KEPT }))],
+    ['has no age', () => sized(JSON.stringify({ version: 1, closures: { maps: KEPT.maps } }))],
+    [
+      'lacks a list',
+      () => sized(JSON.stringify({ version: 1, closures: { ageMs: 0, maps: [{}] } })),
+    ],
+    ['says it in another way', () => sized(JSON.stringify({ version: 1, ...KEPT }))],
     [
       'is larger than any answer of the server',
-      () => sized(JSON.stringify({ closures: KEPT }), KEPT_CLOSURES_MAX_BYTES + 1),
+      () => sized(JSON.stringify({ version: 1, closures: KEPT }), KEPT_CLOSURES_MAX_BYTES + 1),
     ],
   ])('[B28.8] takes nothing from an answer that %s', async (_name, answer) => {
     await expect(over(answer).memory.read()).rejects.toThrow();
   });
 
-  it('is empty on a supervisor of an older release, which is asked to keep one answer only', async () => {
+  it('is empty on a supervisor of an older release, which is asked once', async () => {
     const older = over(() => json(404, { error: 'not_found' }));
     expect(await older.memory.read()).toBeNull();
-    await older.memory.keep(KEPT, signal);
-    await older.memory.keep(KEPT, signal);
-    expect(older.sent.map(({ init }) => init.method)).toEqual(['GET', 'PUT']);
+    await older.memory.keep(KEPT.maps, age, signal);
+    await older.memory.keep(KEPT.maps, age, signal);
+    expect(older.sent.map(({ init }) => init.method)).toEqual(['GET']);
   });
 
-  it('is given the next answer after one it could not take', async () => {
-    const busy = over(() => json(500, { error: 'internal' }));
-    await busy.memory.keep(KEPT, signal);
-    await busy.memory.keep(KEPT, signal);
-    expect(busy.sent).toHaveLength(2);
+  it.each([
+    ['was refused', () => json(409, { error: 'not_current' })],
+    ['failed', () => json(500, { error: 'internal' })],
+    ['broke off', () => Promise.reject(new TypeError('network'))],
+  ])('looks again at what is there before the write after one that %s', async (_name, answer) => {
+    const answers = [() => held(1), answer, () => held(7, KEPT), () => json(200, { version: 8 })];
+    const { memory, sent } = over(() => answers.shift()!());
+    await memory.read();
+    await memory.keep(KEPT.maps, age, signal).catch(() => undefined);
+    await memory.keep([], () => 70, signal);
+    expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'PUT', 'GET', 'PUT']);
+    expect(sent.at(-1)?.init.body).toBe(JSON.stringify({ version: 7, ageMs: 70, maps: [] }));
   });
 
-  it('gives an answer up after 5 seconds, and at once with its registration', async () => {
+  it('writes nothing to a supervisor that is starting, and does once it has started', async () => {
+    const answers = [json(503, { error: 'starting' }), json(503, { error: 'starting' }), held(0)];
+    const { memory, sent } = over(() => answers.shift() ?? json(200, { version: 1 }));
+    expect(await memory.read()).toBeNull();
+    await memory.keep(KEPT.maps, age, signal);
+    await memory.keep(KEPT.maps, age, signal);
+    expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'GET', 'GET', 'PUT']);
+  });
+
+  it('gives a write up after 5 seconds, and at once with its registration', async () => {
+    const hanging = async () => {
+      const read = fakeFetch(() => held(1));
+      const memory = deviceClosures(
+        new LocalTransport(ORIGIN, (url, init) =>
+          (init?.method === 'PUT' ? hangingFetch : read.fetch)(url, init),
+        ),
+        REGISTRATION,
+      );
+      await memory.read();
+      return memory;
+    };
     vi.useFakeTimers();
-    const memory = deviceClosures(new LocalTransport(ORIGIN, hangingFetch), REGISTRATION);
-    const late = expect(memory.keep(KEPT, signal)).rejects.toMatchObject({ failure: 'timeout' });
+    const late = expect((await hanging()).keep(KEPT.maps, age, signal)).rejects.toMatchObject({
+      failure: 'timeout',
+    });
     await vi.advanceTimersByTimeAsync(5_000);
     await late;
     const unpaired = new AbortController();
-    const gone = expect(memory.keep(KEPT, unpaired.signal)).rejects.toBeInstanceOf(AbortedError);
+    const gone = expect(
+      (await hanging()).keep(KEPT.maps, age, unpaired.signal),
+    ).rejects.toBeInstanceOf(AbortedError);
     unpaired.abort();
     await gone;
   });

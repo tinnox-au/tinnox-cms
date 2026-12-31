@@ -54,7 +54,11 @@ import {
   type StagingRecord,
   type StateStore,
 } from '@tinnox/player-state';
-import type { KeptClosures } from '@tinnox/player-state/closures-route';
+import type {
+  KeepClosuresRequest,
+  KeptClosures,
+  KeptClosuresResponse,
+} from '@tinnox/player-state/closures-route';
 import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
 import type { z } from 'zod';
 import type { Log } from './log.ts';
@@ -180,6 +184,8 @@ export class FileStateStore implements StateStore {
     readonly maps: KeptClosures['maps'];
     readonly askedAtMs: number;
   } | null = null;
+  /** Counts the changes of `#closures`: a write names the one it saw. */
+  #closuresVersion = 0;
   /** The records as the file holds them: each is checked against its schema when it is read. */
   #records: StateRecords = {};
   /** The records as text, to notice a change that changes nothing. */
@@ -307,7 +313,10 @@ export class FileStateStore implements StateStore {
     always = false,
   ): Promise<void> {
     // Before the write: a revocation the file cannot take still ends what belonged to the pairing.
-    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;
+    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {
+      this.#closures = null;
+      this.#closuresVersion += 1;
+    }
     const text = JSON.stringify(records);
     // Nothing to write, and nothing to wear the storage for.
     if (!always && !options.dropPrevious && text === this.#text) return;
@@ -540,23 +549,30 @@ export class FileStateStore implements StateStore {
 
   /**
    * Not a method of StateStore, and no write: keeps what was closed at the server's last answer
-   * in place of the answer before it. False for a registration that is not the device's now.
+   * in place of the answer of `version`, and answers the new version. Null, and nothing is
+   * changed, when another took that place, or the registration is not the device's now.
    */
-  keepClosures(registrationId: string, { ageMs, maps }: KeptClosures): Promise<boolean> {
+  keepClosures(
+    registrationId: string,
+    { version, ageMs, maps }: KeepClosuresRequest,
+  ): Promise<number | null> {
     return this.#alone(async () => {
       const now = this.#get(RECORD.registration, RegistrationRecordSchema);
-      if (now?.registrationId !== registrationId || now.revokedAt !== null) return false;
+      if (now?.registrationId !== registrationId || now.revokedAt !== null) return null;
+      if (version !== this.#closuresVersion) return null;
       this.#closures = { registrationId, maps, askedAtMs: this.#elapsed() - ageMs };
-      return true;
+      this.#closuresVersion += 1;
+      return this.#closuresVersion;
     });
   }
 
-  /** What `keepClosures` kept for this registration, with its age now; null when there is none. */
-  keptClosures(registrationId: string): Promise<KeptClosures | null> {
+  /** What `keepClosures` kept for this registration, with its age now, and the version. */
+  keptClosures(registrationId: string): Promise<KeptClosuresResponse> {
     return this.#alone(async () => {
-      if (this.#closures?.registrationId !== registrationId) return null;
+      const version = this.#closuresVersion;
+      if (this.#closures?.registrationId !== registrationId) return { version, closures: null };
       const { maps, askedAtMs } = this.#closures;
-      return { ageMs: this.#elapsed() - askedAtMs, maps };
+      return { version, closures: { ageMs: this.#elapsed() - askedAtMs, maps } };
     });
   }
 

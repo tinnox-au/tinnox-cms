@@ -4,15 +4,16 @@
 import {
   closuresPath,
   KEPT_CLOSURES_MAX_BYTES,
-  KeptClosuresSchema,
-  type KeptClosures,
+  KeepClosuresRequestSchema,
+  type KeepClosuresRequest,
+  type KeptClosuresResponse,
 } from '@tinnox/player-state/closures-route';
 import { STATE_INVALID_REQUEST } from '@tinnox/player-state/state-routes';
 import type { LocalRoute } from './routes.ts';
 
 interface ClosuresMemory {
-  keepClosures(registrationId: string, closures: KeptClosures): Promise<boolean>;
-  keptClosures(registrationId: string): Promise<KeptClosures | null>;
+  keepClosures(registrationId: string, closures: KeepClosuresRequest): Promise<number | null>;
+  keptClosures(registrationId: string): Promise<KeptClosuresResponse>;
 }
 
 const PATH = closuresPath(':registrationId');
@@ -33,14 +34,14 @@ export function closuresRoutes(store: PromiseLike<ClosuresMemory>): LocalRoute[]
         } catch {
           json = null;
         }
-        const closures = KeptClosuresSchema.safeParse(json);
+        const closures = KeepClosuresRequestSchema.safeParse(json);
         if (!closures.success) return { status: 400, json: { error: STATE_INVALID_REQUEST } };
-        const kept = await (
+        const version = await (
           await store
         ).keepClosures(params['registrationId'] ?? '', closures.data);
-        return kept
-          ? { status: 200, json: {} }
-          : { status: 409, json: { error: 'other_registration' } };
+        return version === null
+          ? { status: 409, json: { error: 'not_current' } }
+          : { status: 200, json: { version } };
       },
     },
     {
@@ -50,7 +51,7 @@ export function closuresRoutes(store: PromiseLike<ClosuresMemory>): LocalRoute[]
       body: { kind: 'none' },
       handle: async ({ params }) => ({
         status: 200,
-        json: { closures: await (await store).keptClosures(params['registrationId'] ?? '') },
+        json: await (await store).keptClosures(params['registrationId'] ?? ''),
       }),
     },
   ];

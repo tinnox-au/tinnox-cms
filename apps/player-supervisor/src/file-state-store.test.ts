@@ -109,7 +109,7 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       {
         assetId: '6f1d0c52-6a57-4f0e-9d3b-2f0a6c1b7e11',
         kept: true,
-        paths: [],
+        paths: [] as string[],
         connectors: [LIFT],
       },
     ];
@@ -122,31 +122,50 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       await store.replaceRegistration(REGISTRATION);
     });
 
-    const keep = (registrationId = REGISTRATION_ID, ageMs = 0) =>
-      store.keepClosures(registrationId, { ageMs, maps: MAPS });
+    /** Leaves the answer as a page does that has just seen what is there. */
+    const keep = async (registrationId = REGISTRATION_ID, ageMs = 0, maps = MAPS) => {
+      const { version } = await store.keptClosures(registrationId);
+      return store.keepClosures(registrationId, { version, ageMs, maps });
+    };
+    const kept = async (registrationId = REGISTRATION_ID) =>
+      (await store.keptClosures(registrationId)).closures;
 
     it('[B28.8] comes back with its true age, however often it is read', async () => {
-      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
-      expect(await keep(REGISTRATION_ID, 700)).toBe(true);
+      expect(await kept()).toBeNull();
+      expect(await keep(REGISTRATION_ID, 700)).toBe(2);
       nowMs += 60_000;
-      expect(await store.keptClosures(REGISTRATION_ID)).toEqual({ ageMs: 60_700, maps: MAPS });
+      expect(await kept()).toEqual({ ageMs: 60_700, maps: MAPS });
       nowMs += 8 * 3_600_000;
-      expect((await store.keptClosures(REGISTRATION_ID))?.ageMs).toBe(28_860_700);
+      expect((await kept())?.ageMs).toBe(28_860_700);
     });
 
     it('is the last answer whole, also when that names fewer maps', async () => {
       await keep();
-      await store.keepClosures(REGISTRATION_ID, { ageMs: 0, maps: [] });
-      expect(await store.keptClosures(REGISTRATION_ID)).toEqual({ ageMs: 0, maps: [] });
+      await keep(REGISTRATION_ID, 0, []);
+      expect(await kept()).toEqual({ ageMs: 0, maps: [] });
+    });
+
+    it('[B28.8] is never an older answer that was held up, however young it looks', async () => {
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      // Both were written by who saw the same; the older one arrives last.
+      const newer = await store.keepClosures(REGISTRATION_ID, { version, ageMs: 900, maps: [] });
+      expect(newer).not.toBeNull();
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version, ageMs: 0, maps: MAPS }),
+      ).toBeNull();
+      expect(await kept()).toEqual({ ageMs: 900, maps: [] });
+      expect(
+        await store.keepClosures(REGISTRATION_ID, { version: newer!, ageMs: 0, maps: MAPS }),
+      ).not.toBeNull();
     });
 
     it('[B28.8] belongs to the pairing the device has now', async () => {
-      expect(await keep(OTHER.registrationId)).toBe(false);
-      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+      expect(await keep(OTHER.registrationId)).toBeNull();
+      expect(await kept()).toBeNull();
       await keep();
-      expect(await store.keptClosures(OTHER.registrationId)).toBeNull();
-      expect(await keep(OTHER.registrationId)).toBe(false);
-      expect((await store.keptClosures(REGISTRATION_ID))?.maps).toEqual(MAPS);
+      expect(await kept(OTHER.registrationId)).toBeNull();
+      expect(await keep(OTHER.registrationId)).toBeNull();
+      expect((await kept())?.maps).toEqual(MAPS);
     });
 
     it.each([
@@ -166,22 +185,24 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       ],
     ])('[B28.8] is gone after %s, also when the answer is on its way', async (_name, change) => {
       await keep();
-      const before = keep();
+      const { version } = await store.keptClosures(REGISTRATION_ID);
+      const write = (of: number) =>
+        store.keepClosures(REGISTRATION_ID, { version: of, ageMs: 0, maps: MAPS });
+      const before = write(version);
       const changed = change();
-      const after = keep();
-      const read = store.keptClosures(REGISTRATION_ID);
-      expect(await before).toBe(true);
+      // Sent before the change, and there after it.
+      const onItsWay = write(version + 1);
+      const read = kept();
+      expect(await before).toBe(version + 1);
       await changed;
+      expect(await onItsWay).toBeNull();
+      expect(await read).toBeNull();
       const now = await store.getRegistration();
       const stillPaired = now?.registrationId === REGISTRATION_ID && now.revokedAt === null;
-      expect(await after).toBe(stillPaired);
-      if (!stillPaired) expect(await read).toBeNull();
-      // Whatever the answer above, what was kept before the change is not there after it.
-      await keep();
+      expect((await keep()) !== null).toBe(stillPaired);
       await change();
-      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
       await store.replaceRegistration(REGISTRATION);
-      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+      expect(await kept()).toBeNull();
     });
 
     it('[B28.8] is gone after a revocation the file could not take', async () => {
@@ -196,7 +217,7 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       await expect(store.markRevoked(AT)).rejects.toThrow('full');
       full = false;
       expect(await store.getRegistration()).toEqual(REGISTRATION);
-      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+      expect(await kept()).toBeNull();
     });
 
     it('stays while anything else is written', async () => {
@@ -206,7 +227,7 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       await store.putErrors([contractError(1)]);
       await store.putClock(contractClock());
       await store.nextHeartbeatSeq(T0);
-      expect((await store.keptClosures(REGISTRATION_ID))?.maps).toEqual(MAPS);
+      expect((await kept())?.maps).toEqual(MAPS);
     });
 
     it('[B28.8] is in no file and no log line, and a restart forgets it', async () => {
@@ -218,7 +239,7 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       }
       expect(captured.lines.join('')).not.toContain(LIFT);
       await reopen();
-      expect(await store.keptClosures(REGISTRATION_ID)).toBeNull();
+      expect(await kept()).toBeNull();
     });
   });
 

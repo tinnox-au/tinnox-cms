@@ -9848,9 +9848,7 @@
           "file": "apps/player-supervisor/src/file-state-store.test.ts",
           "title": "[B28.8] comes back with its true age, however often it is read"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "bcdfe31dbf587f4f9da01c6bc23e090f9e6c9c7246c3dd106076af71cd2be19b"
+      ]
     },
     {
       "id": "kept-closures-for-any-pairing",
@@ -9858,13 +9856,13 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": "      if (now?.registrationId !== registrationId || now.revokedAt !== null) return false;\n",
-          "replace": "      if (now === null) return false;\n"
+          "find": "      if (now?.registrationId !== registrationId || now.revokedAt !== null) return null;\n",
+          "replace": "      if (now === null) return null;\n"
         },
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": "      if (this.#closures?.registrationId !== registrationId) return null;\n",
-          "replace": "      if (this.#closures === null) return null;\n"
+          "find": "      if (this.#closures?.registrationId !== registrationId) return { version, closures: null };\n",
+          "replace": "      if (this.#closures === null) return { version, closures: null };\n"
         }
       ],
       "tests": [
@@ -9872,9 +9870,7 @@
           "file": "apps/player-supervisor/src/file-state-store.test.ts",
           "title": "[B28.8] belongs to the pairing the device has now"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "02c355e2d5dd7180c6f502fc544636d15c1f04dea4cab2c4ff7233c9efaecf8b"
+      ]
     },
     {
       "id": "kept-closures-after-a-revocation",
@@ -9882,13 +9878,13 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;\n",
+          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {\n      this.#closures = null;\n      this.#closuresVersion += 1;\n    }\n",
           "replace": ""
         },
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": " || now.revokedAt !== null) return false;",
-          "replace": ") return false;"
+          "find": " || now.revokedAt !== null) return null;",
+          "replace": ") return null;"
         }
       ],
       "tests": [
@@ -9900,9 +9896,7 @@
           "file": "apps/player-supervisor/src/file-state-store.test.ts",
           "title": "[B28.8] is gone after a revocation the file could not take"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "e381a9c61c7620e11b15b22667ec4147b2e78e750b070ec59864cc1169485a5c"
+      ]
     },
     {
       "id": "kept-closures-cleared-after-the-write",
@@ -9910,13 +9904,13 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
-          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;\n",
+          "find": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {\n      this.#closures = null;\n      this.#closuresVersion += 1;\n    }\n",
           "replace": ""
         },
         {
           "file": "apps/player-supervisor/src/file-state-store.ts",
           "find": "    this.#records = records;\n    this.#text = text;\n",
-          "replace": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) this.#closures = null;\n    this.#records = records;\n    this.#text = text;\n"
+          "replace": "    if (records[RECORD.registration] !== this.#records[RECORD.registration]) {\n      this.#closures = null;\n      this.#closuresVersion += 1;\n    }\n    this.#records = records;\n    this.#text = text;\n"
         }
       ],
       "tests": [
@@ -9924,9 +9918,7 @@
           "file": "apps/player-supervisor/src/file-state-store.test.ts",
           "title": "[B28.8] is gone after a revocation the file could not take"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "0142818d7ecd85ffa21705e11821ed5246e6c6c4d14de57a6a64c6b834d7866a"
+      ]
     },
     {
       "id": "kept-closures-in-the-file",
@@ -9943,9 +9935,7 @@
           "file": "apps/player-supervisor/src/file-state-store.test.ts",
           "title": "[B28.8] is in no file and no log line, and a restart forgets it"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "ed75b7bb78b69bc0cbee9207282b0997c0baff1e1ffefad50f5e8f66755d82ae"
+      ]
     },
     {
       "id": "kept-closures-for-any-page",
@@ -9962,9 +9952,7 @@
           "file": "apps/player-supervisor/src/closures-routes.test.ts",
           "title": "[B28.8] refuses a request %s"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "1deee62c297d2578b0f1ee1bcec3468835daed4ba37e515458f6632a8779ab95"
+      ]
     },
     {
       "id": "kept-closures-unjudged",
@@ -9972,8 +9960,8 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/closures-routes.ts",
-          "find": "KeptClosuresSchema.safeParse(json);",
-          "replace": "{ success: true as boolean, data: json as KeptClosures };"
+          "find": "KeepClosuresRequestSchema.safeParse(json);",
+          "replace": "{ success: json !== null, data: json as KeepClosuresRequest };"
         }
       ],
       "tests": [
@@ -9981,9 +9969,7 @@
           "file": "apps/player-supervisor/src/closures-routes.test.ts",
           "title": "[B28.8] refuses a body with %s, and keeps what it had"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "1b8ab07f9fd94e75207b2e5d043bf7394a02a507df40c01f3949f573f7dacb0b"
+      ]
     },
     {
       "id": "kept-closures-any-size",
@@ -10000,9 +9986,7 @@
           "file": "apps/player-supervisor/src/closures-routes.test.ts",
           "title": "[B28.8] takes the largest answer the server gives, and not a byte more than its limit"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "88a167c4b26d11d0d3399494d9ecc1336382a99d0104464df1aa51136d9ac10b"
+      ]
     },
     {
       "id": "kept-closures-in-the-log",
@@ -10023,9 +10007,7 @@
           "file": "apps/player-supervisor/src/file-state-store.test.ts",
           "title": "[B28.8] is in no file and no log line, and a restart forgets it"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "d9a1f0a80d7fe12a3806223407f4863926794b493c98fcf1bffe3a7d94c1f66f"
+      ]
     },
     {
       "id": "kept-closures-as-sure",
@@ -10042,9 +10024,7 @@
           "file": "apps/player-web/src/core/closures.test.ts",
           "title": "[B28.8] is drawn with no connection, and never as sure: not even a second after the answer"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "c6979323fc64427371d44d34a7040ef130f4327923ac350fe7ee4a4cd4cfb863"
+      ]
     },
     {
       "id": "kept-closures-for-every-map",
@@ -10061,9 +10041,7 @@
           "file": "apps/player-web/src/core/closures.test.ts",
           "title": "[B28.8] counts for its own version of a map only"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "f0a54c1b1c371c2cd05d613f0fecbd6b0a1bedaaf46c4b671c6c6b24ed2b301b"
+      ]
     },
     {
       "id": "kept-closures-after-the-unpairing",
@@ -10080,9 +10058,7 @@
           "file": "apps/player-web/src/core/closures.test.ts",
           "title": "[B28.8] is not taken once the screen is unpaired"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "b693dc7faf4b26460a4591d48d0b85bbe2388849b63e237e7612c938237bf808"
+      ]
     },
     {
       "id": "kept-closures-left-without-its-age",
@@ -10090,8 +10066,8 @@
       "edits": [
         {
           "file": "apps/player-web/src/core/closures.ts",
-          "find": "ageMs: clock.now() - askedAtMs }, signal)",
-          "replace": "ageMs: 0 }, signal)"
+          "find": "keep(maps, () => clock.now() - askedAtMs, signal)",
+          "replace": "keep(maps, () => 0, signal)"
         }
       ],
       "tests": [
@@ -10099,9 +10075,7 @@
           "file": "apps/player-web/src/core/closures.test.ts",
           "title": "[B28.8] is each answer of the server as it came, with the time since its question"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "92d48b3ea2364870ef666503cf90dc1c777995d3b3e9fcaa2aefaf98db18b4bd"
+      ]
     },
     {
       "id": "kept-closures-believed",
@@ -10114,8 +10088,8 @@
         },
         {
           "file": "apps/player-web/src/platform/device-closures.ts",
-          "find": "KeptClosuresResponseSchema.parse(json).closures;",
-          "replace": "(json as { closures: KeptClosures }).closures;"
+          "find": "KeptClosuresResponseSchema.parse(json);",
+          "replace": "json as { version: number; closures: KeptClosures | null };"
         }
       ],
       "tests": [
@@ -10123,9 +10097,45 @@
           "file": "apps/player-web/src/platform/local-transport.test.ts",
           "title": "[B28.8] takes nothing from an answer that %s"
         }
+      ]
+    },
+    {
+      "id": "kept-closures-older-over-newer",
+      "change": "The supervisor takes a write whatever it says it takes the place of, so an answer that was held up on its way replaces the one that came after it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.ts",
+          "find": "      if (version !== this.#closuresVersion) return null;\n",
+          "replace": ""
+        }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "45007c85d84bb68320731585d8cdd20c1e82eed9ba8e26fb157435a18046ca5d"
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/file-state-store.test.ts",
+          "title": "[B28.8] is never an older answer that was held up, however young it looks"
+        },
+        {
+          "file": "apps/player-supervisor/src/closures-routes.test.ts",
+          "title": "[B28.8] keeps the later answer when a write that was held up ends after it"
+        }
+      ]
+    },
+    {
+      "id": "kept-closures-over-the-server",
+      "change": "What the supervisor remembered replaces the server's answer when it is read after that, so a path the server has opened is closed again",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/closures.ts",
+          "find": "      if (!this.#answered.has(assetId))\n",
+          "replace": "      if (assetId !== '')\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/closures.test.ts",
+          "title": "[B28.8] changes nothing the server has said, however late it is read"
+        }
+      ]
     },
     {
       "id": "kept-closures-never-read",
@@ -10133,7 +10143,7 @@
       "edits": [
         {
           "file": "apps/player-web/src/core/closures.ts",
-          "find": "    void this.#recall();\n",
+          "find": "    this.#remembering = this.#recall();\n",
           "replace": ""
         }
       ],
@@ -10142,9 +10152,7 @@
           "file": "apps/player-web/src/closures-restart.process.test.ts",
           "title": "[B28.8] leads round what was closed after a restart of the page, and says that it may not know"
         }
-      ],
-      "failedOn": "2026-12-31",
-      "digest": "b0cdcdbce57501930f6adb416a2f8ce0bde33cbdb766fc38b0a582fcad0e445e"
+      ]
     }
   ]
 }

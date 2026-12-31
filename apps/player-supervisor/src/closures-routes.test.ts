@@ -80,37 +80,69 @@ describe('the address of the last answer about closures', () => {
   const get = (headers = sameOriginHeaders(server.port), target = PATH): Promise<RawResponse> =>
     request(server.port, { target, headers });
   const said = (response: RawResponse): unknown => [response.status, JSON.parse(response.body)];
-  const kept = () => store.keptClosures(REGISTRATION.registrationId);
+  const held = () => store.keptClosures(REGISTRATION.registrationId);
+  const kept = async () => (await held()).closures;
+  /** The answer, as a page sends it that has just seen what is there. */
+  const now = async (closures: object = KEPT) => ({
+    version: (await held()).version,
+    ...closures,
+  });
 
   it('gives back what it was given, with its age, and to no cache', async () => {
-    expect(said(await get())).toEqual([200, { closures: null }]);
-    expect(said(await put(KEPT))).toEqual([200, {}]);
+    expect(said(await get())).toEqual([200, { version: 1, closures: null }]);
+    expect(said(await put({ version: 1, ...KEPT }))).toEqual([200, { version: 2 }]);
     nowMs += 90_000;
     const answer = await get();
-    expect(said(answer)).toEqual([200, { closures: { ...KEPT, ageMs: 90_250 } }]);
+    expect(said(answer)).toEqual([200, { version: 2, closures: { ...KEPT, ageMs: 90_250 } }]);
     expect(answer.headers.get('cache-control')).toEqual(['no-store']);
   });
 
   it('takes nothing from, and gives nothing to, a pairing that is not the device’s', async () => {
     const other = closuresPath('c1d2e3f4-0a1b-4c2d-8e3f-405162738495');
-    expect(said(await put(KEPT, undefined, other))).toEqual([409, { error: 'other_registration' }]);
-    await put(KEPT);
-    expect(said(await get(undefined, other))).toEqual([200, { closures: null }]);
+    expect(said(await put(await now(), undefined, other))).toEqual([409, { error: 'not_current' }]);
+    await put(await now());
+    expect(said(await get(undefined, other))).toEqual([200, { version: 2, closures: null }]);
     await store.markRevoked('2026-11-14T03:02:00.000Z');
-    expect((await put(KEPT)).status).toBe(409);
-    expect(said(await get())).toEqual([200, { closures: null }]);
+    expect((await put(await now())).status).toBe(409);
+    expect(said(await get())).toEqual([200, { version: 3, closures: null }]);
+  });
+
+  it('[B28.8] keeps the later answer when a write that was held up ends after it', async () => {
+    const older = JSON.stringify(await now({ ...KEPT, ageMs: 0 }));
+    const newer = await now({ ageMs: 40, maps: [] });
+    const head = [...sameOriginHeaders(server.port), ['Content-Length', `${older.length}`]]
+      .map(([name, value]) => `${name}: ${value}`)
+      .join('\r\n');
+    let goOn = (_rest: string): void => undefined;
+    const slow = sendRaw(
+      server.port,
+      `PUT ${PATH} HTTP/1.1\r\n${head}\r\nConnection: close\r\n\r\n${older.slice(0, 40)}`,
+      new Promise((resolve) => (goOn = resolve)),
+    );
+    expect((await put(newer)).status).toBe(200);
+    nowMs += 6_000;
+    goOn(older.slice(40));
+    expect(said(await slow)).toEqual([409, { error: 'not_current' }]);
+    expect(await kept()).toEqual({ ageMs: 6_040, maps: [] });
   });
 
   it.each([
     ['not JSON', '{"ageMs":'],
-    ['no age', { maps: KEPT.maps }],
-    ['an age before its question', { ...KEPT, ageMs: -1 }],
-    ['no maps', { ageMs: 0 }],
-    ['a reference that is none', { ageMs: 0, maps: [{ ...KEPT.maps[0], paths: ['a b'] }] }],
-    ['a map that says more than it may', { ageMs: 0, maps: [{ ...KEPT.maps[0], name: 'x' }] }],
-    ['more beside it', { ...KEPT, reason: 'works' }],
+    ['no age', { version: 2, maps: KEPT.maps }],
+    ['an age before its question', { version: 2, ...KEPT, ageMs: -1 }],
+    ['no word of what it replaces', KEPT],
+    ['no maps', { version: 2, ageMs: 0 }],
+    [
+      'a reference that is none',
+      { version: 2, ageMs: 0, maps: [{ ...KEPT.maps[0], paths: ['a b'] }] },
+    ],
+    [
+      'a map that says more than it may',
+      { version: 2, ageMs: 0, maps: [{ ...KEPT.maps[0], name: 'x' }] },
+    ],
+    ['more beside it', { version: 2, ...KEPT, reason: 'works' }],
   ])('[B28.8] refuses a body with %s, and keeps what it had', async (_name, body) => {
-    await put(KEPT);
+    await put(await now());
     expect(said(await put(body))).toEqual([400, { error: 'invalid_request' }]);
     expect((await kept())?.maps).toEqual(KEPT.maps);
   });
@@ -127,12 +159,12 @@ describe('the address of the last answer about closures', () => {
       }
       maps.push(map);
     }
-    const largest = JSON.stringify({ ageMs: 123_456.789, maps });
+    const largest = JSON.stringify(await now({ ageMs: 123_456.789, maps }));
     expect(largest.length).toBeGreaterThan(PLAYER_CLOSURES_MAX_BYTES - 200);
     expect((await put(largest)).status).toBe(200);
     expect((await kept())?.maps).toEqual(maps);
 
-    const full = JSON.stringify(KEPT).padEnd(KEPT_CLOSURES_MAX_BYTES, ' ');
+    const full = JSON.stringify(await now()).padEnd(KEPT_CLOSURES_MAX_BYTES, ' ');
     expect((await put(full)).status).toBe(200);
     // Refused by the length it declares: nothing of it is read.
     const tooLong = [...sameOriginHeaders(server.port), ['Content-Length', `${full.length + 1}`]];
@@ -152,12 +184,10 @@ describe('the address of the last answer about closures', () => {
     ['from another site', 'Sec-Fetch-Site', 'cross-site', 403, 'fetch_site_refused'],
     ['for another host', 'Host', 'evil.example', 421, 'host_refused'],
   ])('[B28.8] refuses a request %s', async (_name, header, value, status, error) => {
-    await put(KEPT);
+    await put(await now());
     expect(said(await get(changed(header, value)))).toEqual([status, { error }]);
-    expect(said(await put({ ageMs: 0, maps: [] }, changed(header, value)))).toEqual([
-      status,
-      { error },
-    ]);
+    const nothing = await now({ ageMs: 0, maps: [] });
+    expect(said(await put(nothing, changed(header, value)))).toEqual([status, { error }]);
     expect((await kept())?.maps).toEqual(KEPT.maps);
   });
 
@@ -172,13 +202,14 @@ describe('the address of the last answer about closures', () => {
 
   it('[B28.8] writes no line for what goes well, and nothing of an answer for what does not', async () => {
     captured.lines.length = 0;
-    await put(KEPT);
+    expect((await put(await now())).status).toBe(200);
     await get();
     expect(captured.lines).toEqual([]);
-    await put(`${JSON.stringify(KEPT)}}`);
-    await put(KEPT, undefined, closuresPath('c1d2e3f4-0a1b-4c2d-8e3f-405162738495'));
+    const next = await now();
+    await put(`${JSON.stringify(next)}}`);
+    await put(next, undefined, closuresPath('c1d2e3f4-0a1b-4c2d-8e3f-405162738495'));
     await store.close();
-    expect((await put(KEPT)).status).toBe(500);
+    expect((await put(next)).status).toBe(500);
     expect((await get()).status).toBe(500);
     const lines = captured.lines.join('\n');
     expect(captured.names()).toContain('route_failed');

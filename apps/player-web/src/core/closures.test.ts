@@ -424,8 +424,8 @@ describe('what the device remembers for a page that starts again', () => {
         if (held instanceof Error) throw held;
         return held === null ? null : { ...held, ageMs };
       },
-      keep: async (closures) => {
-        left.push(closures);
+      keep: async (maps, age) => {
+        left.push({ maps, ageMs: age() });
       },
     };
     return { memory, left };
@@ -448,10 +448,31 @@ describe('what the device remembers for a page that starts again', () => {
     expect(map.now).toEqual([HALL, 'may_not_know']);
     await at.pass(2);
     expect(map.now).toEqual([LIFT, 'some_closed']);
-    const late = rig([answer()], [MAP], memoryOf(answer(HALL), 0, 4).memory);
+  });
+
+  it('[B28.8] changes nothing the server has said, however late it is read', async () => {
+    // The server opened the hall. It said so at 0 seconds, and what is remembered comes at 4.
+    const late = rig([answer(), fault()], [MAP], memoryOf(answer(HALL), 0, 4).memory);
     const drawn = late.draw();
-    await late.pass(6);
+    await late.pass(119);
     expect(drawn.now).toEqual([NOTHING, null]);
+    // Its age is that of the server's answer: a second less than 2 minutes was fresh.
+    await late.pass(3);
+    expect(drawn.now).toEqual([NOTHING, 'may_not_know']);
+    expect(drawn.heard).toHaveLength(3);
+
+    // Also when the content has dropped the map since, and the server says nothing of it.
+    const dropped = rig(
+      [answer(), answer(LIFT, true, OTHER)],
+      [MAP],
+      memoryOf(answer(HALL), 0, 8).memory,
+    );
+    await dropped.pass(1);
+    dropped.maps = [OTHER];
+    dropped.closures.wake();
+    await dropped.pass(9);
+    expect(dropped.asked).toEqual([0, 5]);
+    expect(dropped.draw().now).toEqual([NOTHING, 'may_not_know']);
   });
 
   it('[B28.8] counts for its own version of a map only', async () => {
@@ -492,16 +513,45 @@ describe('what the device remembers for a page that starts again', () => {
     expect(left.slice(1)).toEqual([{ maps: [], ageMs: 0 }]);
   });
 
-  it('goes on asking when an answer cannot be left there', async () => {
+  it.each([
+    ['fails', () => Promise.reject(new Error('no such address'))],
+    ['never ends', () => new Promise<never>(() => undefined)],
+  ])('goes on asking on time when a call to it %s', async (_name, call) => {
+    for (const memory of [
+      { read: call, keep: call },
+      { read: () => Promise.resolve(null), keep: call },
+    ]) {
+      const at = rig([answer(HALL)], [MAP], memory);
+      const map = at.draw();
+      await at.pass(61);
+      at.closures.wake();
+      await at.pass(5);
+      expect(at.asked).toEqual([0, 60, 65]);
+      expect(map.now).toEqual([HALL, 'some_closed']);
+      expect(at.onRevoked).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is asked one thing at a time, in the order of the answers', async () => {
+    const calls: string[] = [];
     const memory: ClosuresMemory = {
-      read: () => Promise.resolve(null),
-      keep: () => Promise.reject(new Error('no such address')),
+      read: async () => {
+        await sleep(7_000);
+        calls.push('read');
+        return null;
+      },
+      keep: async (maps, age) => {
+        const ageMs = age();
+        await sleep(2_000);
+        calls.push(`${maps[0]!.paths.join()} ${ageMs}`);
+      },
     };
-    const at = rig([answer(HALL)], [MAP], memory);
-    const map = at.draw();
-    await at.pass(121);
-    expect(at.asked).toEqual([0, 60, 120]);
-    expect(map.now).toEqual([HALL, 'some_closed']);
-    expect(at.onRevoked).not.toHaveBeenCalled();
+    const at = rig([answer(HALL), answer(LIFT)], [MAP], memory);
+    await at.pass(1);
+    at.closures.wake();
+    await at.pass(12);
+    expect(at.asked).toEqual([0, 5]);
+    // With the time since the question when it is sent, not when it was answered.
+    expect(calls).toEqual(['read', 'hall 7000', ' 4000']);
   });
 });

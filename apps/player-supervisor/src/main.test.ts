@@ -313,7 +313,9 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     await callStateRoute(first.port, 'replaceRegistration', {
       registration: contractRegistration(),
     });
-    expect(await first.call('PUT', kept, { ageMs: 40_000, maps })).toEqual({});
+    expect(await first.call('PUT', kept, { version: 1, ageMs: 40_000, maps })).toEqual({
+      version: 2,
+    });
     const back = KeptClosuresResponseSchema.parse(await first.call('GET', kept)).closures;
     expect(back?.maps).toEqual(maps);
     expect(back?.ageMs).toBeGreaterThan(40_000);
@@ -329,11 +331,11 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     }
 
     const second = await run();
-    expect(await second.call('GET', kept)).toEqual({ closures: null });
-    expect(await second.call('PUT', kept, { ageMs: 0, maps })).toEqual({});
+    expect(await second.call('GET', kept)).toEqual({ version: 0, closures: null });
+    expect(await second.call('PUT', kept, { version: 0, ageMs: 0, maps })).toEqual({ version: 1 });
     await callStateRoute(second.port, 'markRevoked', { at: '2026-11-14T03:02:00.000Z' });
-    expect(await second.call('GET', kept)).toEqual({ closures: null });
-    expect(await second.call('PUT', kept, { ageMs: 0, maps })).toBe(409);
+    expect(await second.call('GET', kept)).toEqual({ version: 2, closures: null });
+    expect(await second.call('PUT', kept, { version: 2, ageMs: 0, maps })).toBe(409);
     await second.stop();
     expect([...first.supervisor.lines, ...second.supervisor.lines].join()).not.toContain(LIFT);
   });
