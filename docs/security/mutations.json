@@ -9957,7 +9957,7 @@
         }
       ],
       "failedOn": "2026-12-31",
-      "digest": "302d64a7b50b6968fe44e46384549bd07151db92a34dd28a5b1e1f9e2d16e469"
+      "digest": "9a597350f59b11b991e341ba644d4fbe882d5a1e78219a7b353331fff8038726"
     },
     {
       "id": "deletion-undecided-table",
@@ -10304,7 +10304,7 @@
         }
       ],
       "failedOn": "2026-12-31",
-      "digest": "591b40bde5ca92289b4e795f4cdb7e636c2079c93f3a93cdb4b6abf0eda4aee3"
+      "digest": "4da9978326e959a89ddb4657b5a0d9b0df4adc2e828b7acb6ca1a030b1b279a4"
     },
     {
       "id": "deletion-done-on-an-old-line",
@@ -10323,7 +10323,7 @@
         }
       ],
       "failedOn": "2026-12-31",
-      "digest": "adda5cbc3727df4ff037b2b2591ff4c92bf4ed8e156a058216155c851820913c"
+      "digest": "aec26aeb5d874c8ed755819f56145e7b1c2803568e61a8a3deb0a3be84126da3"
     },
     {
       "id": "deletion-sessions-of-everybody",
@@ -10473,7 +10473,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.4] never ends while a row is left, and names its table"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "51e7e35a80742ccfd62884e751ef53a3432f12fd255884b658ce63b986a7a501"
     },
     {
       "id": "deletion-run-takes-no-turn",
@@ -10490,7 +10492,9 @@
           "file": "tests/integration/org-delete-interrupted.test.ts",
           "title": "[B31.4] take turns: a run waits for whoever holds the customer, and decides afterwards"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "17071734142d6498a07a8f9560f01a55573aa2fd2c3a5b9cc442d10e51d67335"
     },
     {
       "id": "deletion-members-without-their-lock",
@@ -10507,7 +10511,9 @@
           "file": "tests/integration/org-delete-interrupted.test.ts",
           "title": "[B31.4] take turns: a run waits for whoever holds the customer, and decides afterwards"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "29609c0e2697a95f34cf1394eaab47053a41c5f07df7952847cb1ffa0496946a"
     },
     {
       "id": "deletion-new-member-missed",
@@ -10524,7 +10530,9 @@
           "file": "tests/integration/org-delete-races.test.ts",
           "title": "[B31.5] that sets a person up first is seen: the new member is closed out too"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "9f14df5081b76637b9920b2c0026b9956252b8a9685a9f28131a7b34ed05f0d4"
     },
     {
       "id": "deletion-sign-in-not-waited-for",
@@ -10541,7 +10549,9 @@
           "file": "tests/integration/org-delete-races.test.ts",
           "title": "[B31.2] that commits first starts the clock of a try-out again, though the start was already waiting"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "0ee820c251dc30cbf60f256ead92eeb8c2cf56862a87ffd8ecd0e43ecec60d18"
     },
     {
       "id": "deletion-claimed-alert-still-sent",
@@ -10558,7 +10568,9 @@
           "file": "tests/integration/org-delete-races.test.ts",
           "title": "[B31.5] that was claimed before it is not sent after it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "607137f00ed61e91b5697d6351818aa6c482d8b2cf04a311e39cd8ab090ffd80"
     }
   ]
 }
