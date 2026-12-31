@@ -1,6 +1,6 @@
 # Wayfinding: screens and kiosks learn of closures (design note, CMS-168)
 
-Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`docs/decisions-2026-11.md`). Of the build steps in section 12, 0 to 5 are built and 6 to 8 are not. Board card CMS-168. It works out option (c) of `docs/wayfinding-plan.md` section 14.42.
+Status: **ACCEPTED by Michael on 30 December 2026** ("Accept all"), as DEC-62 (`docs/decisions-2026-11.md`). Of the build steps in section 12, 0 to 6 are built and 7 and 8 are not. Board card CMS-168. It works out option (c) of `docs/wayfinding-plan.md` section 14.42.
 
 **Sections 1 and 2 are for the owner. The rest is for the builder.**
 
@@ -122,6 +122,8 @@ A kiosk page starts again every night at 03:30, after a fault, and after a power
 
 **Recommended: (b), as its own step, and a condition for touch at a customer site.** To wait for the pilot to show such nights would not work: nothing reports them. The answer comes back with its age, counted by the supervisor's own timer, so a restart never makes it look fresh. The whole last answer is kept. It belongs to one pairing, and each entry in it to one map version. It goes at unpairing, revocation and reset. **It does not survive** a power cut, a restart of the whole device by the watchdog, or a restart of the supervisor itself (a fault, an update). Then (a) holds.
 
+**As built in step 6.** After each good answer of the server the page leaves it with the supervisor (`PUT /local/closures/<registration>`), with the time since its question; a page that starts asks for it once (`GET`), beside its first question to the server. The page makes these calls one after the other, and no question and no start waits for one, whether it fails or never ends. What comes back is judged by the schema and the size of the server's own answer, and used only for the map versions it names. **It never counts as fresh, however young it is:** the line shows until the server has answered. The supervisor holds one answer, of at most 1.5 MB as sent, in its memory (up to about 10 MB there, for the largest with the shortest references, measured on a Mac): in no file, log line, health answer or heartbeat. It takes and gives it only for the registration the device has now, and clears it before it writes any change of the registration, so a revocation the card cannot take clears it too. The page never leaves what it read back, only what the server said. **Two orders of events are held.** What is read back later than the server's first answer changes nothing the server has said, not its age either, also for a map the content has dropped since. And a write names the answer it takes the place of, by a number that each change raises, from a random one at each start of the supervisor: one that was held up, also over such a start, or comes from a page that is gone, is refused, so an older answer never takes the place of a newer one. The page then reads the number again before its next answer; the refused one is not sent again. (One page runs at a time: a second one of the same browser waits for the first one's lock.) (The age of an answer is short by the time its write was on its way; the page gives a write up after 5 seconds.) The whole answer takes the place of the one before it, as decided above: a map that the last answer left out is not remembered, though the page that had an earlier answer for it goes on using that. A supervisor of an older release has no such address: the page then works as before.
+
 ### 5.2 An old answer
 
 | Option | What a visitor sees |
@@ -217,11 +219,11 @@ They draw no route, but their directory gives each place a walking time, a step-
 | An exception to DEC-33 | Yes, DEC-62, also for screens without touch | Named there as open (Q1) |
 | Database migration, grant, `sec.*` function | No. The runtime role may already read all these tables | - |
 | Manifest field, heartbeat field | No | - |
-| Stored data on the device | No. The supervisor's memory and one address inside the device | Open point of 14.42 (Q4) |
+| Stored data on the device | No. The supervisor's memory and one address inside the device (step 6) | Open point of 14.42 (Q4) |
 | Player release | One ordinary release, browser and device | Yes |
 | Device image, browser policy, firewall | No change: same server, one more path | - |
 | Portal: new sentences, and the names of all screens that have the map | Yes. The list of today names only screens with an older version, at most five, and counts the others | No (Q8) |
-| Control matrix and threats | A new part of B28 for the route. The test of B29.1 also gets a closure that arrives during a visit. The texts of T8, T24 and T29 change. Two entries in the register of accepted limits (`docs/security/controls.json`) | No (Q7) |
+| Control matrix and threats | A new part of B28 for the route, and one for the supervisor's memory (step 6). The test of B29.1 also gets a closure that arrives during a visit. The texts of T8, T24 and T29 change. Two entries in the register of accepted limits (`docs/security/controls.json`) | No (Q7) |
 | Protocol document | A section in `docs/player-protocol-v1.md` | - |
 
 ## 10. Load

@@ -6,8 +6,9 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALIVE_PATH } from '@tinnox/player-state/alive-route';
+import { ALIVE_PATH, HEALTH_PATH } from '@tinnox/player-state/alive-route';
 import { assetStoreName } from '@tinnox/player-state/asset-routes';
+import { closuresPath, KeptClosuresResponseSchema } from '@tinnox/player-state/closures-route';
 import {
   CONTRACT_ORG_A as ORG,
   CONTRACT_REGISTRATION_A as REGISTRATION,
@@ -271,6 +272,78 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(registration.deviceToken).toHaveLength(43);
     expect(log).not.toContain(registration.deviceToken ?? '');
     expect(log).not.toContain(data);
+  });
+
+  it('keeps the last answer about closures in its memory: in no file, log or health answer, and not across a restart', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const LIFT = 'lift-that-is-closed';
+    const maps = [
+      {
+        assetId: '6f1d0c52-6a57-4f0e-9d3b-2f0a6c1b7e11',
+        kept: true,
+        paths: [],
+        connectors: [LIFT],
+      },
+    ];
+    const run = async () => {
+      const port = await freePort();
+      const supervisor = await start({
+        ...dirs(),
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_PORT: String(port),
+      });
+      await supervisor.waitFor('media_opened');
+      const call = async (method: string, target: string, body?: unknown): Promise<unknown> => {
+        const answer = await request(port, {
+          method,
+          target,
+          headers: sameOriginHeaders(port),
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        return answer.status === 200 ? JSON.parse(bodyText(answer)) : answer.status;
+      };
+      const stop = async () => {
+        supervisor.kill('SIGTERM');
+        expect(await supervisor.exited).toEqual({ code: 0, signal: null });
+      };
+      return { port, supervisor, call, stop };
+    };
+    const kept = closuresPath(REGISTRATION);
+    const first = await run();
+    await callStateRoute(first.port, 'replaceRegistration', {
+      registration: contractRegistration(),
+    });
+    const now = async (of: typeof first) =>
+      KeptClosuresResponseSchema.parse(await of.call('GET', kept));
+    const { version } = await now(first);
+    expect(await first.call('PUT', kept, { version, ageMs: 40_000, maps })).toEqual({
+      version: version + 1,
+    });
+    const back = (await now(first)).closures;
+    expect(back?.maps).toEqual(maps);
+    expect(back?.ageMs).toBeGreaterThan(40_000);
+    expect(back?.ageMs).toBeLessThan(60_000);
+    expect(JSON.stringify(await first.call('GET', HEALTH_PATH))).not.toContain(LIFT);
+    // Another change of the state is written with the answer in memory.
+    await callStateRoute(first.port, 'nextHeartbeatSeq', { nowMs: 1_800_000_000_000 });
+    await first.stop();
+    for (const entry of await readdir(data, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const path = join(entry.parentPath, entry.name);
+      expect(await readFile(path, 'latin1'), entry.name).not.toContain(LIFT);
+    }
+
+    const second = await run();
+    const fresh = await now(second);
+    expect(fresh.closures).toBeNull();
+    const next = { version: fresh.version, ageMs: 0, maps };
+    expect(await second.call('PUT', kept, next)).toEqual({ version: fresh.version + 1 });
+    await callStateRoute(second.port, 'markRevoked', { at: '2026-11-14T03:02:00.000Z' });
+    const revoked = await now(second);
+    expect(revoked.closures).toBeNull();
+    expect(await second.call('PUT', kept, { ...next, version: revoked.version })).toBe(409);
+    await second.stop();
+    expect([...first.supervisor.lines, ...second.supervisor.lines].join()).not.toContain(LIFT);
   });
 
   it('keeps the media files across a restart, and removes an unfinished write at start', async () => {
