@@ -1674,3 +1674,4 @@ from: CMS-116
 
 **Notes**
 - 31 Dec: All 2,621 tests passed in both runs; the job was cancelled within a second of finishing. Part 2 took 14 to 24 minutes in the other runs. Options: a third part, a new balance of the parts, or a higher limit.
+- 31 Dec: The component job has the same fault: on 31 Dec it was cancelled on main at its 15-minute limit (after PR 473), as Chromium's packages were slow to install. Proposal: move six slow files to part 1; limits 25 to 35, 15 to 25, and unit tests 15 to 20 minutes.
