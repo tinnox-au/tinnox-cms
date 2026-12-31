@@ -8361,8 +8361,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "cfd74c666716faacaabbf0b5f8f7af8dd6168f4aa462a589ba8fc2805f8fcf03"
+      "failedOn": "2027-01-01",
+      "digest": "95ee2f7bb9fb2d8f8bedea4003b43290b67c15f964a4c2603412e54cc62b1d4d"
     },
     {
       "id": "kiosk-session-kept-in-page",
@@ -8380,8 +8380,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "d7df15528549ed10f40758f2813eb3bf888db8796e0b4cee20c657870d3fd4fc"
+      "failedOn": "2027-01-01",
+      "digest": "ed331e182f5bcbce53adc625b322608e7c001f2fbac485a03ee2ec252c85717e"
     },
     {
       "id": "kiosk-session-marked",
@@ -8399,8 +8399,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "03117f417df09efc61e54a54fd79d8bcbabf1e4fe721225c785f7e434642a00e"
+      "failedOn": "2027-01-01",
+      "digest": "0ec740c86d4aea98b43be3bcb76a5aabafae255a496365f5835d62a3676ff75c"
     },
     {
       "id": "kiosk-modules-unlinted",
@@ -9031,8 +9031,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "3bb70a8a7a836ed3174a5bcf24541f7e4a72f69ecf2a9c02ae50a1fa08e57566"
+      "failedOn": "2027-01-01",
+      "digest": "a443f1e370540aee3bab2bdf623d89ece71391f08420d46114d0dc059d498bb8"
     },
     {
       "id": "kiosk-style-carries-letters",
@@ -9050,8 +9050,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-31",
-      "digest": "76ee1ec472d93e9132c3322295a7c88057f36313cdbab271865571b8da2c23fa"
+      "failedOn": "2027-01-01",
+      "digest": "f3e464614acdba6c40dd9fb1aa4f743fa4bfc6dce2ebf1e46fa6e993595604a3"
     },
     {
       "id": "kiosk-driver-imports-unlinted",
