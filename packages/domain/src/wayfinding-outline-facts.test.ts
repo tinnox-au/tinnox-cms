@@ -254,7 +254,10 @@ describe('what an outline changes', () => {
             audience: who as 'public',
           }),
         );
-        const before = from === null ? map : added(map, 'new', from);
+        // Two drafts replayed: no room of the one is the same object in the other.
+        const first = from === null ? map : added(map, 'new', from);
+        const features = first.areas.features.map((area) => ({ ...area }));
+        const before = { ...first, areas: { ...first.areas, features } };
         const after = added(map, 'new', to);
         const said = wayfindingOutlineFacts(before, after, 'new')!;
         const whole = (one: Map2) =>
@@ -273,6 +276,9 @@ describe('what an outline changes', () => {
             },
           });
         const [was, is] = [whole(before), whole(after)];
+        const byRef = ({ placeOf }: typeof was) =>
+          new Map([...placeOf].map(([area, place]) => [area.properties.ref, place]));
+        const [did, does] = [byRef(was), byRef(is)];
         const now = after.areas.features.at(-1)!;
         expect(said.opens?.properties.ref).toBe(is.placeOf.get(now));
         opened += Number(said.opens !== null);
@@ -292,10 +298,16 @@ describe('what an outline changes', () => {
           expect(said.names).toContainEqual({ place, area });
         }
         for (const area of map.areas.features) {
-          const [one, other] = [was.placeOf.get(area), is.placeOf.get(area)];
+          const { ref, kind, audience: who } = area.properties;
+          const [one, other] = [did.get(ref), does.get(ref)];
           const tap = said.taps.find((it) => it.area === area);
           if (one !== other) changed += 1;
-          if (one !== other) expect(tap).toBeDefined();
+          // Each it shares ground with is said, also one that is no place's.
+          const shares =
+            who === 'public' &&
+            !WAYFINDING_NOT_A_SHOP.has(kind) &&
+            said.overlaps.some((it) => it.area === area);
+          expect(tap !== undefined).toBe(one !== other || shares);
           if (tap === undefined) continue;
           expect(WAYFINDING_NOT_A_SHOP.has(area.properties.kind)).toBe(false);
           expect([tap.before?.properties.ref, tap.after?.properties.ref]).toEqual([one, other]);

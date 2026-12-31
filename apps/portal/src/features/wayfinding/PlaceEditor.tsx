@@ -488,7 +488,7 @@ export function PlaceEditor({
     setMoveRefused(null);
     if (locked) return;
     take(
-      withoutEdits(edits, keys, opened.check.checked),
+      withoutEdits(edits, keys),
       // The button pressed goes with its change.
       () => draftRef.current?.focus(),
     );

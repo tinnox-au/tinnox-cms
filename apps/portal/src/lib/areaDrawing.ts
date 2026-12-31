@@ -133,6 +133,15 @@ export interface Handle {
 }
 export function handlesOf(drawing: AreaDrawing): readonly Handle[] {
   const both = bothPut(drawing);
+  // A number of it is being typed anew: they are the corners from before that.
+  const last = both === null && !drawing.isNew ? drawing.past.at(-1) : undefined;
+  if (last !== undefined) {
+    const { corners } = last;
+    return handlesOf({ ...drawing, corners, past: drawing.past.slice(0, -1) }).map((one) => ({
+      ...one,
+      taken: { ...one.taken, past: drawing.past },
+    }));
+  }
   if (drawing.isNew || both === null) {
     return drawing.corners.flatMap((at, n) =>
       isPut(at)

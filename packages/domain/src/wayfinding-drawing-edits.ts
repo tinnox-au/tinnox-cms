@@ -19,7 +19,11 @@ import {
 } from './wayfinding-drawing-geometry.ts';
 import { distanceBetweenM, item, localFrame, roundCoordinate } from './wayfinding-metres.ts';
 import type { WayfindingPlaceEditRefusal } from './wayfinding-place-edits.ts';
-import { wayfindingRoomsLeftPublic, type WayfindingRoomFollows } from './wayfinding-rooms.ts';
+import {
+  wayfindingRoomsFollowing,
+  wayfindingRoomsLeftPublic,
+  type WayfindingRoomFollows,
+} from './wayfinding-rooms.ts';
 
 // Edits to a map's rooms (docs/wayfinding-map-drawing-design.md, step 5): the second half of
 // `applyWayfindingPlaceEdits`, which is the one way in. The rooms have followed their places by
@@ -327,11 +331,21 @@ export function withRoomEdits(
     gone.add(key);
     for (const { name } of [properties, old]) goneNames.add(wayfindingPlaceNameKey(name));
   }
+  // A room follows by the outline it had. By the one it is given it may be the room of a place that
+  // goes: the next save would hide it, and this one leaves it public.
+  const wouldHide = new Set(
+    gone.size === 0 || drawn.size === 0
+      ? []
+      : wayfindingRoomsFollowing(base, {
+          ...followed,
+          areas: { ...followed.areas, features: [...areas] },
+        }).rooms.flatMap(({ does, room }) => (does === 'hidden' ? [room] : [])),
+  );
   const changes = [...taken].map(([n, its]): WayfindingRoomChange => {
     const [room, now] = [item(before, n), item(areas, n)];
     const outlineOnly = its.every(({ edit }) => edit.edit === 'area_outline');
     // A room that following its places left public anyway, as for another place in it, undoes no
-    // hide: unless it now has the name of a place that goes.
+    // hide: unless it now has the name of a place that goes, or was drawn round it.
     const [{ audience, name }, is] = [
       (followed.areas.features[n] ?? room).properties,
       now.properties,
@@ -340,7 +354,9 @@ export function withRoomEdits(
     if (
       gone.size === 0 ||
       is.audience === 'hidden' ||
-      (audience === 'public' && !(names && goneNames.has(wayfindingPlaceNameKey(is.name))))
+      (audience === 'public' &&
+        !(names && goneNames.has(wayfindingPlaceNameKey(is.name))) &&
+        !wouldHide.has(now))
     ) {
       return { room, now, despite: null, outlineOnly };
     }

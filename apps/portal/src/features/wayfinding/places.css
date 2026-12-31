@@ -402,6 +402,16 @@
 }
 
 @media (pointer: coarse) {
+  /* As large as a finger each, not only the pill they are in. */
+  .tx-places-adding .tx-stepper {
+    block-size: auto;
+  }
+
+  .tx-places-adding .tx-stepper__button {
+    inline-size: var(--h-lg);
+    block-size: var(--h-lg);
+  }
+
   .tx-places-picture .tx-button,
   .tx-places-outlines__choice .tx-button,
   .tx-places__add .tx-button {

@@ -442,20 +442,14 @@ export function withEdit(
 
 /**
  * `edits` without those named, without a room name that was cleared for one of them, and without
- * what they say of a room that is added no more. Where `on` has that room all the same (a save
- * whose answer was lost) a hide of it stays: it goes by its own undo alone.
+ * what they say of a room that is added no more. A hide of that room stays: it goes by its own undo
+ * alone, since a save whose answer was lost may have shown the room.
  */
-export const withoutEdits = (
-  edits: Edits,
-  keys: ReadonlySet<string>,
-  on: CheckedWayfindingMap | null = null,
-): Edits =>
+export const withoutEdits = (edits: Edits, keys: ReadonlySet<string>): Edits =>
   edits.filter((edit) => {
     if (keys.has(editKey(edit))) return false;
     if (!isWayfindingAreaEdit(edit) || edit.edit === 'area_add') return true;
-    if (keys.has(editKey({ edit: 'area_add', ref: edit.ref }))) {
-      return hidesRoom(edit) && on !== null && areaOf(on.map.areas, edit.ref) !== undefined;
-    }
+    if (keys.has(editKey({ edit: 'area_add', ref: edit.ref }))) return hidesRoom(edit);
     return (
       edit.undoneWith === null || !keys.has(editKey({ edit: 'audience', ref: edit.undoneWith }))
     );
@@ -607,6 +601,16 @@ export function onFoundSave(checked: CheckedWayfindingMap, edits: Edits): Edits 
   });
 }
 
+/** The places that the draft takes off the visitors' map. */
+function placesOff(checked: CheckedWayfindingMap, edits: Edits): string[] {
+  const left = new Map(
+    editedRows(checked.map, edits).map((row) => [wayfindingRefKey(row.ref), row.audience]),
+  );
+  return placeRows(checked.map).flatMap(({ ref, audience }) =>
+    audience === 'public' && left.get(wayfindingRefKey(ref)) !== 'public' ? [ref] : [],
+  );
+}
+
 /**
  * `edits` with a room set to these values, chosen on the map as it is now and knowing which places
  * the draft takes off the visitors' map. What the room has without an edit is no edit, but one that
@@ -624,15 +628,10 @@ export function withRoom(
     (areas) => areaOf(areas, ref),
   );
   if (room === undefined || followed === undefined) return edits;
-  const left = new Map(
-    editedRows(checked.map, edits).map((row) => [wayfindingRefKey(row.ref), row.audience]),
-  );
   const its = {
     ref: room.properties.ref,
     was: wayfindingAreaKey(room),
-    despite: placeRows(checked.map).flatMap(({ ref: place, audience }) =>
-      audience === 'public' && left.get(wayfindingRefKey(place)) !== 'public' ? [place] : [],
-    ),
+    despite: placesOff(checked, edits),
   };
   const next = [
     { edit: 'area_name', to: to.name, ...its, undoneWith },
@@ -660,12 +659,19 @@ export function withRoomAgain(checked: CheckedWayfindingMap, edits: Edits, ref: 
   if (values === null) return edits;
   const add = edits.filter(isRoomAdd).find((edit) => sameRef(edit, ref));
   let next = edits;
-  if (areaOf(checked.map.areas, ref) !== undefined) {
+  const saved = areaOf(checked.map.areas, ref);
+  if (saved !== undefined) {
     // One that is there already is added no more: what is left of it is the outline.
     const outline =
       edits.find((edit) => edit.edit === 'area_outline' && sameRef(edit, ref)) ?? add ?? null;
     next = edits.filter((edit) => edit !== add);
-    if (outline?.edit === 'area_outline') next = withOutline(checked, next, ref, outline.to);
+    if (outline?.edit === 'area_outline') {
+      // On another version the choice was about the room there, and of no place that goes.
+      const despite = outline.was === wayfindingAreaKey(saved) ? placesOff(checked, edits) : [];
+      next = withOutline(checked, next, ref, outline.to).map((edit) =>
+        edit.edit === 'area_outline' && sameRef(edit, ref) ? { ...edit, despite } : edit,
+      );
+    }
     if (outline?.edit === 'area_add') next = withOutline(checked, next, ref, outline.to.outline);
   }
   return withRoom(checked, next, ref, values);
@@ -677,13 +683,14 @@ type Outline = WayfindingAreaAdd['to']['outline'];
 
 /** The edit that draws a room: hidden and with no name until the member says otherwise. */
 export const newRoomEdit = (
+  // Made once and kept: after a save whose answer was lost, the room is known by it.
+  ref: string,
   level: string,
   kind: WayfindingRoomKind,
   outline: Outline,
 ): WayfindingAreaAdd => ({
   edit: 'area_add',
-  // Made once and kept: after a save whose answer was lost, the room is known by it.
-  ref: `area-${crypto.randomUUID()}`,
+  ref,
   to: { level, kind, outline },
 });
 
@@ -772,6 +779,8 @@ export function checkOutline(
   const full = wayfindingFullMap(map);
   const its = refusals.filter(({ index, code, rooms }) => {
     if (code === 'areas_cross') return rooms?.some((one) => sameRef({ ref: one }, ref)) === true;
+    // Asked about under "Before you save", once the draft has the outline.
+    if (code === 'area_disagrees') return false;
     const edit = index === null ? undefined : pending[index];
     return (edit?.edit === 'area_add' || edit?.edit === 'area_outline') && sameRef(edit, ref);
   });
@@ -830,16 +839,11 @@ export function outlineNotes(
       `Places that would no longer stand in it: ${quoted(facts.lost)}. They stay where they are.`,
     );
   }
-  if (facts.hides.length > 0) {
-    notes.push(
-      `Hiding one of these places later would hide this room with it: ${quoted(facts.hides)}.`,
-    );
-  }
-  if (facts.hidesNoMore.length > 0) {
-    notes.push(
-      `Hiding one of these places later would no longer hide this room: ${quoted(facts.hidesNoMore)}.`,
-    );
-  }
+  // Until then the room follows its places by the outline it has now.
+  const later = `Once this is saved${room.properties.audience === 'hidden' ? ' and visitors see the room' : ''}, hiding one of these places would`;
+  if (facts.hides.length > 0) notes.push(`${later} hide the room with it: ${quoted(facts.hides)}.`);
+  if (facts.hidesNoMore.length > 0)
+    notes.push(`${later} no longer hide the room: ${quoted(facts.hidesNoMore)}.`);
   if (level?.properties.audience !== 'public') return notes;
   const once = room.properties.audience === 'hidden' ? 'Once visitors see it, a' : 'A';
   if (!WAYFINDING_NOT_A_SHOP.has(room.properties.kind)) {
@@ -1233,6 +1237,11 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
     if (waits) return [];
     const row = rowOf(rows, ref);
     const place = row === undefined ? its : nameApart(row, rows);
+    const outline = outlines.get(wayfindingRefKey(one.room.properties.ref));
+    const stands =
+      outline === undefined || inPolygon(one.place.geometry.coordinates, outline)
+        ? 'stands in'
+        : 'stood in before you changed its outline';
     return [
       [
         key,
@@ -1244,7 +1253,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
           message:
             name === null
               ? `Visitors would also see that a room is around “${place}” (${level}). It has no name.`
-              : `Visitors would also see the room “${name}” (${level}), which “${place}” stands in.`,
+              : `Visitors would also see the room “${name}” (${level}), which “${place}” ${stands}.`,
         },
       ],
     ];
@@ -1562,10 +1571,11 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
   for (const { room, now: its, despite, outlineOnly } of result.changes) {
     const [old, { name, audience }] = [room.properties, its.properties];
     const outlined = !wayfindingSameOutline(room.geometry.coordinates, its.geometry.coordinates);
+    const without = despite === null ? '' : `, without its place “${despite.properties.name}”`;
     const the = (of: string | null) =>
       `the ${areaWord(room)} ${of === null ? 'with no name' : `“${of}”`} (${levelName(base.checked.map, old.level)})`;
     if (outlined && old.audience === 'public' && audience === 'public') {
-      const message = `Visitors will see ${the(name)} with another outline once this version is published.`;
+      const message = `Visitors will see ${the(name)} with another outline once this version is published${without}.`;
       effects.push({ key: `outline:${wayfindingRefKey(old.ref)}`, tone: 'warning', message });
     }
     if (outlineOnly) continue;
@@ -1586,7 +1596,6 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
       effects.push({ key, tone: 'warning', message });
       continue;
     }
-    const without = despite === null ? '' : `, without its place “${despite.properties.name}”`;
     if (old.audience === 'hidden') {
       const message = `Visitors will see ${the(name)} once this version is published${without}. They do not see it in the version you started from.`;
       effects.push({ key, tone: 'public', message });

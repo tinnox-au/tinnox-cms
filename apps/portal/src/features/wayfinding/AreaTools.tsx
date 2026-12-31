@@ -1,5 +1,10 @@
 import { WayfindingRoomKindSchema, type WayfindingDrawingEdit } from '@tinnox/contracts';
-import type { CheckedWayfindingMap, WayfindingMapPoint, wayfindingMapMetres } from '@tinnox/domain';
+import {
+  WAYFINDING_SAME_M,
+  type CheckedWayfindingMap,
+  type WayfindingMapPoint,
+  type wayfindingMapMetres,
+} from '@tinnox/domain';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   bothPut,
@@ -99,7 +104,7 @@ export function OutlinePanel({
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     const { target } = event;
     const ours = target === document.body || panel.current?.contains(target as Node) === true;
-    if (event.key !== 'Escape' || event.defaultPrevented || !ours) return;
+    if (event.key !== 'Escape' || !ours) return;
     // A window with a question closes alone.
     if (document.querySelector('dialog[open]') === null) onCancel();
   });
@@ -115,7 +120,7 @@ export function OutlinePanel({
     const outline = outlineOf(drawing, metres);
     if (outline === null) return null;
     return isNew
-      ? [...edits, { ...newRoomEdit(level, kind, outline), ref }]
+      ? [...edits, newRoomEdit(ref, level, kind, outline)]
       : withOutline(checked, edits, ref, outline);
     // Of the drawing only what makes the outline: a tap or another active corner is no new one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,10 +164,14 @@ export function OutlinePanel({
   } | null>(null);
   const typed = (key: string, value: number | null) =>
     typing?.key === key && typing.at === value ? typing.text : null;
-  const unread =
-    typing !== null && typing.text.trim() !== '' && parseStepperValue(typing.text) === null;
-
   const shown = held === null ? drawing : withCorner(drawing, active, held);
+  /** A field shows what cannot be read as a number. */
+  const unread = ([0, 1] as const).some((n) =>
+    AXES.some(({ axis }) => {
+      const text = typed(`${String(n)}:${axis}`, shown.corners[n][axis]) ?? '';
+      return text.trim() !== '' && parseStepperValue(text) === null;
+    }),
+  );
   const both = bothPut(shown);
   const corner = shown.corners[active];
   const nearby = useMemo(
@@ -331,7 +340,7 @@ export function OutlinePanel({
         Metres from the centre of the map, which is the small cross on the picture. A minus sign
         means west or south.
       </p>
-      {atCorner !== null && atCorner.awayM > 0.001 && (
+      {atCorner !== null && atCorner.awayM > WAYFINDING_SAME_M && (
         <div>
           <Button
             size="sm"

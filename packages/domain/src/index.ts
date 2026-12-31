@@ -61,6 +61,7 @@ export {
   boundsOf as wayfindingBoundsOf,
   distanceBetweenM as wayfindingDistanceBetweenM,
   METRES_PER_DEGREE as WAYFINDING_METRES_PER_DEGREE,
+  WAYFINDING_SAME_M,
   type Bounds as WayfindingBounds,
 } from './wayfinding-metres.ts';
 export {

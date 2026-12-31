@@ -2980,7 +2980,7 @@ describe('inspecting saved outlines', () => {
         await expect
           .element(
             panel(screen).getByText(
-              'Names are as in the version you opened. Choose a room to see what your changes make of it.',
+              'Names are as in the version you opened, and of a new room as you gave it. Choose a room to see what your changes make of it.',
             ),
           )
           .toBeVisible();
@@ -4421,9 +4421,15 @@ describe('drawing a room', () => {
 
     // The other corner, onto Finch's exactly.
     const from = onScreen(screen, -3.7, 1.2);
-    pointer(screen, 'pointerdown', from);
-    pointer(screen, 'pointerup', from);
+    const both = outlineOfTrial(screen);
+    pointer(screen, 'pointerdown', [from[0] + 6, from[1] + 6]);
+    pointer(screen, 'pointerup', [from[0] + 6, from[1] + 6]);
+    (screen.getByTestId('places-picture').element() as SVGSVGElement).dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: from[0] + 6, clientY: from[1] + 6 }),
+    );
     await expect.poll(size(screen)).toContain('East -3.7 m, North 1.2 m');
+    // Taken hold of, and no corner put where the press was.
+    expect(outlineOfTrial(screen)).toBe(both);
     await screen.getByTestId('area-nearby').click();
     await expect.element(field(screen, 0, 'east')).toHaveValue('-4');
     await expect.poll(focused).toBe('area-drawing');
@@ -4493,6 +4499,15 @@ describe('drawing a room', () => {
       expect(outlineOfTrial(screen), end).toBe(before);
       await expect.element(field(screen, 1, 'east')).toHaveValue('4');
     }
+    // Also a press that has not moved yet.
+    pointer(screen, 'pointerdown', [x, y]);
+    ends['second finger']!();
+    pointer(screen, 'pointerup', [x, y]);
+    (screen.getByTestId('places-picture').element() as SVGSVGElement).dispatchEvent(
+      new MouseEvent('click', { bubbles: true, clientX: x + 60, clientY: y }),
+    );
+    await new Promise((done) => setTimeout(done, 30));
+    expect(outlineOfTrial(screen)).toBe(before);
     ends['Escape']!();
     await expect.element(panel(screen)).not.toBeInTheDocument();
     await expect.poll(focused).toBe('areas-add');
@@ -4554,11 +4569,25 @@ describe('drawing a room', () => {
       expect(window.scrollY).toBe(scrolled);
       expect(screen.getByTestId('area-spot').query()).toBeNull();
 
+      // The other corner is only taken hold of, by a tap: a finger that moves there scrolls.
+      const drawn = outlineOfTrial(screen);
+      const other = screen.container
+        .querySelector('[data-testid="area-handle"]:not([data-active]) .tx-places-picture__handle')!
+        .getBoundingClientRect();
+      const [ox, oy] = [other.left + other.width / 2, other.top + other.height / 2];
+      await touch([ox, oy], [ox + 20, oy - 20], [ox + 40, oy - 40]);
+      await new Promise((done) => setTimeout(done, 100));
+      expect(outlineOfTrial(screen)).toBe(drawn);
+
       // Everything to press is as large as a finger, and the picture beside a corner scrolls.
-      for (const button of panel(screen).element().querySelectorAll('.tx-button')) {
-        expect(button.getBoundingClientRect().height, button.textContent).toBeGreaterThanOrEqual(
-          44,
-        );
+      const pressed = [...panel(screen).element().querySelectorAll('button, select')];
+      expect(pressed.length).toBeGreaterThan(12);
+      for (const one of pressed) {
+        const { width, height } = one.getBoundingClientRect();
+        expect(
+          Math.min(width, height),
+          one.getAttribute('aria-label') ?? one.textContent,
+        ).toBeGreaterThanOrEqual(44);
       }
       for (const one of screen.container.querySelectorAll('.tx-places-picture__corner')) {
         const hit = one.querySelector('.tx-places-picture__hit')!.getBoundingClientRect();
@@ -4603,7 +4632,7 @@ describe('drawing a room', () => {
     const said = found(screen)();
     expect(said).toContain('It stands inside the shop “Store”.');
     expect(said).toContain('Places that would then stand in it: “Visitor kiosk”.');
-    expect(said).toContain('Hiding one of these places later would hide this room with it');
+    expect(said).toContain('hiding one of these places would hide the room with it');
     expect(said).toMatch(/Once visitors see it, a tap in it on a phone/);
     await expect.element(screen.getByTestId('area-left')).toMatchTextContent(/19,99\d more places/);
     await expect
@@ -4671,6 +4700,9 @@ describe('drawing a room', () => {
     await answer('confirm');
     const changes = textOf(screen.getByTestId('places-changes'));
     await expect.poll(changes).toContain('Who sees this room: Hidden → Visitors');
+    // In no version yet, so the list has it as the draft calls it.
+    const list = screen.getByRole('region', { name: 'Rooms and areas' }).getByRole('list');
+    await expect.element(list.getByRole('button', { name: /Plum.*New/ })).toBeVisible();
 
     await screen.getByTestId('area-draw').click();
     await field(screen, 1, 'north').fill('7');
@@ -4712,6 +4744,83 @@ describe('drawing a room', () => {
     await screen.getByTestId('area-cancel').click();
     await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
     await expect.element(screen.getByRole('button', { name: 'Inspect rooms' })).toBeVisible();
+  });
+
+  it('forgets half a number once its corner is put otherwise, and keeps the name of a corner', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [4, 1, 12, 7]);
+    await field(screen, 1, 'north').fill('7,5');
+    await expect.poll(found(screen)).not.toContain('Working out');
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+    await clickAt(screen, 8, 4);
+    await expect.element(field(screen, 1, 'north')).not.toHaveValue('7,5');
+    await expect.element(screen.getByTestId('area-apply')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('area-cancel').click();
+
+    await inspect(screen, /Finch/);
+    await screen.getByTestId('area-draw').click();
+    const which = screen.getByTestId('area-corner');
+    await which.selectOptions('South-west');
+    await field(screen, 1, 'east').fill('');
+    await expect.element(which).toHaveValue('South-west');
+    await expect
+      .element(panel(screen).getByRole('group', { name: 'South-west corner' }))
+      .toBeVisible();
+    // Another corner is taken from where they were.
+    await which.selectOptions('North-west');
+    await expect.element(which).toHaveValue('North-west');
+    await expect.element(field(screen, 1, 'east')).toHaveValue('-12');
+    // In whole centimetres, as a saved position rounds.
+    await expect.element(field(screen, 1, 'north')).toHaveValue('7.99');
+  });
+
+  it('T24: a room drawn round a place that goes waits, and is kept by a choice made for it', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await inspect(screen, /Finch/);
+    await screen.getByTestId('area-draw').click();
+    await screen.getByTestId('area-corner').selectOptions('South-east');
+    await field(screen, 1, 'east').fill('3');
+    await apply(screen);
+    await choose(screen, /Visitor kiosk/);
+    await screen.getByRole('radio', { name: 'Hidden' }).click({ force: true });
+    await expect
+      .poll(textOf(screen.getByTestId('places-refusals')))
+      .toContain('leave the room “Finch” (Ground) on it');
+    await expect
+      .element(screen.getByTestId('places-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByRole('button', { name: /^Keep my change/ }).click();
+    await save(screen);
+    expect(areas()).toMatchObject([
+      { geometry: { coordinates: [ring([-12, 1, 3, 8])] }, properties: { audience: 'public' } },
+    ]);
+  });
+
+  it('stays on the level it was begun on, whatever place is chosen meanwhile', async () => {
+    serve([[DRAFT, inventedHall()]]);
+    const screen = await open();
+    const picture = screen.getByTestId('places-picture');
+    const level = screen.getByTestId('places-level');
+    await level.selectOptions('G');
+    const ground = picture.element().querySelector('.tx-places-picture__level')?.getAttribute('d');
+    const label = picture.element().getAttribute('aria-label');
+    await begin(screen);
+    await expect.element(level).toBeDisabled();
+    const above = inventedHall() as unknown as Yard;
+    const { name } = above.places.features.find(
+      ({ properties }) => properties['level'] === '1',
+    )!.properties;
+    await choose(screen, new RegExp(String(name)));
+    await expect.element(screen.getByTestId('place-name')).toHaveValue(String(name));
+    expect(picture.element().getAttribute('aria-label')).toBe(label);
+    expect(picture.element().querySelector('.tx-places-picture__level')?.getAttribute('d')).toBe(
+      ground,
+    );
+    await screen.getByTestId('area-cancel').click();
+    await expect.element(level).toHaveValue('1');
   });
 
   it('T24: applies nothing before it was judged, tells no late answer, and says when there is none', async () => {
@@ -4779,12 +4888,15 @@ describe('drawing a room', () => {
   });
 
   it('ends with the right to change the map, and with an undo of the room it draws again', async () => {
-    serve([[DRAFT, floor()]]);
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
     const screen = await open();
     await begin(screen);
     await type(screen, [4, 1, 12, 8]);
     await apply(screen);
     await inspect(screen, /Unnamed.*New/);
+    // Before those of the version, which can be more than a page.
+    const list = screen.getByRole('region', { name: 'Rooms and areas' }).getByRole('list');
+    await expect.element(list.getByRole('button').first()).toMatchTextContent(/Unnamed.*New/);
     await screen.getByTestId('area-draw').click();
     await expect.element(panel(screen)).toBeVisible();
     await screen.getByRole('button', { name: /^Undo adding/ }).click();

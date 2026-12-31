@@ -258,6 +258,47 @@ describe('the outline of a room', () => {
   });
 });
 
+describe('T24: a room drawn round a place that the same draft hides', () => {
+  const hide: WayfindingDrawingEdit = { edit: 'audience', ref: 'kite', to: 'hidden' };
+  const door = site(({ places }) => {
+    places.features.push(placeV2('kite', 'g', 'shop', 'Vault', [12, 7]));
+  });
+  const round = change('area_outline', 'kite', rect(8, 6, 16, 16), door);
+
+  it('waits for a choice, since it would stay public where the next save would hide it', () => {
+    for (const gone of [hide, { edit: 'remove', ref: 'kite' } as const]) {
+      for (const edits of [
+        [round, gone],
+        [gone, round],
+      ]) {
+        expect(codes(edits, door)).toEqual([[edits.indexOf(round), 'area_disagrees']]);
+        const { areas } = wayfindingRoomsAfter(door, edits);
+        expect(areaOf({ areas }, 'kite').properties.audience).toBe('hidden');
+      }
+    }
+    // Away from it, the room is none of its business.
+    const away = change('area_outline', 'kite', rect(8, 8, 16, 18), door);
+    expect(codes([away, hide], door)).toEqual([]);
+  });
+
+  it('stays public once the member chose so for that place', () => {
+    const chosen = { ...round, despite: ['KITE'] };
+    const { checked, changes } = accepted([chosen, hide], door);
+    expect(areaOf(checked.map, 'kite').properties.audience).toBe('public');
+    expect(changes.map(({ despite }) => despite?.properties.ref)).toEqual(['kite']);
+  });
+
+  it('stays without a question while another place that visitors see is in it', () => {
+    const two = site(({ places }) => {
+      places.features.push(
+        placeV2('kite', 'g', 'shop', 'Vault', [12, 7]),
+        placeV2('till', 'g', 'shop', 'Till', [10, 12]),
+      );
+    });
+    expect(codes([change('area_outline', 'kite', rect(8, 6, 16, 16), two), hide], two)).toEqual([]);
+  });
+});
+
 describe('an outline that cannot be', () => {
   it.each<[string, WayfindingCoordinate[], RegExp]>([
     ['no width', rect(17, 8, 17, 16), /at least 0\.1 m wide and deep/],

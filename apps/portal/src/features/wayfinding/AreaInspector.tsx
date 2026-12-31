@@ -73,7 +73,11 @@ export function AreaInspector({
     return [...allAreas.features.slice(saved.length), ...allAreas.features.slice(0, saved.length)]
       .filter(({ properties }) => properties.level === levelRef)
       .map(({ properties, geometry }) => {
-        const name = properties.name ?? 'Unnamed';
+        // A new one is in no version: it has the name the member gave it.
+        const its = edits.find(({ edit, ref }) => edit === 'area_add' && ref === properties.ref)
+          ? roomValues(opened.check.checked, edits, properties.ref)?.name
+          : properties.name;
+        const name = its ?? 'Unnamed';
         return {
           ...properties,
           name,
@@ -81,7 +85,7 @@ export function AreaInspector({
           corners: geometry.coordinates.reduce((sum, ring) => sum + ring.length - 1, 0),
         };
       });
-  }, [map, allAreas, levelRef, open]);
+  }, [map, allAreas, levelRef, open, opened, edits]);
   /** What the draft does with outlines, by room. */
   const drawn = new Map(
     edits.flatMap(({ edit, ref }) =>
@@ -156,8 +160,8 @@ export function AreaInspector({
               </Button>
             </div>
             <p className="tx-small tx-muted">
-              Names are as in the version you opened. Choose a room to see what your changes make of
-              it.
+              Names are as in the version you opened, and of a new room as you gave it. Choose a
+              room to see what your changes make of it.
             </p>
           </div>
           <div className="tx-cluster tx-cluster--between">

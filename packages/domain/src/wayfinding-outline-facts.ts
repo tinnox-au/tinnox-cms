@@ -40,7 +40,10 @@ export interface WayfindingOutlineFacts {
   readonly opens: Place | null;
   /** The names that stand in it, each in the middle of its own room. */
   readonly names: readonly { readonly place: Place; readonly area: Area }[];
-  /** Each other room that shares ground with it or is another place's now: what a tap opens there. */
+  /**
+   * Each other room visitors see that shares ground with it or is another place's now: what a tap
+   * opens there.
+   */
   readonly taps: readonly {
     readonly area: Area;
     readonly before: Place | null;
@@ -137,13 +140,14 @@ export function wayfindingOutlineFacts(
     )
     .map((place) => ({ place, did: did(place), does: does(place) }));
 
+  const overlaps = wayfindingOverlaps(after, ref);
   return {
-    overlaps: wayfindingOverlaps(after, ref),
+    overlaps,
     gained: here.filter((place) => isIn(place, now) && !isIn(place, old)),
     lost: here.filter((place) => isIn(place, old) && !isIn(place, now)),
     hides: asked.flatMap((one) => (one.does && !one.did ? [one.place] : [])),
     hidesNoMore: asked.flatMap((one) => (one.did && !one.does ? [one.place] : [])),
-    ...tapsAndNames(before, after, old, now),
+    ...tapsAndNames(before, after, old, now, overlaps),
   };
 }
 
@@ -157,6 +161,7 @@ function tapsAndNames(
   after: WayfindingMap,
   old: Area | undefined,
   now: Area,
+  overlaps: readonly WayfindingOverlap[],
 ): Pick<WayfindingOutlineFacts, 'opens' | 'names' | 'taps'> {
   const { level, kind } = now.properties;
   // The phone page asks nothing of a corridor or a lobby.
@@ -197,12 +202,13 @@ function tapsAndNames(
   };
   const [was, is] = [ask(before, old), ask(after, now)];
   const places = new Map(after.places.features.map((place) => [place.properties.ref, place]));
-  const opens = ({ placeOf }: WayfindingShops, area: Area): Place | null =>
-    places.get(placeOf.get(area) ?? '') ?? null;
-  const others = new Set([...was.placeOf.keys(), ...is.placeOf.keys()]);
-  const shares = new Set(wayfindingOverlaps(after, now.properties.ref).map(({ area }) => area));
+  // By reference: a room that the draft changes is another object in each of the two.
+  const byRef = ({ placeOf }: WayfindingShops) =>
+    new Map([...placeOf].map(([{ properties }, place]) => [properties.ref, places.get(place)]));
+  const [did, does] = [byRef(was), byRef(is)];
+  const shares = new Set(overlaps.map(({ area }) => area));
   return {
-    opens: opens(is, now),
+    opens: does.get(now.properties.ref) ?? null,
     names: [...is.areaOf].flatMap(([place, area]) => {
       const middle = area === null ? null : wayfindingBoxCentre(area.geometry.coordinates);
       return area !== null &&
@@ -211,9 +217,10 @@ function tapsAndNames(
         ? [{ place, area }]
         : [];
     }),
-    taps: [...others].flatMap((area) => {
-      if (area === now || area === old) return [];
-      const [one, other] = [opens(was, area), opens(is, area)];
+    taps: seen(after, undefined).areas.flatMap((area) => {
+      const { ref, level: its } = area.properties;
+      if (area === now || its !== level || !shops(area)) return [];
+      const [one, other] = [did.get(ref) ?? null, does.get(ref) ?? null];
       return one !== other || shares.has(area) ? [{ area, before: one, after: other }] : [];
     }),
   };
