@@ -109,7 +109,6 @@ None.
 | CMS-268 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | Michael 30 Dec | - | 30 Dec |
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 31 Dec |
 | CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | Michael 31 Dec | - | 31 Dec |
-| CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | Michael 31 Dec | - | 31 Dec |
 | CMS-270 | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | Michael 31 Dec | - | 31 Dec |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 31 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 31 Dec |
@@ -127,6 +126,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-267 | 31 Dec | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | #471 |
 | CMS-265 | 30 Dec | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | #456 |
 | CMS-264 | 30 Dec | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | #456 |
 | CMS-262 | 30 Dec | Wayfinding map editor and publish dialog: fix what the review of removing a place found (435), first the defibrillator nobody is told about | #448 |
@@ -1619,6 +1619,9 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 **Notes**
 - 31 Dec: PR 471 is open: the random test draws 800 cases instead of 600, so its own minimum no longer fails by chance. PR 470 makes CI print the first error. A search found no turn to the wrong side in about 3.4 million cases.
 - 31 Dec: PR 471 is merged. Answer to the question: no turn to the wrong side was found; the test could fail by its own minimum. Left: PR 470 (CMS-269), which makes CI print the first error; this card is done when that is merged. CMS-272 has the other random test.
+
+**Evidence**
+No turn to the wrong side was found in a search of over three million cases; the test could fail by its own minimum and now draws enough cases. CI prints the first error and its seed since PR 470.
 
 ### CMS-268
 
