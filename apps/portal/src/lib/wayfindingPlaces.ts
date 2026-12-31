@@ -506,7 +506,7 @@ export function roomValues(
 /**
  * `edits` with a room set to these values, chosen on the map as it is now and knowing which places
  * the draft takes off the visitors' map. What the room has without an edit is no edit.
- * `undoneWith` is the place that its name was cleared for: that chose nothing of another place.
+ * `undoneWith` is the place that its name was cleared for.
  */
 export function withRoom(
   checked: CheckedWayfindingMap,
@@ -525,9 +525,8 @@ export function withRoom(
   const its = {
     ref: room.properties.ref,
     was: wayfindingAreaKey(room),
-    despite: (undoneWith === null ? placeRows(checked.map) : []).flatMap(
-      ({ ref: place, audience }) =>
-        audience === 'public' && left.get(wayfindingRefKey(place)) !== 'public' ? [place] : [],
+    despite: placeRows(checked.map).flatMap(({ ref: place, audience }) =>
+      audience === 'public' && left.get(wayfindingRefKey(place)) !== 'public' ? [place] : [],
     ),
   };
   const next: WayfindingAreaEdit[] = [

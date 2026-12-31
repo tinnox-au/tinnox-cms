@@ -2302,6 +2302,15 @@ describe('a room that the draft changes itself', () => {
     const removed = withEdit(rows, edits, { edit: 'remove', ref: 'kiosk' });
     expect(removed.map(({ edit }) => edit)).toEqual(['area_name', 'area_audience', 'remove']);
     expect(positionRefusal(same, edits, 'kiosk')).toBeNull();
+    // Nor is anything said of an emergency place that nobody changed.
+    const box = yard({ name: 'Safe', audience: 'public' }, 'public', ({ areas, places }) => {
+      areas.features[0]!.properties['ref'] = 'kit';
+      const kit = structuredClone(places.features[0]!);
+      Object.assign(kit.properties, { ref: 'kit', kind: 'first_aid', name: 'First aid' });
+      places.features.push(kit);
+    });
+    const to = { name: null, audience: 'public' } as const;
+    expect(effects(box, withRoomSet(box.check.checked, [], 'kit', to))).toEqual([]);
   });
 
   it('T24: is shown, or gets another name visitors see, only after a question with that name', () => {

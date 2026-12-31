@@ -46,7 +46,7 @@ function site(change: (map: WayfindingMapV2) => void = () => undefined): Checked
   return result.checked;
 }
 const base = site();
-const areaOf = ({ areas }: CheckedWayfindingMap['map'], ref: string) =>
+const areaOf = ({ areas }: Pick<CheckedWayfindingMap['map'], 'areas'>, ref: string) =>
   areas.features.find(({ properties }) => properties.ref === ref)!;
 
 const more = { despite: [], undoneWith: null };
@@ -150,7 +150,7 @@ describe('an edit of a room', () => {
       levels.features.push(levelV2('attic', 9, box(-2, -25, 45, 25), { audience: 'hidden' }));
       areas.features.push(areaV2('loft', 'attic', 'room', box(0, 0, 5, 5), { audience: 'hidden' }));
     });
-    const long = { ...name('wc', 'x', on), to: 'x'.repeat(500) };
+    const long = name('wc', 'x'.repeat(500), on);
     expect(
       refused(
         [
