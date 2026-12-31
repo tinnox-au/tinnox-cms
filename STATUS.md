@@ -1609,6 +1609,7 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 - 31 Dec: Step 1 (459) is merged. Step 2, Push this playlist and Push this layout (464), is open for review. Step 3, the same press from a screen's page and the Screens list, begins.
 - 31 Dec: Step 3, the same press from a screen's page and the Screens list (466), is open for review on top of step 2 (464). Michael asked for a code review by GPT-6.3-Astra of both before they merge; step 4 (schedules) starts after that.
 - 31 Dec: Both GPT-6.3-Astra reviews found faults; the fixes are in PR 464 and PR 466 and are being checked again. Open for Michael: should a push also name the content it is for, so the server leaves out a screen someone else just changed (an API change the plan did not have)?
+- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request; no database or permission change.
 
 ### CMS-269
 
