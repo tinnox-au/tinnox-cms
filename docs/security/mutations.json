@@ -10365,7 +10365,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "357628e9ca09a044ba18117200bbe93c501123e7b8a10e4c98c230bf4737d3a2"
+      "digest": "f971a25fffd29302363626f606a42f88769b8db6fcb91ff4bb605f64c90a83e7"
     },
     {
       "id": "kept-closures-without-the-lifts",
@@ -10384,7 +10384,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "a2f7e0824ecca3a265dc8cd182c8109166d04864a30d71c563597ea0c04108e4"
+      "digest": "cf81580c25ae0f9ef47bd73edcc805de9b6e378d20a8646bcf55de3c0e150691"
     },
     {
       "id": "kept-closures-stopped-by-one-failure",
@@ -10422,7 +10422,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "4edb378e6cfd0eee04885a9737826fdbc4ef28b913fb71dae650c280ed55bedb"
     },
     {
       "id": "kept-closures-of-the-published-map-only",
@@ -10441,7 +10441,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "37a40e07f05ba0323ce0975b5fe4daa716cf74b2f9eed6903a86a9d1c26da679"
     },
     {
       "id": "kept-closures-over-a-pairing-with-none-kept",
@@ -10460,7 +10460,7 @@
         }
       ],
       "failedOn": "2027-01-01",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "fb9b1cdb2a2315363342f2540dd7e0b507e7dba5d3c85eee38ee6f5f14b631d7"
     }
   ]
 }
