@@ -729,9 +729,11 @@ describe('what is closed on the maps (CMS-168)', () => {
     const device = client.forDevice(TOKEN);
     await expect(device.closures()).rejects.toMatchObject({ status: 429 });
     await device.fetchManifest(PUB);
+    await expect(device.heartbeat({} as HeartbeatV1)).rejects.toMatchObject({ status: 304 });
     expect(seen.map(({ url }) => url)).toEqual([
       `${ORIGIN}/player/closures`,
       `${ORIGIN}/player/manifest`,
+      `${ORIGIN}/player/heartbeat`,
     ]);
   });
 
