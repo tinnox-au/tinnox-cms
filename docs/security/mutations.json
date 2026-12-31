@@ -5640,7 +5640,9 @@
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "ddb7b94cd5987f9e5ed31fa3ed1af7d124d9880129bc77d3ff82d9a90ca1b43b"
     },
     {
       "id": "trial-screens-unbounded",
@@ -7205,7 +7207,9 @@
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "74f1f3e13ef6f5482edbefc65e2db73a0716fbf75fed639bde55b9ae471f0353"
     },
     {
       "id": "licence-offer-takes-no-turn",
@@ -7222,7 +7226,9 @@
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "f41f14030c0e6d81dc84fe75ad1b988ef87368e727b90609ca347f55c07d942a"
     },
     {
       "id": "licence-offer-withdraw-takes-no-turn",
@@ -7239,7 +7245,9 @@
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "54ace9e464168b9db7b6eea3a4458af6fe82fc3ff0b713cdfb1b2949be72e298"
     },
     {
       "id": "licence-customer-takes-no-turn",
@@ -7256,7 +7264,9 @@
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "2d217ad4474551df4d3f6dc73bb94747f13bdd9180d3187ac7a24aac02affcc8"
     },
     {
       "id": "licence-clock-read-before-the-turn",
@@ -7288,7 +7298,9 @@
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "dc437d79343b161f2bd224300f86ea4049e2d1ff303737fb71d92ac366c9ebea"
     },
     {
       "id": "offer-for-an-unconfirmed-contact",
@@ -9832,7 +9844,9 @@
           "file": "packages/db/test/migration-0044.integration.test.ts",
           "title": "[B31.1] goes in its own step once the files are recorded, and not before, after or beside it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "60b131e19528cfba7a2a8e19860c33dd0720a8129f933508e18290e1ea4e5c24"
     },
     {
       "id": "deletion-any-case",
@@ -9845,7 +9859,9 @@
           "file": "packages/db/test/migration-0044.integration.test.ts",
           "title": "[B31.1] goes in its own step once the files are recorded, and not before, after or beside it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "28fac8494e035005ba6a23cf5634ad9270218c57a7c5c91c569aabd90e36977c"
     },
     {
       "id": "deletion-before-the-files",
@@ -9858,7 +9874,9 @@
           "file": "packages/db/test/migration-0044.integration.test.ts",
           "title": "[B31.1] goes in its own step once the files are recorded, and not before, after or beside it"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "6e2ab5678c2299ddd7bc5f4aa1948701e9678aa4ba042c0ac28fcf114823eaaa"
     },
     {
       "id": "deletion-any-login",
@@ -9869,7 +9887,9 @@
           "file": "packages/db/test/migration-0044.integration.test.ts",
           "title": "[B31.1] is not the runtime role’s to delete, whatever it sets, and a session that became the migrator gets nothing"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "57c810ce1cfde41acbd1b1da7e511e4c9626df075eaff474c25fa920d2119abc"
     },
     {
       "id": "deletion-last-owner-any-time",
@@ -9882,7 +9902,9 @@
           "file": "packages/db/test/migration-0044.integration.test.ts",
           "title": "[B31.1] leaves in the transaction of the start, and in no other"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "731e327f558dcb5381c9ed3d73a0e6248d2f82ef6096b4bb3d461ef1f1595f5b"
     },
     {
       "id": "deletion-goes-back",
@@ -9895,7 +9917,9 @@
           "file": "packages/db/test/migration-0044.integration.test.ts",
           "title": "[B31.1] goes only forward once started, one step at a time, and stays as it ended"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "758f9a05b46093891487e45f193e41ac2c5cc4d970bba0aef010621e27be42d7"
     },
     {
       "id": "deletion-one-person",
@@ -9912,7 +9936,9 @@
           "file": "tests/integration/org-delete-restore.test.ts",
           "title": "[B31.2] still needs a second person"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "409b4755f8b327a546f3ad88295770cfdf38dce64787a80c39cebdb0811ec38c"
     },
     {
       "id": "deletion-renamed-meanwhile",
@@ -9929,7 +9955,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] refuses a name that changed while the questions were asked"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "302d64a7b50b6968fe44e46384549bd07151db92a34dd28a5b1e1f9e2d16e469"
     },
     {
       "id": "deletion-undecided-table",
@@ -9946,7 +9974,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] refuses a table nobody decided about, and a schema it does not know"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "931204650616abc24d4346b15528ffa2505a1a33c25e624e4a079f89683e656e"
     },
     {
       "id": "deletion-first-wait-skipped",
@@ -9963,7 +9993,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] is refused with a licence that runs or starts later, and before 90 days"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "c7a268e36e9e0f26f0644b41f3de0ffc6fadce2091906ca5e93ac74178c7ea36"
     },
     {
       "id": "deletion-second-wait-skipped",
@@ -9980,7 +10012,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] wants 90 days after the notice, by the database clock"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "51e3e2b39f0c2371034bf7e72a6be7cffc03429382b505b006d9e279bdc91679"
     },
     {
       "id": "deletion-old-notice-counts",
@@ -9997,7 +10031,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] refuses after a renewal that has ended again: the notice covered an earlier clock"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "439ca7605a132cf56e4137c80040ffcdb40f46f8141d0404a721acf5efefc837"
     },
     {
       "id": "deletion-beside-a-licence",
@@ -10014,7 +10050,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] refuses a licence that runs or starts later on every basis, and an open offer"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "23503553ce1da7ce27e7266e9e8a4618f5327a95bea09fa766872db62fc55159"
     },
     {
       "id": "deletion-beside-an-offer",
@@ -10031,7 +10069,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] refuses a licence that runs or starts later on every basis, and an open offer"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "b3742bf75350c8e3b29f4bfbf59590d50a8af319ceb74849ab7d6950ac5389a2"
     },
     {
       "id": "deletion-media-not-judged-again",
@@ -10048,7 +10088,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] judges the media again after the doors are closed, and rolls everything back"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "b7cd874e19e0e625bea13976022c7ae47a40e85e659d52ef86947b8ad3a1979a"
     },
     {
       "id": "deletion-payment-not-waited-for",
@@ -10065,7 +10107,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.2] that commits first blocks it, though the start was already waiting"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "f8679efd1cfdfe558ab1cead24281a8d20b410ba02ebef7d1cf3f75bd01feaff"
     },
     {
       "id": "deletion-restore-any-copy",
@@ -10082,7 +10126,9 @@
           "file": "tests/integration/org-delete-restore.test.ts",
           "title": "[B31.2] is refused when its licence was ended under another case: this may be no copy"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "1cd5fdb0a0c557bac915a2436ec402b968d015999777ec6151649506ffd61587"
     },
     {
       "id": "deletion-files-of-any-customer",
@@ -10104,7 +10150,9 @@
           "file": "tests/integration/org-files-delete.test.ts",
           "title": "[B31.3] refuses without a started deletion, another case, an unknown id and a running check"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "2c823335307cb2f254ac4e10d3f9bba7befa245ccc288a10ebefa2053f5f547b"
     },
     {
       "id": "deletion-files-any-case",
@@ -10121,7 +10169,9 @@
           "file": "tests/integration/org-files-delete.test.ts",
           "title": "[B31.3] refuses without a started deletion, another case, an unknown id and a running check"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "72d1b7cc8f950af09705584552422d9f5d0a6f19615c6b34103731eb486c8501"
     },
     {
       "id": "deletion-files-through-a-link",
@@ -10138,7 +10188,9 @@
           "file": "tests/integration/org-files-delete.test.ts",
           "title": "[B31.3] refuses a link in place of the folder, also to another customer"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "37702cd6e0bb508c2f95b31e614fa9255b82d57540ad3e99c9c0162ec46ab300"
     },
     {
       "id": "deletion-files-any-entry",
@@ -10155,7 +10207,9 @@
           "file": "tests/integration/org-files-delete.test.ts",
           "title": "[B31.3] stops before anything is deleted at an entry that is not a media file"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "f29479d58f15e36fcea5cf148aa0e0ddd3fadca9ff90d88e29b97156c1fe7624"
     },
     {
       "id": "deletion-line-of-another-host",
@@ -10172,7 +10226,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.4] refuses the server's line when it does not fit, with nothing changed"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "d301255a78af5525c5db441fb8c3199c60be15c5781dab418d271aa1a9592039"
     },
     {
       "id": "deletion-line-of-another-customer",
@@ -10189,7 +10245,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.4] refuses the server's line when it does not fit, with nothing changed"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "3eb055bd6378da94eabae4352188210fdb657750cdb27a5ad75bbcc7439fe9d7"
     },
     {
       "id": "deletion-line-folder-still-there",
@@ -10206,7 +10264,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.4] refuses the server's line when it does not fit, with nothing changed"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "116311d9366b340642849ca5677312da0641714c4373902510b69a01f7addd10"
     },
     {
       "id": "deletion-accounts-not-counted",
@@ -10223,7 +10283,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.4] refuses another number of accounts than there are member rows"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "7b7581ff00b25501e68175faeeeae503f7862a13b69adaf1827695d478970e36"
     },
     {
       "id": "deletion-done-with-rows-left",
@@ -10240,7 +10302,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.4] never ends while a row is left, and names its table"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "591b40bde5ca92289b4e795f4cdb7e636c2079c93f3a93cdb4b6abf0eda4aee3"
     },
     {
       "id": "deletion-done-on-an-old-line",
@@ -10257,7 +10321,9 @@
           "file": "tests/integration/org-delete-refusals.test.ts",
           "title": "[B31.4] never ends while a row is left, and names its table"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "adda5cbc3727df4ff037b2b2591ff4c92bf4ed8e156a058216155c851820913c"
     },
     {
       "id": "deletion-sessions-of-everybody",
@@ -10274,7 +10340,9 @@
           "file": "tests/integration/org-delete.test.ts",
           "title": "[B31.4] leaves the kept rows of the one, and every row of the other as it was"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "9d4f0b0f495e3f74f3b8dea46c722d77807d88ec3f3832c4911812297040df7e"
     },
     {
       "id": "deletion-members-stay",
@@ -10291,7 +10359,9 @@
           "file": "tests/integration/org-closed.test.ts",
           "title": "[B31.5] answers like something that never existed: screens, files, map links and people"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "3824c5f63118b4e3592e7ddea17bb8b3a4e85201ac6f64ff50d02efdbc0eda09"
     },
     {
       "id": "deletion-screens-stay",
@@ -10308,7 +10378,9 @@
           "file": "tests/integration/org-closed.test.ts",
           "title": "[B31.5] answers like something that never existed: screens, files, map links and people"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "037301d88d6055bd33dd43d158bf74b412d1a173a39150778d705b959fc46069"
     },
     {
       "id": "closed-organisation-taken-by-staff-commands",
@@ -10325,7 +10397,9 @@
           "file": "tests/integration/org-closed.test.ts",
           "title": "[B31.5] the staff commands"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "90a52fbc200b49bf4ed19301a5d0a637265da11b7bddf2af4666a4aad5234356"
     },
     {
       "id": "closed-organisation-in-the-licence-notices",
@@ -10342,7 +10416,9 @@
           "file": "tests/integration/org-closed.test.ts",
           "title": "[B31.5] act for an open organisation and pass over a closed one that has the same rows"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "440ecb15798c2d92f1c4012cfc3556231ed21dbfd851022b1f589f23c2da4ce9"
     },
     {
       "id": "closed-organisation-in-the-alerts",
@@ -10359,7 +10435,9 @@
           "file": "tests/integration/org-closed.test.ts",
           "title": "[B31.5] act for an open organisation and pass over a closed one that has the same rows"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "be1c69805f6b2f97f3a6da0e16722ec70e5c84c9a82771337c262a8ed5a1c69b"
     },
     {
       "id": "closed-organisation-in-the-copy-check",
@@ -10376,7 +10454,9 @@
           "file": "tests/integration/org-closed.test.ts",
           "title": "[B31.5] act for an open organisation and pass over a closed one that has the same rows"
         }
-      ]
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "79f44161ed51622ea7e243ea73787bfb774ba633c4c2b4bd82f970fe607a8913"
     }
   ]
 }
