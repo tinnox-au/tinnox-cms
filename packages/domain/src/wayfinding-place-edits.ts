@@ -428,9 +428,9 @@ type Replayed = ReturnType<typeof replay>;
 export function wayfindingRoomsAfter(
   base: CheckedWayfindingMap,
   edits: readonly WayfindingDrawingEdit[],
-): Pick<Replayed, 'rooms' | 'changes'> & Pick<Replayed['map'], 'areas'> {
-  const { rooms, changes, map } = replay(base, edits);
-  return { rooms, changes, areas: map.areas };
+): Pick<Replayed, 'rooms' | 'changes' | 'refusals'> & Pick<Replayed['map'], 'areas'> {
+  const { rooms, changes, refusals, map } = replay(base, edits);
+  return { rooms, changes, refusals, areas: map.areas };
 }
 
 /**

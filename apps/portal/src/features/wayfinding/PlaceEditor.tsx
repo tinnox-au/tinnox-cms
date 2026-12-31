@@ -29,6 +29,7 @@ import {
   findPlaces,
   newPlaceEdit,
   newPlaceStart,
+  onFoundSave,
   openVersion,
   pendingEdits,
   placeRows,
@@ -252,6 +253,8 @@ export function PlaceEditor({
     ),
     (answer) => {
       if (answer === null || changesMap(form.draft, answer.fresh)) return;
+      form.edit(onFoundSave(answer.fresh.check.checked, form.draft));
+      accepted.current = new Map();
       // What had the focus may be drawn again or go. With nothing in focus the page stays put.
       if (window.document.activeElement !== window.document.body) {
         focusAfter.current = draftRef.current;
@@ -546,18 +549,21 @@ export function PlaceEditor({
       const version = chosen ?? newest;
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
+      // Also after another version was opened: a lost save can arrive late.
+      const left = lost !== null && another ? onFoundSave(fresh.check.checked, edits) : edits;
+      if (left !== edits) form.edit(left);
       // The rooms of this version may be others than those the member said yes to.
-      const shown = roomsShown({ opened: fresh, edits }, accepted.current);
+      const shown = roomsShown({ opened: fresh, edits: left }, accepted.current);
       const returning = roomsReturning(shown, accepted.current);
       if (returning.length > 0) {
-        const kept = withoutRooms({ opened: fresh, edits }, accepted.current);
+        const kept = withoutRooms({ opened: fresh, edits: left }, accepted.current);
         form.edit(kept);
         accepted.current = roomsShown({ opened: fresh, edits: kept }, accepted.current);
         setQuestion({
           open: true,
           rooms: returning,
           shown,
-          next: edits,
+          next: left,
           then: () => undefined,
           cancel: CANCEL_ON_NEWER,
         });

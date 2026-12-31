@@ -6,6 +6,7 @@ import {
   AUDIENCE_LABELS,
   roomFixed,
   roomValues,
+  roomWaits,
   type OpenedVersion,
   type RoomValues,
 } from '../../lib/wayfindingPlaces.ts';
@@ -79,11 +80,15 @@ export function AreaInspector({
   const selected = rows.find(({ ref }) => ref === selectedRef);
   const chosenRef = selected?.ref;
   const { checked } = opened.check;
-  const [fixed, now] = useMemo(
+  const [fixed, now, waits] = useMemo(
     () =>
       chosenRef === undefined
-        ? [null, null]
-        : [roomFixed(checked, chosenRef), roomValues(checked, edits, chosenRef)],
+        ? [null, null, false]
+        : [
+            roomFixed(checked, chosenRef),
+            roomValues(checked, edits, chosenRef),
+            roomWaits(checked, edits, chosenRef),
+          ],
     [checked, edits, chosenRef],
   );
   const changePage = (next: number) => {
@@ -206,7 +211,13 @@ export function AreaInspector({
                         {AUDIENCE_LABELS[selected.audience]} ·{' '}
                         {selected.corners.toLocaleString('en-AU')} corners
                       </p>
-                      {now !== null &&
+                      {waits && (
+                        <p data-testid="area-draft">
+                          Your change of this room waits. See “Before you save”.
+                        </p>
+                      )}
+                      {!waits &&
+                        now !== null &&
                         (now.audience !== selected.audience ||
                           (now.name ?? 'Unnamed') !== selected.name) && (
                           <p data-testid="area-draft">
@@ -228,7 +239,7 @@ export function AreaInspector({
                     size="sm"
                     aria-disabled={locked || undefined}
                     onClick={() => {
-                      if (!locked) setChanging({ times: changing.times + 1, open: true });
+                      setChanging({ times: changing.times + 1, open: true });
                     }}
                     data-testid="area-change"
                   >

@@ -1,12 +1,18 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { RoomShown } from '../../lib/wayfindingPlaces.ts';
 import { ConfirmDialog, type ReturnFocus } from '../../ui/index.ts';
+
+/** For so long after the question opens, a press was meant for what lay there before it. */
+const HOLD_MS = 500;
 
 /**
  * Asked before visitors see a room, or another name of one, by that name: because its place is
  * shown, or because the member says so of the room itself
  * (docs/wayfinding-map-drawing-design.md, steps 3 and 5). Until it is answered the draft does not have
  * the change, so closing it in any way leaves the room hidden.
+ *
+ * On a phone its yes opens right where the Apply before it was, and Enter would press Cancel. So a
+ * second tap or Enter is no answer. The buttons do not say so: they look and sound as always.
  */
 export function RoomReturnsDialog({
   open,
@@ -29,6 +35,10 @@ export function RoomReturnsDialog({
 }) {
   const many = rooms.length > 1;
   const asked = useId();
+  const openedAt = useRef(0);
+  useEffect(() => {
+    if (open) openedAt.current = performance.now();
+  }, [open]);
   // For a room the member changed by itself, the name is a field in the window before this one.
   const clears = onClearNames !== null && rooms.some(({ place, name }) => place && name !== null);
   const renames = rooms.every((room) => room.renames);
@@ -38,37 +48,48 @@ export function RoomReturnsDialog({
       ? ['Show it', 'Show it with this room name']
       : ['Show both', 'Show both with this room name'];
   return (
-    <ConfirmDialog
-      open={open}
-      title={
-        many
-          ? 'Show these rooms to visitors?'
-          : `Show this room${renames ? ' name' : ''} to visitors?`
-      }
-      confirmLabel={many ? 'Show these rooms too' : rooms[0]?.name === null ? what : withName}
-      cancelLabel={cancel.label}
-      other={
-        clears
-          ? {
-              label: many ? 'Clear room names and show them' : 'Clear room name and show both',
-              onChoose: onClearNames,
-            }
-          : undefined
-      }
-      describedBy={asked}
-      returnFocus={returnFocus}
-      testId="places-room-returns"
-      onConfirm={onConfirm}
-      onCancel={onCancel}
+    <div
+      className="tx-places__question"
+      onClickCapture={(event) => {
+        // The time of the press itself, also where the page was busy and hears of it late.
+        if (event.timeStamp < openedAt.current + HOLD_MS) event.stopPropagation();
+      }}
+      onKeyDownCapture={(event) => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      }}
     >
-      <div id={asked} className="tx-stack">
-        {rooms.map(({ message }, at) => (
-          <p key={at} className="tx-break">
-            {message}
-          </p>
-        ))}
-      </div>
-      <p>{cancel.words}</p>
-    </ConfirmDialog>
+      <ConfirmDialog
+        open={open}
+        title={
+          many
+            ? 'Show these rooms to visitors?'
+            : `Show this room${renames ? ' name' : ''} to visitors?`
+        }
+        confirmLabel={many ? 'Show these rooms too' : rooms[0]?.name === null ? what : withName}
+        cancelLabel={cancel.label}
+        other={
+          clears
+            ? {
+                label: many ? 'Clear room names and show them' : 'Clear room name and show both',
+                onChoose: onClearNames,
+              }
+            : undefined
+        }
+        describedBy={asked}
+        returnFocus={returnFocus}
+        testId="places-room-returns"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      >
+        <div id={asked} className="tx-stack">
+          {rooms.map(({ message }, at) => (
+            <p key={at} className="tx-break">
+              {message}
+            </p>
+          ))}
+        </div>
+        <p>{cancel.words}</p>
+      </ConfirmDialog>
+    </div>
   );
 }

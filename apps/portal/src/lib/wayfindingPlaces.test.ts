@@ -39,6 +39,7 @@ import {
   newPlaceEdit,
   newPlaceStart,
   openVersion,
+  onFoundSave,
   pendingEdits,
   placeRows,
   positionRefusal,
@@ -49,6 +50,7 @@ import {
   versionLabel,
   roomFixed,
   roomValues,
+  roomWaits,
   settledEdits,
   withEdit,
   withNamesCleared,
@@ -2665,17 +2667,24 @@ describe('a room that the draft changes itself', () => {
         fc.record({ act: fc.constant('undo' as const), to: fc.nat(5) }),
         fc.record({ act: fc.constant('keep' as const), to: fc.constant(0) }),
         fc.record({ act: fc.constant('clear' as const), to: fc.constant(0) }),
+        fc.record({ act: fc.constant('open' as const), to: fc.nat(2) }),
       ),
       { maxLength: 8 },
     );
     const versions = [shop, closed, yard({ name: 'Safe', audience: 'public' }, 'hidden')];
     fc.assert(
-      fc.property(fc.constantFrom(...versions), steps, (opened, acts) => {
-        const { checked } = opened.check;
-        const rows = placeRows(checked.map);
+      fc.property(fc.constantFrom(...versions), steps, (first, acts) => {
+        let opened = first;
         let edits: Draft = [];
         let hidden = false;
         for (const { act, to } of acts) {
+          // Another version, with the question about its rooms cancelled.
+          if (act === 'open') {
+            opened = versions[to]!;
+            edits = withoutRooms({ opened, edits }, new Map());
+          }
+          const { checked } = opened.check;
+          const rows = placeRows(checked.map);
           if (act === 'place') edits = withEdit(rows, edits, see(to));
           if (act === 'call') edits = withEdit(rows, edits, rename('kiosk', to));
           if (act === 'room') {
@@ -2709,10 +2718,141 @@ describe('a room that the draft changes itself', () => {
             expect(left.length).toBeLessThan(edits.length);
           }
           const { areas } = wayfindingRoomsAfter(checked, pendingEdits(checked, edits));
-          if (hidden) expect(areas.features[0]!.properties.audience).toBe('hidden');
+          if (!hidden) continue;
+          expect(edits.map(({ edit }) => edit)).toContain('area_audience');
+          if (!roomWaits(checked, edits, 'room')) {
+            expect(areas.features[0]!.properties.audience).toBe('hidden');
+          }
         }
       }),
       { numRuns: 300 },
     );
+  });
+
+  describe('T24: on a version where somebody else changed the room', () => {
+    // The place and its room shown, then the room set to Hidden and called otherwise.
+    const mine = withRoomTo(closed, [see('public')], { name: 'My name', audience: 'hidden' });
+    const store = { name: 'Store 7', audience: 'hidden' } as const;
+    const theirs = yard(store, 'hidden');
+    const undone = (edits: Draft) => withoutEdits(edits, new Set(['audience:kiosk']));
+    const kinds = (edits: Draft) => edits.map(({ edit }) => edit);
+
+    it('asks nothing of a room set to Hidden, though that waits to be chosen again', () => {
+      const check = checkDraft(theirs, mine, NO_USES);
+      expect(check.ok ? [] : check.refusals.map(({ code }) => code)).toEqual([
+        'area_changed',
+        'area_changed',
+      ]);
+      expect(asked(theirs, mine)).toEqual([]);
+      expect(roomWaits(theirs.check.checked, mine, 'room')).toBe(true);
+      expect(roomWaits(closed.check.checked, mine, 'room')).toBe(false);
+      // Also where the room is hidden with its place anyway.
+      const both = [...withRoomTo(shop, [], { audience: 'hidden' }), see('hidden')];
+      expect(roomWaits(shop.check.checked, both, 'room')).toBe(false);
+      const renamed = yard({ name: 'Store 7', audience: 'public' }, 'public');
+      expect(roomWaits(renamed.check.checked, both, 'room')).toBe(true);
+      // Undone, the hide holds the room back no more.
+      expect(asked(theirs, withoutEdits(mine, new Set(['area_audience:room'])))).toHaveLength(1);
+      const again = withRoomAgain(theirs.check.checked, mine, 'room');
+      expect(savedRoom(theirs, again)).toMatchObject({ name: 'My name', audience: 'hidden' });
+      expect(kinds(undone(again))).toEqual(['area_name', 'area_audience']);
+    });
+
+    it('leaves out neither the hide nor a name typed for a room that stays hidden', () => {
+      const two = yard(store, 'hidden', ({ areas }) => {
+        const safe = structuredClone(areas.features[0]!);
+        Object.assign(safe.properties, { ref: 'safe', name: 'Safe' });
+        areas.features.push(safe);
+      });
+      expect(asked(two, mine)).toEqual([expect.stringContaining('the room “Safe”')]);
+      expect(kinds(withoutRooms({ opened: two, edits: mine }, new Map()))).toEqual([
+        'area_name',
+        'area_audience',
+      ]);
+      const named = withRoomTo(closed, [see('public')], { name: 'My name' });
+      expect(kinds(withoutRooms({ opened: theirs, edits: named }, new Map()))).toEqual([
+        'area_name',
+      ]);
+      // On a room that visitors see, the name is what shows it.
+      const seen = yard({ name: SECRET, audience: 'public' }, 'public');
+      const other = withRoomTo(seen, [], { name: 'My name' });
+      expect(withoutRooms({ opened: seen, edits: other }, new Map())).toEqual([]);
+    });
+
+    it('never ties a hide to a place, and always a show made for one', () => {
+      const rooms = [...roomsShown({ opened: closed, edits: [see('public')] }, new Map()).values()];
+      const { checked } = closed.check;
+      expect(kinds(undone(withNamesCleared(checked, mine, rooms)))).toEqual(['area_audience']);
+      const shown = withRoomTo(closed, [see('public')], {});
+      const own = withRoomTo(closed, [], { audience: 'public' });
+      expect(kinds(undone(withNamesCleared(checked, [...shown, ...own], rooms)))).toEqual([]);
+    });
+
+    it('keeps a hide that the version opened has as well, whatever is applied', () => {
+      const hide = withRoomTo(shop, [], { audience: 'hidden' });
+      const already = yard({ name: 'Collection', audience: 'hidden' }, 'public').check.checked;
+      for (const next of [
+        withRoomSet(already, hide, 'room', roomValues(already, hide, 'room')!),
+        withRoomAgain(already, hide, 'room'),
+      ]) {
+        expect(kinds(next)).toEqual(['area_audience']);
+        expect(pendingEdits(already, next)).toEqual([]);
+      }
+    });
+  });
+
+  it('T24: takes what a lost save may have made as saved, and keeps a hide all the same', () => {
+    const mine = [
+      ...withRoomTo(closed, [see('public')], { name: 'Finch', audience: 'public' }),
+      rename('kiosk', 'Kite'),
+    ];
+    const found = yard({ name: 'Finch', audience: 'public' }, 'public');
+    // The place's changes hold no version: they stay as they were made.
+    expect(onFoundSave(found.check.checked, mine)).toEqual([see('public'), mine.at(-1)]);
+    const own = withRoomTo(shop, [], { name: 'Finch', audience: 'hidden' });
+    const hid = yard({ name: 'Finch', audience: 'hidden' }, 'hidden');
+    const kept = onFoundSave(hid.check.checked, own);
+    expect(kept.map(({ edit }) => edit)).toEqual(['area_audience']);
+    // It is a hide of the room as it is there, so that a shown place waits for nothing.
+    expect(savedRoom(hid, [...kept, see('public')]).audience).toBe('hidden');
+    // A colleague's version that hides the room too: back on the first one the hide is said.
+    expect(roomWaits(shop.check.checked, kept, 'room')).toBe(true);
+    expect(onFoundSave(shop.check.checked, own)).toEqual(own);
+  });
+
+  it('T24: a yes to no name is none to the name of the place', () => {
+    const opened = yard({ name: 'Collection', audience: 'hidden' }, 'hidden');
+    const first = roomsShown({ opened, edits: [see('public')] }, new Map());
+    expect(roomsReturning(first, new Map())).toHaveLength(1);
+    const cleared = withNamesCleared(opened.check.checked, [see('public')], [...first.values()]);
+    const yes = roomsShown({ opened, edits: cleared }, first);
+    expect(asked(opened, cleared, yes)).toEqual([]);
+    for (const back of [
+      withoutEdits(cleared, new Set(['area_name:room'])),
+      withRoomTo(opened, cleared, { name: 'Collection' }),
+    ]) {
+      expect(asked(opened, back, yes)).toEqual([expect.stringContaining('the room “Collection”')]);
+    }
+    // A yes to the name goes on, whatever the place is called.
+    expect(asked(opened, [see('public'), rename('kiosk', 'Pick up')], first)).toEqual([]);
+  });
+
+  it('T24: says that a room which never had a name would be seen', () => {
+    const none = yard({ name: null, audience: 'hidden' }, 'hidden');
+    expect(asked(none, withRoomTo(none, [], { audience: 'public' }))).toEqual([
+      'Visitors would see that a room is there (Ground). It has no name.',
+    ]);
+  });
+
+  it('T24: leaves a room without its place where that is removed, once chosen again', () => {
+    const apart = yard({ name: SECRET, audience: 'hidden' }, 'public');
+    const edits = [...withRoomTo(apart, [], { audience: 'public' }), removal('kiosk')];
+    const check = checkDraft(apart, edits, NO_USES);
+    expect(check.ok ? [] : check.refusals.map(({ code }) => code)).toEqual(['area_disagrees']);
+    const again = withRoomAgain(apart.check.checked, edits, 'room');
+    expect(asked(apart, again)).toEqual([
+      `Visitors would see the room “${SECRET}” (Ground). Its place “Collection” would not be shown.`,
+    ]);
+    expect(savedRoom(apart, again)).toMatchObject({ name: SECRET, audience: 'public' });
   });
 });

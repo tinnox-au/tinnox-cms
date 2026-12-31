@@ -516,6 +516,34 @@ export function roomValues(
   return { name, audience };
 }
 
+/** Whether a change of this room is refused as it is: "Before you save" says why. */
+export function roomWaits(checked: CheckedWayfindingMap, edits: Edits, ref: string): boolean {
+  if (!edits.some(isWayfindingAreaEdit)) return false;
+  const pending = pendingEdits(checked, edits);
+  return wayfindingRoomsAfter(checked, pending).refusals.some(({ index }) => {
+    const edit = index === null ? undefined : pending[index];
+    return (
+      edit !== undefined &&
+      isWayfindingAreaEdit(edit) &&
+      wayfindingRefKey(edit.ref) === wayfindingRefKey(ref)
+    );
+  });
+}
+
+/**
+ * `edits` on a version that a save whose answer was lost may have made. A change of a room that it
+ * holds is no change of that room any more. A hide stays, as one of the room as it is there: the
+ * version may be another member's, and the hide must not go unsaid when an older one is opened.
+ */
+export function onFoundSave(checked: CheckedWayfindingMap, edits: Edits): Edits {
+  const live = new Set(pendingEdits(checked, edits));
+  return edits.flatMap((edit) => {
+    if (!isWayfindingAreaEdit(edit) || live.has(edit)) return [edit];
+    const room = areaOf(checked.map.areas, edit.ref);
+    return room !== undefined && hidesRoom(edit) ? [{ ...edit, was: wayfindingAreaKey(room) }] : [];
+  });
+}
+
 /**
  * `edits` with a room set to these values, chosen on the map as it is now and knowing which places
  * the draft takes off the visitors' map. What the room has without an edit is no edit, but one that
@@ -551,10 +579,11 @@ export function withRoom(
     const one = WayfindingAreaEditSchema.safeParse(edit).data ?? (edit as WayfindingAreaEdit);
     const had = edits.filter(isWayfindingAreaEdit).find((other) => editKey(other) === editKey(one));
     // A hide is the member's own also where the room was theirs to show just before.
-    const hides = one.edit === 'area_audience' && one.to === 'hidden';
+    // It is undone by itself alone, never with a place.
+    const hides = hidesRoom(one);
     const again = had?.to === one.to || hides ? had : undefined;
-    if (holds(followed, one) && (again === undefined || holds(room, one))) return [];
-    return [{ ...one, undoneWith: undoneWith ?? again?.undoneWith ?? null }];
+    if (holds(followed, one) && again === undefined) return [];
+    return [{ ...one, undoneWith: hides ? null : (undoneWith ?? again?.undoneWith ?? null) }];
   });
   const keys = new Set(
     ['area_name', 'area_audience'].map((edit) => editKey({ edit, ref } as WayfindingAreaEdit)),
@@ -809,11 +838,14 @@ interface DraftOn {
 }
 const showsPlace = (edit: WayfindingDrawingEdit) =>
   edit.edit === 'audience' && edit.to === 'public';
+const hidesRoom = (edit: WayfindingDrawingEdit) =>
+  edit.edit === 'area_audience' && edit.to === 'hidden';
 
 /**
  * The rooms a draft shows: hidden ones that come back with their places, and those that the member
  * shows, renames in the visitors' sight or leaves there without their place. A room that was `accepted` stays as it was
- * accepted while it is called by the name of its place, which the member gives and visitors see.
+ * accepted while it is called by the name of its place, which the member gives and visitors see. A
+ * yes to a room with no name is none to that name. A room that the member set to Hidden is not shown.
  * It also does while its place is refused (it has no name for a moment, or stands where it may
  * not). Any other room of such a place is said once the place is put right.
  */
@@ -835,6 +867,8 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
   const result = edits.some(showsPlace) ? applyWayfindingPlaceEdits(checked, pending) : null;
   if (result === null && !edits.some(isWayfindingAreaEdit)) return new Map();
   const { rooms: follow, changes } = result ?? wayfindingRoomsAfter(checked, pending);
+  // Also while the hide waits, because another member changed the room.
+  const hidden = new Set(edits.filter(hidesRoom).map(({ ref }) => wayfindingRefKey(ref)));
   const refused = new Set(
     result?.ok === false ? result.refusals.map(({ ref }) => wayfindingRefKey(ref ?? '')) : [],
   );
@@ -871,14 +905,14 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
   });
   const rooms = follow.flatMap((one): [string, RoomShown][] => {
     const { ref, name: its } = one.place.properties;
-    if (one.does !== 'shown') return [];
+    if (one.does !== 'shown' || hidden.has(wayfindingRefKey(one.room.properties.ref))) return [];
     const name = one.name ?? one.room.properties.name;
     const level = levelOf(one.room);
     const key = keyOf(one.room);
     const waits = refused.has(wayfindingRefKey(ref));
     const own = name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its);
     const yes = accepted.get(key);
-    if (yes !== undefined && (own || waits)) return [[key, yes]];
+    if (yes !== undefined && ((own && yes.name !== null) || waits)) return [[key, yes]];
     if (waits) return [];
     const row = rowOf(rows, ref);
     const place = row === undefined ? its : nameApart(row, rows);
@@ -909,7 +943,10 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
 export const roomsReturning = (shown: RoomsShown, accepted: RoomsShown): RoomShown[] =>
   [...shown].flatMap(([key, room]) => (accepted.get(key)?.name === room.name ? [] : [room]));
 
-/** The draft without the edits that show a room nobody accepted, or a place in it. */
+/**
+ * The draft without the edits that show a room nobody accepted, or a place in it. What it says of a
+ * room that then stays hidden is kept: a name goes only where visitors see the room anyway.
+ */
 export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): Edits {
   const returning = roomsReturning(roomsShown({ opened, edits }, accepted), accepted);
   if (returning.length === 0) return edits;
@@ -928,12 +965,14 @@ export function withoutRooms({ opened, edits }: DraftOn, accepted: RoomsShown): 
     ].map(wayfindingRefKey),
   );
   const rooms = new Set(returning.map(({ room }) => wayfindingRefKey(room.properties.ref)));
-  const shows = edits.filter((edit) =>
-    isWayfindingAreaEdit(edit)
-      ? rooms.has(wayfindingRefKey(edit.ref))
-      : showsPlace(edit) && places.has(wayfindingRefKey(edit.ref)),
+  const its = edits.filter(
+    (edit) => isWayfindingAreaEdit(edit) && rooms.has(wayfindingRefKey(edit.ref)),
   );
-  const kept = withoutEdits(edits, new Set(shows.map(editKey)));
+  const shows = [
+    ...its.filter(({ edit }) => edit === 'area_audience'),
+    ...edits.filter((edit) => showsPlace(edit) && places.has(wayfindingRefKey(edit.ref))),
+  ];
+  const kept = withoutEdits(edits, new Set((shows.length > 0 ? shows : its).map(editKey)));
   // With those places hidden a room may have another name. Each time at least one edit goes.
   return withoutRooms({ opened, edits: kept }, accepted);
 }

@@ -293,6 +293,23 @@ describe('a room that also follows its place', () => {
       );
     });
 
+    it('stays hidden with the old name of a place that is renamed and hidden at once', () => {
+      const renamed: WayfindingPlaceEdit = { edit: 'name', ref: PLACE_V2.groundToilets, to: 'WC' };
+      const edits = [name('lobby', 'Toilets'), renamed, hide];
+      expect(refused(edits)).toEqual([[0, 'area_disagrees']]);
+      expect(areaOf(wayfindingRoomsAfter(base, edits), 'lobby').properties.audience).toBe('hidden');
+    });
+
+    it('is not said to stay public where the member hides it', () => {
+      const two = site(({ places }) => {
+        places.features.push(placeV2('locker', 'g', 'room', 'Lockers', [31, -2]));
+      });
+      expect(accepted([hide], two).rooms.map(({ does }) => does)).toEqual(['left']);
+      const own = accepted([hide, seen('wc', 'hidden', two)], two);
+      expect(own.rooms).toEqual([]);
+      expect(areaOf(own.checked.map, 'wc').properties.audience).toBe('hidden');
+    });
+
     it('is shown once the member chose so for that very place, and says which', () => {
       const chosen = { ...seen('wc', 'public'), despite: [PLACE_V2.groundToilets.toUpperCase()] };
       const { checked, changes, rooms } = accepted([hide, chosen]);
