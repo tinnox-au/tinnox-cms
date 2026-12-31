@@ -78,7 +78,7 @@ Y means allowed and N means refused. "D*n*" marks a cell that depends on a decis
 | Screens | Create, rename, recolour or delete screen tags | screen.setup | Y | Y | Y | N | The tag's scope comes from the request on create and from the stored tag otherwise |
 | Screens | Canvas, content area, fit, rotation | screen.setup | Y | Y | Y | N | Reaches the screen at the next push |
 | Screens | Working hours | screen.hours | Y | Y | Y | N | A setting of the screen made at install, like canvas and rotation |
-| Screens | Assign, change or remove a screen's content, including "Assign to screens" from a playlist | screen.assign | Y | Y | Y | N | Stored only; reaches the screen at the next push |
+| Screens | Assign, change or remove a screen's content, including "Assign only" from a playlist | screen.assign | Y | Y | Y | N | Stored only; reaches the screen at the next push |
 | Screens | Delete a screen | screen.setup | Y | Y | Y | N | `DELETE /api/displays/:id`, since 2026-11-27 (CMS-41). It also revokes the screen's player and cancels its pending pairing codes; the row stays, marked deleted, for its history |
 | Sites | Manage sites and their time zone | site.manage (reserved) | Y | Y | Y | N | No route today. ISO-05's "site changes" step waits for it |
 | Pairing | Pair a player (enter the code shown on the screen), including replacing a paired player | screen.pair | Y | Y | Y | N | Replacing a player also revokes the old one; the same key covers both. The wrong-code budget counts per member, so each extra holder adds guesses |
@@ -247,7 +247,7 @@ Each new route has its own entry in the route-to-key table.
 | Surface | Without the key |
 |---|---|
 | Header "Push to screens" (`push.publish`) | A plain "N screens waiting" chip that links to the dashboard |
-| Every other push entry point (`push.publish`): dashboard "Review and push", set-up step 4, the playlist editor's "Push now", the screen detail push button, the row menu's "Push now", pushing several screens | Hidden. The push dialog never opens. Set-up step 4 reads "An editor or admin pushes" |
+| Every other push entry point (`push.publish`): dashboard "Review and push", set-up step 4, the playlist editor's "Push this playlist", the screen detail push button, the row menu's "Push now", pushing several screens | Hidden. The push dialog never opens. Set-up step 4 reads "An editor or admin pushes" |
 | Row menus and bulk bars: "Edit tags" and "Add tags" (`screen.details`), "Revoke player" (`screen.pair`), media "Move", "Tags" and "Delete" (`content.write`, `media.delete`), playlist actions | Hidden. A menu left with only "Open" becomes a plain link; selection checkboxes go when no bulk action is left |
 | "Add screen" and the empty-state buttons ("No screens yet", "No apps yet", "No layouts yet") | Text, such as "An editor adds screens." |
 | Dropping files on the media page (`content.write`) | Off |

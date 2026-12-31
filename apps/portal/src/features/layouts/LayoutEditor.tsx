@@ -29,7 +29,7 @@ import {
   TextInput,
   useToast,
 } from '../../ui/index.ts';
-import { AssignAndPush, AssignPicker } from '../shared/AssignAndPush.tsx';
+import { AssignAndPush, AssignAndPushPicker } from '../shared/AssignAndPush.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { useAssignToScreens } from '../shared/useAssignToScreens.ts';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
@@ -324,7 +324,7 @@ export function LayoutEditor({
               </Facts>
               <AssignAndPush
                 kind="layout"
-                id={saved.id}
+                item={saved}
                 dirty={dirty}
                 assign={assign}
                 keepsRoom
@@ -493,7 +493,12 @@ export function LayoutEditor({
         </div>
       </form>
       {!readOnly && <LayoutZoneFill fill={fill} label={labels[fill.zone] ?? ''} />}
-      <AssignPicker kind="layout" saved={saved} assign={assign} testId="layout-assign-picker" />
+      <AssignAndPushPicker
+        kind="layout"
+        item={saved}
+        assign={assign}
+        testId="layout-assign-picker"
+      />
       <DeleteLayoutDialog
         layout={deleting}
         screens={editor.screens}

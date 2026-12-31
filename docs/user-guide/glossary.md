@@ -5,7 +5,7 @@ Look up a word, then follow the link for the steps. For **In sync**, **Standing 
 | Word | What it means |
 | --- | --- |
 | [App](apps.md) | An item the player draws, such as a clock or a scrolling notice. |
-| [Assign](playlists.md#assign-a-playlist-to-screens) | Choose the playlist, layout or schedule a screen will use after a push. |
+| [Assign](playlists.md#push-a-playlist-to-screens) | Choose the playlist, layout or schedule a screen will use after a push. |
 | [Audit log](reports-and-settings.md#find-a-change-in-the-audit-log) | A list of actions, who took them and when. |
 | [Availability](media.md#set-the-dates-when-a-file-can-play) | The dates and times when a particular file can play. |
 | [Canvas](screens.md#add-a-screen) | The area the player draws on, measured in pixels. |
@@ -22,7 +22,7 @@ Look up a word, then follow the link for the steps. For **In sync**, **Standing 
 | [Player](screens.md) | The device or browser that puts content on a screen and reports back. |
 | [Playlist](playlists.md) | Pictures, videos and apps that play one after another. |
 | [Publication](screens.md#check-what-the-player-reported) | A version sent to a screen. **Active publication** is the version the player said it was using. |
-| [Push](playlists.md#push-saved-changes) | Send the saved content and settings to the players you select. |
+| [Push](playlists.md#push-a-playlist-to-screens) | Send the saved content and settings to the players you select. |
 | [Schedule](schedules.md) | A weekly timetable of events and a default playlist. |
 | [Site](screens.md#add-a-screen) | The location of a screen. Its time zone sets the local time for playback. |
 | [Tag](media.md#add-a-tag) | A label you can use to find related items in different folders. |

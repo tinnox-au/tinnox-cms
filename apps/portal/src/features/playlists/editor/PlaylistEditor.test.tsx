@@ -109,9 +109,8 @@ describe('PlaylistEditor: as a Viewer', () => {
     await expect.element(screen.getByTestId('playlist-editor-item-duration')).toBeDisabled();
     await expect.element(screen.getByTestId('playlist-editor-name')).toHaveAttribute('readonly');
 
-    // The push card lists screens only: assigning and pushing need other keys.
+    // The push card lists screens only: assigning needs another key.
     await expect.element(screen.getByTestId('playlist-editor-assign')).not.toBeInTheDocument();
-    await expect.element(screen.getByTestId('playlist-editor-push-now')).not.toBeInTheDocument();
   });
 
   it('leaves without asking, whatever was typed', async () => {

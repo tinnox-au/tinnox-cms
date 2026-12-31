@@ -49,6 +49,7 @@ import {
   notReadyNote,
   PUSH_STATE_NOT_READ,
   pushHoldReason,
+  pushNote,
   pushSummary,
   readyMedia,
   remainingCapacity,
@@ -950,35 +951,29 @@ describe('push card', () => {
     );
   });
 
-  it('holds the push while there are unsaved changes, and when no screen has the playlist', () => {
-    expect(pushHoldReason('playlist', true, [row(1, 'changes')])).toBe(
+  it('holds the push while there are unsaved changes, and says why', () => {
+    expect(pushHoldReason('playlist')).toBe(
       'Save the draft first. Only the saved playlist can be pushed.',
     );
-    expect(pushHoldReason('playlist', true, [])).toContain('Save the draft first');
-    expect(pushHoldReason('playlist', false, [])).toBe(
-      'No screen has this playlist assigned directly. Screens that play it through a schedule or a layout are pushed with Push to screens.',
-    );
-    expect(pushHoldReason('playlist', false, [row(1, 'up_to_date')])).toBeNull();
-    // Not before the push plan is known: then nothing says which screens to open the dialog on.
-    expect(pushHoldReason('playlist', false, null)).toBe(
-      'The push state of its screens is not known yet.',
-    );
-    // A read that failed: what was read before may be older than an assignment.
-    expect(pushHoldReason('playlist', false, null, true)).toBe(PUSH_STATE_NOT_READ);
-    expect(pushHoldReason('playlist', false, [], true)).toBe(PUSH_STATE_NOT_READ);
-    expect(pushHoldReason('playlist', true, null, true)).toContain('Save the draft first');
-    expect(pushHoldReason('playlist', false, [row(1, 'changes')], true)).toBeNull();
-    // A blocked screen can still be opened in the push dialog, which shows the refusal in full.
-    expect(pushHoldReason('playlist', false, [row(1, 'blocked')])).toBeNull();
-  });
-
-  it('says the same of a layout, in its own words', () => {
-    expect(pushHoldReason('layout', true, [row(1, 'changes')])).toBe(
+    expect(pushHoldReason('layout')).toBe(
       'Save the draft first. Only the saved layout can be pushed.',
     );
-    expect(pushHoldReason('layout', false, [])).toBe(
+  });
+
+  it('says where a screen is pushed that shows it through something else, while none has it', () => {
+    expect(pushNote('playlist', [])).toBe(
+      'No screen has this playlist assigned directly. Screens that play it through a schedule or a layout are pushed with Push to screens.',
+    );
+    expect(pushNote('layout', [])).toBe(
       'No screen has this layout assigned directly. Screens that show it through a schedule are pushed with Push to screens.',
     );
+    expect(pushNote('playlist', [row(1, 'up_to_date')])).toBeNull();
+    // Not known yet: nothing is said of it.
+    expect(pushNote('playlist', null)).toBeNull();
+    // A read that failed: what was read before may be older than an assignment.
+    expect(pushNote('playlist', null, true)).toBe(PUSH_STATE_NOT_READ);
+    expect(pushNote('playlist', [], true)).toBe(PUSH_STATE_NOT_READ);
+    expect(pushNote('playlist', [row(1, 'changes')], true)).toBe(PUSH_STATE_NOT_READ);
   });
 
   it('words the assignment', () => {
@@ -999,8 +994,8 @@ describe('wording', () => {
       pushSummary([]),
       pushSummary(rows),
       pushSummary([row(1, 'up_to_date')]),
-      pushHoldReason('playlist', true, rows),
-      pushHoldReason('playlist', false, []),
+      pushHoldReason('playlist'),
+      pushNote('playlist', []),
       PUSH_STATE_NOT_READ,
       assignedMessage('playlist', ['A', 'B']),
       capacityMessage(DEFAULT_LIMITS),

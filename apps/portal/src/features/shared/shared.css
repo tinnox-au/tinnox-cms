@@ -420,7 +420,7 @@
   padding-inline-start: var(--s-5);
 }
 
-/* ---------- Result of "Assign to screens" ---------- */
+/* ---------- Result of an assignment, "Push this playlist" ---------- */
 
 /* An inset fill with hairlines between the rows; no outline. */
 .tx-shared-assign__results {
@@ -493,13 +493,10 @@
   }
 }
 
-/* "Assign to screens" and "Push now" of an editor: they share a row; where it is too narrow for
-   both, each takes a full line. A held "Push now" sits in its tooltip's anchor, so the buttons are
-   named, not the children: they keep their widths when the push is held. */
+/* "Push this playlist" of an editor takes the full line. Held, it sits in its tooltip's anchor, so
+   the button is named, not the child: it keeps its width when it is held. */
 .tx-shared-assign__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
 }
 
 .tx-shared-assign__actions .tx-button {

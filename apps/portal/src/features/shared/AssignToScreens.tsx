@@ -9,15 +9,13 @@ import { assignmentPatch, type AssignableKind } from '../../lib/assignedContent.
 import { sendChanges } from '../../lib/patchOf.ts';
 import { mergeBulkOutcomes, runInSequence, type BulkOutcome } from '../../lib/bulkOutcome.ts';
 import {
-  alreadyAssigned,
-  assignConfirmLabel,
-  assignNote,
   assignPushView,
   assignResultNote,
   assignResultTitle,
   canPushAfterAssign,
   failureText,
 } from '../../lib/playlistsListActions.ts';
+import { PUSH_NOT_ALLOWED } from '../../lib/pushDialog.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { CircleCheck, Monitor, Send } from '../../ui/icons.ts';
 import {
@@ -30,57 +28,56 @@ import {
   VisuallyHidden,
 } from '../../ui/index.ts';
 import { usePush } from '../push/PushContext.tsx';
+import { AssignPicker, idsOf, type AssignableItem, type AssignRequest } from './AssignPicker.tsx';
 import { PushStatePill } from './PushStatePill.tsx';
-import { ScreenPickerDialog } from './ScreenPickerDialog.tsx';
 import './shared.css';
 
 type AssignOutcome = BulkOutcome<DisplayDto, DisplayDto>;
 
-/** What is assigned: a row of the playlists list or of the layouts list. */
-interface AssignableItem {
-  readonly id: string;
-  readonly name: string;
-  /** Of a playlist. */
-  readonly itemCount?: number;
-}
-
-/** What one press of the picker's button or "Try again" sends. */
-interface AssignRun {
+/** What one press of a button of the picker, or of "Try again", sends. */
+interface AssignRun extends AssignRequest {
   readonly item: AssignableItem;
-  readonly displays: readonly DisplayDto[];
   /** The run whose failed screens are tried again; null for a first run. */
-  readonly earlier: AssignOutcome | null;
+  readonly earlier: (AssignOutcome & Pick<AssignAnswer, 'lost'>) | null;
 }
 
 /** What a run answers: each screen succeeded or failed by itself, so it never rejects. */
 interface AssignAnswer {
   readonly attempt: AssignOutcome;
   readonly outcome: AssignOutcome;
+  /** The failed screens whose answer was lost, in this run or an earlier one (SCR-11). */
+  readonly lost: ReadonlySet<string>;
 }
 
-/** The result shown after the picker: null while the screens are being chosen. */
-type AssignResult = AssignOutcome | null;
+/**
+ * The result shown after the picker, with what was asked for (`AssignRequest`): null while the
+ * screens are being chosen, and once the push has taken over.
+ */
+type AssignResult =
+  (AssignOutcome & Pick<AssignAnswer, 'lost'> & Pick<AssignRequest, 'chosen' | 'push'>) | null;
 const NO_RESULT: AssignResult = null;
 const resultOf = (stored: AssignResult) => stored;
 const nothingUnsaved = () => false;
+const NONE_LOST: ReadonlySet<string> = new Set();
 
 export interface AssignToScreensProps {
   readonly kind: AssignableKind;
   /** The playlist or the layout to assign; null keeps both dialogs closed. */
   readonly item: AssignableItem | null;
-  /** Cancel in the picker, and Close, "Push now" or Escape in the result. */
+  /** Cancel in the picker; Close, "Push now" or Escape in the result; the push takes over. */
   readonly onClose: () => void;
   /** Called after each attempt that assigned it to at least one screen. */
   readonly onAssigned: () => void;
 }
 
 /**
- * "Assign to screens" of a playlist or a layout, from its row menu, in two steps. First the
- * shared screen picker, with several screens choosable. Then the result: one `PATCH` per chosen
- * screen, one after another, each reported by itself with the server's message and error code
- * when it failed, and "Try again" for the failed ones only. Assigning changes nothing on a screen
- * (assign, then push), so the result offers "Push now", which opens the push dialog on exactly
- * the screens that were assigned.
+ * "Push this playlist" of a playlist or a layout, from its row menu (CMS-268). First the screens
+ * (`AssignPicker`), then one `PATCH` per chosen screen that does not have it yet, one after
+ * another, and once all have it the push dialog, which sends it to all that were chosen. After
+ * "Assign only", or when a screen could not be assigned, nothing is pushed and a result says what
+ * became of each screen, with the server's message and error code where it failed: "Try again"
+ * for the failed ones only, and "Push now", which opens the push dialog on the screens that have
+ * it.
  */
 export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScreensProps) {
   const push = usePush();
@@ -90,6 +87,9 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
   // The playlist or the layout of this opening; it stays while a dialog fades out.
   const [shown, setShown] = useState<AssignableItem | null>(item);
   if (item !== null && item !== shown) setShown(item);
+  /** A first run that asked for a push and assigned every screen: the push dialog takes over. */
+  const pushesNow = (run: AssignRun, outcome: AssignOutcome) =>
+    mayPush && run.push && run.earlier === null && outcome.failed.length === 0;
   // One draft per opening: the result of the last run. The run is one save, a PATCH per screen
   // one after another; a screen that failed is part of the answer, not a rejection (adoption
   // plan step 41).
@@ -109,17 +109,31 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
         ),
       );
       const outcome = value.earlier === null ? attempt : mergeBulkOutcomes(value.earlier, attempt);
-      return { attempt, outcome } satisfies AssignAnswer;
+      const lost = new Set(
+        outcome.failed
+          .filter(
+            ({ item, error }) => isWriteUnconfirmed(error) || value.earlier?.lost.has(item.id),
+          )
+          .map(({ item }) => item.id),
+      );
+      return { attempt, outcome, lost } satisfies AssignAnswer;
     },
-    draftAfterSave: ({ outcome }) => outcome,
+    draftAfterSave: ({ outcome, lost }, { value }) =>
+      pushesNow(value, outcome)
+        ? NO_RESULT
+        : { ...outcome, lost, chosen: value.chosen, push: value.push },
     // What is waiting to be pushed has changed, also when the page was left.
     onSavedAnywhere: ({ attempt }) => {
       if (attempt.done.length > 0) push.refresh();
     },
     // The list's "Screens" count has changed, or may have, when an answer was lost (SCR-11).
-    onSaved: ({ attempt }) => {
+    onSaved: ({ attempt, outcome }, { value }) => {
       const unsure = attempt.failed.some((failure) => isWriteUnconfirmed(failure.error));
       if (attempt.done.length > 0 || unsure) onAssigned();
+      if (!pushesNow(value, outcome)) return;
+      onClose();
+      const chosen = idsOf(value.chosen);
+      push.openDialog({ only: chosen, preselect: chosen, send: { kind, id: value.item.id } });
     },
     // Each screen's failure is part of the answer; this is for a run that could not finish.
     reread: onAssigned,
@@ -127,53 +141,48 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
   const outcome = form.draft;
   const busy = form.pending;
 
-  const assign = (displays: readonly DisplayDto[], earlier: AssignOutcome | null) => {
-    if (shown === null || displays.length === 0) return;
-    form.submit({ item: shown, displays, earlier });
-  };
-
   const done = outcome?.done ?? [];
   const failed = outcome?.failed ?? [];
-  const doneIds = done.map((entry) => entry.item.id);
-  const pushView = assignPushView(doneIds, push.plan, { kind, id: shown?.id ?? '' });
-  const canPush = canPushAfterAssign(done.length, pushView);
-  const note = assignResultNote(shown?.name ?? '', done.length);
-  const nothingWaiting = done.length > 0 && !canPush;
+  // The screens that have it now: those assigned, and those chosen that had it already.
+  const failedIds = new Set(failed.map((failure) => failure.item.id));
+  const doneIds = new Set(done.map(({ item: display }) => display.id));
+  const having = (outcome?.chosen ?? []).filter(({ id }) => !failedIds.has(id));
+  const pushIds = idsOf(having);
+  // Both are listed, so both are counted; not beside "No screen was changed".
+  const assigned = done.length === 0 ? 0 : having.length;
+  const pushView = assignPushView(pushIds, push.plan, { kind, id: shown?.id ?? '' });
+  const canPush = canPushAfterAssign(pushIds.length, pushView);
+  // The plan shows the assignment: one it does not show with it is not still being checked.
+  const caughtUp = done.some(({ item: display }) => pushView.stateById.has(display.id));
+  const note = assignResultNote(shown?.name ?? '', assigned);
+  const nothingWaiting = pushIds.length > 0 && !canPush;
+  // The push was asked for, and every screen has it, but the role or the licence was lost.
+  const refusedPush = outcome?.push === true && failed.length === 0 && !mayPush;
   // Every screen and every retry would be refused the same way: no "Try again".
   const refusedForAll = failed.some((failure) => isRefusedForAll(failure.error));
   // A screen whose answer was lost may have it now: never "not changed" (SCR-11).
-  const unsure = failed.some((failure) => isWriteUnconfirmed(failure.error));
+  const lostIds = outcome?.lost ?? NONE_LOST;
+  const unsure = lostIds.size > 0;
 
   const openPush = () => {
     onClose();
-    push.openDialog({ only: doneIds, preselect: doneIds });
+    push.openDialog({
+      only: pushIds,
+      preselect: pushIds,
+      content: { kind, id: shown?.id ?? '' },
+    });
   };
 
   return (
     <>
-      <ScreenPickerDialog
+      <AssignPicker
+        kind={kind}
+        item={shown}
         open={open && outcome === null}
         onClose={onClose}
-        multiple
-        title="Assign to screens"
-        description={
-          shown === null
-            ? undefined
-            : (chosen) => (
-                <>
-                  <strong className="tx-break">{shown.name}</strong> {assignNote(kind, chosen)}
-                  {shown.itemCount === 0 &&
-                    ' This playlist has no items yet, so it cannot be pushed until it has some.'}
-                </>
-              )
-        }
-        confirmLabel={assignConfirmLabel}
-        disabledReason={(display) =>
-          shown === null ? null : alreadyAssigned(display, { kind, id: shown.id })
-        }
-        drafts={[form]}
-        onConfirm={(displays) => {
-          assign(displays, null);
+        form={form}
+        onChosen={(request) => {
+          if (shown !== null) form.submit({ ...request, item: shown, earlier: null });
         }}
         testId={`${testId}-picker`}
       />
@@ -181,7 +190,7 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
       <Dialog
         open={open && outcome !== null}
         onClose={onClose}
-        title={assignResultTitle(kind, done.length, failed.length)}
+        title={assignResultTitle(kind, assigned, failed.length, unsure)}
         size="md"
         drafts={[form]}
         footer={
@@ -195,20 +204,24 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
             </Button>
             {failed.length > 0 && !refusedForAll && (
               <Button
-                variant={done.length === 0 ? 'primary' : 'secondary'}
+                variant={pushIds.length === 0 ? 'primary' : 'secondary'}
                 busy={busy}
                 onClick={() => {
-                  assign(
-                    failed.map((failure) => failure.item),
-                    outcome,
-                  );
+                  if (shown === null || outcome === null) return;
+                  form.submit({
+                    item: shown,
+                    displays: failed.map((failure) => failure.item),
+                    chosen: outcome.chosen,
+                    push: outcome.push,
+                    earlier: outcome,
+                  });
                 }}
                 data-testid={`${testId}-retry`}
               >
                 Try again
               </Button>
             )}
-            {mayPush && done.length > 0 && (
+            {mayPush && pushIds.length > 0 && (
               <Button
                 variant={canPush ? 'primary' : 'secondary'}
                 icon={Send}
@@ -236,10 +249,16 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
                 : done.length === 0
                   ? 'No screen was changed. The reason is next to each screen below.'
                   : `${failed.length === 1 ? '1 screen was' : `${failed.length} screens were`} not changed. The reason is next to each one below.`}
+              {outcome?.push === true && ' Nothing was pushed.'}
+            </Banner>
+          )}
+          {refusedPush && (
+            <Banner tone="warn" live="polite">
+              {PUSH_NOT_ALLOWED}
             </Banner>
           )}
           <ul className="tx-shared-assign__results" aria-label="Result for each screen">
-            {done.map(({ item: display }) => {
+            {having.map((display) => {
               const state = pushView.stateById.get(display.id);
               return (
                 <li
@@ -254,13 +273,14 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
                   <span className="tx-shared-assign__result-text">
                     <span className="tx-strong tx-break">{display.name}</span>
                     <span className="tx-shared-assign__result-meta">
-                      <Icon icon={CircleCheck} size={14} /> Assigned
+                      <Icon icon={CircleCheck} size={14} />{' '}
+                      {doneIds.has(display.id) ? 'Assigned' : 'Had it already'}
                     </span>
                   </span>
                   <span className="tx-shared-assign__result-end">
                     {state !== undefined ? (
                       <PushStatePill state={state} parked={pushView.parkedIds.has(display.id)} />
-                    ) : push.planError === null ? (
+                    ) : !caughtUp && push.planError === null ? (
                       <>
                         <Skeleton variant="pill" width="112px" height="24px" />
                         <VisuallyHidden>Checking what is waiting to be pushed</VisuallyHidden>
@@ -272,7 +292,7 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
             })}
             {failed.map(({ item: display, error }) => {
               const text = failureText(error);
-              const lost = isWriteUnconfirmed(error);
+              const lost = lostIds.has(display.id);
               return (
                 <li
                   key={display.id}
@@ -287,7 +307,10 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
                     <span className="tx-strong tx-break">{display.name}</span>
                     <span className="tx-shared-assign__result-meta tx-shared-assign__result-meta--failed">
                       <span className="tx-break">
-                        {lost ? 'Could not be confirmed.' : text.message}
+                        {isWriteUnconfirmed(error) ? 'Could not be confirmed.' : text.message}
+                        {lost &&
+                          !isWriteUnconfirmed(error) &&
+                          ' An earlier answer was lost, so it may have it all the same.'}
                       </span>{' '}
                       {text.code !== null && <span className="tx-code">{text.code}</span>}
                     </span>

@@ -38,7 +38,7 @@ Finish pairing a screen marked **Not paired** without creating a second entry.
 
 1. In **Screens**, select the screen name. Under **Screen settings**, open **Pairing**.
 2. Open the player at that screen. Enter its current code in **Pairing code shown on the player** and select **Pair player**.
-3. Look for **Code accepted**. Check **Status** for a recent report. If it says **Nothing pushed**, [assign and push a playlist](playlists.md#assign-a-playlist-to-screens).
+3. Look for **Code accepted**. Check **Status** for a recent report. If it says **Nothing pushed**, [push a playlist to it](playlists.md#push-a-playlist-to-screens).
 
 ## Set working hours
 

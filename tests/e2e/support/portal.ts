@@ -399,19 +399,19 @@ export function scrollsSideways(page: Page): Promise<boolean> {
 
 /**
  * In the playlist editor, or the layout's with its picker's test id: assigns what the page shows
- * to one screen through the screen picker.
+ * to one screen through the screen picker of "Push this playlist", without pushing it.
  */
 export async function assignFromEditor(
   page: Page,
   screenName: string,
   testId = 'playlist-editor-assign-picker',
 ): Promise<void> {
-  await page.getByRole('button', { name: 'Assign to screens', exact: true }).click();
+  await page.getByRole('button', { name: /^Push this (playlist|layout)$/ }).click();
   const picker = page.getByTestId(testId);
   await expect(picker).toBeVisible();
   await picker.getByTestId(`${testId}-search`).fill(screenName);
   await picker.getByRole('checkbox', { name: screenName }).check();
-  await picker.getByTestId(`${testId}-confirm`).click();
+  await picker.getByTestId(`${testId}-alternative`).click();
   await expect(picker).toBeHidden();
 }
 

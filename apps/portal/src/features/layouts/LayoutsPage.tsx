@@ -13,6 +13,7 @@ import {
 } from '../../lib/layouts.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
+import { pushThisLabel } from '../../lib/playlistsListActions.ts';
 import { duplicatedWords } from '../../lib/writeFailure.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
@@ -25,6 +26,7 @@ import {
   RefreshCw,
   SearchX,
   Trash,
+  Send,
 } from '../../ui/icons.ts';
 import {
   Button,
@@ -61,7 +63,7 @@ const NO_LAYOUTS: readonly LayoutDto[] = [];
 
 /**
  * The layouts list (docs/portal-v2/stage-b.md, slice 4, section 7): search, sorting in the
- * browser, per layout Edit, Assign to screens, Duplicate and Delete, and "Create layout", which
+ * browser, per layout Edit, Push this layout, Duplicate and Delete, and "Create layout", which
  * asks for a name, a starting shape and a playlist for each zone, and opens the editor.
  */
 // shortcut: no grid, bulk selection or pagination; add when an organisation has over 100 layouts.
@@ -70,6 +72,7 @@ export function LayoutsPage() {
   const canCreate = useCan('content.write');
   const canDelete = useCan('content.delete');
   const canAssign = useCan('screen.assign');
+  const canPush = useCan('push.publish');
   const { state, reload } = useLoad(loadLayouts);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState>(DEFAULT_LAYOUT_SORT);
@@ -192,12 +195,12 @@ export function LayoutsPage() {
       <EditMenuItem to={`/layouts/${layout.id}`} />
       {canAssign && (
         <MenuItem
-          icon={Monitor}
+          icon={canPush ? Send : Monitor}
           onSelect={() => {
             setAssignTarget(layout);
           }}
         >
-          Assign to screens
+          {pushThisLabel('layout', canPush)}
         </MenuItem>
       )}
       {canCreate && (

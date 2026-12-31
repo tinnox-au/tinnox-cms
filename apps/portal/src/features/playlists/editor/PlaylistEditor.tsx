@@ -120,7 +120,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   });
   const { draft, dirty } = form;
   const saving = form.pending;
-  // The push card's "Assign to screens", kept here: the card is inside the page (FCX-03).
+  // The push card's choice of screens, kept here: the card is inside the page (FCX-03).
   const assign = useAssignToScreens('playlist', saved.id);
   const [preview, setPreview] = useState<readonly DraftItem[] | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);

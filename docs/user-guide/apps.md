@@ -68,6 +68,6 @@ Check the shape and add the app to the running order.
 1. In the app editor, use **Preview on** to choose your screen or a shape such as **Portrait 1080 × 1920**.
 2. Save any changes. Open **Playlists** and select the playlist you want.
 3. Under **Add media or apps**, select **Apps**, then select the app. Set **Seconds on screen** in **Sequence**.
-4. Select **Save draft**. [Assign and push the playlist](playlists.md#assign-a-playlist-to-screens) and check the screen.
+4. Select **Save draft**. [Push the playlist to a screen](playlists.md#push-a-playlist-to-screens) and check the screen.
 
 [Contents](README.md) · [Next page — Playlists](playlists.md)

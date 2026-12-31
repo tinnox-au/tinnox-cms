@@ -104,7 +104,7 @@ const NONE_SELECTED: ReadonlySet<string> = new Set();
 
 /**
  * The playlists list (docs/portal-v2/stage-a.md, section 3.4): search, list or grid, sorting
- * and paging in the browser; per playlist Open, Assign to screens, Duplicate and Delete;
+ * and paging in the browser; per playlist Open, Push this playlist, Duplicate and Delete;
  * Delete for a selection; and "New playlist", which asks for a name and opens the editor.
  */
 export function PlaylistsPage() {

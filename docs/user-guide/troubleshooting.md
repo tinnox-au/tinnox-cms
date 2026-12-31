@@ -55,7 +55,7 @@ Check where the update stopped before sending anything again.
 
 Work out whether anything is due to play.
 
-1. Open the screen. **Nothing pushed** means you still need to [send content](playlists.md#assign-a-playlist-to-screens).
+1. Open the screen. **Nothing pushed** means you still need to [send content](playlists.md#push-a-playlist-to-screens).
 2. If you see **Standing by**, open **Working hours**. Check the day and local time at the site. Outside those hours the player normally shows black.
 3. Check **Content**. If it’s a schedule, open **Schedules** and check the **Default playlist** as well as the event. Make sure at least one item is available now.
 4. If the portal says **In sync**, ask someone at the site to check what’s visible on the screen.

@@ -8,7 +8,7 @@ import { patchOf, type ChangedFields } from './patchOf.ts';
 
 export type ContentKind = 'playlist' | 'schedule' | 'layout';
 
-/** What "Assign to screens" assigns, from a list or an editor; a schedule has no such action. */
+/** What "Push this playlist" puts on screens, from a list or an editor; a schedule has no such action. */
 export type AssignableKind = Exclude<ContentKind, 'schedule'>;
 
 export interface ContentRef {
@@ -36,6 +36,14 @@ export function assignedContent(
   if (display.assignedSchedule !== null) return ref('schedule', display.assignedSchedule);
   if (display.assignedPlaylist !== null) return ref('playlist', display.assignedPlaylist);
   return null;
+}
+
+/** Whether two are the same content, or both nothing. */
+export function sameContent(
+  a: Pick<ContentRef, 'kind' | 'id'> | null,
+  b: Pick<ContentRef, 'kind' | 'id'> | null,
+): boolean {
+  return a?.kind === b?.kind && a?.id === b?.id;
 }
 
 /**

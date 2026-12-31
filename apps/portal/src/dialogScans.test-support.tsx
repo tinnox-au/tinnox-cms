@@ -529,7 +529,7 @@ export const PARKED_PUSH_PLAN: PushPlanResponse = {
 };
 
 /** A status view of a paired screen that is parked (parked screens section 3.1). */
-function parkedStatus(displayId: string): DeliveryStatusView {
+export function parkedStatus(displayId: string): DeliveryStatusView {
   return {
     displayId,
     paired: true,
@@ -595,6 +595,7 @@ function serveLists(): void {
   ]);
   vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
   vi.mocked(api.listTags).mockResolvedValue([]);
+  vi.mocked(api.getPushPlan).mockResolvedValue(PUSH_PLAN);
   vi.mocked(api.listPlaylists).mockResolvedValue([playlist(8), playlist(9)]);
   vi.mocked(api.listSchedules).mockResolvedValue([schedule(1), schedule(2)]);
   vi.mocked(api.listLayouts).mockResolvedValue([layout(1), layout(2)]);
@@ -856,7 +857,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         ),
         act: async (screen) => {
           await screen.getByRole('checkbox', { name: /Reception/ }).click();
-          await screen.getByRole('button', { name: 'Assign to 1 screen' }).click();
+          await screen.getByRole('button', { name: 'Assign only' }).click();
         },
         ready: (screen) => dialog(screen, 'Playlist assigned'),
       },
@@ -1136,6 +1137,17 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           </Host>
         ),
         ready: (screen) => screen.getByText('Reception'),
+      },
+      {
+        dialog: 'ScreenPickerDialog',
+        name: 'screen picker dialog, to push a playlist',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <AssignToScreens kind="playlist" item={playlist(8)} onClose={noop} onAssigned={noop} />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Has this playlist, not pushed yet'),
       },
       {
         dialog: 'ScreenPickerDialog',

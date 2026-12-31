@@ -4,7 +4,7 @@ import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { isAbort, isApiRequestError } from '../../api/client.ts';
 import { PICKER_NO_SCREENS } from '../../lib/guidance.ts';
-import { assignedContent } from '../../lib/assignedContent.ts';
+import { assignedContent, sameContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
 import { matchesTagFilter } from '../../lib/tagColours.ts';
@@ -31,6 +31,7 @@ import {
   Icon,
   SearchField,
   SkeletonGroup,
+  Tooltip,
 } from '../../ui/index.ts';
 import { Guidance } from './Guidance.tsx';
 import { OutsideSearch, PickRow, PickRowSkeletons } from './PickRow.tsx';
@@ -67,10 +68,29 @@ export interface ScreenPickerDialogProps {
    * `(count) => \`Assign to ${count} screens\``.
    */
   readonly confirmLabel?: string | ((count: number) => string);
-  /** Display ids that are ticked when the dialog opens. */
-  readonly initialSelectedIds?: readonly string[];
+  /**
+   * Display ids that are ticked when the dialog opens. They are listed first, so all are in sight.
+   * A function gets the screens as this dialog read them, for a caller that replaces what they
+   * have: when they are read again, a tick on a screen that has something else by then goes.
+   */
+  readonly initialSelectedIds?:
+    readonly string[] | ((displays: readonly DisplayDto[]) => readonly string[]);
+  /**
+   * False while the caller still reads what `initialSelectedIds`, `disabledReason` and `rowNote`
+   * depend on: the screens wait for it, and what starts ticked is read then. Default true.
+   */
+  readonly ready?: boolean;
   /** A reason a screen cannot be chosen here, or null. The row is shown but disabled. */
   readonly disabledReason?: (display: DisplayDto) => string | null;
+  /** The second line of a screen's row, or null for what it has assigned. */
+  readonly rowNote?: (display: DisplayDto) => string | null;
+  /** A quieter button beside the primary one that does something else with the same choice. */
+  readonly alternative?: {
+    readonly label: string;
+    readonly onConfirm: (displays: readonly DisplayDto[]) => void;
+    /** Why it would do nothing for the screens chosen now, or null. */
+    readonly heldReason: (displays: readonly DisplayDto[]) => string | null;
+  };
   /** The caller is saving: the dialog cannot be dismissed and the button shows it. */
   readonly busy?: boolean;
   /**
@@ -92,6 +112,10 @@ interface ScreensData {
   readonly statusById: ReadonlyMap<string, DeliveryStatusView> | null;
   readonly statusError: unknown;
 }
+
+const LOADING = { status: 'loading' } as const;
+const NO_IDS: ReadonlySet<string> = new Set();
+const NO_SCREENS: readonly DisplayDto[] = [];
 
 async function loadScreens(signal: AbortSignal): Promise<ScreensData> {
   const statuses = api.listDisplayStatuses(signal).then(
@@ -135,7 +159,10 @@ export function ScreenPickerDialog({
   description,
   confirmLabel,
   initialSelectedIds,
+  ready = true,
   disabledReason,
+  rowNote,
+  alternative,
   busy: busyGiven = false,
   drafts,
   failure = null,
@@ -145,29 +172,60 @@ export function ScreenPickerDialog({
   const busy = busyGiven || savesPending(drafts);
   const groupName = useId();
   const canAddScreen = useCan('screen.setup');
-  const { state, reload } = useLoadWhileOpen(open, loadScreens);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () => new Set(initialSelectedIds ?? []),
-  );
+  const { state: loaded, reload } = useLoadWhileOpen(open, loadScreens);
+  const state = ready || loaded.status === 'error' ? loaded : LOADING;
+  const [selected, setSelected] = useState<ReadonlySet<string>>(NO_IDS);
+  // The screens the ticks were last checked against; null until the first read of an opening.
+  const [checked, setChecked] = useState<readonly DisplayDto[] | null>(null);
   const [query, setQuery] = useState('');
   const [tagIds, setTagIds] = useState<ReadonlySet<string>>(new Set());
   // The ticks when the search or the tags last changed (`hiddenTicked`).
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  // Which button the save on its way came from, so that one shows it.
+  const [byAlternative, setByAlternative] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
+  const listed = state.status === 'ready' ? state.data.displays : NO_SCREENS;
+  const replaces = typeof initialSelectedIds === 'function';
+  const first = new Set(replaces ? initialSelectedIds(listed) : initialSelectedIds);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setSelected(new Set(initialSelectedIds ?? []));
+      setChecked(null);
+      setSelected(NO_IDS);
       setQuery('');
       setTagIds(new Set());
       setKept(new Set());
+    }
+  } else if (open && state.status === 'ready' && listed !== checked) {
+    setChecked(listed);
+    if (checked === null) {
+      setSelected(first);
+      // The search may have been typed before they were known.
+      setKept(first);
+    } else if (replaces) {
+      const had = new Map(checked.map((display) => [display.id, assignedContent(display)]));
+      const moved = listed.filter(
+        (display) =>
+          had.has(display.id) &&
+          !sameContent(had.get(display.id) ?? null, assignedContent(display)),
+      );
+      setSelected(
+        setMany(
+          selected,
+          moved.map((display) => display.id),
+          false,
+        ),
+      );
     }
   }
 
   const bodyRef = useRef<HTMLDivElement>(null);
   useSettledFocus(bodyRef, state.status);
 
-  const displays = state.status === 'ready' ? state.data.displays : [];
+  const displays = [
+    ...listed.filter((display) => first.has(display.id)),
+    ...listed.filter((display) => !first.has(display.id)),
+  ];
   const reasonFor = (display: DisplayDto) => disabledReason?.(display) ?? null;
   const shown = displays.filter(
     (display) =>
@@ -202,8 +260,11 @@ export function ScreenPickerDialog({
 
   const confirm = () => {
     if (!canConfirm || busy) return;
+    setByAlternative(false);
     onConfirm(chosen);
   };
+  const heldReason = canConfirm ? (alternative?.heldReason(chosen) ?? null) : null;
+  const alternativeHeld = !canConfirm || heldReason !== null;
 
   const statusById = state.status === 'ready' ? state.data.statusById : null;
   const fetchedAt = state.status === 'ready' ? state.fetchedAt : undefined;
@@ -225,7 +286,9 @@ export function ScreenPickerDialog({
           </span>
         }
         title={display.name}
-        meta={contentLabel(display)}
+        meta={
+          rowNote?.(display) ?? `${view?.parked === true ? 'Parked. ' : ''}${contentLabel(display)}`
+        }
         end={
           statusById === null ? undefined : (
             <ScreenStatusPill view={view} fetchedAt={fetchedAt} detail="below" />
@@ -268,10 +331,27 @@ export function ScreenPickerDialog({
           <Button onClick={onClose} aria-disabled={busy || undefined}>
             Cancel
           </Button>
+          {alternative !== undefined && (
+            <Tooltip content={heldReason ?? ''} describe disabled={heldReason === null}>
+              <Button
+                variant="ghost"
+                busy={busy && byAlternative}
+                aria-disabled={alternativeHeld || busy || undefined}
+                onClick={() => {
+                  if (alternativeHeld || busy) return;
+                  setByAlternative(true);
+                  alternative.onConfirm(chosen);
+                }}
+                data-testid={`${testId}-alternative`}
+              >
+                {alternative.label}
+              </Button>
+            </Tooltip>
+          )}
           <Button
             variant="primary"
-            busy={busy}
-            aria-disabled={!canConfirm || undefined}
+            busy={busy && !byAlternative}
+            aria-disabled={!canConfirm || busy || undefined}
             onClick={confirm}
             data-testid={`${testId}-confirm`}
           >

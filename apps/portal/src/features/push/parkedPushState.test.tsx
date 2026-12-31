@@ -238,6 +238,7 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
     vi.mocked(api.listDisplays).mockResolvedValue([{ ...LOBBY, assignedPlaylist: null }]);
     vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
     vi.mocked(api.listTags).mockResolvedValue([]);
+    vi.mocked(api.getPushPlan).mockResolvedValue({ items: [], pendingCount: 0 });
     vi.mocked(api.patchDisplay).mockResolvedValue(LOBBY);
     const screen = await render(
       <Frame>
@@ -250,7 +251,7 @@ describe('a parked screen outside the push dialog (parked screens, section 3.9)'
       </Frame>,
     );
     await screen.getByRole('checkbox', { name: /Lobby/ }).click();
-    await screen.getByRole('button', { name: 'Assign to 1 screen' }).click();
+    await screen.getByRole('button', { name: 'Assign only' }).click();
     const row = screen.getByTestId(`playlists-assign-row-${LOBBY.id}`);
     await expect.element(row.getByTestId('shared-push-state')).toHaveTextContent('Parked');
     await expect
