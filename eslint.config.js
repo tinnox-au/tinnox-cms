@@ -1737,7 +1737,7 @@ const TESTING_ENTRIES = {
   // The case table of the period a payment buys (docs/licence-stripe-design.md section 5.3), which
   // the tests of the TypeScript rule and of the database's function share.
   domain:
-    "@tinnox/domain/testing is for test files only: it holds the case table of the period a payment buys. Import the rule, paidPeriodOf, from '@tinnox/domain'.",
+    "@tinnox/domain/testing is for test files only: it holds the case table of the period a payment buys and an invented wayfinding map. Import the rule, paidPeriodOf, from '@tinnox/domain'.",
 };
 /** The bans on those entries for the non-test files of a workspace that may import the package. */
 function testingEntryPatterns(dir) {

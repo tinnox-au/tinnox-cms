@@ -100,6 +100,15 @@ const PUBLISHED = wayfindingVersion(1, {
   publicBytes: 900,
 });
 const DRAFT = wayfindingVersion(2, { importedAt: '2026-12-19T03:00:00.000Z' });
+/** What a publish that asks nothing by name confirms. */
+const NOTHING_NEW = {
+  compared: { versionId: PUBLISHED.id, publishedAt: PUBLISHED.publishedAt },
+  walks: [],
+  walksWithoutRef: 0,
+  connectors: [],
+  emergency: [],
+  closedOff: [],
+};
 const MAP: WayfindingMapDto = wayfindingMap(1, {
   publishedVersionId: PUBLISHED.id,
   versionCount: 2,
@@ -827,6 +836,7 @@ describe('import and publish', () => {
       versionId: imported.id,
       replacesVersionId: PUBLISHED.id,
       confirmation: 'public_and_safe_1',
+      confirms: NOTHING_NEW,
     });
   });
 
@@ -1207,6 +1217,7 @@ describe('import and publish', () => {
       versionId: DRAFT.id,
       replacesVersionId: PUBLISHED.id,
       confirmation: 'public_and_safe_1',
+      confirms: NOTHING_NEW,
     });
     await screen.unmount();
 
@@ -1285,7 +1296,9 @@ describe('import and publish', () => {
     );
     const comes = await openMap('admin');
     await comes.getByTestId('wayfinding-version-publish').click();
-    await shows(comes.getByTestId('wayfinding-publish-new-ways'), 'Path near Cafe (Ground)');
+    await shows(comes.getByTestId('wayfinding-publish-confirms'), '1. Path near Cafe (Ground)');
+    // Said once: with its tick, not among the other new ways too.
+    expect(comes.getByTestId('wayfinding-publish-new-ways').query()).toBeNull();
     await expect.element(comes.getByTestId('wayfinding-publish-walked')).toBeEnabled();
   });
 

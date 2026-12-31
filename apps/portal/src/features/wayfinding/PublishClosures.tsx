@@ -51,7 +51,8 @@ export interface PublishClosuresProps {
  * that will not close what they close now, each to be accepted by itself, and those that stay as
  * they are; then what all of them cut off on this version. The server refuses the publish for
  * each of the first that was not accepted, and for any closure that was not shown here. What they
- * cut off it does not judge: that is said here, before the confirmation.
+ * cut off is said here, before the confirmation: it judges that for emergency places alone, which
+ * are confirmed by name (PublishConfirms.tsx).
  */
 export function PublishClosures({
   closures,

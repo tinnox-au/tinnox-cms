@@ -62,10 +62,16 @@ export function screenLayout(width: number, height: number, give = 0): ScreenLay
  * The layout for a list that the first one leaves `short` pixels too low for a row under its
  * heading (a square screen with a code, and an emergency place that says three lines): the map
  * above gives the height, since a row cut at the foot would lose the words it was made taller
- * for. Null when nothing is short, or the map has not that much to give.
+ * for. Null when nothing is short, or the map has not that much to give. It gives besides what the
+ * line about closed paths takes of the list, `line`.
  */
-export function givingLayout(width: number, height: number, short: number): ScreenLayout | null {
+export function givingLayout(
+  width: number,
+  height: number,
+  short: number,
+  line: number,
+): ScreenLayout | null {
   const { map } = screenLayout(width, height);
-  if (isWide(width, height) || short <= 0 || short > MAP_GIVES * map.height) return null;
+  if (isWide(width, height) || short <= 0 || short > MAP_GIVES * map.height + line) return null;
   return screenLayout(width, height, Math.ceil(short));
 }

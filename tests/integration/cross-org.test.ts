@@ -3,6 +3,7 @@
  * (and its own paired player) gets nothing from the first organisation, through direct
  * API requests with known ids and, underneath, through the database policies.
  */
+import { wayfindingConfirms } from '../support/wayfinding-confirms.ts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -243,6 +244,7 @@ describe('organisation isolation through the API', () => {
         versionId: wayfindingVersionId,
         replacesVersionId: null,
         confirmation: 'public_and_safe_1',
+        confirms: wayfindingConfirms(wayfindingTestMap()),
       },
     });
     if (mapPublished.status !== 200) throw new Error(`arranging failed: ${mapPublished.status}`);

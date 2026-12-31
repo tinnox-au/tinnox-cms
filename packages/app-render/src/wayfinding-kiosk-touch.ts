@@ -21,6 +21,8 @@ interface KioskTouchHandlers {
 }
 
 interface KioskTouches {
+  /** A finger is down that may still press something. */
+  readonly down: boolean;
   /** The drawing has changed: the finger that is down presses nothing when it lifts. */
   forget(): void;
   dispose(): void;
@@ -124,6 +126,9 @@ export function kioskTouches(root: HTMLElement, handlers: KioskTouchHandlers): K
   });
 
   return {
+    get down() {
+      return finger !== null;
+    },
     forget,
     dispose() {
       clearTimeout(hold);

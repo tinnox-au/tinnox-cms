@@ -4,6 +4,7 @@ import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-gra
 import { localFrame } from './wayfinding-metres.ts';
 import {
   findWayfindingRouteV2,
+  wayfindingDoorsV2,
   wayfindingReachV2,
   WAYFINDING_V2_ROUTING,
   type WayfindingEndV2,
@@ -56,6 +57,37 @@ function oneLevel(
 
 const line = (from: Metres, to: Metres, more: Partial<WayfindingPathV2['properties']> = {}) =>
   pathV2('g', [from, to], more);
+
+it('puts a place on the nearest of all the segments of a long path, where its stretches meet too', () => {
+  // 199 segments that wind, so that no two next to each other are in line.
+  const winding = Array.from({ length: 200 }, (_, n): Metres => [n - 100, 3 * Math.sin(n)]);
+  const beside = winding.slice(1).flatMap(([east, north], n): Metres[] => [
+    [(east + winding[n]![0]) / 2, (north + winding[n]![1]) / 2 + 0.2],
+    [east, north + 0.2],
+  ]);
+  const graph = oneLevel(
+    [pathV2('g', winding)],
+    beside.map((where, n) => [`p${String(n)}`, where]),
+  );
+  const { xy } = graph.edges[0]!;
+  const nearest = graph.places.map(({ xy: { x, y } }) =>
+    Math.min(
+      ...xy.slice(1).map((b, n) => {
+        const a = xy[n]!;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        const along = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy);
+        const t = Math.max(0, Math.min(1, along));
+        return Math.hypot(x - a.x - t * dx, y - a.y - t * dy);
+      }),
+    ),
+  );
+  const { paths } = wayfindingDoorsV2(graph)!;
+  expect(paths).toHaveLength(398);
+  paths.forEach((hits, n) => {
+    expect(hits).toHaveLength(1);
+    expect(hits[0]!.distance).toBeCloseTo(nearest[n]!, 9);
+  });
+});
 
 describe('a place is put on the path at its door, whoever asks', () => {
   // The Library is 1 m from a corridor with steps; a step-free corridor runs 41 m behind it,

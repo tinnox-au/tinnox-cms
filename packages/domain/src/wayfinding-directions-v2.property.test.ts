@@ -975,7 +975,9 @@ describe('describeWayfindingRouteV2: properties', () => {
           expect(turn.endsWith('left') ? 1 : -1).toBe(Math.sign(sum));
         }
       }),
-      { numRuns: 600 },
+      // With 600 draws, 10 of 5,000 seeds left 200 or fewer cases after filtering.
+      // With 800 draws, the same seeds left at least 255 cases (median 316).
+      { numRuns: 800 },
     );
     expect(merged).toBeGreaterThan(200);
   });

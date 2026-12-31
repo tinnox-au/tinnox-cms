@@ -3,6 +3,7 @@
  * earlier version again (`again`), through every check of a first publish, and who published each
  * version last. The first publish is in wayfinding.integration.test.ts.
  */
+import { wayfindingConfirms } from '../../../tests/support/wayfinding-confirms.ts';
 import { randomUUID } from 'node:crypto';
 import {
   WayfindingLinkDtoSchema,
@@ -74,6 +75,9 @@ const publish = (
       replacesVersionId,
       confirmation: CONFIRMED,
       ...(seen === undefined ? {} : { again: { publishedAt: seen } }),
+      ...(seen === undefined && replacesVersionId === null
+        ? { confirms: wayfindingConfirms(wayfindingTestMap()) }
+        : {}),
     },
   });
 
@@ -332,7 +336,11 @@ describe('publishing an earlier version again', () => {
     for (const layer of ['places', 'paths'])
       for (const feature of (open[layer] as { features: { properties: Record<string, unknown> }[] })
         .features)
-        feature.properties['audience'] = 'public';
+        // Not free of steps: the way to the store would have to be confirmed (DEC-63).
+        Object.assign(feature.properties, {
+          audience: 'public',
+          ...(feature.properties['ref'] === 'store-way' ? { step_free: false } : {}),
+        });
     const b = await importWayfindingVersion(owner, mapId, open);
     expect((await publish(owner, mapId, a, null)).status).toBe(200);
     expect((await publish(owner, mapId, b, a)).status).toBe(200);

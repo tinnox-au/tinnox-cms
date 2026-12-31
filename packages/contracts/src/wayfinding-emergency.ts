@@ -65,6 +65,12 @@ export interface WayfindingNearestWords {
   /** The nearest is up steps, and avoiding them goes to another place: before, and once it does. */
   readonly another: string;
   readonly isAnother: string;
+  /** The way to the nearest is closed, and the route leads to another: before that one's name. */
+  readonly closed: string;
+  /** The same of the nearest without steps, while a visitor avoids them. */
+  readonly closedStepFree: string;
+  /** `unsure` of a way without steps. */
+  readonly unsureStepFree: string;
 }
 
 export const WAYFINDING_NEAREST_WORDS: Readonly<
@@ -76,6 +82,9 @@ export const WAYFINDING_NEAREST_WORDS: Readonly<
     unsure: 'No route to a defibrillator was found.',
     another: 'Avoid steps goes to another defibrillator.',
     isAnother: 'This is another defibrillator, the nearest without steps.',
+    closed: 'The way to the nearest defibrillator is closed for now:',
+    closedStepFree: 'The step-free way to the nearest defibrillator is closed for now:',
+    unsureStepFree: 'No step-free route to a defibrillator was found.',
   },
   first_aid: {
     ask: 'Nearest first aid',
@@ -83,5 +92,8 @@ export const WAYFINDING_NEAREST_WORDS: Readonly<
     unsure: 'No route to first aid was found.',
     another: 'Avoid steps goes to another first aid point.',
     isAnother: 'This is another first aid point, the nearest without steps.',
+    closed: 'The way to the nearest first aid point is closed for now:',
+    closedStepFree: 'The step-free way to the nearest first aid point is closed for now:',
+    unsureStepFree: 'No step-free route to first aid was found.',
   },
 };

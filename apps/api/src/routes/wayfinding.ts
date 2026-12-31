@@ -42,6 +42,8 @@ import {
   PLAYBACK_CSV_CONTENT_TYPE,
   ROUTES,
   WAYFINDING_IMPORTS_PER_MINUTE,
+  WAYFINDING_PUBLISH_MAX_BODY_BYTES,
+  WAYFINDING_PUBLISHES_PER_MINUTE,
   WayfindingImportQuerySchema,
   WAYFINDING_LINK_OPENS_MAX_ROWS,
   WAYFINDING_LINKS_PER_MINUTE,
@@ -658,12 +660,15 @@ function registerPublishing(app: FastifyInstance, ctx: AppContext): void {
    * `already_published`, `stale`, `not_checked`, `check_failed`, `link_start_hidden`,
    * `closure_unseen` and `closure_reopened` (step 5.2: a closure in force or to come was not shown
    * to the member, or closes something this version lacks or draws differently and the member did
-   * not accept that; T29). A version published before goes through the same checks when the
+   * not accept that; T29), `emergency_no_way`, `step_free_unconfirmed` and
+   * `emergency_unconfirmed` (DEC-63: an emergency place nobody could walk to, or nobody could work
+   * out whether it has a way, and what the member did not confirm by name). Its body may name every feature of the largest map, so it has a size
+   * limit and a rate limit of its own. A version published before goes through the same checks when the
    * request says `again`, and is `already_published` when it does not or when it is the one
    * published now; `stale` when it was published since the member saw it, also if that publish
    * has been withdrawn.
    */
-  app.post(ROUTES.wayfindingMapPublishPattern, async (request): Promise<WayfindingMapDto> => {
+  const publish = async (request: FastifyRequest): Promise<WayfindingMapDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
     const body = parseInput(WayfindingPublishRequestSchema, request.body, 'publish');
@@ -685,7 +690,7 @@ function registerPublishing(app: FastifyInstance, ctx: AppContext): void {
     let derived: WayfindingPublishResult | null = null;
     if (texts !== null) {
       try {
-        derived = await derivePublicInWorker(session.orgId, texts.document, texts.published);
+        derived = await derivePublicInWorker(session.orgId, texts.document, texts.against);
       } catch (error) {
         // Every slot taken, or the time budget spent: a failed attempt, with its row.
         if (!(error instanceof HttpError) || error.code !== 'service_unavailable') throw error;
@@ -697,7 +702,7 @@ function registerPublishing(app: FastifyInstance, ctx: AppContext): void {
       ctx,
       request,
       async (tx) => {
-        const verdict = await decidePublish(ctx, tx, id, body, derived);
+        const verdict = await decidePublish(ctx, tx, id, body, texts, derived);
         if (!verdict.ok) return denied(verdict.reason, verdict.error);
         let { publicBytes } = verdict;
         if (publicBytes === null) {
@@ -749,7 +754,15 @@ function registerPublishing(app: FastifyInstance, ctx: AppContext): void {
     // A refused attempt committed with its audit row, and changed nothing.
     if (!decision.ok) throw decision.error;
     return decision.value;
-  });
+  };
+  app.post(
+    ROUTES.wayfindingMapPublishPattern,
+    {
+      bodyLimit: WAYFINDING_PUBLISH_MAX_BODY_BYTES,
+      config: { rateLimit: perMinute(ctx, WAYFINDING_PUBLISHES_PER_MINUTE) },
+    },
+    publish,
+  );
 
   // Not gated by the switch, and allowed while read-only: it takes the map off the public host.
   app.post(ROUTES.wayfindingMapWithdrawPattern, async (request): Promise<WayfindingMapDto> => {

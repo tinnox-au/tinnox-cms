@@ -383,6 +383,7 @@ const WRITES: readonly Write[] = [
     scan: 'wayfinding publish dialog',
     endpoint: 'publishWayfindingMap',
     send: inOrder(async (screen) => {
+      await screen.getByRole('checkbox', { name: /^1\. Path between/ }).click();
       await screen.getByRole('checkbox', { name: /has walked the ways/ }).click();
       await screen.getByRole('checkbox', { name: /This map shows only/ }).click();
     }, click('Publish map')),
