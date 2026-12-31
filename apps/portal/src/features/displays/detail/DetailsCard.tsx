@@ -1,11 +1,11 @@
 import type { DisplayDto, SiteDto } from '@tinnox/contracts';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import {
   descriptionCountLabel,
   SCREEN_NAME_MAX,
   validateScreenDetails,
   type ScreenDetailsErrors,
-  type ScreenDetailsValues,
+  type ScreenDetailsField,
 } from '../../../lib/screenDetail.ts';
 import { savedWords } from '../../../lib/writeFailure.ts';
 import { Copy } from '../../../ui/icons.ts';
@@ -42,11 +42,17 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
   const { draft: values, dirty, locked, readOnly } = form;
   const saving = form.pending;
   const [errors, setErrors] = useState<ScreenDetailsErrors>({});
+  const formRef = useRef<HTMLFormElement>(null);
 
   // While a save runs the form is read-only (`form.edit` refuses): its answer replaces the
   // draft, so anything typed meanwhile would be lost without a word.
-  const set = (patch: Partial<ScreenDetailsValues>) => {
-    form.edit({ ...values, ...patch });
+  const set = (field: ScreenDetailsField, value: string) => {
+    if (!form.edit({ ...values, [field]: value })) return;
+    setErrors((previous) => {
+      const next = { ...previous };
+      delete next[field];
+      return next;
+    });
   };
 
   const submit = (event: FormEvent) => {
@@ -56,6 +62,9 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
     const result = validateScreenDetails(values, display);
     if (!result.ok) {
       setErrors(result.errors);
+      window.requestAnimationFrame(() => {
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
       return;
     }
     setErrors({});
@@ -86,6 +95,7 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
     >
       <CardHeader id="screen-detail-details-title" title="Details" size="title" />
       <form
+        ref={formRef}
         className="tx-screen-detail-form"
         noValidate
         onSubmit={submit}
@@ -109,7 +119,7 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
                 autoComplete="off"
                 data-testid="screen-detail-name"
                 onChange={(event) => {
-                  set({ name: event.target.value });
+                  set('name', event.target.value);
                 }}
               />
             )}
@@ -128,7 +138,7 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
                 readOnly={locked}
                 data-testid="screen-detail-description"
                 onChange={(event) => {
-                  set({ description: event.target.value });
+                  set('description', event.target.value);
                 }}
               />
             )}

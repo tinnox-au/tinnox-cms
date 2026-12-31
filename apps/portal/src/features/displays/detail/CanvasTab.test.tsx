@@ -105,6 +105,114 @@ describe('CanvasTab: as an Editor', () => {
       </WithSession>,
     );
 
+  it('removes both rectangle errors and their buttons when the rectangle is switched off', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    const toggle = screen.getByTestId('screen-detail-canvas-use-rect');
+    const width = screen.getByTestId('screen-detail-canvas-rectWidth');
+    const height = screen.getByTestId('screen-detail-canvas-rectHeight');
+    await toggle.click();
+    await width.fill('');
+    await height.fill('');
+    await screen.getByTestId('screen-detail-canvas-save').click();
+    const summary = screen.getByRole('alert');
+    await expect.element(summary).toMatchTextContent('2 fields need attention.');
+    await expect.element(summary.getByRole('button', { name: /^Content width/ })).toBeVisible();
+    await expect.element(summary.getByRole('button', { name: /^Content height/ })).toBeVisible();
+
+    await toggle.click();
+    await expect.element(summary).not.toBeInTheDocument();
+    await toggle.click();
+    await expect.element(width).not.toHaveAttribute('aria-invalid');
+    await expect.element(height).not.toHaveAttribute('aria-invalid');
+    await expect.element(summary).not.toBeInTheDocument();
+  });
+
+  it('clears the field and bounds errors when Content width is edited', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    const rectWidth = screen.getByTestId('screen-detail-canvas-rectWidth');
+    const save = screen.getByTestId('screen-detail-canvas-save');
+    await screen.getByTestId('screen-detail-canvas-use-rect').click();
+    await screen.getByTestId('screen-detail-canvas-rectHeight').fill('480');
+    await rectWidth.fill('');
+    await save.click();
+    await expect.element(rectWidth).toHaveAttribute('aria-invalid', 'true');
+
+    await rectWidth.fill('2000');
+    await expect.element(rectWidth).not.toHaveAttribute('aria-invalid');
+    await save.click();
+    await expect.element(screen.getByRole('button', { name: /^Content rectangle:/ })).toBeVisible();
+
+    await rectWidth.fill('400');
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears only the Width error when Width is edited', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    const width = screen.getByTestId('screen-detail-canvas-width');
+    const height = screen.getByTestId('screen-detail-canvas-height');
+    await width.fill('');
+    await height.fill('');
+    await screen.getByTestId('screen-detail-canvas-save').click();
+    await expect.element(width).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(height).toHaveAttribute('aria-invalid', 'true');
+
+    await width.fill('1920');
+    await expect.element(width).not.toHaveAttribute('aria-invalid');
+    await expect.element(height).toHaveAttribute('aria-invalid', 'true');
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent('One field needs attention.');
+  });
+
+  it('clears both width errors when the LED wall width changes', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    const width = screen.getByTestId('screen-detail-canvas-width');
+    const rectWidth = screen.getByTestId('screen-detail-canvas-rectWidth');
+    await screen.getByRole('button', { name: 'LED wall' }).click();
+    await width.fill('');
+    await screen.getByTestId('screen-detail-canvas-save').click();
+    await expect.element(width).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(rectWidth).toHaveAttribute('aria-invalid', 'true');
+
+    await width.fill('1280');
+    await expect.element(width).not.toHaveAttribute('aria-invalid');
+    await expect.element(rectWidth).not.toHaveAttribute('aria-invalid');
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears errors for the fields each preset sets', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    const width = screen.getByTestId('screen-detail-canvas-width');
+    const height = screen.getByTestId('screen-detail-canvas-height');
+    const rectWidth = screen.getByTestId('screen-detail-canvas-rectWidth');
+    await screen.getByTestId('screen-detail-canvas-use-rect').click();
+    await screen.getByTestId('screen-detail-canvas-rectHeight').fill('480');
+    await width.fill('');
+    await height.fill('');
+    await screen.getByTestId('screen-detail-canvas-save').click();
+    await expect.element(screen.getByRole('alert')).toMatchTextContent('3 fields need attention.');
+
+    await screen.getByRole('button', { name: 'Landscape 1920 × 1080' }).click();
+    await expect.element(width).not.toHaveAttribute('aria-invalid');
+    await expect.element(height).not.toHaveAttribute('aria-invalid');
+    await expect.element(rectWidth).toHaveAttribute('aria-invalid', 'true');
+    await screen.getByRole('button', { name: 'LED wall' }).click();
+    await expect.element(rectWidth).not.toHaveAttribute('aria-invalid');
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears a rectangle bounds error when the canvas size changes', async () => {
+    const screen = await renderEditor(vi.fn(), vi.fn());
+    await screen.getByTestId('screen-detail-canvas-use-rect').click();
+    await screen.getByTestId('screen-detail-canvas-rectWidth').fill('2000');
+    await screen.getByTestId('screen-detail-canvas-rectHeight').fill('480');
+    await screen.getByTestId('screen-detail-canvas-save').click();
+    await expect.element(screen.getByRole('button', { name: /^Content rectangle:/ })).toBeVisible();
+
+    await screen.getByTestId('screen-detail-canvas-width').fill('2000');
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+  });
+
   // D24 (step 41b): an empty PATCH is never sent. With nothing typed, Enter does not even submit:
   // Save is the form's default button and, not offered (aria-disabled), it cancels the implicit
   // submission, as it did before 41b.
