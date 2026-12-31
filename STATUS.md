@@ -107,7 +107,6 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 31 Dec |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 31 Dec |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 31 Dec |
-| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | Michael 31 Dec | - | 31 Dec |
 
 ## In review
 
@@ -121,6 +120,7 @@ None.
 | CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | Michael 31 Dec | #480 | 31 Dec |
 | CMS-273 | Flaky browser test: 26-wayfinding-portal, 'an Editor makes a link': it looks for the link's name while the code window still closes (seen on PR 475) | Michael 31 Dec | #481 | 31 Dec |
 | CMS-275 | Playlist editor: a screen reader hears which copy of an item a control belongs to; and two small texts are corrected (open findings of PR 425) | Michael 31 Dec | #482 | 31 Dec |
+| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | Michael 31 Dec | #483 | 31 Dec |
 
 ## Done, last 14 days
 
