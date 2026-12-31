@@ -62,7 +62,6 @@ None.
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec 2026 |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
-| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec 2026 |
 
 ## To do
 
@@ -107,6 +106,7 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-279 | CI: the shipped-image check fails when ffmpeg.org drops the connection while the image downloads ffmpeg (PR 480, 31 Dec) | Michael 1 Jan | - | 1 Jan |
+| CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
