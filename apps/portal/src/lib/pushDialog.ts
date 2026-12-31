@@ -265,16 +265,16 @@ export function askedIds(rows: readonly PushPlanRow[], asked: AskedPush): readon
 }
 
 /**
- * The chosen screens a push of `sent` does not reach: blocked or parked, given something else
- * meanwhile, or gone from the plan. One that is up to date needed none.
+ * The chosen screens beside those `settled` that did not get what they were chosen for: blocked or
+ * parked, given something else meanwhile, or gone from the plan. One that is up to date needed none.
  */
 function leftOut(
   rows: readonly PushPlanRow[],
   { chosen, ...asked }: AskedPush,
-  sent: readonly string[],
+  settled: readonly string[],
 ): readonly string[] {
   const upToDate = rows.filter((row) => hasContent(row, asked) && row.state === 'up_to_date');
-  const reached = idSet([...sent, ...upToDate.map((row) => row.display.id)]);
+  const reached = idSet([...settled, ...upToDate.map((row) => row.display.id)]);
   return chosen.filter((id) => !reached.has(idKey(id)));
 }
 
@@ -284,10 +284,10 @@ export function leftOutLine(count: number): string {
 }
 
 /**
- * What a push of `ids` now reports as left out (`PushAttempt.held`): the screens above for the push
- * that goes out by itself; for its retry those it left out itself, not one it sent, nor one that
- * the person unticked. Any other push is of what the person ticked, and owes the rest no word:
- * undefined.
+ * What a push of `ids` now reports as left out (`PushAttempt.held`), for the push that goes out by
+ * itself and for its retry: the screens above, but not one that was pushed before the retry, nor
+ * one that the person unticked. Any other push is of what the person ticked, and owes the rest no
+ * word: undefined.
  */
 export function heldBy(
   state: PushDialogState,
@@ -296,9 +296,12 @@ export function heldBy(
   ids: readonly string[],
   byItself: boolean,
 ): readonly string[] | undefined {
-  const earlier = isRetryOf(state, ids) ? state.lastAttempt?.held : undefined;
-  const chosen = byItself ? asked.chosen : earlier;
-  return chosen && leftOut(rows, { ...asked, chosen }, ids);
+  if (!byItself && (state.lastAttempt?.held === undefined || !isRetryOf(state, ids)))
+    return undefined;
+  const pushed = [...state.results.values()]
+    .filter(({ outcome }) => outcome === 'published' || outcome === 'unchanged')
+    .map(({ displayId }) => displayId);
+  return leftOut(rows, asked, [...ids, ...pushed, ...state.unticked]);
 }
 
 /** What the dialog says when the push that was asked for has no screen to go to, else null. */
@@ -448,6 +451,8 @@ export interface PushDialogState {
   /** True once the default selection was made for this opening; later plans only prune it. */
   readonly seeded: boolean;
   readonly selected: ReadonlySet<string>;
+  /** The screens the person unticked and did not tick again; not those a plan unticked. */
+  readonly unticked: ReadonlySet<string>;
   /** The latest answer per screen in this opening, by lower-case display id. */
   readonly results: ReadonlyMap<string, PushResult>;
   /** The latest plan, to compare the next one with. */
@@ -472,6 +477,7 @@ export function openDialogState(key: string): PushDialogState {
     key,
     seeded: false,
     selected: new Set(),
+    unticked: new Set(),
     results: new Map(),
     rows: new Map(),
     sent: new Map(),
@@ -506,11 +512,13 @@ export function withPlan(
   };
 }
 
+/** The person's ticks. */
 export function withSelection(
   state: PushDialogState,
   selected: ReadonlySet<string>,
 ): PushDialogState {
-  return { ...state, selected };
+  const before = [...state.unticked, ...state.selected];
+  return { ...state, selected, unticked: new Set(before.filter((id) => !selected.has(id))) };
 }
 
 /** Adds the answers to the ones already held; a newer answer for a screen replaces the older. */

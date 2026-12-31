@@ -1213,7 +1213,9 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
     const retry = afterAttempt(opened, lost, nextKey);
     expect(heldBy(retry, rows, asked, [id(1), id(2)], false)).toEqual(held);
     // Unticked by the person: their choice, not left out.
-    expect(heldBy(retry, rows, asked, [id(1)], false)).toEqual(held);
+    const both = withSelection(retry, new Set([id(1), id(2)]));
+    const one = withSelection(both, new Set([id(1)]));
+    expect(heldBy(one, rows, asked, [id(1)], false)).toEqual(held);
     expect(heldBy(retry, rows, asked, [id(1), id(9)], false)).toBeUndefined();
     // The retry of the person's own push owes none either.
     const own = afterAttempt(opened, { ...lost, held: undefined }, nextKey);
@@ -1243,12 +1245,43 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
     expect(isRetryOf(lost, [id(1)])).toBe(true);
     const ready = [row(1, 'changes'), row(4, 'changes')];
     expect(heldBy(lost, ready, asked, [id(1)], false)).toEqual([id(4)]);
-    // One that was sent, or that the person unticked, was not left out, whatever it has since.
-    const both = [row(1, 'changes'), moved(5, 'changes'), row(4, 'changes')];
-    expect(heldBy(lost, both, chosen(1, 4, 5), [id(1)], false)).toEqual([id(4)]);
     // Pushed by someone else: nothing is owed.
     const pushed = [row(1, 'changes'), row(4, 'up_to_date')];
     expect(heldBy(lost, pushed, asked, [id(1)], false)).toEqual([]);
+    // Ticked, then unticked by the person: their choice.
+    const ticked = withSelection(withPlan(lost, ready), new Set([id(1), id(4)]));
+    const unticked = withSelection(ticked, new Set([id(1)]));
+    expect(heldBy(unticked, ready, asked, [id(1)], false)).toEqual([]);
+  });
+
+  it('counts for a retry what no push reached, not what the first try pushed or the person unticked', () => {
+    const asked = chosen(1, 2, 6, 7, 8);
+    const waiting = [1, 2, 6, 7, 8].map((n) => row(n, 'changes'));
+    const seeded = withPlan(openDialogState('key-a'), waiting, asked.chosen);
+    const partly = afterAttempt(
+      seeded,
+      {
+        requestedIds: asked.chosen,
+        // The batch of the others failed, or was never sent.
+        results: [result(1, 'published'), result(2, 'unchanged')],
+        failure: apiError(0, 'network_error', false),
+        held: [],
+        rows: seeded.rows,
+      },
+      nextKey,
+    );
+    // 8 unticked, then 7 too and ticked again.
+    const later = [[6, 7], [6], [6, 7]].reduce(
+      (state, ticked) => withSelection(state, new Set(ticked.map(id))),
+      partly,
+    );
+    // All but 6 were given something else; 7 lost its tick for that, 8 by the person before.
+    const now = [row(6, 'changes'), ...[1, 2, 7, 8].map((n) => moved(n, 'changes'))];
+    const read = withPlan(later, now);
+    expect(sorted(read.selected)).toEqual([id(6)]);
+    expect(heldBy(read, now, asked, [id(6)], false)).toEqual([id(7)]);
+    // The same when it is gone.
+    expect(heldBy(read, [row(6, 'changes')], asked, [id(6)], false)).toEqual([id(7)]);
   });
 
   it('drops the tick of a screen that was given something else since, and keeps one set on it later', () => {
