@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import { startWhole, stopPagesAfterEach } from './app.test-support.ts';
+import { mapAtRest, openCentre } from './centre.test-support.ts';
 import { checkSite } from './core/site.ts';
 import type { PageLoad } from './platform/page-source.ts';
 import { drive } from './focus.test-support.ts';
@@ -515,14 +516,14 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
 
   it('does not move the map when it comes', async () => {
     await page.viewport(1180, 820);
-    await open();
+    const map = await openCentre();
     await vi.waitFor(() => expect(shops().length).toBeGreaterThan(0), 15_000);
     const where = () =>
       [...document.querySelectorAll<HTMLElement>('.map-shop')].map((shop) => shop.style.transform);
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await mapAtRest(map);
     const before = where();
     await said();
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await mapAtRest(map);
     expect(where()).toEqual(before);
   });
 
