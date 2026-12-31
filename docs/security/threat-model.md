@@ -496,6 +496,7 @@ Two staff commands, one for the database and one on the server for the files, an
 |---|---|
 | T32 | New: see the table above. Evidence in control matrix B31. |
 | T14 | The migrator can now delete published content and remove a last Owner, on one path that the organisation row, the case and the step open for one organisation. By hand the same person can take that path (RES-180), as they could switch a trigger off before. |
-| T2 | The staff command finds the organisation by id and exact name, and counts and deletes seven tables that no policy opens to the migrator, as `tinnox_definer` with the organisation in each statement. The file command, in the API's image as `tinnox_app`, reads the list of organisation ids (`sec.display_alert_orgs`, as the hourly job does) to turn the typed id into one the database named. |
-| T3 | A closed customer's sessions are deleted and its members removed in one transaction, so no sign-in, invite, map link or player credential outlives the start. |
+| T2 | The staff command finds the organisation by id and exact name, and counts and deletes the rows of three tables that no policy opens to the migrator (sessions, pairing sessions and pairing claim failures), as `tinnox_definer` with the organisation in each statement. The file command, in the API's image as `tinnox_app`, reads the list of organisation ids (`sec.display_alert_orgs`, as the hourly job does) to turn the typed id into one the database named. |
+| T3 | A pairing code that was claimed before the start gives no credential after it. |
+| T8 | The start revokes every device token of the customer, in the transaction that also deletes its sessions and invites, removes its members and closes its map links. |
 | T12 | The new audit rows hold the case number, staff codes, dates, a step and counts; no name, address, id of a person or path. They stay for good, as every audit row does. |
