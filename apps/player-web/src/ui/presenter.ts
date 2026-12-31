@@ -21,10 +21,10 @@ import {
   type ManifestWebItem,
   type Transition,
   type WayfindingKioskEnv,
-  type WayfindingScreen,
   type WayfindingTouch,
 } from '@tinnox/contracts';
 import type { Size, WayfindingKiosk, WayfindingKioskResult } from '@tinnox/domain';
+import type { MapClosures } from '../core/closures.ts';
 import { AbortedError, PlayerFault, throwIfAborted } from '../core/errors.ts';
 import { KioskDriver, type KioskClock, type KioskSessions } from '../core/kiosk.ts';
 import type { MapScreens } from '../core/maps.ts';
@@ -232,9 +232,8 @@ function mapReady(ready: Promise<void>): Promise<void> {
   );
 }
 
-/** The resting view of a map made ready for touch: what `MapScreens.screenFor` gives. */
-const restingOf = (kiosk: WayfindingKioskResult): WayfindingScreen =>
-  kiosk.ok ? { ok: true, view: kiosk.kiosk.screen } : kiosk;
+/** What each prepared map without touch last became round what is closed, for its next turn. */
+const roundClosures = new WeakMap<WayfindingKiosk, WayfindingKiosk>();
 
 /**
  * Draws one zone: its items appear only inside the zone's box on the stage (for zone 0 of a
@@ -275,12 +274,14 @@ export class DomPresenter implements Presenter {
   #prepared: PreparedWeb | null = null;
   /** Names the `prepare` whose answer is still awaited; a later call or a `show` replaces it. */
   #preparing: object | null = null;
-  /** What each map shows, shared by the session's zones; null draws every map's plain state. */
-  readonly #maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> | null;
+  /** Each map made ready, shared by the session's zones; null draws every map's plain state. */
+  readonly #maps: Pick<MapScreens, 'kioskFor'> | null;
   /** Null in a test that takes no touch: every map is then the resting view. */
   readonly #kiosk: PresenterKiosk | null;
   /** Null in a test that plays no sound: every video is then muted. */
   readonly #sound: Pick<ScreenSound, 'add'> | null;
+  /** What is closed on each map; null in a test that is told nothing of it. */
+  readonly #closures: Pick<MapClosures, 'watch'> | null;
   /** The device's last answer about touch; false before the first. */
   #takesTouch = false;
 
@@ -290,9 +291,10 @@ export class DomPresenter implements Presenter {
     openUrl: (sha256: string) => Promise<AssetUrl | null>,
     now: () => number,
     web: PresenterWeb | null = null,
-    maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> | null = null,
+    maps: Pick<MapScreens, 'kioskFor'> | null = null,
     kiosk: PresenterKiosk | null = null,
     sound: Pick<ScreenSound, 'add'> | null = null,
+    closures: Pick<MapClosures, 'watch'> | null = null,
   ) {
     this.#stage = stage;
     this.#zone = zone;
@@ -302,6 +304,7 @@ export class DomPresenter implements Presenter {
     this.#maps = maps;
     this.#kiosk = kiosk;
     this.#sound = sound;
+    this.#closures = closures;
     this.#contentEl = stage.box(zone);
   }
 
@@ -969,12 +972,11 @@ export class DomPresenter implements Presenter {
     signal: AbortSignal,
   ): Promise<BuiltMap | null> {
     const touch = await this.#touchOf(item, manifest, signal);
-    const kiosk = touch === null ? null : await this.#kioskOf(item, touch);
-    const screen = kiosk === null ? await this.#screenOf(item) : restingOf(kiosk);
+    const kiosk = await this.#kioskOf(item);
     throwIfAborted(signal);
     this.#applyGeometry(manifest);
     const env = touch === null ? null : this.#kioskEnv(touch);
-    if (kiosk?.ok === true && env !== null) {
+    if (kiosk.ok && env !== null) {
       // The same map again, on the same place of the panel: its drawing goes on, and so does
       // whoever is using it. The turn, its time and its play record are as they always are.
       // `env` holds the box only by its height on the panel: the place is the zone's own
@@ -985,7 +987,7 @@ export class DomPresenter implements Presenter {
           ? null
           : [manifest.canvas, manifest.contentRect, manifest.rotation];
       const key = JSON.stringify([
-        [item.map.sha256, hereRef, facingDegrees, categories, code],
+        [item.map, hereRef, facingDegrees, categories, code],
         touch,
         env,
         place,
@@ -993,23 +995,7 @@ export class DomPresenter implements Presenter {
       if (this.#current?.keep?.(key) === true) return null;
       return this.#touchMap(item, kiosk.kiosk, env, key);
     }
-    return this.#map(item, screen);
-  }
-
-  /**
-   * What `item` shows: its map read back from the store, checked and worked out once
-   * (MapScreens). Anything that keeps it from being shown, or a read that has not answered in
-   * READY_TIMEOUT_MS, is the renderer's plain state for the item's time: a map never fails its
-   * turn, never blanks the zone and never holds up the loop.
-   */
-  async #screenOf(item: ManifestWayfindingItem): Promise<WayfindingScreen> {
-    const unreadable: WayfindingScreen = { ok: false, reason: 'failed' };
-    if (this.#maps === null) return unreadable;
-    return withTimeout(
-      this.#maps.screenFor(item),
-      READY_TIMEOUT_MS,
-      () => new Error('the map took too long to read'),
-    ).catch(() => unreadable);
+    return this.#map(item, kiosk);
   }
 
   /**
@@ -1035,14 +1021,17 @@ export class DomPresenter implements Presenter {
     return this.#takesTouch ? item.touch : null;
   }
 
-  async #kioskOf(
-    item: ManifestWayfindingItem,
-    touch: WayfindingTouch,
-  ): Promise<WayfindingKioskResult> {
+  /**
+   * `item`'s map read back from the store, checked and made ready once (MapScreens). Anything that
+   * keeps it from being shown, or a read that has not answered in READY_TIMEOUT_MS, is the
+   * renderer's plain state for the item's time: a map never fails its turn, never blanks the zone
+   * and never holds up the loop.
+   */
+  async #kioskOf(item: ManifestWayfindingItem): Promise<WayfindingKioskResult> {
     const unreadable: WayfindingKioskResult = { ok: false, reason: 'failed' };
     if (this.#maps === null) return unreadable;
     return withTimeout(
-      this.#maps.kioskFor(item, touch.idleSeconds),
+      this.#maps.kioskFor(item),
       READY_TIMEOUT_MS,
       () => new Error('the map took too long to read'),
     ).catch(() => unreadable);
@@ -1109,7 +1098,11 @@ export class DomPresenter implements Presenter {
     const releaseControls = this.#stage.holdControls();
     const holder = el('div', { className: 'layer pending' }, [view.element]);
     holder.dataset.appType = 'wayfinding';
+    const unwatch = this.#closures?.watch(item.map.assetId, (closed, notice) => {
+      driver.hear(closed, notice);
+    });
     const layer = this.#mount(holder, item.map.sha256, 'wayfinding', () => {
+      unwatch?.();
       leave();
       driver.dispose();
       view.dispose();
@@ -1135,14 +1128,25 @@ export class DomPresenter implements Presenter {
   /** A map drawn by the renderer (packages/app-render/src/wayfinding.ts), as an app layer. */
   #map(
     item: ManifestWayfindingItem,
-    screen: WayfindingScreen,
+    kiosk: WayfindingKioskResult,
   ): { layer: NewLayer; ready: Promise<void>; finished: null; view: WayfindingAppView } {
-    const view = renderWayfinding(screen, {
+    const view = renderWayfinding(kiosk.ok ? { ok: true, view: kiosk.kiosk.screen } : kiosk, {
       reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     });
     const holder = el('div', { className: 'layer pending' }, [view.element]);
     holder.dataset.appType = 'wayfinding';
+    const unwatch =
+      kiosk.ok &&
+      this.#closures?.watch(item.map.assetId, (closed, notice) => {
+        const last = roundClosures.get(kiosk.kiosk) ?? kiosk.kiosk;
+        // As the driver does: what cannot be worked out leaves the ways as they are.
+        const next = last.withClosures(last.rest, closed)?.kiosk;
+        if (next !== undefined) roundClosures.set(kiosk.kiosk, next);
+        const isSure = next !== undefined && !next.lacks(closed);
+        view.update((next ?? last).screen, isSure ? notice : 'may_not_know');
+      });
     const layer = this.#mount(holder, item.map.sha256, 'wayfinding', () => {
+      if (unwatch) unwatch();
       view.dispose();
     });
     return { layer, ready: mapReady(view.ready), finished: null, view };

@@ -9,7 +9,9 @@
  *    steps. The code on the glass, read from the screen's pixels, is the code of exactly the
  *    expected address, and that address opens the same route on an emulated phone. "Done" clears.
  * 3. A visitor walks away. The screen asks, and clears by itself.
- * 4. What they did is nowhere: in no request of the player, in no row of the database, not on the
+ * 4. An Editor closes the lift under a visitor's route. Without a push the screen says that it may
+ *    not know while it has no network, and leads round the lift when it is back (CMS-168).
+ * 5. What they did is nowhere: in no request of the player, in no row of the database, not on the
  *    screen's page in the portal.
  *
  * The map is the INVENTED shopping centre (apps/wayfinding-web/dev-map-v2).
@@ -64,6 +66,8 @@ let playerContext: BrowserContext;
 let phone: BrowserContext;
 let player: Page;
 let displayId = '';
+let mapId = '';
+let versionId = '';
 /** The link's own address, which the push wrote for the screen. */
 let linkAddress = '';
 /** Every request of the player, its workers' too: its method, its address, its headers and its body. */
@@ -86,16 +90,12 @@ test.beforeAll(async ({ browser }) => {
   admin = await operatorSession(browser, 'admin');
   await watchCspViolations(editor.page);
 
-  const mapId = await created(admin.api, '/api/wayfinding/maps', {
+  mapId = await created(admin.api, '/api/wayfinding/maps', {
     name: `ZZ kiosk centre ${runId}`,
     publicTitle: `Centre ${runId}`,
     siteId: null,
   });
-  const versionId = await created(
-    admin.api,
-    `/api/wayfinding/maps/${mapId}/versions`,
-    SHOPPING_CENTRE,
-  );
+  versionId = await created(admin.api, `/api/wayfinding/maps/${mapId}/versions`, SHOPPING_CENTRE);
   const published = await admin.api.post(`/api/wayfinding/maps/${mapId}/publish`, {
     versionId,
     replacesVersionId: null,
@@ -271,6 +271,45 @@ test('a visitor walks away: the screen asks, and clears by itself', async () => 
   await expectRest();
 });
 
+test('a lift is closed under a visitor’s route: the screen says so and leads round it, without a push', async () => {
+  const SOME = 'Some paths are closed for now. Follow the signs.';
+  const UNSURE = 'This screen may not know which paths are closed. Follow the signs.';
+  await expect(layer()).not.toContainText('closed');
+  await findTheWay();
+  // Without steps the way goes up by Lift A.
+  await touch(button('Avoid steps: off'));
+  await expect(layer()).not.toContainText('closed');
+
+  const closureId = await created(editor.api, `/api/wayfinding/maps/${mapId}/closures`, {
+    versionId,
+    pathRefs: [],
+    connectorRefs: ['lift-a'],
+    reason: 'lift_out_of_service',
+    startsAt: null,
+    endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+    confirmsCutOff: false,
+  });
+  // The network goes and comes back, which makes the screen ask at once and not within a minute.
+  await playerContext.setOffline(true);
+  await expect(layer()).toContainText(UNSURE);
+  await playerContext.setOffline(false);
+  await expect(layer()).toContainText('This route has changed. A path on it was closed.', {
+    timeout: 15_000,
+  });
+  await expect(layer()).toContainText(SOME);
+  await expect(button('Avoid steps: on')).toBeVisible();
+  await touch(button('Done'));
+  await expectRest();
+  await expect(layer()).toContainText(SOME);
+
+  const ended = await editor.api.post(`/api/wayfinding/closures/${closureId}/clear`, {});
+  expect(ended.status(), await ended.text()).toBe(200);
+  await playerContext.setOffline(true);
+  await expect(layer()).toContainText(UNSURE);
+  await playerContext.setOffline(false);
+  await expect(layer()).not.toContainText('closed', { timeout: 15_000 });
+});
+
 test('what a visitor did is in no request, no row of the database and nowhere in the portal', async () => {
   // The page's last play records, sent as if it left: Playwright does not report the request of a
   // page that really goes (21-playback-report-journey.spec.ts), and its body is read below.
@@ -281,7 +320,9 @@ test('what a visitor did is in no request, no row of the database and nowhere in
 
   const toApi = requests.filter(({ url }) => url.startsWith(API_URL));
   const kinds = new Set(toApi.map(({ url }) => new URL(url).pathname));
-  expect([...kinds]).toEqual(expect.arrayContaining(['/player/heartbeat', '/player/plays']));
+  expect([...kinds]).toEqual(
+    expect.arrayContaining(['/player/heartbeat', '/player/plays', '/player/closures']),
+  );
   for (const { method, url, headers, body } of requests) {
     const said = plain(`${method} ${url} ${headers} ${body}`).toLowerCase();
     for (const word of WHAT_A_VISITOR_DID) expect(said).not.toContain(word.toLowerCase());

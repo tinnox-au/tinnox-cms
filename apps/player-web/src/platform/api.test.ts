@@ -2,7 +2,13 @@ import type { Heartbeat, HeartbeatV1 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
 import { MAX_RETRY_AFTER_MS } from '../core/retry-after.ts';
-import { JSON_TIMEOUT_MS, parseRangeStart, PlayerHttpApi, type FetchLike } from './api.ts';
+import {
+  CLOSURES_TIMEOUT_MS,
+  JSON_TIMEOUT_MS,
+  parseRangeStart,
+  PlayerHttpApi,
+  type FetchLike,
+} from './api.ts';
 
 const ORIGIN = 'http://api.test';
 const TOKEN = 'T'.repeat(43);
@@ -661,5 +667,89 @@ describe('heartbeat replies in the version asked (CMS-14)', () => {
   it('refuses a body that is not JSON as a failed send', async () => {
     const device = api(() => new Response('<html>', { status: 200 })).client.forDevice(TOKEN);
     await expect(device.heartbeat(v2)).rejects.toBeInstanceOf(PlayerFault);
+  });
+});
+
+describe('what is closed on the maps (CMS-168)', () => {
+  const MAP = { assetId: PUB, kept: true, paths: ['path-12'], connectors: ['lift-a'] };
+  const answering = (answer: () => Response | Promise<Response>) => {
+    const { client, seen } = api(answer);
+    return { ask: (signal?: AbortSignal) => client.forDevice(TOKEN).closures(signal), seen };
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('asks with the credential alone, and names nothing', async () => {
+    const { ask, seen } = answering(() => Response.json({ maps: [MAP] }));
+    expect(await ask()).toEqual({ maps: [MAP] });
+    expect(seen).toHaveLength(1);
+    const [{ url, init }] = seen as [Seen];
+    expect(url).toBe(`${ORIGIN}/player/closures`);
+    expect(init).toMatchObject({ method: 'GET', credentials: 'omit', cache: 'no-store' });
+    expect(init.body).toBeUndefined();
+    expect(init.headers).toEqual({
+      authorization: `Bearer ${TOKEN}`,
+      accept: 'application/json',
+    });
+  });
+
+  it('reads 401 as a revoked screen', async () => {
+    const { ask } = answering(() => new Response('{}', { status: 401 }));
+    await expect(ask()).rejects.toBeInstanceOf(RevokedError);
+  });
+
+  it.each([
+    ['no such route', () => new Response('{}', { status: 404 }), { status: 404 }],
+    [
+      'too many questions',
+      () => new Response('{}', { status: 429, headers: { 'retry-after': '40' } }),
+      { status: 429, retryAfterMs: 40_000 },
+    ],
+    ['a fault of the server', () => new Response('oops', { status: 500 }), { status: 500 }],
+    ['nothing said', () => new Response(null, { status: 204 }), { status: 204 }],
+    ['nothing changed', () => new Response(null, { status: 304 }), { status: 304 }],
+    ['no JSON', () => new Response('<html>'), {}],
+    ['no maps', () => Response.json({}), {}],
+    ['a list it lacks', () => Response.json({ maps: [{ ...MAP, paths: undefined }] }), {}],
+    ['a field it does not know', () => Response.json({ maps: [{ ...MAP, reason: 'x' }] }), {}],
+  ])('is no answer: %s', async (_, answer, fault) => {
+    const { ask } = answering(answer);
+    const error: unknown = await ask().catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(PlayerFault);
+    expect(error).toMatchObject(fault);
+  });
+
+  it('holds nothing else when the server says to wait', async () => {
+    const { client, seen } = api(({ url }) =>
+      url.endsWith('/closures')
+        ? new Response('{}', { status: 429, headers: { 'retry-after': '40' } })
+        : new Response(null, { status: 304 }),
+    );
+    const device = client.forDevice(TOKEN);
+    await expect(device.closures()).rejects.toMatchObject({ status: 429 });
+    await device.fetchManifest(PUB);
+    await expect(device.heartbeat({} as HeartbeatV1)).rejects.toMatchObject({ status: 304 });
+    expect(seen.map(({ url }) => url)).toEqual([
+      `${ORIGIN}/player/closures`,
+      `${ORIGIN}/player/manifest`,
+      `${ORIGIN}/player/heartbeat`,
+    ]);
+  });
+
+  it('has failed after 10 seconds, also in the middle of the answer', async () => {
+    vi.useFakeTimers();
+    for (const answer of [
+      () => new Promise<Response>(() => undefined),
+      () => new Response(new ReadableStream()),
+    ]) {
+      const settled = vi.fn();
+      answering(answer).ask().then(settled, settled);
+      await vi.advanceTimersByTimeAsync(CLOSURES_TIMEOUT_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledWith(expect.any(PlayerFault));
+    }
+    expect(CLOSURES_TIMEOUT_MS).toBe(10_000);
   });
 });

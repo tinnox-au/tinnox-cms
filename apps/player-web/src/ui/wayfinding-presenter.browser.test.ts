@@ -6,7 +6,6 @@ import {
   manifestZones,
   type Manifest,
   type ManifestItem,
-  type WayfindingScreen,
   type WayfindingScreenView,
 } from '@tinnox/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -61,11 +60,11 @@ function page(zones = 1, change?: (view: WayfindingScreenView) => WayfindingScre
   const stage = new DomStage(root);
   const store = new CountingStore();
   const screens = new MapScreens(store);
-  const maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> = {
-    kioskFor: (item, idleSeconds) => screens.kioskFor(item, idleSeconds),
-    screenFor: async (item): Promise<WayfindingScreen> => {
-      const screen = await screens.screenFor(item);
-      return screen.ok && change !== undefined ? { ok: true, view: change(screen.view) } : screen;
+  const maps: Pick<MapScreens, 'kioskFor'> = {
+    kioskFor: async (item) => {
+      const made = await screens.kioskFor(item);
+      if (!made.ok || change === undefined) return made;
+      return { ok: true, kiosk: { ...made.kiosk, screen: change(made.kiosk.screen) } };
     },
   };
   const presenters = Array.from(

@@ -12,6 +12,7 @@
  * portal journey (09) makes them through the UI.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { encodePng } from '../support/png.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
@@ -204,7 +205,9 @@ test('an event that covers every moment plays its playlist, from a version 4 man
   );
   // What the events ask for at the player's corrected clock, and the build that can read them.
   await expectDiagnostics('Schedule picks', 'playlist 2 of 2');
-  await expectDiagnostics('Build', /^player-web\/0\.14\.0/);
+  const source = new URL('../../apps/player-web/src/release.ts', import.meta.url);
+  const [release] = /\d+\.\d+\.\d+/.exec(readFileSync(source, 'utf8')) ?? ['no release'];
+  await expectDiagnostics('Build', `player-web/${release}`);
 });
 
 test('an event on another weekday leaves the default playlist on screen', async () => {

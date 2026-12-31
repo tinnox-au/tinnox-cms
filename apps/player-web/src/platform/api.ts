@@ -11,6 +11,7 @@ import {
   PairingPollResponseSchema,
   PlayBatchResponseSchema,
   PLAYER_PREFIX,
+  PlayerClosuresResponseSchema,
   ROUTES,
   type Heartbeat,
   type MediaUrlsResponse,
@@ -18,6 +19,7 @@ import {
   type PairingPollResponse,
   type PlayBatch,
   type PlayBatchResponse,
+  type PlayerClosuresResponse,
 } from '@tinnox/contracts';
 import { z } from 'zod';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
@@ -31,6 +33,8 @@ import type { Clock, DeviceApi, ManifestFetchResult, MediaResponse, Sleep } from
  * the body. Headers arriving does not end it: a stalled body must still fail the call.
  */
 export const JSON_TIMEOUT_MS = 15_000;
+/** The deadline for what is closed: docs/player-protocol-v1.md section 14. */
+export const CLOSURES_TIMEOUT_MS = 10_000;
 /** A media transfer is abandoned when no bytes arrive for this long. */
 export const MEDIA_STALL_TIMEOUT_MS = 30_000;
 /** Largest JSON body the player will read from the API. */
@@ -50,6 +54,7 @@ export const PLAYER_ROUTE = {
   media: `GET ${ROUTES.playerMediaPattern}`,
   heartbeat: `POST ${ROUTES.playerHeartbeat}`,
   plays: `POST ${ROUTES.playerPlays}`,
+  closures: `GET ${ROUTES.playerClosures}`,
   registration: `DELETE ${PLAYER_PREFIX}/registration`,
 } as const;
 type PlayerRoute = (typeof PLAYER_ROUTE)[keyof typeof PLAYER_ROUTE];
@@ -296,6 +301,8 @@ export class PlayerHttpApi {
      * finish the request after the page has gone (the last batch on `pagehide`).
      */
     plays(batch: PlayBatch, signal?: AbortSignal, keepalive?: boolean): Promise<PlayBatchResponse>;
+    /** `GET /player/closures` (CMS-168): what is closed now on the maps this screen was given. */
+    closures(signal?: AbortSignal): Promise<PlayerClosuresResponse>;
   } {
     const auth = bearer(deviceToken);
     const origin = this.origin;
@@ -445,6 +452,29 @@ export class PlayerHttpApi {
         } catch {
           return false;
         }
+      },
+
+      closures: async (signal): Promise<PlayerClosuresResponse> => {
+        const what = 'closures';
+        return this.#request(
+          what,
+          PLAYER_ROUTE.closures,
+          ROUTES.playerClosures,
+          {
+            method: 'GET',
+            headers: { ...auth, accept: 'application/json' },
+            ...(signal ? { signal } : {}),
+          },
+          async (response) => {
+            const guarded = await guard(what, response);
+            if (guarded.status !== 200) return this.#fail(what, response);
+            const parsed = PlayerClosuresResponseSchema.safeParse(await readJson(guarded, what));
+            if (!parsed.success)
+              throw new PlayerFault('internal_error', `${what}: unexpected response shape`);
+            return parsed.data;
+          },
+          CLOSURES_TIMEOUT_MS,
+        );
       },
 
       plays: async (batch, signal, keepalive = false): Promise<PlayBatchResponse> => {

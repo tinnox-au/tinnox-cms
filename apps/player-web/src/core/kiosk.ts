@@ -184,8 +184,9 @@ export class KioskDriver {
     if (heard === null || (inSession && this.#deps.touched())) return null;
     this.#heard = null;
     const next = this.#kiosk.withClosures(before, heard.closed);
-    // What cannot be worked out leaves the ways as they are, and the screen says so.
-    const notice = next === null ? 'may_not_know' : heard.notice;
+    // What cannot be worked out leaves the ways as they are, and the screen says so. So it does of
+    // a name that is on another version of the map.
+    const notice = next === null || next.kiosk.lacks(heard.closed) ? 'may_not_know' : heard.notice;
     const other = notice !== this.#notice;
     if (!other && (next === null || next.kiosk === this.#kiosk)) return null;
     this.#notice = notice;

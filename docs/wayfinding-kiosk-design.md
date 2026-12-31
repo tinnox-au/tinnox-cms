@@ -38,7 +38,7 @@ For the visitor it means an answer in under a minute, and nothing remembered abo
 3. The visitor cannot break it for everyone else, or only for as long as they stand there.
 4. What the visitor looked for never leaves the kiosk.
 
-And it stays a sign: an emergency message still takes the whole screen (DEC-40), and only a push changes what it shows (DEC-33).
+And it stays a sign: an emergency message still takes the whole screen (DEC-40), and only a push changes what it shows (DEC-33), but for what is closed on its map (DEC-62).
 
 ## 2. The smallest kiosk that meets the gate
 
@@ -237,7 +237,7 @@ The page takes touches for a map item only when all of these hold. Otherwise it 
 ### 6.4 What happens to the rest while a person is using it
 
 - **The map's zone.** The session draws inside the map item's own box and never outside it. On a layout, a touch in another zone does nothing.
-- **The turn.** Where the map is its zone's only item, the loop shows it again at the end of each turn. Today that builds the drawing again (`apps/player-web/src/ui/presenter.ts`, the map branch of `show`), which would end a session every 60 seconds. Step 4.2 changes one thing: when the item to show is the map already on screen (the same map file, place, direction, categories, code and touch settings), the presenter keeps its drawing, if the map was drawn (`WayfindingAppView.drawn`, record 14.24). The plain state "This map cannot be shown." is never kept, so the next turn reads and draws again, as today. The loop, its timer, the play record of each turn and the heartbeat are untouched. The resting directory then also goes on from its page instead of starting again (section 3.5); whether that is wanted for maps without touch as well is part of the step 3.5 question, not decided here.
+- **The turn.** Where the map is its zone's only item, the loop shows it again at the end of each turn. Today that builds the drawing again (`apps/player-web/src/ui/presenter.ts`, the map branch of `show`), which would end a session every 60 seconds. Step 4.2 changes one thing: when the item to show is the map already on screen (the same version of the map, place, direction, categories, code and touch settings), the presenter keeps its drawing, if the map was drawn (`WayfindingAppView.drawn`, record 14.24). The plain state "This map cannot be shown." is never kept, so the next turn reads and draws again, as today. The loop, its timer, the play record of each turn and the heartbeat are untouched. The resting directory then also goes on from its page instead of starting again (section 3.5); whether that is wanted for maps without touch as well is part of the step 3.5 question, not decided here.
 - **The other zones** of a layout play on. Their loops never knew about the map's.
 - **A push that arrives during a session** is taken at once, as today: a version that becomes active wakes the loop, which ends a still's or an app's turn early (`apps/player-web/src/app.ts:758`, `playback.ts`, `wake`). If the push changed the map item in any way, the visitor is cut off and the new content shows, with no warning. If the map item is the same, the drawing and the session stay. It happens only when an operator pushes at that moment.
 - **A schedule's change, or the end of working hours,** ends the session the same way: at the minute it takes effect when the publication has a schedule, else at the end of the turn.
@@ -447,7 +447,7 @@ Steps: 4.2 the player, 4.3 the renderer, 4.4 the portal, 4.6 the image and the r
 | D2 | A web page in a frame takes a touch | The frame is `inert` with `pointer-events: none` (`apps/player-web/src/ui/web-frame.ts:15`), not verified for the frame's own document. A touch image has no framed pages (K5) | exists, 4.6 | The hostile-page test that exists; G4 | None on a touch image |
 | D3 | "Reset this player", outside the session: it makes an unregistered kiosk show a pairing code. Anyone who reads the code and has an account that may pair (`screen.pair`, Editor and up) in an organisation with a free licence can claim the device for that organisation and show their own content on the customer's wall | Decided (K10): on a touch image the button takes a mouse only, never a touch, and asks a second time. It unpairs nothing that is still paired: the screen shows only after an operator unregistered the device | 4.2 | A component test of the screen: a touch does nothing, a mouse needs two presses | The same is true of any device that shows a pairing code in public, a new one included (T3 covers a stolen code for a customer's own screen, not this) |
 | **E** | **The next visitor** | | | | |
-| E1 | The last search or route is still on screen | "Done", in the same place on every screen and every page of the steps, with "Done clears this route from the screen." That sentence is on every page too, but while a path is closed and the panel is low, it can stand behind the last step instead (Michael, 30 December 2026; `docs/wayfinding-kiosk-closures-design.md` section 6). The idle reset, at most 80 seconds after the last touch, is the same then | 4.2, 4.3 | S1, S3; L30 | A route on screen for up to 80 seconds after its visitor left without "Done" |
+| E1 | The last search or route is still on screen | "Done", in the same place on every screen and every page of the steps, with "Done clears this route from the screen." That sentence is on every page too, but where the room is short it can stand behind the last step instead, on any touch screen and any route, while a path is closed or the screen says that it may not know which paths are closed (Michael, 30 and 31 December 2026; when that is, and on which screens it was seen: `docs/wayfinding-kiosk-closures-design.md` section 6). Where there is no route, the screen does not have the sentence. "Done" itself stays on every page. The idle reset, at most 80 seconds after the last touch, is the same then | 4.2, 4.3 | S1, S3; L30 | A route on screen for up to 80 seconds after its visitor left without "Done" |
 | E2 | Something of the last session is still in the page: in memory, in an element, in a field's history | No state survives (3.3). The drawing is rebuilt from the Rest state. No field, so no autofill or input history. Nothing is stored (8.10) | 4.2, 4.3 | S1 (the state after any ending is the Rest state); S5 (no text of the session is left in any element or attribute) | None known |
 | E3 | Someone watches over a shoulder, films the screen, or reads the smudges on the keys | None in software. The keyboard is in one fixed place, so smudges build up evenly over a day | none | none | Reading over a shoulder (the plan's residual); cleaning is the site's |
 | **F** | **Something of a session leaves the device** | Section 8.10 | 4.2 | S4 | Section 8.10 |
@@ -549,7 +549,7 @@ The second layer the image's notes ask for (`README.md:458`), which plan 6.9 put
 
 ### 8.12 A hostile map
 
-The map is the customer's own published map, the public part of it, pinned at a push. It is still treated as a file from outside: the player checks its size and hash at download and at every read, and `prepareWayfindingScreenV2` runs the format's checker on it before anything is drawn (control B28.4). The session adds these questions:
+The map is the customer's own published map, the public part of it, pinned at a push. It is still treated as a file from outside: the player checks its size and hash at download and at every read, and `prepareWayfindingKioskV2` runs the format's checker on it before anything is drawn (control B28.4). The session adds these questions:
 
 | What a map could try | What stops it |
 |---|---|
@@ -687,7 +687,7 @@ Plan section 7.4: "what a visitor searches for or picks at a kiosk stays in that
 - **Whose it is.** What a person types or chooses at the kiosk is theirs. The kiosk uses it to show them the way and for nothing else.
 - **Where it lives.** In the memory of the player's page: the typed letters, the chosen group, the destination, the step-free choice, the level looked at. Nowhere else on the device, and nowhere off it (8.10).
 - **When it is gone.** At "Done"; 80 seconds after the last touch, at the default idle time; at once when an emergency message shows; when the content changes; and at any restart of the page, the browser or the device.
-- **Who can see it meanwhile.** The visitor, and anyone who can see the screen (8.5, E3). The screen says "Done clears this route from the screen." so that a visitor knows there is something to clear; E1 says where, while a path is closed.
+- **Who can see it meanwhile.** The visitor, and anyone who can see the screen (8.5, E3). The screen says "Done clears this route from the screen." so that a visitor knows there is something to clear. Where the room is short it can stand on the last page only, while a path is closed or the screen may not know which are (E1).
 - **What the phone gets.** The code carries the start, the destination and the step-free choice in the address's fragment. The phone keeps them on the phone (`docs/wayfinding-deep-links.md`). Opening the link is counted in the link's daily total like any scan (W8 b), with no way to tell a scan of a route's code from a scan at rest: both are the same link.
 - **No counts.** No count of sessions, searches or destinations is built, on the device or on the server. Destination counts exist only if W8 (c) is chosen, and plan 7.4 puts a privacy review before that. A count of sessions is a W8 question too (plan 6.9), and option K1 (b) would answer it by accident, which is one reason this note recommends against it for the first build.
 - **Personal information.** A session holds a destination, not a person: no name, account, phone number or device identifier is asked for or seen. A destination can still be sensitive (a clinic, a prayer room, a counselling service), which is why it stays on the device and why the 80 seconds matter.
@@ -745,7 +745,7 @@ type KioskEvent =
 - `KioskAction` is a closed list: open, a key (one of the 37 characters), delete, clear, a group, all groups, a list's next or previous page, a place by its reference, a level by its reference, the steps' next or previous page, avoid steps on or off, back, done, stay.
 - `step` judges every action against the state it is given: a place that is not in the list on screen, a level the route does not cross, a character that is not a key are all ignored. So the drawing cannot make the engine do anything the screen did not offer.
 - `atMs` is a clock the wall clock cannot move, as the emergency message's countdown uses. The engine holds no timer and reads no clock.
-- `prepareWayfindingScreenV2` stays for the portal preview and for a map without touch. It is the same code: the kiosk's `screen` is its result.
+- `prepareWayfindingScreenV2` stays for the portal preview. It is the same code: the kiosk's `screen` is its result, and since player 0.15.0 that is what a map without touch shows (CMS-168).
 
 **The view.** The exact fields are step 4.2's. The rules are:
 
@@ -795,7 +795,7 @@ class KioskDriver {
 | Where | Change | Step |
 |---|---|---|
 | `apps/player-web/src/ui/presenter.ts` | A turn that shows the map already on screen keeps its drawing. A map with touch on is drawn by the kiosk's drawing and gets a driver. An ending from outside reaches the driver | 4.2 |
-| `apps/player-web/src/core/maps.ts` | `MapScreens` prepares a kiosk where touch is on, and still keeps the last eight | 4.2 |
+| `apps/player-web/src/core/maps.ts` | `MapScreens` prepares a kiosk where touch is on, and still keeps the last eight. Since player 0.15.0 it does so for every map (CMS-168) | 4.2 |
 | `apps/player-web/src/app.ts` | Showing an emergency message ends every session. | 4.2 |
 | `apps/player-web/src/index.ts` | On the device build, rules I1 to I6 from the first script | 4.2 |
 | `apps/player-web/src/ui/screens.ts` | "Reset this player" asks a second time, and on a touch image takes a mouse only: a press whose pointer is a touch or a pen does nothing (K10) | 4.2 |
@@ -992,7 +992,7 @@ Each is out of the first build. None is forgotten.
 - Picking a place by touching it on the map. A place's sign is far smaller than a control and may be above the band.
 - Looking round the levels with no destination chosen.
 - A route that starts anywhere but the kiosk's own place, and a route for a vehicle.
-- Closures fetched between pushes (plan step 5.2 decides that).
+- Closures fetched between pushes: not in this design. Players ask since 0.15.0 (`docs/wayfinding-kiosk-closures-design.md`).
 - A place's details: opening hours, a description, a picture.
 
 **Finding**
