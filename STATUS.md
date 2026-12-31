@@ -63,12 +63,12 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec |
 | CMS-272 | Random test 'reversing the direction a path is drawn in' fails by chance, 1 run in 2,000: allow for the rule on two equally near points; engine stays | proposed | - | 31 Dec |
-| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | proposed | - | 31 Dec |
 
 ## To do
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
+| CMS-278 | After Assign only, the result says how many screens were newly assigned and how many had the content already | Michael 31 Dec | - | 31 Dec |
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | Michael 26 Dec | - | 26 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec | - | 26 Dec |
