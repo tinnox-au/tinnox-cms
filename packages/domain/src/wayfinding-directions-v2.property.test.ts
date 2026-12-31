@@ -581,8 +581,10 @@ describe('describeWayfindingRouteV2: properties', () => {
   }
 
   it('reversing the direction a path is drawn in changes no step', () => {
-    // About five cases per million change at a tie. A second in one run is a failure.
-    let explained = 0;
+    // About five cases per million change at a tie. They are counted here and judged after the
+    // run: a limit inside the property would also count while fast-check shrinks a real fault,
+    // and could then print a tie in its place.
+    const explained: string[] = [];
     fc.assert(
       fc.property(caseArb, fc.array(fc.boolean(), { minLength: 20, maxLength: 20 }), (c, flips) => {
         const map = mapFor(c);
@@ -599,16 +601,17 @@ describe('describeWayfindingRouteV2: properties', () => {
           expect(after.steps.map(said)).toEqual(before.steps.map(said));
           expectSameGeometry(before.steps, after.steps, (p) => [p[0], p[1]]);
         } catch (error) {
-          if (!(error instanceof chai.AssertionError) || explained >= 1) throw error;
+          if (!(error instanceof chai.AssertionError)) throw error;
           if (
             !tieOnReversedPath(map, flips, before.route.start, after.route.start) &&
             !tieOnReversedPath(map, flips, before.route.end, after.route.end)
           )
             throw error;
-          explained += 1;
+          explained.push(fc.stringify([c, flips]));
         }
       }),
     );
+    expect(explained.length, `ties in one run:\n${explained.join('\n')}`).toBeLessThan(2);
   });
 
   // Junctions against a reference written here from the angles alone. The maps are drawn in
