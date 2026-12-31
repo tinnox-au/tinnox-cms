@@ -85,6 +85,27 @@ const dialog = (props: Partial<PushDialogProps>, licence?: LicenceSummary) => (
   </Host>
 );
 
+/** One more screen than one request carries, so the push goes out in two. */
+const MANY_IDS = Array.from({ length: 201 }, (_, index) => ID(1000 + index));
+const MANY = { only: MANY_IDS, preselect: MANY_IDS };
+const PARKED: PushPlanRow['issues'][number] = {
+  path: 'playlist',
+  code: 'screen_parked',
+  message: 'This screen is parked.',
+};
+
+/** All of them waiting, the one at `index` changed. */
+const planOfMany = (index: number, change: Partial<PushPlanRow>): PushPlanResponse => ({
+  items: MANY_IDS.flatMap((id, at) =>
+    LONG_PUSH_PLAN.items.slice(0, 1).map((row) => ({
+      ...row,
+      display: { id, name: `Screen ${String(at + 1)}` },
+      ...(at === index ? change : {}),
+    })),
+  ),
+  pendingCount: MANY_IDS.length,
+});
+
 describe('PushDialog: opened to send at once', () => {
   it('sends once, when its plan arrives, to the chosen screens that can be pushed', async () => {
     push.mockImplementation((ids) => Promise.resolve(published(ids)));
@@ -218,30 +239,34 @@ describe('PushDialog: opened to send at once', () => {
       .toMatchTextContent(/Pushed to 1 of 2 screens.*1 screen was left out/);
   });
 
+  it('counts a screen whose batch was never sent, once it cannot be pushed any more', async () => {
+    push
+      .mockRejectedValueOnce(lostReply())
+      .mockImplementation((ids) => Promise.resolve(published(ids)));
+    const screen = await render(dialog(MANY));
+    await screen.rerender(dialog({ ...MANY, plan: planOfMany(0, {}) }));
+    await expect.element(screen.getByTestId('push-error')).toBeVisible();
+    await screen.rerender(
+      dialog({ ...MANY, plan: planOfMany(200, { state: 'blocked', issues: [PARKED] }) }),
+    );
+    await screen.getByRole('button', { name: 'Retry push to 200 screens' }).click();
+    await expect
+      .element(screen.getByTestId('push-summary'))
+      .toMatchTextContent(/Pushed to 200 of 201 screens.*1 screen was left out/);
+    expect(push.mock.calls.map(([ids]) => ids.length)).toEqual([200, 200]);
+  });
+
   it('does not count as left out what the first try pushed, once that was given something else', async () => {
-    // More than one request carries: the first is answered, the second is lost.
-    const many = Array.from({ length: 201 }, (_, index) => ID(1000 + index));
-    const [template] = LONG_PUSH_PLAN.items;
-    if (template === undefined) throw new Error('no row');
-    const planOf = (first: Partial<PushPlanRow>): PushPlanResponse => ({
-      items: many.map((id, index) => ({
-        ...template,
-        display: { id, name: `Screen ${String(index + 1)}` },
-        ...(index === 0 ? first : {}),
-      })),
-      pendingCount: many.length,
-    });
     push
       .mockImplementationOnce((ids) => Promise.resolve(published(ids)))
       .mockRejectedValueOnce(lostReply())
       .mockImplementation((ids) => Promise.resolve(published(ids)));
-    const all = { only: many, preselect: many };
-    const screen = await render(dialog(all));
-    await screen.rerender(dialog({ ...all, plan: planOf({}) }));
+    const screen = await render(dialog(MANY));
+    await screen.rerender(dialog({ ...MANY, plan: planOfMany(0, {}) }));
     const retry = screen.getByRole('button', { name: 'Retry push to 1 screen' });
     await expect.element(retry).toBeVisible();
     const other = { playlist: { id: ID(9), name: 'Not ready' } };
-    await screen.rerender(dialog({ ...all, plan: planOf(other) }));
+    await screen.rerender(dialog({ ...MANY, plan: planOfMany(0, other) }));
     await retry.click();
     const summary = screen.getByTestId('push-summary');
     await expect.element(summary).toMatchTextContent(/Pushed to 1 screen/);
