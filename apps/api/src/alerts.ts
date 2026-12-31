@@ -128,14 +128,17 @@ export async function runDisplayAlerts(deps: DisplayAlertDeps): Promise<DisplayA
         try {
           // Read again here, not in one sendToRecipients (EAX-01): residual RES-82 in
           // docs/security/controls.json.
-          // An address removed since the claim gets nothing; one already handed to the
+          // An address removed since the claim gets nothing, nor does any of a customer whose
+          // deletion has started since (CMS-195); one already handed to the
           // server cannot be recalled. A staff address is not on alert_recipient: it is the
           // deployment's configuration, read at start-up, so there is nothing to read again.
           if (staff !== true) {
             const live = await readOrg(deps.db, orgId, (tx) =>
               tx.query(
                 `SELECT 1 FROM alert_recipient
-               WHERE org_id = app_org_id() AND email = $1 AND confirmed_at IS NOT NULL`,
+               WHERE org_id = app_org_id() AND email = $1 AND confirmed_at IS NOT NULL
+                 AND EXISTS (SELECT 1 FROM organization
+                             WHERE id = app_org_id() AND deletion_started_at IS NULL)`,
                 [message.to],
               ),
             );

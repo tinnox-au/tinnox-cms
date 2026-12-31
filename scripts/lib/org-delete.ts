@@ -292,7 +292,8 @@ async function checkSchema(tx: OrgTx): Promise<void> {
 }
 
 /** One answer for a wrong name and for an id that does not exist. */
-const NOT_FOUND = 'no organisation has this id and this exact name';
+const NOT_FOUND =
+  'no organisation has this id and this exact name. For one that is already deleted, give its case with --request-ref';
 
 interface Found<T> {
   readonly orgId: OrgId;
@@ -623,6 +624,11 @@ async function close(
     return { value: [alreadyStarted(deletion)], audit: unaudited('nothing_changed') };
   }
   if (marks.name !== name) return refuse([NOT_FOUND]);
+  // A sign-in holds its member row until its audit row is committed: waited for here, so that a
+  // try-out's clock is read after it.
+  await tx.query(
+    'SELECT 1 FROM membership WHERE org_id = app_org_id() ORDER BY id FOR NO KEY UPDATE',
+  );
   const facts = await readFacts(tx, marks, call.requestRef);
   // The media are judged last, after the doors are closed.
   const problems = startProblems({ ...facts, processingMedia: 0 }, call);

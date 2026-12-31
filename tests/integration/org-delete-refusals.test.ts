@@ -102,7 +102,11 @@ describe('the target', () => {
         ),
       );
     }
-    expect(new Set(answers)).toEqual(new Set(['no organisation has this id and this exact name']));
+    expect(new Set(answers)).toEqual(
+      new Set([
+        'no organisation has this id and this exact name. For one that is already deleted, give its case with --request-ref',
+      ]),
+    );
     expect(await snapshot(admin, org.orgId)).toEqual(before);
   });
 
@@ -126,7 +130,9 @@ describe('the target', () => {
     };
     await expect(
       orgDelete(pool, asked, 'start', ...caseOf(before), ...START, 'notice'),
-    ).rejects.toThrow('no organisation has this id and this exact name');
+    ).rejects.toThrow(
+      'no organisation has this id and this exact name. For one that is already deleted, give its case with --request-ref',
+    );
     expect(renamed).toBe(true);
     expect(await deletionRows(admin, before.orgId)).toEqual([]);
   });
@@ -459,7 +465,14 @@ describe('once a deletion has started', () => {
   it('[B31.4] never ends while a row is left, and names its table', async () => {
     // A row that arrives while the members go: after every group, before the end.
     await admin.query(`CREATE FUNCTION public.org_delete_test_late() RETURNS trigger LANGUAGE plpgsql
-      AS $$ BEGIN INSERT INTO folder (org_id, name) VALUES (OLD.org_id, 'late'); RETURN NULL; END $$`);
+      SECURITY DEFINER SET search_path = public, pg_temp
+      AS $$ BEGIN
+        INSERT INTO folder (org_id, name) VALUES (OLD.org_id, 'late');
+        -- The migrator does not see this one: only the count as tinnox_definer finds it.
+        INSERT INTO pairing_session (code, polling_token_hash, status, client_key, expires_at, org_id)
+        VALUES ('PATE2345', sha256('late'), 'expired', 'org-delete-test', now(), OLD.org_id);
+        RETURN NULL;
+      END $$`);
     await admin.query(`CREATE TRIGGER org_delete_test_late AFTER DELETE ON membership
       FOR EACH ROW WHEN (OLD.role = 'owner') EXECUTE FUNCTION public.org_delete_test_late()`);
     try {
@@ -472,7 +485,7 @@ describe('once a deletion has started', () => {
         await serverLine(admin, org),
       ];
       await expect(orgDelete(pool, person(org), ...(await last()))).rejects.toThrow(
-        'rows are left in folder. Run the same command again',
+        'rows are left in pairing_session, folder. Run the same command again',
       );
       const rows = await deletionRows(admin, org.orgId);
       expect(rows.map(({ action }) => action)).not.toContain('org.deleted');

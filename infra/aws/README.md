@@ -1194,11 +1194,13 @@ the service (a card of its own), Michael has named the place of the register of 
 he has looked at the limits again (section 11 of that note).
 
 The command runs from CloudShell. Each mode asks for the customer's exact name; `start` also
-asks for the id again:
+asks for the id again. For a customer that is already deleted give the case, as in the last
+line, because its name is gone:
 
 ```
 infra/aws/provision.sh <environment> org-delete --help
 infra/aws/provision.sh <environment> org-delete plan --org <id>
+infra/aws/provision.sh <environment> org-delete plan --org <id> --request-ref <case>
 ```
 
 The file command runs on the server (Session Manager), in the API's running container:
@@ -1265,12 +1267,13 @@ case. Never open a second case for the same deletion.
    deleted, with an old licence and no notice.
 2. Put the new host in both connection strings, but do not deploy: a release starts the API.
    Reach the copy with `infra/aws/provision.sh <environment> org-delete --restored-host <host> …`,
-   which refuses unless the migrator's connection string names that host. A copy older than the
+   which refuses unless the migrator's connection string names that host. The licence commands of
+   step 3 take the option in the same place, directly after the command. A copy older than the
    last migration must first be migrated without starting the API. No script does that yet, and
    the tool refuses such a copy: stop there.
-3. Run `plan` for every register entry with a start time. An entry without one is never started
-   with `restore`: its notice and dates count in the ordinary way. If such an entry says "start
-   tried", stop and ask Michael.
+3. Run `plan`, with its case, for every register entry with a start time. An entry without one is
+   never started with `restore`: its notice and dates count in the ordinary way. If such an entry
+   says "start tried", stop and ask Michael.
    - The start is missing: `start --basis restore --started-on <time from the register>`. It
      needs two people. It skips the two waits and the notice, marks media still in processing as
      failed, and changes no other rule. If the copy shows a licence that runs or starts later, or
@@ -1285,6 +1288,7 @@ case. Never open a second case for the same deletion.
    file still names the old database. As root on the server:
 
    ```
+   export AWS_DEFAULT_REGION=<region>
    export DATABASE_URL=$(aws ssm get-parameter --name /tinnox-cms/<environment>/api/DATABASE_URL \
      --with-decryption --query Parameter.Value --output text)
    image=$(docker inspect --format '{{.Image}}' $(docker ps -aq \
@@ -1299,6 +1303,8 @@ case. Never open a second case for the same deletion.
    unset DATABASE_URL
    ```
 
+   When there is no API container any more, set `image` by hand: `docker images` lists it as
+   `…/tinnox-cms/api` with the tag that is the first word of `/var/lib/tinnox/releases/current`.
 5. Only then release, which starts the service. Then settle the payments (operations checklist,
    section 7.8). Two hours or more later, look once more with the file command for each case,
    until it reports no old shared entries.

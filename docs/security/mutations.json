@@ -10457,6 +10457,108 @@
       ],
       "failedOn": "2026-12-31",
       "digest": "79f44161ed51622ea7e243ea73787bfb774ba633c4c2b4bd82f970fe607a8913"
+    },
+    {
+      "id": "deletion-hidden-rows-not-counted",
+      "change": "The end counts only the rows the migrator sees, so a pairing that is left goes unseen",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  return new Map([...own, ...unseen].map(",
+          "replace": "  return new Map([...own].map("
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] never ends while a row is left, and names its table"
+        }
+      ]
+    },
+    {
+      "id": "deletion-run-takes-no-turn",
+      "change": "A step of the run does not lock the customer's row, so two operators decide on the same old state",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "startedUnder(await readMarks(tx, LOCK), call.requestRef);\n    if (deletion.doneAt",
+          "replace": "startedUnder(await readMarks(tx), call.requestRef);\n    if (deletion.doneAt"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-interrupted.test.ts",
+          "title": "[B31.4] take turns: a run waits for whoever holds the customer, and decides afterwards"
+        }
+      ]
+    },
+    {
+      "id": "deletion-members-without-their-lock",
+      "change": "The members are deleted without the lock that every other command that changes members takes",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "      await lockOrgMembership(tx);\n    }\n",
+          "replace": "    }\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-interrupted.test.ts",
+          "title": "[B31.4] take turns: a run waits for whoever holds the customer, and decides afterwards"
+        }
+      ]
+    },
+    {
+      "id": "deletion-new-member-missed",
+      "change": "The start does not wait for a command that adds a member, so that member stays active",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  await lockOrgMembership(tx);\n  const marks = await readMarks(tx, LOCK);\n  const deletion = begun(marks);",
+          "replace": "  const marks = await readMarks(tx, LOCK);\n  const deletion = begun(marks);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-races.test.ts",
+          "title": "[B31.5] that sets a person up first is seen: the new member is closed out too"
+        }
+      ]
+    },
+    {
+      "id": "deletion-sign-in-not-waited-for",
+      "change": "The start reads a try-out's last sign-in before it has waited for the one being committed",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  await tx.query(\n    'SELECT 1 FROM membership WHERE org_id = app_org_id() ORDER BY id FOR NO KEY UPDATE',\n  );\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-races.test.ts",
+          "title": "[B31.2] that commits first starts the clock of a try-out again, though the start was already waiting"
+        }
+      ]
+    },
+    {
+      "id": "deletion-claimed-alert-still-sent",
+      "change": "An alert that was claimed before the start is still e-mailed after it",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "\n                 AND EXISTS (SELECT 1 FROM organization\n                             WHERE id = app_org_id() AND deletion_started_at IS NULL)",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-races.test.ts",
+          "title": "[B31.5] that was claimed before it is not sent after it"
+        }
+      ]
     }
   ]
 }

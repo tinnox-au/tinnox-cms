@@ -17,7 +17,8 @@
 # per-organisation feature switch (scripts/org-feature.ts, docs/portal-v2/stage-c-web-pages.md
 # section 4.2), and after `org-delete` to the deletion of a departed customer's data
 # (scripts/org-delete.ts; follow the runbook in infra/aws/README.md section 6). None of the
-# three uses your AWS credentials. After a restore, `org-delete --restored-host <host>` reaches
+# three uses your AWS credentials. After a restore, `--restored-host <host>` directly after the
+# command (`org-delete --restored-host <host> plan`, `licence-end --restored-host <host>`) reaches
 # the restored database instead of the stack's, once the migrator's connection string names it.
 # A username is the person's e-mail address, and their account must exist in the user
 # pool first (Cognito console, or `aws cognito-idp admin-create-user`).
@@ -35,7 +36,7 @@ set -Eeuo pipefail
 umask 077
 
 usage() {
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
   exit 64
 }
 
@@ -52,11 +53,12 @@ readonly PARAMETERS="/tinnox-cms/$environment"
 readonly IMAGE=tinnox-cms-provision:local
 
 restored_host=''
-if [ "$1" = org-delete ] && [ "${2:-}" = --restored-host ]; then
+if [ "${2:-}" = --restored-host ]; then
   restored_host=${3:-}
   [[ $restored_host =~ ^[a-z0-9][a-z0-9.-]*$ ]] || usage
+  tool=$1
   shift 3
-  set -- org-delete "$@"
+  set -- "$tool" "$@"
 fi
 readonly restored_host
 

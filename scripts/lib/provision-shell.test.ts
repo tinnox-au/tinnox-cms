@@ -32,10 +32,15 @@ const provision = (...argv: string[]): { status: number | null; stderr: string }
     env: { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` },
   });
 
-describe('provision.sh org-delete --restored-host (docs/customer-deletion-design.md section 9)', () => {
+describe('provision.sh --restored-host (docs/customer-deletion-design.md section 9)', () => {
   it('refuses a host that the migrator’s connection string does not name', () => {
-    for (const host of ['other.example', 'restored.example.evil', 'invented']) {
-      const { status, stderr } = provision('org-delete', '--restored-host', host, 'plan');
+    for (const [tool, host] of [
+      ['org-delete', 'other.example'],
+      ['org-delete', 'restored.example.evil'],
+      ['org-delete', 'invented'],
+      ['licence-end', 'other.example'],
+    ] as const) {
+      const { status, stderr } = provision(tool, '--restored-host', host, 'plan');
       expect(status).toBe(1);
       expect(stderr).toContain('names another host than --restored-host');
       // The connection string stays out of the message.
@@ -47,6 +52,9 @@ describe('provision.sh org-delete --restored-host (docs/customer-deletion-design
   it('goes on with the host it names, and without the option as every other tool does', () => {
     for (const argv of [
       ['org-delete', '--restored-host', 'restored.example', 'plan'],
+      // An old licence or offer on the copy is ended there first, with the ordinary commands.
+      ['licence-end', '--restored-host', 'restored.example', '--org', 'invented'],
+      ['licence-offer-withdraw', '--restored-host', 'restored.example', '--org', 'invented'],
       ['org-delete', 'plan'],
       ['org-feature', '--help'],
     ]) {

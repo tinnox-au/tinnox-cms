@@ -3863,7 +3863,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-29 chat, told that an AWS administrator can still use the key, disable it or change its policy, and that every backup depends on this one key until Melbourne copies exist, and asked \"Do you accept the data key's limits as a recorded residual?\": \"Accept and record\"",
       "acceptedOn": "2026-12-29",
-      "source": "infra/aws/README.md:1364",
+      "source": "infra/aws/README.md:1370",
       "controls": [
         "B13"
       ],

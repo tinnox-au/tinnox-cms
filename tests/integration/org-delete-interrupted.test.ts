@@ -4,6 +4,7 @@
  * run finishes, writes one `org.deleted`, and never says "done" while something is left.
  */
 import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
+import { waitForLockWaiters } from '@tinnox/db/testing';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DELETED } from '../../scripts/lib/org-delete-tables.ts';
@@ -192,5 +193,39 @@ describe('two operators at once', () => {
       const both = await Promise.allSettled([run(org), run(org, second)]);
       return both.flatMap((end) => (end.status === 'fulfilled' ? end.value : []));
     });
+  });
+
+  it('[B31.4] take turns: a run waits for whoever holds the customer, and decides afterwards', async () => {
+    const org = await started('Turns');
+    const other = await administrator();
+    const { pid } = (await other.query<{ pid: number }>('SELECT pg_backend_pid() AS pid'))
+      .rows[0] ?? { pid: 0 };
+    const waits = async (sql: string, what: string, more: readonly string[]): Promise<void> => {
+      await other.query('BEGIN');
+      await other.query(sql, [org.orgId]);
+      const before = await snapshot(admin, org.orgId);
+      const running = orgDelete(pool, person(org), 'run', ...caseOf(org), ...more);
+      await waitForLockWaiters(admin, pid, 1, what, { waiter: running });
+      expect(await snapshot(admin, org.orgId)).toEqual(before);
+      await other.query('COMMIT');
+      await running;
+    };
+    try {
+      await waits(
+        'SELECT 1 FROM organization WHERE id = $1 FOR NO KEY UPDATE',
+        'run behind the organisation row',
+        [],
+      );
+      const files = ['--files-result', await serverLine(admin, org)];
+      await orgDelete(pool, person(org), 'run', ...caseOf(org), ...files);
+      // The members go in turn with the staff commands that lock them.
+      await waits(
+        "SELECT pg_advisory_xact_lock(hashtextextended('tinnox.membership:' || $1::text, 0))",
+        'the members behind a staff command',
+        ['--accounts-handled', '2'],
+      );
+    } finally {
+      await other.end();
+    }
   });
 });
