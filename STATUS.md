@@ -118,7 +118,6 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-268 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | Michael 30 Dec | #477 | 31 Dec |
 | CMS-274 | CI: integration part 2 reaches its 25-minute limit; cancelled twice on 31 Dec with every test passed (PR 473 and the CMS-216 branch) | Michael 31 Dec | #478 | 31 Dec |
 | CMS-277 | Portal: correct three sentences: 'The file is 200 MB; the upload limit is 200 MB', 'All 1 screens', and 'Fix the file' when the file is not the problem | Michael 31 Dec | #479 | 31 Dec |
 | CMS-276 | Schedule editor: a screen reader hears when an event is moved, added or removed, and what each 'Open' link opens (open findings of PR 425) | Michael 31 Dec | #480 | 31 Dec |
@@ -129,6 +128,7 @@ None.
 |---|---|---|---|
 | CMS-270 | 31 Dec | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | #473 |
 | CMS-269 | 31 Dec | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
+| CMS-268 | 31 Dec | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | #477 |
 | CMS-267 | 31 Dec | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | #471 |
 | CMS-266 | 31 Dec | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | #475 |
 | CMS-265 | 30 Dec | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | #456 |
@@ -1644,6 +1644,9 @@ No turn to the wrong side was found in a search of over three million cases; the
 - 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. No database or permission change.
 - 31 Dec: Merged: step 1, ticked screens always in view (459); step 2, Push this playlist and Push this layout (464); step 3, the same press from a screen's page and the Screens list (466); a push names its content (469). Not tried on a real screen yet.
 - 31 Dec: Step 4, Push this schedule to many screens, begins. It is the last step.
+
+**Evidence**
+All four steps are merged with every GitHub check green, and GPT-6.3-Astra reviewed 464, 466, 469 and 477. Not tried on a real screen yet.
 
 ### CMS-269
 
