@@ -329,7 +329,7 @@ export function ScreensList() {
             .map(({ item }) => item.id),
         );
         const listed = displays.status === 'ready' ? displays.data : [];
-        setUnread((known) => new Set([...known, ...listed.filter(({ id }) => lost.has(id))]));
+        setUnread((known) => new Set(listed.filter((one) => lost.has(one.id) || known.has(one))));
         reloadDisplays();
       }
       const { playlist, pushTo } = value;
