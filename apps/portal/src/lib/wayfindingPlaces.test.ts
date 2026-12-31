@@ -2400,6 +2400,8 @@ describe('a room that the draft changes itself', () => {
     ]);
     expect(savedRoom(closed, apart).audience).toBe('hidden');
     expect(asked(closed, apart)).toEqual([]);
+    // Shown with its place after all, it follows it again: an Undo hides both.
+    expect(withRoomTo(closed, apart, { audience: 'public' })).toEqual([see('public')]);
     // Without the place’s change it says nothing any more, and it is back with it.
     const alone = apart.filter(isWayfindingAreaEdit);
     expect(pendingEdits(closed.check.checked, alone)).toEqual([]);
