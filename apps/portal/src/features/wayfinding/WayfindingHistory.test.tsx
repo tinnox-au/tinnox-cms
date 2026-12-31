@@ -272,7 +272,39 @@ describe('publishing an earlier version again', () => {
       replacesVersionId: NOW.id,
       confirmation: 'public_and_safe_1',
       again: { publishedAt: FIRST.publishedAt },
+      confirms: {
+        compared: { versionId: NOW.id, publishedAt: NOW.publishedAt },
+        walks: [],
+        walksWithoutRef: 0,
+        connectors: [],
+        emergency: [],
+        closedOff: [],
+      },
     });
+  });
+
+  it('is compared with the version published last while the map is withdrawn', async () => {
+    const withdrawn = { ...NOW, status: 'earlier' as const };
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: null });
+    // In either order of the list.
+    for (const versions of [
+      [withdrawn, FIRST],
+      [FIRST, withdrawn],
+    ]) {
+      api.listWayfindingVersions.mockResolvedValue(versions);
+      api.publishWayfindingMap.mockReset().mockResolvedValue(MAP);
+      const screen = await openMap('owner');
+      await screen.getByTestId('wayfinding-version-publish-again').first().click();
+      const dialog = screen.getByTestId('wayfinding-publish-dialog');
+      await dialog.getByTestId('wayfinding-publish-walked').click();
+      await dialog.getByTestId('wayfinding-publish-confirm').click();
+      await dialog.getByTestId('wayfinding-publish-submit').click();
+      expect(api.publishWayfindingMap.mock.calls[0]?.[1]).toMatchObject({
+        replacesVersionId: null,
+        confirms: { compared: { versionId: NOW.id, publishedAt: NOW.publishedAt } },
+      });
+      await screen.unmount();
+    }
   });
 
   it('says first what it means for links, Wayfinding apps, shared places and screens', async () => {
@@ -421,6 +453,7 @@ describe('publishing an earlier version again', () => {
           <PublishMapDialog
             map={{ ...MAP, publishedVersionId }}
             nowPublishedAt={NOW.publishedAt}
+            lastSeen={{ versionId: NOW.id, publishedAt: NOW.publishedAt }}
             target={TARGET}
             links={[]}
             zone="Australia/Sydney"
@@ -527,6 +560,7 @@ describe('publishing an earlier version again', () => {
             <PublishMapDialog
               map={{ ...MAP, publishedVersionId: FIRST.id }}
               nowPublishedAt={nowPublishedAt}
+              lastSeen={null}
               target={TARGET}
               links={[]}
               zone="Australia/Sydney"

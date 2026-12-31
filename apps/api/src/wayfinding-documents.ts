@@ -28,9 +28,14 @@ import {
   deriveWayfindingPublicMap,
   WAYFINDING_V2_CHECKER_VERSION,
   wayfindingClosureEffect,
+  wayfindingPublishReview,
+  wayfindingReviewRefs,
   wayfindingSameWays,
   type WayfindingClosureEffect,
+  type WayfindingEmergencyNotice,
   type WayfindingFaultV2,
+  type WayfindingReviewClosure,
+  type WayfindingReviewRefs,
   type WayfindingSameWays,
 } from '@tinnox/domain';
 
@@ -74,8 +79,24 @@ export type WayfindingPublishResult =
       readonly publicPlaceKeys: readonly string[];
       /** What a closure goes on closing whole: unchanged from the public part it was compared with. */
       readonly sameWays: WayfindingSameWays;
+      /** What the member has to confirm by name (DEC-63). */
+      readonly asks: WayfindingReviewRefs;
+      /** The emergency places among it, by name, to say which one a refusal is about. */
+      readonly emergency: readonly Pick<WayfindingEmergencyNotice, 'ref' | 'name' | 'noWay'>[];
     }
   | WayfindingDocumentRefusal;
+
+/** What a publish is held against, besides its own document. */
+export interface WayfindingPublishAgainst {
+  /**
+   * The stored public part of the version visitors see now, or saw last while the map is
+   * withdrawn (`live` false); null when none was ever published.
+   */
+  readonly compared: { readonly document: string; readonly live: boolean } | null;
+  /** The closures in force and to come at `now`, in milliseconds. */
+  readonly closures: readonly WayfindingReviewClosure[];
+  readonly now: number;
+}
 
 /**
  * How deep `text` nests arrays and objects, counted no further than `max + 1`: a scan of the
@@ -160,20 +181,26 @@ export function checkImportText(text: string): WayfindingImportResult {
   return { ok: true, document, checkerVersion: WAYFINDING_V2_CHECKER_VERSION, warningCodes };
 }
 
-function publishedMap(text: string | null) {
-  const parsed = text === null ? null : parseText(text);
-  if (parsed === null || !parsed.ok) return null;
+function publishedMap(text: string) {
+  const parsed = parseText(text);
+  if (!parsed.ok) return null;
   const result = checkWayfindingMapV2(parsed.value);
-  return result.ok ? result.checked.map : null;
+  return result.ok ? result.checked : null;
 }
 
 /**
  * Checks a stored document again and derives its public part. A document the checker of today no
  * longer passes (its rules became stricter since the import) is refused with its faults.
- * `published` is the stored public part visitors have now, to say which paths and connectors stay
- * as they are; null, or one that no longer passes, compares with nothing, so none do.
+ * It is compared with the one visitors have (`against`), to say which paths and connectors stay as
+ * they are for a closure, and what the member has to confirm: with none, or one that no longer
+ * passes, nothing stays and everything is new. While the map is withdrawn visitors have none, so
+ * nothing stays closed; what is asked is still held against the last one, so that withdrawing
+ * first is no way round a question.
  */
-export function derivePublicText(text: string, published: string | null): WayfindingPublishResult {
+export function derivePublicText(
+  text: string,
+  { compared, closures, now }: WayfindingPublishAgainst,
+): WayfindingPublishResult {
   const parsed = parseText(text);
   if (!parsed.ok) return parsed;
   const result = checkWayfindingMapV2(parsed.value);
@@ -183,13 +210,20 @@ export function derivePublicText(text: string, published: string | null): Wayfin
   if (byteLength(publicDocument) > WAYFINDING_V2_LIMITS.maxDocumentBytes) {
     return { ok: false, reason: 'too_large' };
   }
+  // The public part of a checked map passes the check too: the checker made it and checked it.
+  const shown = checkWayfindingMapV2(publicMap);
+  if (!shown.ok) return { ok: false, reason: 'faults', faults: faultsOf(shown.faults) };
+  const before = compared === null ? null : publishedMap(compared.document);
+  const review = wayfindingPublishReview(shown.checked, before, closures, now);
   return {
     ok: true,
+    asks: wayfindingReviewRefs(shown.checked, review),
+    emergency: review.emergency.map(({ ref, name, noWay }) => ({ ref, name, noWay })),
     publicDocument,
     publicPlaceKeys: publicMap.places.features.map(({ properties }) =>
       wayfindingRefKey(properties.ref),
     ),
-    sameWays: wayfindingSameWays(publicMap, publishedMap(published)),
+    sameWays: wayfindingSameWays(publicMap, compared?.live === true ? (before?.map ?? null) : null),
   };
 }
 

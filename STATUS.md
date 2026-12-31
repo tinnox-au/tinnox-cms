@@ -1363,7 +1363,7 @@ from: CMS-206
 - 30 Dec: Also accepted: publishing names every emergency place whose way changes, each with its own confirmation, and is refused if one loses every way on foot.
 - 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
 - 31 Dec: Step 2b (462), the server's check, passed its last review. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
-- 31 Dec: Next: merge 462 after one last small push and green checks. Step 3 (463) is under review.
+- 31 Dec: Step 2b (462) is merged with all checks green. Next: step 3 (463), reviewed, gets its last push; then step 4. Nothing is released.
 - 31 Dec: Michael ('Yes, allow it'): the portal may run background workers from its own files, for the map check in step 4. The worker gets its own strict policy: only the portal's scripts, no connections.
 
 ### CMS-225
@@ -1608,6 +1608,8 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 - 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
 - 31 Dec: Step 1 (459) is merged. Step 2, Push this playlist and Push this layout (464), is open for review. Step 3, the same press from a screen's page and the Screens list, begins.
 - 31 Dec: Step 3, the same press from a screen's page and the Screens list (466), is open for review on top of step 2 (464). Michael asked for a code review by GPT-6.3-Astra of both before they merge; step 4 (schedules) starts after that.
+- 31 Dec: Both GPT-6.3-Astra reviews found faults; the fixes are in PR 464 and PR 466 and are being checked again. Open for Michael: should a push also name the content it is for, so the server leaves out a screen someone else just changed (an API change the plan did not have)?
+- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request; no database or permission change.
 
 ### CMS-269
 

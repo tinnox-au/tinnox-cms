@@ -16,6 +16,7 @@
  *
  * The map is the INVENTED shopping centre (apps/wayfinding-web/dev-map-v2).
  */
+import { wayfindingConfirms } from '../support/wayfinding-confirms.ts';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
@@ -99,6 +100,7 @@ test.beforeAll(async ({ browser }) => {
     versionId,
     replacesVersionId: null,
     confirmation: 'public_and_safe_1',
+    confirms: wayfindingConfirms(SHOPPING_CENTRE),
   });
   expect(published.status(), await published.text()).toBe(200);
   // The link starts at the gate: the route's code must name the kiosk's own place instead.
