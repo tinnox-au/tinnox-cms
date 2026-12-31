@@ -43,8 +43,8 @@ export function RoomReturnsDialog({
   // made. Firefox, and Safari's engine for a finger, say when the page heard of it, so a tap made
   // while the page was busy can count there as an answer.
   const held = (event: SyntheticEvent) => event.timeStamp < openedAt.current + HOLD_MS;
-  /** Whether the press under way began while the question took none. */
-  const early = useRef(false);
+  /** The mouse or finger whose last press began while the question took none. A key has no number. */
+  const early = useRef<number | null>(null);
   // For a room the member changed by itself, the name is a field in the window before this one.
   const clears = onClearNames !== null && rooms.some(({ place, name }) => place && name !== null);
   const renames = rooms.every((room) => room.renames);
@@ -57,15 +57,15 @@ export function RoomReturnsDialog({
     <div
       className="tx-places__question"
       onPointerDownCapture={(event) => {
-        early.current = held(event);
+        early.current = held(event) ? event.pointerId : null;
       }}
       onMouseDownCapture={(event) => {
         // The focus stays on Cancel: on the yes, an Enter that comes later would press that.
-        if (early.current) event.preventDefault();
+        if (early.current !== null) event.preventDefault();
       }}
       onClickCapture={(event) => {
-        if (early.current || held(event)) event.stopPropagation();
-        early.current = false;
+        const { pointerId } = event.nativeEvent as PointerEvent;
+        if (held(event) || pointerId === early.current) event.stopPropagation();
       }}
       onKeyDownCapture={(event) => {
         if (event.key === 'Enter' && event.repeat) event.preventDefault();

@@ -3820,12 +3820,12 @@ describe('changing a room', () => {
       (screen.getByTestId('places-room-apply').element() as HTMLElement).click();
       await expect.element(question(screen)).toBeVisible();
       const press = (event: Event) => yes.element().dispatchEvent(event);
-      press(new PointerEvent('pointerdown', { bubbles: true }));
+      press(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
       await held();
       expect(press(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))).toBe(false);
-      (yes.element() as HTMLElement).click();
+      press(new PointerEvent('click', { bubbles: true, pointerId: 1 }));
       await unanswered(screen);
-      // The next press is one of its own.
+      // Of a press that made no click, as of a scroll, a key and a screen reader know nothing.
       (yes.element() as HTMLElement).focus();
       await userEvent.type(yes, '{Enter}', { skipClick: true });
       await expect.poll(changes(screen)).toContain('Hidden → Visitors');

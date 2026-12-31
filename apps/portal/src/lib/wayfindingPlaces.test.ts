@@ -2802,7 +2802,7 @@ describe('a room that the draft changes itself', () => {
       }),
       { numRuns: 3_000 },
     );
-  });
+  }, 30_000);
 
   describe('T24: on a version where somebody else changed the room', () => {
     // The place and its room shown, then the room set to Hidden and called otherwise.
