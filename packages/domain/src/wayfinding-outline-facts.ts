@@ -97,20 +97,31 @@ export function wayfindingOutlineFacts(
     area !== undefined && inPolygon(geometry.coordinates, area.geometry.coordinates);
   const here = after.places.features.filter(({ properties }) => properties.level === level);
 
-  /** Whether a save that hides `place` alone would hide the room with it. */
+  const name = now.properties.name === null ? null : wayfindingPlaceNameKey(now.properties.name);
+  const named = ({ properties }: Place | Area) =>
+    name !== null && properties.name !== null && wayfindingPlaceNameKey(properties.name) === name;
+  /**
+   * Whether a save that hides `place` alone would hide the room with it. What a room does depends
+   * on the places in it and on what has its name on its level: only those are asked about, since
+   * the rule passes the whole map for each place.
+   */
   const hiddenWith = (map: WayfindingMap, room: Area | undefined) => {
     if (room === undefined) return () => false;
     const shown: Area = { ...room, properties: { ...room.properties, audience: 'public' } };
+    const its = here.filter((place) => named(place) || isIn(place, room));
     const start: WayfindingMap = {
       ...map,
       areas: {
         ...map.areas,
-        features: map.areas.features.map((area) => (area === room ? shown : area)),
+        features: map.areas.features.flatMap((area) =>
+          area === room ? [shown] : area.properties.level === level && named(area) ? [area] : [],
+        ),
       },
+      places: { ...map.places, features: its },
     };
     return (place: Place) => {
       const hidden: Place = { ...place, properties: { ...place.properties, audience: 'hidden' } };
-      const features = map.places.features.map((one) => (one === place ? hidden : one));
+      const features = its.map((one) => (one === place ? hidden : one));
       return wayfindingRoomsFollowing(start, {
         ...start,
         places: { ...map.places, features },
@@ -118,14 +129,11 @@ export function wayfindingOutlineFacts(
     };
   };
   const [did, does] = [hiddenWith(before, old), hiddenWith(after, now)];
-  const name = now.properties.name === null ? null : wayfindingPlaceNameKey(now.properties.name);
   const asked = here
     .filter(
       (place) =>
         place.properties.audience === 'public' &&
-        (isIn(place, old) ||
-          isIn(place, now) ||
-          wayfindingPlaceNameKey(place.properties.name) === name),
+        (isIn(place, old) || isIn(place, now) || named(place)),
     )
     .map((place) => ({ place, did: did(place), does: does(place) }));
 
@@ -150,7 +158,9 @@ function tapsAndNames(
   old: Area | undefined,
   now: Area,
 ): Pick<WayfindingOutlineFacts, 'opens' | 'names' | 'taps'> {
-  const { level } = now.properties;
+  const { level, kind } = now.properties;
+  // The phone page asks nothing of a corridor or a lobby.
+  if (WAYFINDING_NOT_A_SHOP.has(kind)) return { opens: null, names: [], taps: [] };
   const boxes = new Map<Area, Bounds>();
   const boxOf = (area: Area): Bounds => {
     const box = boxes.get(area) ?? boundsOf(area.geometry.coordinates[0] ?? []);

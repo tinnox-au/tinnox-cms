@@ -1170,10 +1170,13 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
   const pending = pendingEdits(checked, edits);
   const rows = editedRows(checked.map, edits);
   const levelOf = ({ properties }: Area) => levelName(checked.map, properties.level);
+  // Most drafts are not worked out here. Only what a shown place brings back waits for the checker,
+  // which may refuse the place.
+  const result = edits.some(showsPlace) ? applyWayfindingPlaceEdits(checked, pending) : null;
+  if (result === null && !edits.some(isWayfindingAreaEdit)) return new Map();
+  const { rooms: follow, changes } = result ?? wayfindingRoomsAfter(checked, pending);
   const outlines = new Map(
-    edits.flatMap((edit) =>
-      edit.edit === 'area_outline' ? [[wayfindingRefKey(edit.ref), [edit.to]] as const] : [],
-    ),
+    changes.map(({ now }) => [wayfindingRefKey(now.properties.ref), now.geometry.coordinates]),
   );
   const keyOf = (room: Area, despite: string | null = null) =>
     JSON.stringify([
@@ -1184,11 +1187,6 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
       outlines.get(wayfindingRefKey(room.properties.ref)) ?? room.geometry.coordinates,
       despite,
     ]);
-  // Most drafts are not worked out here. Only what a shown place brings back waits for the checker,
-  // which may refuse the place.
-  const result = edits.some(showsPlace) ? applyWayfindingPlaceEdits(checked, pending) : null;
-  if (result === null && !edits.some(isWayfindingAreaEdit)) return new Map();
-  const { rooms: follow, changes } = result ?? wayfindingRoomsAfter(checked, pending);
   // Also while the hide waits, because another member changed the room.
   const hidden = new Set(edits.filter(hidesRoom).map(({ ref }) => wayfindingRefKey(ref)));
   const refused = new Set(

@@ -5,6 +5,7 @@ import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
 import { rectangleRing } from './wayfinding-drawing-geometry.ts';
 import { wayfindingOutlineFacts } from './wayfinding-outline-facts.ts';
 import { applyWayfindingPlaceEdits } from './wayfinding-place-edits.ts';
+import { wayfindingRoomsFollowing } from './wayfinding-rooms.ts';
 import { WAYFINDING_NOT_A_SHOP, wayfindingBoxCentre, wayfindingShops } from './wayfinding-shops.ts';
 import { areaV2, box, placeV2, wayfindingV2Fixture } from './wayfinding-v2.test-support.ts';
 import { at } from './wayfinding.test-support.ts';
@@ -155,6 +156,63 @@ describe('what an outline changes', () => {
     const said = facts(map, added(map, 'area-1', rect(16, 8, 24, 16)), 'area-1');
     expect(said).toMatchObject({ gained: ['plum'], hides: [], opens: null, names: [] });
     expect(facts(map, added(map, 'area-1', rect(1, 9, 3, 11)), 'area-1').taps).toEqual([]);
+  });
+
+  it('T24: tells of the next hide what the next save does with the whole map', () => {
+    const number = (max: number) => fc.integer({ min: 0, max });
+    const shape = fc
+      .tuple(number(8), number(8), number(8), number(8))
+      .map(([x, y, w, h]) => rect(x, y, x + 2 + w, y + 2 + h));
+    const name = fc.constantFrom('Kite', 'Finch', 'Plum');
+    const audience = fc.constantFrom('public' as const, 'public' as const, 'hidden' as const);
+    let hides = 0;
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ shape, name, audience }), { minLength: 1, maxLength: 4 }),
+        fc.array(fc.record({ x: number(18), y: number(18), name, audience }), { maxLength: 5 }),
+        shape,
+        (rooms, places, to) => {
+          const map = wayfindingV2Fixture();
+          map.areas.features = rooms.map((one, n) => ({
+            ...areaV2(`r${String(n)}`, 'g', 'shop', box(0, 0, 1, 1), one),
+            geometry: { type: 'Polygon', coordinates: one.shape },
+          }));
+          map.places.features = places.map(({ x, y, name: its, audience: who }, n) =>
+            placeV2(`p${String(n)}`, 'g', 'shop', its, [x, y], { audience: who }),
+          );
+          const public1 = (one: Map2): Map2 => ({
+            ...one,
+            areas: {
+              ...one.areas,
+              features: one.areas.features.map((area) =>
+                area.properties.ref === 'r0'
+                  ? { ...area, properties: { ...area.properties, audience: 'public' } }
+                  : area,
+              ),
+            },
+          });
+          const hiddenBy = (one: Map2) =>
+            map.places.features.filter((place) => {
+              if (place.properties.audience === 'hidden') return false;
+              const after = structuredClone(one);
+              after.places.features.find(
+                ({ properties }) => properties.ref === place.properties.ref,
+              )!.properties.audience = 'hidden';
+              return wayfindingRoomsFollowing(one, after).rooms.some(
+                ({ does, room }) => does === 'hidden' && room.properties.ref === 'r0',
+              );
+            });
+          const after = drawn(map, 'r0', to);
+          const [was, is] = [hiddenBy(public1(map)), hiddenBy(public1(after))];
+          const said = wayfindingOutlineFacts(map, after, 'r0')!;
+          expect(said.hides).toEqual(is.filter((place) => !was.includes(place)));
+          expect(said.hidesNoMore).toEqual(was.filter((place) => !is.includes(place)));
+          hides += said.hides.length;
+        },
+      ),
+      { numRuns: 3_000 },
+    );
+    expect(hides).toBeGreaterThan(200);
   });
 
   it('is the same as the phone page’s rule on the whole map, though it asks only what is near', () => {
