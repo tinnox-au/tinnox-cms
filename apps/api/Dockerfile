@@ -102,14 +102,15 @@ COPY infra/deploy/data-fetcher ./infra/deploy/data-fetcher
 ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "scripts/migrate.ts"]
 
 # The provisioning image: the same code with TINNOX's membership provisioning tool
-# (scripts/provision-member.ts), its player-update tool (scripts/player-update.ts) and its
-# per-organisation feature switch (scripts/org-feature.ts, CMS-18). It is
+# (scripts/provision-member.ts), its player-update tool (scripts/player-update.ts), its
+# per-organisation feature switch (scripts/org-feature.ts, CMS-18) and the deletion of a departed
+# customer's data (scripts/org-delete.ts, CMS-195). It is
 # built where a person runs a tool (infra/aws/provision.sh, in their CloudShell) and is pushed
 # nowhere: no server has it.
 #   docker build -f apps/api/Dockerfile --target provision -t tinnox-cms-provision .
 FROM base AS provision
-COPY scripts/provision-member.ts scripts/player-update.ts scripts/org-feature.ts ./scripts/
-COPY scripts/lib/env.ts scripts/lib/idp.ts scripts/lib/provision.ts scripts/lib/licence-offers.ts scripts/lib/licence-records.ts scripts/lib/licence-terms.ts scripts/lib/provision-args.ts scripts/lib/player-update.ts scripts/lib/org-feature.ts scripts/lib/sigv4.ts ./scripts/lib/
+COPY scripts/provision-member.ts scripts/player-update.ts scripts/org-feature.ts scripts/org-delete.ts ./scripts/
+COPY scripts/lib/closed-organisation.ts scripts/lib/env.ts scripts/lib/idp.ts scripts/lib/provision.ts scripts/lib/licence-offers.ts scripts/lib/licence-records.ts scripts/lib/licence-terms.ts scripts/lib/provision-args.ts scripts/lib/player-update.ts scripts/lib/org-feature.ts scripts/lib/org-delete.ts scripts/lib/org-delete-args.ts scripts/lib/org-delete-clock.ts scripts/lib/org-delete-tables.ts scripts/lib/sigv4.ts ./scripts/lib/
 ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "scripts/provision-member.ts"]
 
 # The API image. It is the last stage, so a build without --target makes it.

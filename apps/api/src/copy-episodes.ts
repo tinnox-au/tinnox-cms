@@ -152,7 +152,7 @@ export async function claimCopyEpisodes(
     `UPDATE display_delivery dd SET copies_recorded_for = dd.copies_first_seen_at
      FROM display d
      JOIN site s ON s.id = d.site_id AND s.org_id = d.org_id
-     JOIN organization o ON o.id = d.org_id
+     JOIN organization o ON o.id = d.org_id AND o.deletion_started_at IS NULL
      WHERE dd.org_id = app_org_id() AND d.id = dd.display_id AND d.org_id = dd.org_id
        AND dd.copies_first_seen_at IS NOT NULL
        AND dd.copies_recorded_for IS DISTINCT FROM dd.copies_first_seen_at

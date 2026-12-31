@@ -1127,7 +1127,9 @@ stack:
 1. In the EC2 console create a volume from the snapshot, in the server's zone, and attach
    it to the server as `/dev/sdg`.
 2. On the server: `mkdir /mnt/restore && mount -o ro,nouuid /dev/sdg /mnt/restore`.
-3. Stop the containers, copy back what is needed from `/mnt/restore`, start them.
+3. Stop the containers and copy back what is needed from `/mnt/restore`. **Before you start
+   them**, work through "After a restore of the disk" in "Deleting a departed customer's
+   data" below: the snapshot may bring back the files of a customer that was deleted.
 4. `umount /mnt/restore`, then detach and delete the volume.
 
 To rebuild a whole environment from a snapshot instead, create a new environment stack
@@ -1146,7 +1148,9 @@ snapshot; that path is not written or tried.
 A restore, to a point in time or from a snapshot, always makes a new instance outside the
 stack. Give it the stack's subnet group and the security group
 `tinnox-cms-test-database`, or the server cannot reach it. Then put the new host name
-into `DATABASE_URL` and `DATABASE_MIGRATOR_URL` and deploy. RDS does not manage the
+into `DATABASE_URL` and `DATABASE_MIGRATOR_URL`. **Do not deploy yet**: a release starts the
+API, and the copy may hold a customer that was deleted since. Work through "After a restore
+of the database" in "Deleting a departed customer's data" below, then deploy. RDS does not manage the
 restored instance's master password until it is told to (Modify, "Manage master
 credentials in AWS Secrets Manager"). Bringing the restored instance under the stack
 (CloudFormation's "Import resources into stack") is not written yet.
@@ -1177,6 +1181,139 @@ on the restored database, give it its own media and jobs volumes, no `SMTP_HOST`
 `STRIPE_` settings: with a mail server it would send the alerts and licence notices of the copy to
 real customers, and with the shared jobs volume it would delete real uploads that are still
 waiting. The `STRIPE_` settings are for the running environment alone. No script does this yet.
+
+### Deleting a departed customer's data
+
+One customer's data, with the staff command `org-delete` (`scripts/org-delete.ts`) and the file
+command `apps/api/src/org-files-delete.ts` (CMS-195). What they do and why is in
+`docs/customer-deletion-design.md`. **A start cannot be undone.**
+
+**No real customer is deleted until** the lawyer has answered (section 10 of that note), a
+restore drill has been done with the tool, a restored database can be updated without starting
+the service (a card of its own), Michael has named the place of the register of deletions, and
+he has looked at the limits again (section 11 of that note).
+
+The command runs from CloudShell. Each mode asks for the customer's exact name; `start` also
+asks for the id again. For a customer that is already deleted give the case, as in the last
+line, because its name is gone:
+
+```
+infra/aws/provision.sh <environment> org-delete --help
+infra/aws/provision.sh <environment> org-delete plan --org <id>
+infra/aws/provision.sh <environment> org-delete plan --org <id> --request-ref <case>
+```
+
+The file command runs on the server (Session Manager), in the API's running container:
+
+```
+api=$(docker ps -q --filter label=com.docker.compose.project=tinnox-cms-deploy \
+  --filter label=com.docker.compose.service=api)
+docker exec "$api" node --disable-warning=ExperimentalWarning \
+  apps/api/src/org-files-delete.ts <id> <case> look
+```
+
+`look` counts and changes nothing; `delete` in its place removes the customer's media folder.
+Either prints one line, which `run --files-result '<line>'` takes for an hour.
+
+**Before**
+
+1. Open a case and its register entry: case number (`DEL-` and digits), environment, id, exact
+   name, basis, both people. The entry is written before the first row goes.
+2. On the ordinary route, run `plan`. When the first 90 days have passed, send the notice and
+   record it the same day with `notice`, under this case. If it bounces or the customer objects,
+   run `withdraw-notice`. If no address works, stop: the data stays until the lawyer has named
+   another proof. Go on when `plan` shows that the start is allowed.
+3. For an early request, check the Owner through a second channel. Then end the licence:
+   `licence-end --now` if it has started, `licence-end --void` if not. A refund is Michael's
+   decision (operations checklist, section 7.8).
+4. Void open invoices in Stripe, but never one that was paid and opened again. Withdraw each
+   offer that is not withdrawn yet, paid ones too, with `licence-offer-withdraw`. Wait for money
+   that is on its way.
+5. Ask about a copy of the data, and record the answer.
+6. Run `plan`. Save the list of screens with their last report, and the Stripe customer id, in
+   the register. The second person checks the id, the name and the dates.
+7. Tell the customer what its screens will show, and ask it to switch them off or reset them.
+   Pick a time outside its opening hours.
+8. Look at the customer in Stripe once more, directly before the start.
+
+**During**
+
+1. Write "start tried" and the date in the register. Then `start`. It prints the start time:
+   write that in the register at once, because a restore needs it. If the answer was lost,
+   `plan` prints it again. Open one of the customer's map codes: it must not open.
+2. `run`, which removes the last access rows and then asks for the files.
+3. The file command with `delete`; give its line to `run`.
+4. `accounts`, which lists the sign-in ids. In the Cognito console (User pools, the
+   environment's pool, Users) search each one under `sub`, compare the e-mail address with the
+   case, and choose "Disable user access". Do not delete the account. Note why one stays enabled
+   (a TINNOX person's own, for example). Write only the number in the register, never the list,
+   and give it to `run --accounts-handled <n>`: it is the number `accounts` printed, those that
+   stay included.
+5. The file command again, then `run` with its new line, until it prints `DATABASE DONE`.
+
+**After.** Work through the open places that `run` prints under its last line (section 6 of the
+note) and enter each date. If it counted old shared entries, use `look` again some hours later,
+until the count is 0. List the screens not seen since the start and every final or hand-made
+snapshot that still holds the customer. Close the case when all are closed, with the date and a
+second name; before that nobody tells the customer "finished". A case that is withdrawn or
+cancelled before the start is closed as "never started".
+
+**After a crash or a lost connection.** `plan` says what was committed. Run `run` with the same
+case. Never open a second case for the same deletion.
+
+**After a restore of the database**
+
+1. Keep the API, the worker and the edge stopped. The restored copy may hold a customer that was
+   deleted, with an old licence and no notice.
+2. Put the new host in both connection strings, but do not deploy: a release starts the API.
+   Reach the copy with `infra/aws/provision.sh <environment> org-delete --restored-host <host> …`,
+   which refuses unless the migrator's connection string names that host. The licence commands of
+   step 3 take the option in the same place, directly after the command. A copy older than the
+   last migration must first be migrated without starting the API. No script does that yet, and
+   the tool refuses such a copy: stop there.
+3. Run `plan`, with its case, for every register entry with a start time. An entry without one is
+   never started with `restore`: its notice and dates count in the ordinary way. If such an entry
+   says "start tried", stop and ask Michael.
+   - The start is missing: `start --basis restore --started-on <time from the register>`. It
+     needs two people. It skips the two waits and the notice, marks media still in processing as
+     failed, and changes no other rule. If the copy shows a licence that runs or starts later, or
+     an open offer, end, void or withdraw it first, with this case number as `--request-ref`.
+   - The start is there and the end is not: `run`.
+   - The end is there: only the file command.
+   - The organisation is not there at all, because the copy is older than the customer: stop.
+     Keep the media disk apart and ask for help. The file command refuses, because no row
+     records the deletion.
+4. Run each to its end, files included. The API is stopped, so the file command runs in a
+   container of its own, with the database address from Parameter Store: the server's settings
+   file still names the old database. As root on the server:
+
+   ```
+   export AWS_DEFAULT_REGION=<region>
+   export DATABASE_URL=$(aws ssm get-parameter --name /tinnox-cms/<environment>/api/DATABASE_URL \
+     --with-decryption --query Parameter.Value --output text)
+   image=$(docker inspect --format '{{.Image}}' $(docker ps -aq \
+     --filter label=com.docker.compose.project=tinnox-cms-deploy \
+     --filter label=com.docker.compose.service=api))
+   docker run --rm --read-only --user 10002:10002 --cap-drop ALL \
+     --security-opt no-new-privileges:true --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+     --env-file /etc/tinnox/api.env --env TRUST_PROXY=172.30.0.2 --env DATABASE_URL \
+     --volume tinnox-cms-deploy_media:/data/media --volume tinnox-cms-deploy_jobs:/data/jobs \
+     --entrypoint node "$image" --disable-warning=ExperimentalWarning \
+     apps/api/src/org-files-delete.ts <id> <case> delete
+   unset DATABASE_URL
+   ```
+
+   When there is no API container any more, set `image` by hand: `docker images` lists it as
+   `…/tinnox-cms/api` with the tag that is the first word of `/var/lib/tinnox/releases/current`.
+5. Only then release, which starts the service. Then settle the payments (operations checklist,
+   section 7.8). Two hours or more later, look once more with the file command for each case,
+   until it reports no old shared entries.
+
+**After a restore of the disk.** The same with the API stopped: the file command, in a container of
+its own as in step 4, for every register entry with a start time. It accepts a finished case.
+Then start the API.
+
+None of the server steps has been tried on a server (section 9).
 
 ### Deleting
 
@@ -1294,6 +1431,12 @@ What stays behind on purpose, and keeps costing until removed by hand:
 
 ## 9. Unverified pending runtime
 
+- Deleting a departed customer's data (CMS-195, section 6): the command, the file command and
+  the choice of the host in `provision.sh` were tested on a developer's machine with invented
+  organisations. Open until the test server: the wrapper with a real port forward, the file
+  command in the running container and in one of its own, a restored database reached with
+  `--restored-host`, the search for an account by `sub` in Cognito, and the time a large
+  deletion takes on RDS.
 - The data fetcher's firewall (CMS-3) has run in a sandbox of network namespaces on a
   developer's machine and on GitHub's Linux runner (`infra/deploy/data-fetcher/firewall-check.sh`),
   never on a server. Open until the test server: that Amazon Linux 2023 has `nftables` to

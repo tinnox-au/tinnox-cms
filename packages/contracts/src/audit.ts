@@ -1,3 +1,4 @@
+import type { DeletionBasis, DeletionStep, DeletionWithdrawal } from './deletion.ts';
 import { z } from 'zod';
 import type { AppType } from './app.ts';
 import type { EmergencyScope, EmergencySeverity } from './emergency.ts';
@@ -114,6 +115,12 @@ export const AUDIT_ACTIONS = [
   'org.licence_customer',
   'org.licence_paid',
   'org.licence_webhook_refused',
+  'org.deletion_notice',
+  'org.deletion_notice_withdrawn',
+  'org.deletion_started',
+  'org.deletion_step',
+  'org.deletion_files',
+  'org.deleted',
   'security.csrf_rejected',
   'security.permission_denied',
   'wayfinding.link_rejected',
@@ -221,6 +228,21 @@ interface ProvisioningRun {
   readonly executedBy?: string;
   readonly approvedBy?: string;
   readonly confirmedWith?: string;
+}
+
+/** The case and the staff code of one run of org-delete (docs/customer-deletion-design.md). */
+interface DeletionRun {
+  /** The case number, DEL- and digits. */
+  readonly requestRef: string;
+  readonly executedBy: string;
+}
+
+/** What the server's line said (section 8): times by the database, and counts. */
+interface DeletionFiles {
+  readonly filesAbsentAt: string;
+  readonly filesRemoved: number;
+  /** Entries older than an hour in the folders all customers share: an open place of the case. */
+  readonly oldSharedEntries: number;
 }
 
 /**
@@ -1129,6 +1151,69 @@ export interface AuditEventShapes {
     readonly actorType: 'anonymous';
     readonly objectType: null;
     readonly detail: LicenceWebhookRefusedAuditDetail;
+  };
+  /**
+   * The six actions of a customer's deletion (docs/customer-deletion-design.md sections 2 and 4),
+   * written by org-delete alone (scripts/lib/org-delete.ts), each in the transaction of the change
+   * it records. They hold the case, staff codes, codes of ./deletion.ts, times and counts: no name,
+   * address, free text or path. This one: staff sent the notice; `clockFrom` is the start of the
+   * lock, or of the try-out clock, that it covers.
+   */
+  'org.deletion_notice': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: DeletionRun & {
+      readonly clock: 'locked' | 'tryout';
+      readonly clockFrom: string;
+    };
+  };
+  /** A recorded notice withdrawn before any start; `requestRef` is the case it was recorded under. */
+  'org.deletion_notice_withdrawn': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: DeletionRun & { readonly reason: DeletionWithdrawal };
+  };
+  /**
+   * The start, which closes the organisation. The three answers are what staff confirmed;
+   * `firstStartedAt` is the time of the first start, from the register, on basis `restore` alone.
+   */
+  'org.deletion_started': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: DeletionRun & {
+      readonly approvedBy: string;
+      readonly basis: DeletionBasis;
+      readonly noDispute: true;
+      readonly noLegalHold: true;
+      readonly noOpenPayment: true;
+      readonly firstStartedAt?: string;
+    };
+  };
+  /**
+   * One kind of change of the start, or one round of a later step, with the number of rows (of
+   * switches, for `features_off`). `accounts`, on `members` alone: how many sign-in accounts staff
+   * confirmed as handled. A round that finds nothing writes no row.
+   */
+  'org.deletion_step': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: DeletionRun & {
+      readonly step: DeletionStep;
+      readonly count: number;
+      readonly accounts?: number;
+    };
+  };
+  /** The media folder found absent by org-files-delete on the server, at `filesAbsentAt`. */
+  'org.deletion_files': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: DeletionRun & DeletionFiles;
+  };
+  /** The end: only kept rows are left, and the folder was found absent again. Written once. */
+  'org.deleted': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: DeletionRun & DeletionFiles;
   };
   'security.csrf_rejected': {
     readonly actorType: 'operator';

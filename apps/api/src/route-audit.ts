@@ -222,6 +222,18 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
     'provision-member licence-offer-withdraw, and licence-offer for the offer its new one follows (scripts/lib/provision.ts), in the transaction that withdraws the offer',
   'org.licence_customer':
     'provision-member licence-customer (scripts/lib/provision.ts), in the transaction that corrects the Stripe customer of the organisation',
+  'org.deletion_notice':
+    'org-delete notice (scripts/lib/org-delete.ts), in the transaction that records the notice',
+  'org.deletion_notice_withdrawn':
+    'org-delete withdraw-notice (scripts/lib/org-delete.ts), in the transaction that clears the notice',
+  'org.deletion_started':
+    'org-delete start (scripts/lib/org-delete.ts), in the transaction that closes the organisation',
+  'org.deletion_step':
+    'org-delete start and run (scripts/lib/org-delete.ts), in the transaction that deletes or closes what it counts',
+  'org.deletion_files':
+    'org-delete run (scripts/lib/org-delete.ts), in the transaction that records that the media folder is gone',
+  'org.deleted':
+    'org-delete run (scripts/lib/org-delete.ts), in the transaction that ends the deletion',
   'org.licence_notice':
     'the licence notice job, with each claim, close and "sent" of a notice (apps/api/src/licence-notices.ts)',
   'org.licence_copies_seen':

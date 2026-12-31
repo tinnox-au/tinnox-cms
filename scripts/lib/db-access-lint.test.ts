@@ -136,8 +136,41 @@ describe('query() off a transaction (AG-2.1)', { timeout: 30_000 }, () => {
     expect(isOff(await entryFor(path, QUERY))).toBe(true);
   });
 
-  it('lists no statement: the alert check takes its session lock through withSessionLock (EAX-06)', async () => {
-    expect(await exported('QUERY_OFF_TRANSACTION')).toEqual({});
+  it('lists the two statements of org-delete that no transaction can hold, and nothing else (CMS-195)', async () => {
+    // The alert check takes its session lock through withSessionLock (EAX-06).
+    const list = await exported('QUERY_OFF_TRANSACTION');
+    expect(Object.keys(list)).toEqual(['scripts/lib/org-delete.ts']);
+    const tables =
+      'public\\.play_record, public\\.play_batch, public\\.play_quarter, public\\.play_day';
+    expect(allowedStatements(list['scripts/lib/org-delete.ts']).map(({ sql }) => sql)).toEqual([
+      `^VACUUM ${tables}$`,
+      `^ANALYZE ${tables}$`,
+    ]);
+  });
+
+  it('lets org-delete send those two whole statements on the pool, and no other', async () => {
+    const path = 'scripts/lib/org-delete.ts';
+    const tables = 'public.play_record, public.play_batch, public.play_quarter, public.play_day';
+    expect(
+      await flagged(
+        path,
+        `await pool.query('VACUUM ${tables}'); await pool.query('ANALYZE ${tables}');`,
+        QUERY,
+      ),
+    ).toEqual([]);
+    for (const other of [
+      `VACUUM FULL ${tables}`,
+      `VACUUM ${tables}, public.media`,
+      `ANALYZE ${tables}; DELETE FROM public.media`,
+      'VACUUM',
+      'DELETE FROM public.play_record',
+    ]) {
+      expect(await flagged(path, `await pool.query('${other}');`, QUERY), other).toEqual([
+        expect.stringMatching(OFF_TRANSACTION),
+      ]);
+    }
+    const elsewhere = `await pool.query('VACUUM ${tables}');`;
+    expect(await flagged('scripts/lib/provision.ts', elsewhere, QUERY)).toHaveLength(1);
   });
 
   it('keeps no entry whose statement its file no longer sends', async () => {
@@ -1263,6 +1296,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'apps/api/src/housekeeping.ts',
     'apps/api/src/licence-notices.ts',
     'apps/api/src/media/pipeline.ts',
+    'apps/api/src/org-files-delete.ts',
     'apps/api/src/routes/auth.ts',
     'apps/api/src/routes/map.ts',
     'apps/api/src/routes/player.ts',
@@ -1371,6 +1405,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
       'apps/api/src/routes/player.ts': 'deviceByRegistrationId',
       'apps/api/src/routes/stripe-webhook.ts': 'billingOrgByCustomer',
       'apps/api/src/housekeeping.ts': 'sessionPurgeExpired',
+      'apps/api/src/org-files-delete.ts': 'displayAlertOrgs',
     };
     const list = await exported('UNSCOPED_HELPER_FILES');
     for (const [file, name] of Object.entries(uses)) {
@@ -1458,7 +1493,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     },
   );
 
-  it('lists ten files, each with its reason', async () => {
+  it('lists eleven files, each with its reason', async () => {
     const list = await exported('UNSCOPED_HELPER_FILES');
     expect(Object.keys(list).sort()).toEqual(ALLOW_LIST);
     for (const [file, reason] of Object.entries(list)) {
@@ -1466,7 +1501,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
         true,
       );
     }
-    // AG-2.2: five of the ten are not "before the organisation is known", and say so.
+    // AG-2.2: six of the eleven are not "before the organisation is known", and say so.
     const acrossAll = Object.entries(list)
       .filter(([, reason]) => String(reason).startsWith('not before the organisation is known'))
       .map(([file]) => file);
@@ -1476,6 +1511,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
       'apps/api/src/housekeeping.ts',
       'apps/api/src/licence-notices.ts',
       'apps/api/src/media/pipeline.ts',
+      'apps/api/src/org-files-delete.ts',
     ]);
   });
 

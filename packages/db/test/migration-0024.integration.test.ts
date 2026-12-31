@@ -25,7 +25,7 @@ import { MIGRATIONS, atLevel, currentLevels, type LevelDatabase } from './levels
 import { A, B, manifestOf } from './levels/seed-0004.ts';
 import { A as A7 } from './levels/seed-0007.ts';
 import { DOCUMENT } from './levels/seed-0022.ts';
-import { PG, appPool, pgViolation, testOrgId } from './support.ts';
+import { DELETION_COLUMNS, PG, appPool, pgViolation, testOrgId } from './support.ts';
 
 const TARGET = '0024_web_pages.sql';
 
@@ -50,7 +50,7 @@ const TABLES = {
 /** The columns 0024 adds, and after them those of the later files the upgrade also applies. */
 const ADDED: Record<keyof typeof TABLES, readonly string[]> = {
   // wayfinding_enabled is 0027's (migration-0027.integration.test.ts holds it).
-  organization: ['web_pages_enabled', 'wayfinding_enabled'],
+  organization: ['web_pages_enabled', 'wayfinding_enabled', ...DELETION_COLUMNS],
   app: ['fallback_media_id', 'fallback_media_is_page'],
   publication: [],
 };

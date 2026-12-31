@@ -23,6 +23,7 @@
     "provision": "tsx scripts/provision-member.ts",
     "player-update": "tsx scripts/player-update.ts",
     "org-feature": "tsx scripts/org-feature.ts",
+    "org-delete": "tsx scripts/org-delete.ts",
     "led-test-image": "tsx scripts/led-test-image.ts",
     "wayfinding:demo-site": "tsx scripts/wayfinding-demo-site.ts",
     "fixtures": "node apps/api/test-fixtures/generate.mjs",

@@ -5734,8 +5734,8 @@
       "edits": [
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const report =",
-          "replace": "      const now = await databaseNow(tx);\n      const report ="
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      const report =",
+          "replace": "      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      const report ="
         }
       ],
       "tests": [
@@ -5744,8 +5744,8 @@
           "title": "[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "dfaf7b9dad0a40cfd98b06619463df2c281c16a40369dcab141b576ddf4a7522"
+      "failedOn": "2026-12-31",
+      "digest": "ddb7b94cd5987f9e5ed31fa3ed1af7d124d9880129bc77d3ff82d9a90ca1b43b"
     },
     {
       "id": "trial-screens-unbounded",
@@ -7301,8 +7301,8 @@
       "edits": [
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence",
-          "replace": "      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence"
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence",
+          "replace": "      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence"
         }
       ],
       "tests": [
@@ -7311,8 +7311,8 @@
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "17a55ec650650f5708d26a286defdfdb3f08e92f6177858ba5e728f2fdb7a3a9"
+      "failedOn": "2026-12-31",
+      "digest": "74f1f3e13ef6f5482edbefc65e2db73a0716fbf75fed639bde55b9ae471f0353"
     },
     {
       "id": "licence-offer-takes-no-turn",
@@ -7320,8 +7320,8 @@
       "edits": [
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);",
-          "replace": "      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);"
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);",
+          "replace": "      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);"
         }
       ],
       "tests": [
@@ -7330,8 +7330,8 @@
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "159259c53bcc98e6aa5d499d92c71b639853d3da6b8d9db956582ffd43731460"
+      "failedOn": "2026-12-31",
+      "digest": "f41f14030c0e6d81dc84fe75ad1b988ef87368e727b90609ca347f55c07d942a"
     },
     {
       "id": "licence-offer-withdraw-takes-no-turn",
@@ -7339,8 +7339,8 @@
       "edits": [
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer",
-          "replace": "      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer"
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer",
+          "replace": "      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer"
         }
       ],
       "tests": [
@@ -7349,8 +7349,8 @@
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "61f7ddd3649ec36589a25e4d949828ad6a0d96e2c89bad4ba6c71d6a8472e9ec"
+      "failedOn": "2026-12-31",
+      "digest": "54ace9e464168b9db7b6eea3a4458af6fe82fc3ff0b713cdfb1b2949be72e298"
     },
     {
       "id": "licence-customer-takes-no-turn",
@@ -7358,8 +7358,8 @@
       "edits": [
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const name = JSON.stringify(printable(org.name));",
-          "replace": "      const name = JSON.stringify(printable(org.name));"
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const name = JSON.stringify(printable(org.name));",
+          "replace": "      await refuseClosed(tx);\n      const name = JSON.stringify(printable(org.name));"
         }
       ],
       "tests": [
@@ -7368,8 +7368,8 @@
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "bf8597f2a5aacf9ba7533ae30325927798d36d3afe5685e9e06d90883a4ac897"
+      "failedOn": "2026-12-31",
+      "digest": "2d217ad4474551df4d3f6dc73bb94747f13bdd9180d3187ac7a24aac02affcc8"
     },
     {
       "id": "licence-clock-read-before-the-turn",
@@ -7377,23 +7377,23 @@
       "edits": [
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const report =",
-          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      const report ="
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      const report =",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const report ="
         },
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence",
-          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      // Under row-level security: another organisation's licence"
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      // Under row-level security: another organisation's licence"
         },
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);",
-          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      const offers = await offerRows(tx);"
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const offers = await offerRows(tx);"
         },
         {
           "file": "scripts/lib/provision.ts",
-          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer",
-          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      // Under row-level security: another organisation's offer"
+          "find": "      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      await refuseClosed(tx);\n      // Under row-level security: another organisation's offer"
         }
       ],
       "tests": [
@@ -7402,8 +7402,8 @@
           "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "cccf34d1ed4cbf246cc300f2570d0e3e92dc53a049ec7460b591774f40d03004"
+      "failedOn": "2026-12-31",
+      "digest": "dc437d79343b161f2bd224300f86ea4049e2d1ff303737fb71d92ac366c9ebea"
     },
     {
       "id": "offer-for-an-unconfirmed-contact",
@@ -7826,6 +7826,745 @@
       ],
       "failedOn": "2026-12-27",
       "digest": "9f2eaa39245dce9ba2b0599d343f8f4f0e129202bda27f671d0f0f3c4dd64497"
+    },
+    {
+      "id": "deletion-any-step",
+      "change": "Published content of a started deletion goes without the step that is named for it",
+      "function": "public.org_deletion_at(uuid, text)",
+      "find": "    AND current_setting('tinnox.deletion_step', true) IS NOT DISTINCT FROM p_step\n",
+      "replace": "",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0044.integration.test.ts",
+          "title": "[B31.1] goes in its own step once the files are recorded, and not before, after or beside it"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "60b131e19528cfba7a2a8e19860c33dd0720a8129f933508e18290e1ea4e5c24"
+    },
+    {
+      "id": "deletion-any-case",
+      "change": "Published content goes for another case than the one its deletion started under",
+      "function": "public.org_deletion_at(uuid, text)",
+      "find": "        AND o.deletion_ref = current_setting('tinnox.deletion_ref', true)\n",
+      "replace": "",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0044.integration.test.ts",
+          "title": "[B31.1] goes in its own step once the files are recorded, and not before, after or beside it"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "28fac8494e035005ba6a23cf5634ad9270218c57a7c5c91c569aabd90e36977c"
+    },
+    {
+      "id": "deletion-before-the-files",
+      "change": "Published content goes before the media files are recorded as gone",
+      "function": "public.org_deletion_at(uuid, text)",
+      "find": "ELSE o.deletion_files_at IS NOT NULL",
+      "replace": "ELSE true",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0044.integration.test.ts",
+          "title": "[B31.1] goes in its own step once the files are recorded, and not before, after or beside it"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "6e2ab5678c2299ddd7bc5f4aa1948701e9678aa4ba042c0ac28fcf114823eaaa"
+    },
+    {
+      "id": "deletion-any-login",
+      "change": "The two functions ask who acts and not who logged in, so an administrator who became the migrator deletes published content",
+      "migration": "DO $do$\nDECLARE body text;\nBEGIN\n  body := replace(pg_get_functiondef('public.org_deletion_at(uuid,text)'::regprocedure),\n    $$session_user = 'tinnox_migrator' AND current_user$$, 'current_user');\n  EXECUTE body;\n  body := replace(pg_get_functiondef('public.publication_reject_change()'::regprocedure),\n    $$session_user = 'tinnox_migrator'$$, $$current_user = 'tinnox_migrator'$$);\n  EXECUTE body;\nEND $do$;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0044.integration.test.ts",
+          "title": "[B31.1] is not the runtime role’s to delete, whatever it sets, and a session that became the migrator gets nothing"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "57c810ce1cfde41acbd1b1da7e511e4c9626df075eaff474c25fa920d2119abc"
+    },
+    {
+      "id": "deletion-last-owner-any-time",
+      "change": "The migrator removes the last active Owner of any organisation, with no deletion started",
+      "function": "public.membership_guard()",
+      "find": " AND NEW.removed_at = transaction_timestamp()\n           AND public.org_deletion_at(OLD.org_id, 'start')",
+      "replace": "",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0044.integration.test.ts",
+          "title": "[B31.1] leaves in the transaction of the start, and in no other"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "731e327f558dcb5381c9ed3d73a0e6248d2f82ef6096b4bb3d461ef1f1595f5b"
+    },
+    {
+      "id": "deletion-goes-back",
+      "change": "A started or finished deletion can be taken back on the organisation row",
+      "function": "public.organization_deletion_guard()",
+      "find": "IF NEW IS DISTINCT FROM allowed THEN",
+      "replace": "IF false THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0044.integration.test.ts",
+          "title": "[B31.1] goes only forward once started, one step at a time, and stays as it ended"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "758f9a05b46093891487e45f193e41ac2c5cc4d970bba0aef010621e27be42d7"
+    },
+    {
+      "id": "deletion-one-person",
+      "change": "One person starts a deletion alone",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-args.ts",
+          "find": "if (approvedBy === at.executedBy) {",
+          "replace": "if (approvedBy === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-restore.test.ts",
+          "title": "[B31.2] still needs a second person"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "409b4755f8b327a546f3ad88295770cfdf38dce64787a80c39cebdb0811ec38c"
+    },
+    {
+      "id": "deletion-renamed-meanwhile",
+      "change": "The start does not compare the name again, so an organisation renamed while the questions were asked is closed",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  if (marks.name !== name) return refuse([NOT_FOUND]);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] refuses a name that changed while the questions were asked"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "9a597350f59b11b991e341ba644d4fbe882d5a1e78219a7b353331fff8038726"
+    },
+    {
+      "id": "deletion-undecided-table",
+      "change": "A table nobody decided about does not stop the tool",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "...[...found].filter((name) => !decided.has(name)),",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] refuses a table nobody decided about, and a schema it does not know"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "931204650616abc24d4346b15528ffa2505a1a33c25e624e4a079f89683e656e"
+    },
+    {
+      "id": "deletion-first-wait-skipped",
+      "change": "The notice is recorded before the first 90 days have passed",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-clock.ts",
+          "find": "const problems = [...licenceProblem(facts), ...firstWaitProblem(facts)];",
+          "replace": "const problems = licenceProblem(facts);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] is refused with a licence that runs or starts later, and before 90 days"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "c7a268e36e9e0f26f0644b41f3de0ffc6fadce2091906ca5e93ac74178c7ea36"
+    },
+    {
+      "id": "deletion-second-wait-skipped",
+      "change": "The deletion starts before the 90 days after the notice have passed",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-clock.ts",
+          "find": "} else if (now < notice.at + WAIT_MS) {",
+          "replace": "} else if (now < notice.at) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] wants 90 days after the notice, by the database clock"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "51e3e2b39f0c2371034bf7e72a6be7cffc03429382b505b006d9e279bdc91679"
+    },
+    {
+      "id": "deletion-old-notice-counts",
+      "change": "A notice from before a renewal still counts for a start after it",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-clock.ts",
+          "find": "  if (notice.clockFrom !== clockOf(facts)?.from) {\n    problems.push(`the recorded notice covers an earlier clock, from ${iso(notice.clockFrom)}`);\n  } else if",
+          "replace": "  if"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] refuses after a renewal that has ended again: the notice covered an earlier clock"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "439ca7605a132cf56e4137c80040ffcdb40f46f8141d0404a721acf5efefc837"
+    },
+    {
+      "id": "deletion-beside-a-licence",
+      "change": "A deletion starts while a licence runs or starts later",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-clock.ts",
+          "find": "const problems = licenceProblem(facts);",
+          "replace": "const problems: string[] = [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] refuses a licence that runs or starts later on every basis, and an open offer"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "23503553ce1da7ce27e7266e9e8a4618f5327a95bea09fa766872db62fc55159"
+    },
+    {
+      "id": "deletion-beside-an-offer",
+      "change": "A deletion starts while an offer can still be paid",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-clock.ts",
+          "find": "if (facts.openOffers.length > 0) {",
+          "replace": "if (facts.openOffers.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] refuses a licence that runs or starts later on every basis, and an open offer"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "b3742bf75350c8e3b29f4bfbf59590d50a8af319ceb74849ab7d6950ac5389a2"
+    },
+    {
+      "id": "deletion-media-not-judged-again",
+      "change": "The start does not look again for media in processing after it closed the doors",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "if (processing > 0) return refuse([processingProblem(processing)]);",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] judges the media again after the doors are closed, and rolls everything back"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "b7cd874e19e0e625bea13976022c7ae47a40e85e659d52ef86947b8ad3a1979a"
+    },
+    {
+      "id": "deletion-payment-not-waited-for",
+      "change": "The start takes no turn with a payment of the same customer, so it closes a customer whose payment is being committed",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  await takeLicenceTurn(tx);\n  await lockOrgMembership(tx);\n  const marks = await readMarks(tx, LOCK);\n  const deletion = begun(marks);",
+          "replace": "  await lockOrgMembership(tx);\n  const marks = await readMarks(tx, LOCK);\n  const deletion = begun(marks);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.2] that commits first blocks it, though the start was already waiting"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "f8679efd1cfdfe558ab1cead24281a8d20b410ba02ebef7d1cf3f75bd01feaff"
+    },
+    {
+      "id": "deletion-restore-any-copy",
+      "change": "The basis restore does not compare the time of the register with what the database knows, so a live customer passes as a restored copy",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-clock.ts",
+          "find": "if (newestAudit !== null && startedOn <= newestAudit) {",
+          "replace": "if (newestAudit === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-restore.test.ts",
+          "title": "[B31.2] is refused when its licence was ended under another case: this may be no copy"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "1cd5fdb0a0c557bac915a2436ec402b968d015999777ec6151649506ffd61587"
+    },
+    {
+      "id": "deletion-files-of-any-customer",
+      "change": "The file command does not ask whether a deletion has started",
+      "edits": [
+        {
+          "file": "apps/api/src/org-files-delete.ts",
+          "find": "if (row === undefined || row.ref === null) {",
+          "replace": "if (row === undefined) {"
+        },
+        {
+          "file": "apps/api/src/org-files-delete.ts",
+          "find": "if (row.ref !== requestRef) {",
+          "replace": "if (row.ref !== null && row.ref !== requestRef) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-files-delete.test.ts",
+          "title": "[B31.3] refuses without a started deletion, another case, an unknown id and a running check"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "2c823335307cb2f254ac4e10d3f9bba7befa245ccc288a10ebefa2053f5f547b"
+    },
+    {
+      "id": "deletion-files-any-case",
+      "change": "The file command takes another case than the one of the deletion",
+      "edits": [
+        {
+          "file": "apps/api/src/org-files-delete.ts",
+          "find": "if (row.ref !== requestRef) {",
+          "replace": "if (row.ref === requestRef.toLowerCase()) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-files-delete.test.ts",
+          "title": "[B31.3] refuses without a started deletion, another case, an unknown id and a running check"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "72d1b7cc8f950af09705584552422d9f5d0a6f19615c6b34103731eb486c8501"
+    },
+    {
+      "id": "deletion-files-through-a-link",
+      "change": "The file command follows a link in place of the folder, into another customer’s",
+      "edits": [
+        {
+          "file": "apps/api/src/org-files-delete.ts",
+          "find": "if (!info.isDirectory() || (await realpath(path)) !== path) {",
+          "replace": "if (!info.isDirectory() && !info.isSymbolicLink()) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-files-delete.test.ts",
+          "title": "[B31.3] refuses a link in place of the folder, also to another customer"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "37702cd6e0bb508c2f95b31e614fa9255b82d57540ad3e99c9c0162ec46ab300"
+    },
+    {
+      "id": "deletion-files-any-entry",
+      "change": "The file command deletes what is not a media file",
+      "edits": [
+        {
+          "file": "apps/api/src/org-files-delete.ts",
+          "find": "if (odd.length > 0) {",
+          "replace": "if (odd.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-files-delete.test.ts",
+          "title": "[B31.3] stops before anything is deleted at an entry that is not a media file"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "f29479d58f15e36fcea5cf148aa0e0ddd3fadca9ff90d88e29b97156c1fe7624"
+    },
+    {
+      "id": "deletion-line-of-another-host",
+      "change": "run takes the line of another environment’s server",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "if (files.host.toLowerCase() !== desk.databaseHost.toLowerCase()) {",
+          "replace": "if (files.host === '') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] refuses the server's line when it does not fit, with nothing changed"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "d301255a78af5525c5db441fb8c3199c60be15c5781dab418d271aa1a9592039"
+    },
+    {
+      "id": "deletion-line-of-another-customer",
+      "change": "run takes the line of another organisation",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  if (files.orgId !== call.orgId) return \"the server's line is of another organisation\";\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] refuses the server's line when it does not fit, with nothing changed"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "3eb055bd6378da94eabae4352188210fdb657750cdb27a5ad75bbcc7439fe9d7"
+    },
+    {
+      "id": "deletion-line-folder-still-there",
+      "change": "run records the files as gone from a line that says that the folder is still there",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  if (!files.absent) return \"the server's line says that the media folder is still there\";\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] refuses the server's line when it does not fit, with nothing changed"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "116311d9366b340642849ca5677312da0641714c4373902510b69a01f7addd10"
+    },
+    {
+      "id": "deletion-accounts-not-counted",
+      "change": "The member rows go with any number of handled sign-in accounts",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "if (accountsHandled !== members) {",
+          "replace": "if (accountsHandled < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] refuses another number of accounts than there are member rows"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "7b7581ff00b25501e68175faeeeae503f7862a13b69adaf1827695d478970e36"
+    },
+    {
+      "id": "deletion-done-with-rows-left",
+      "change": "run says DATABASE DONE while a row is left",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "if (left.length > 0) {",
+          "replace": "if (left.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] never ends while a row is left, and names its table"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "4da9978326e959a89ddb4657b5a0d9b0df4adc2e828b7acb6ca1a030b1b279a4"
+    },
+    {
+      "id": "deletion-done-on-an-old-line",
+      "change": "run ends on a line that was taken before the last rows went",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "if (newest !== null && at <= newest.getTime()) {",
+          "replace": "if (newest === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] never ends while a row is left, and names its table"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "aec26aeb5d874c8ed755819f56145e7b1c2803568e61a8a3deb0a3be84126da3"
+    },
+    {
+      "id": "deletion-sessions-of-everybody",
+      "change": "The start deletes the sessions of every customer: these rows go by the definer, whom no tenant policy holds",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete-tables.ts",
+          "find": "DELETE FROM public.session WHERE org_id = $1",
+          "replace": "DELETE FROM public.session WHERE $1::uuid IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete.test.ts",
+          "title": "[B31.4] leaves the kept rows of the one, and every row of the other as it was"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "9d4f0b0f495e3f74f3b8dea46c722d77807d88ec3f3832c4911812297040df7e"
+    },
+    {
+      "id": "deletion-members-stay",
+      "change": "The start leaves the members active, so they can sign in again",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "    `UPDATE membership SET removed_at = transaction_timestamp()\n     WHERE org_id = app_org_id() AND removed_at IS NULL`",
+          "replace": "    `UPDATE membership SET removed_at = transaction_timestamp()\n     WHERE org_id = app_org_id() AND false`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-closed.test.ts",
+          "title": "[B31.5] answers like something that never existed: screens, files, map links and people"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "3824c5f63118b4e3592e7ddea17bb8b3a4e85201ac6f64ff50d02efdbc0eda09"
+    },
+    {
+      "id": "deletion-screens-stay",
+      "change": "The start leaves the screens’ credentials valid",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "    `UPDATE player_registration SET revoked_at = now(), revoked_reason = 'operator'\n     WHERE org_id = app_org_id() AND revoked_at IS NULL`",
+          "replace": "    `UPDATE player_registration SET revoked_at = now(), revoked_reason = 'operator'\n     WHERE org_id = app_org_id() AND false`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-closed.test.ts",
+          "title": "[B31.5] answers like something that never existed: screens, files, map links and people"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "037301d88d6055bd33dd43d158bf74b412d1a173a39150778d705b959fc46069"
+    },
+    {
+      "id": "closed-organisation-taken-by-staff-commands",
+      "change": "The staff commands change an organisation that is being deleted",
+      "edits": [
+        {
+          "file": "scripts/lib/closed-organisation.ts",
+          "find": "if (await isClosed(tx, options)) throw new RefusedError(CLOSED);",
+          "replace": "await isClosed(tx, options);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-closed.test.ts",
+          "title": "[B31.5] the staff commands"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "90a52fbc200b49bf4ed19301a5d0a637265da11b7bddf2af4666a4aad5234356"
+    },
+    {
+      "id": "closed-organisation-in-the-licence-notices",
+      "change": "The hourly licence notices act for an organisation that is being deleted",
+      "edits": [
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "WHERE id = app_org_id() AND deletion_started_at IS NULL'",
+          "replace": "WHERE id = app_org_id()'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-closed.test.ts",
+          "title": "[B31.5] act for an open organisation and pass over a closed one that has the same rows"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "440ecb15798c2d92f1c4012cfc3556231ed21dbfd851022b1f589f23c2da4ce9"
+    },
+    {
+      "id": "closed-organisation-in-the-alerts",
+      "change": "The hourly alerts act for an organisation that is being deleted",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "WHERE id = app_org_id() AND deletion_started_at IS NULL'",
+          "replace": "WHERE id = app_org_id()'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-closed.test.ts",
+          "title": "[B31.5] act for an open organisation and pass over a closed one that has the same rows"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "be1c69805f6b2f97f3a6da0e16722ec70e5c84c9a82771337c262a8ed5a1c69b"
+    },
+    {
+      "id": "closed-organisation-in-the-copy-check",
+      "change": "The hourly check for copied players acts for an organisation that is being deleted",
+      "edits": [
+        {
+          "file": "apps/api/src/copy-episodes.ts",
+          "find": "o.id = d.org_id AND o.deletion_started_at IS NULL",
+          "replace": "o.id = d.org_id"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-closed.test.ts",
+          "title": "[B31.5] act for an open organisation and pass over a closed one that has the same rows"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "79f44161ed51622ea7e243ea73787bfb774ba633c4c2b4bd82f970fe607a8913"
+    },
+    {
+      "id": "deletion-hidden-rows-not-counted",
+      "change": "The end counts only the rows the migrator sees, so a pairing that is left goes unseen",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  return new Map([...own, ...unseen].map(",
+          "replace": "  return new Map([...own].map("
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-refusals.test.ts",
+          "title": "[B31.4] never ends while a row is left, and names its table"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "51e7e35a80742ccfd62884e751ef53a3432f12fd255884b658ce63b986a7a501"
+    },
+    {
+      "id": "deletion-run-takes-no-turn",
+      "change": "A step of the run does not lock the customer's row, so two operators decide on the same old state",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "startedUnder(await readMarks(tx, LOCK), call.requestRef);\n    if (deletion.doneAt",
+          "replace": "startedUnder(await readMarks(tx), call.requestRef);\n    if (deletion.doneAt"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-interrupted.test.ts",
+          "title": "[B31.4] take turns: a run waits for whoever holds the customer, and decides afterwards"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "17071734142d6498a07a8f9560f01a55573aa2fd2c3a5b9cc442d10e51d67335"
+    },
+    {
+      "id": "deletion-members-without-their-lock",
+      "change": "The members are deleted without the lock that every other command that changes members takes",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "      await lockOrgMembership(tx);\n    }\n",
+          "replace": "    }\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-interrupted.test.ts",
+          "title": "[B31.4] take turns: a run waits for whoever holds the customer, and decides afterwards"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "29609c0e2697a95f34cf1394eaab47053a41c5f07df7952847cb1ffa0496946a"
+    },
+    {
+      "id": "deletion-new-member-missed",
+      "change": "The start does not wait for a command that adds a member, so that member stays active",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  await lockOrgMembership(tx);\n  const marks = await readMarks(tx, LOCK);\n  const deletion = begun(marks);",
+          "replace": "  const marks = await readMarks(tx, LOCK);\n  const deletion = begun(marks);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-races.test.ts",
+          "title": "[B31.5] that sets a person up first is seen: the new member is closed out too"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "9f14df5081b76637b9920b2c0026b9956252b8a9685a9f28131a7b34ed05f0d4"
+    },
+    {
+      "id": "deletion-sign-in-not-waited-for",
+      "change": "The start reads a try-out's last sign-in before it has waited for the one being committed",
+      "edits": [
+        {
+          "file": "scripts/lib/org-delete.ts",
+          "find": "  await tx.query(\n    'SELECT 1 FROM membership WHERE org_id = app_org_id() ORDER BY id FOR NO KEY UPDATE',\n  );\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-races.test.ts",
+          "title": "[B31.2] that commits first starts the clock of a try-out again, though the start was already waiting"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "0ee820c251dc30cbf60f256ead92eeb8c2cf56862a87ffd8ecd0e43ecec60d18"
+    },
+    {
+      "id": "deletion-claimed-alert-still-sent",
+      "change": "An alert that was claimed before the start is still e-mailed after it",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "\n                 AND EXISTS (SELECT 1 FROM organization\n                             WHERE id = app_org_id() AND deletion_started_at IS NULL)",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-delete-races.test.ts",
+          "title": "[B31.5] that was claimed before it is not sent after it"
+        }
+      ],
+      "failedOn": "2026-12-31",
+      "digest": "607137f00ed61e91b5697d6351818aa6c482d8b2cf04a311e39cd8ab090ffd80"
     },
     {
       "id": "map-row-guard-off",

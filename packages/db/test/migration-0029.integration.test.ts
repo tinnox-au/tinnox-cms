@@ -33,6 +33,7 @@ import {
   pgCode,
   pgViolation,
   testOrgId,
+  WITHOUT_DELETION,
 } from './support.ts';
 
 const TARGET = '0029_licence_trials.sql';
@@ -97,7 +98,7 @@ const UNTOUCHED = {
   // (migration-0043.integration.test.ts holds them), so the rest of the row compares whole.
   licence_grant:
     "SELECT to_jsonb(t) - 'offer_id' - 'stripe_invoice_id' AS row FROM licence_grant t ORDER BY t.id",
-  organization: 'SELECT to_jsonb(t) AS row FROM organization t ORDER BY t.id',
+  organization: `SELECT to_jsonb(t) - ${WITHOUT_DELETION} AS row FROM organization t ORDER BY t.id`,
 } as const;
 
 async function asAdministrator<R = unknown>(sql: string, values: unknown[] = []): Promise<R[]> {

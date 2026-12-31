@@ -27,7 +27,7 @@ import type { MigrationResult } from '../src/migrate.ts';
 import { MIGRATIONS, atLevel, type LevelDatabase } from './levels.ts';
 import { A as A4, B as B4 } from './levels/seed-0004.ts';
 import { UPGRADE_C } from './levels/seed-0011.ts';
-import { PG, appPool, testOrgId } from './support.ts';
+import { PG, appPool, testOrgId, WITHOUT_DELETION } from './support.ts';
 
 const TARGET = '0028_displays_in_use.sql';
 /** This file's own level database, so a run elsewhere of the migrate-forward chain is not hit. */
@@ -41,7 +41,7 @@ let upgrade: MigrationResult;
 let before: Record<string, unknown[]>;
 
 const UNTOUCHED = {
-  organization: 'SELECT to_jsonb(t) AS row FROM organization t ORDER BY t.id',
+  organization: `SELECT to_jsonb(t) - ${WITHOUT_DELETION} AS row FROM organization t ORDER BY t.id`,
   // Without the two columns 0039 adds, which this test's upgrade applies too.
   display:
     "SELECT to_jsonb(t) - '{sound_muted,sound_volume}'::text[] AS row FROM display t ORDER BY t.id",

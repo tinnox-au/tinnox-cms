@@ -62,6 +62,18 @@ import {
   type LicenceGrantArgs,
 } from '../../scripts/lib/provision.ts';
 import {
+  administrator as administratorClient,
+  caseOf,
+  fullOrg,
+  noticedDaysAgo,
+  orgDelete,
+  person,
+  serverLine,
+  snapshot,
+  startNow,
+  type FullOrg,
+} from './org-delete.test-support.ts';
+import {
   actAsWorker,
   addAlertAddress,
   addMember,
@@ -176,6 +188,8 @@ let stripe: StripeStandIn;
 let org: TestOrg;
 let owner: Operator;
 let provisioning: MigratorPool;
+/** For the cases of org-delete: sees every row of a customer. */
+let deletionAdmin: pg.Client;
 /** The subject the stand-in identity provider answers a sign-in with. */
 let signingIn = '';
 
@@ -357,6 +371,25 @@ const command = (run: () => Promise<unknown>): Promise<Answer> =>
     () => 'committed',
     () => 'failed',
   );
+
+/** A mode of org-delete on a customer with a row in every table, brought as far as `before` takes it. */
+async function deletionCase(
+  name: string,
+  before: (admin: pg.Client, gone: FullOrg) => Promise<unknown>,
+  argv: (gone: FullOrg, admin: pg.Client) => readonly string[] | Promise<readonly string[]>,
+): Promise<Scenario> {
+  const gone = await fullOrg(deletionAdmin, name);
+  await before(deletionAdmin, gone);
+  return {
+    attempt: () =>
+      command(async () =>
+        orgDelete(provisioning, person(gone), ...(await argv(gone, deletionAdmin))),
+      ),
+    state: () => snapshot(deletionAdmin, gone.orgId),
+    whenAuditFails: 'failed',
+    whenAudited: 'committed',
+  };
+}
 
 /** A paired screen of the organisation that has just reported. */
 async function reportingScreen(name: string): Promise<{
@@ -665,6 +698,69 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       whenAudited: 'committed',
     };
   }),
+  // The deletion of a departed customer (CMS-195, docs/customer-deletion-design.md section 4): each
+  // step commits with its own row or not at all, so a stop never leaves a step nobody recorded.
+  'org.deletion_notice': via(OFF_ROUTE, () =>
+    deletionCase(
+      'Deletion notice, audit failure',
+      () => Promise.resolve(),
+      (gone) => ['notice', ...caseOf(gone)],
+    ),
+  ),
+  'org.deletion_notice_withdrawn': via(OFF_ROUTE, () =>
+    deletionCase(
+      'Deletion notice withdrawn, audit failure',
+      (admin, gone) => noticedDaysAgo(admin, gone, 5),
+      (gone) => ['withdraw-notice', ...caseOf(gone), '--reason', 'bounced'],
+    ),
+  ),
+  'org.deletion_started': via(OFF_ROUTE, () =>
+    deletionCase(
+      'Deletion start, audit failure',
+      () => Promise.resolve(),
+      (gone) => ['start', ...caseOf(gone), '--basis', 'written_request', '--approved-by', 'kim'],
+    ),
+  ),
+  'org.deletion_step': via(OFF_ROUTE, () =>
+    deletionCase(
+      'Deletion step, audit failure',
+      (_admin, gone) => startNow(provisioning, gone),
+      (gone) => ['run', ...caseOf(gone)],
+    ),
+  ),
+  'org.deletion_files': via(OFF_ROUTE, () =>
+    deletionCase(
+      'Deletion files, audit failure',
+      async (_admin, gone) => {
+        await startNow(provisioning, gone);
+        await orgDelete(provisioning, person(gone), 'run', ...caseOf(gone));
+      },
+      async (gone, admin) => [
+        'run',
+        ...caseOf(gone),
+        '--files-result',
+        await serverLine(admin, gone),
+      ],
+    ),
+  ),
+  'org.deleted': via(OFF_ROUTE, () =>
+    deletionCase(
+      'Deletion end, audit failure',
+      async (admin, gone) => {
+        await startNow(provisioning, gone);
+        const run = async (...more: string[]) =>
+          orgDelete(provisioning, person(gone), 'run', ...caseOf(gone), ...more);
+        await run('--files-result', await serverLine(admin, gone));
+        await run('--accounts-handled', '2');
+      },
+      async (gone, admin) => [
+        'run',
+        ...caseOf(gone),
+        '--files-result',
+        await serverLine(admin, gone),
+      ],
+    ),
+  ),
   // The provisioning tool's licences (CMS-105): a licence and its row commit together or not at all.
   'org.licence_grant': via(OFF_ROUTE, async () => {
     const licensed = await createOrg('Licence grant, audit failure');
@@ -1767,9 +1863,11 @@ beforeAll(async () => {
   await switchWayfinding(org, true);
   owner = await signIn(t, org);
   provisioning = await connectMigrator(migratorUrl(), { applicationName: 'tinnox-provision' });
+  deletionAdmin = await administratorClient();
 });
 afterAll(async () => {
   await removeAuditFault(migratorUrl());
+  await deletionAdmin.end();
   await provisioning.end();
   await clocked.close();
   await t.close();

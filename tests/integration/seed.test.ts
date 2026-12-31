@@ -473,4 +473,20 @@ describe('scripts/seed.ts', () => {
     ]);
     expect(await seededRows()).toEqual(before);
   });
+
+  it('refuses an organisation whose deletion has started, and gives it nothing back (CMS-195)', async () => {
+    await inSeedDatabase(
+      `UPDATE organization SET deletion_ref = 'DEL-1', deletion_basis = 'written_request',
+         deletion_started_at = now(), web_pages_enabled = false, wayfinding_enabled = false
+       WHERE id = $1`,
+      [PRIMARY_ORG],
+    );
+    const before = await seededRows();
+    const again = await seed(migratorUrl().toString(), seededSubjects);
+    expect(again).toMatchObject({
+      code: 1,
+      stderr: 'this organisation is deleted or being deleted\n',
+    });
+    expect(await seededRows()).toEqual(before);
+  });
 });
