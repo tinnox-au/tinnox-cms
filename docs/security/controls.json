@@ -1546,7 +1546,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:624",
+      "source": "eslint.config.js:626",
       "controls": [
         "B4"
       ],
@@ -1710,7 +1710,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; reworded on 2026-12-27 for the seventh list, PAID_LICENCE_FILES, which Michael decided that day with \"Take all nine\" (docs/licence-stripe-design.md section 13)",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1780",
+      "source": "eslint.config.js:1782",
       "controls": [
         "B16"
       ],
@@ -1727,7 +1727,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:3102",
+      "source": "eslint.config.js:3104",
       "controls": [
         "B4"
       ],
@@ -1744,7 +1744,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1293",
+      "source": "eslint.config.js:1295",
       "controls": [
         "B3"
       ],
@@ -1778,7 +1778,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:799",
+      "source": "eslint.config.js:801",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1789,7 +1789,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:831",
+      "source": "eslint.config.js:833",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1800,7 +1800,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1169",
+      "source": "eslint.config.js:1171",
       "controls": [
         "B4",
         "B16"
@@ -1819,7 +1819,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1177",
+      "source": "eslint.config.js:1179",
       "controls": [
         "B4"
       ],
@@ -1836,7 +1836,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1174",
+      "source": "eslint.config.js:1176",
       "controls": [
         "B4"
       ],
@@ -1853,7 +1853,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1227",
+      "source": "eslint.config.js:1229",
       "controls": [
         "B4"
       ],
@@ -1870,7 +1870,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1106",
+      "source": "eslint.config.js:1108",
       "controls": [
         "B11"
       ],
@@ -1887,7 +1887,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1128",
+      "source": "eslint.config.js:1130",
       "threats": [
         "T4"
       ],
@@ -1901,7 +1901,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1040",
+      "source": "eslint.config.js:1042",
       "controls": [
         "B4"
       ],
@@ -1918,7 +1918,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:346",
+      "source": "eslint.config.js:348",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2209,7 +2209,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:299",
+      "source": "eslint.config.js:301",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2220,7 +2220,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2981",
+      "source": "eslint.config.js:2983",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2496,7 +2496,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1601",
+      "source": "eslint.config.js:1603",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2524,7 +2524,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1567",
+      "source": "eslint.config.js:1569",
       "controls": [
         "B16"
       ],
@@ -2538,7 +2538,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1494",
+      "source": "eslint.config.js:1496",
       "reviewBy": "2027-02-24"
     },
     {
