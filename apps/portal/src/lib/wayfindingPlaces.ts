@@ -620,7 +620,7 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
     const waits = refused.has(wayfindingRefKey(ref));
     const own = name !== null && wayfindingPlaceNameKey(name) === wayfindingPlaceNameKey(its);
     const yes = accepted.get(key);
-    if (yes !== undefined && (own || waits)) return [[key, { ...yes, place: ref }]];
+    if (yes !== undefined && (own || waits)) return [[key, yes]];
     if (waits) return [];
     const row = rowOf(rows, ref);
     const place = row === undefined ? its : nameApart(row, rows);
