@@ -6,6 +6,7 @@
  * the navigation entry in shell/nav.test.ts.
  */
 import {
+  DEFAULT_LIMITS,
   PLAYBACK_FORBIDDEN_CLAIMS,
   type DeliveryStatusView,
   type DisplayDto,
@@ -16,12 +17,13 @@ import {
 } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { display, tag } from '../../dialogScans.test-support.tsx';
 import { localToday, presetRange } from '../../lib/playbackReport.ts';
-import { WithSession } from '../../session/session.test-support.tsx';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor, WithSession } from '../../session/session.test-support.tsx';
 import { PlaybackReportPage } from './PlaybackReportPage.tsx';
 import {
   FOYER,
@@ -343,6 +345,41 @@ describe('PlaybackReportPage: the report', () => {
     await expect.element(screen.getByText('Newer answer')).toBeVisible();
   });
 
+  it('returns focus to Filter screens and announces the empty title when Refresh finds no rows', async () => {
+    const screen = await renderAt();
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    const next = deferred<PlaybackReportResponse>();
+    getPlaybackReport.mockReturnValue(next.promise);
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    await refresh.click();
+    await expect.element(refresh).toHaveFocus();
+    next.resolve(report({ rows: [] }));
+    const title = 'No playback was logged in this period.';
+    await expect.element(screen.getByRole('heading', { name: title })).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Filter screens' })).toHaveFocus();
+    await expect.element(screen.getByTestId('playback-announce')).toHaveTextContent(title);
+  });
+
+  it('leaves focus on Refresh and the status quiet when rows remain', async () => {
+    const screen = await renderAt();
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    getPlaybackReport.mockResolvedValue(report({ rows: [row()] }));
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    await refresh.click();
+    await expect.element(screen.getByTestId('playback-count')).toHaveTextContent('1 row');
+    await expect.element(refresh).toHaveFocus();
+    const status = screen.getByTestId('playback-announce');
+    expect(status.element().textContent).toBe('');
+
+    // An empty answer for a new period is not the result of that Refresh.
+    getPlaybackReport.mockResolvedValue(report({ rows: [] }));
+    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Yesterday');
+    await expect
+      .element(screen.getByRole('heading', { name: 'No playback was logged in this period.' }))
+      .toBeVisible();
+    expect(status.element().textContent).toBe('');
+  });
+
   it('shows a failed refresh of the report on screen by its cause, with its code and reference', async () => {
     const screen = await renderAt();
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
@@ -514,6 +551,7 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
       .element(screen.getByRole('heading', { name: 'No playback was logged in this period.' }))
       .toBeVisible();
     await expect.element(screen.getByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByTestId('playback-announce').element().textContent).toBe('');
   });
 
   it('says which screens never reported, lost records, or passed the daily limit', async () => {
@@ -595,6 +633,108 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
     const screen = await renderAt();
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
     await expect.element(screen.getByTestId('playback-more')).not.toBeInTheDocument();
+  });
+});
+
+describe('PlaybackReportPage: playback retention', () => {
+  const old = '/reports/playback?period=custom&from=2026-09-30&to=2026-10-02';
+  const notice =
+    'TINNOX keeps playback for 93 days. Playback before 1 October 2026 may be missing from this report and its files.';
+  const title = 'No playback is kept for this period.';
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 0, 1, 12));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('warns about older days but still shows the rows and offers both files for the full period', async () => {
+    const screen = await renderAt(old);
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    await expect.element(screen.getByText(notice)).toBeVisible();
+    const range = { from: '2026-09-30', to: '2026-10-02', displayIds: [] };
+    expect(lastRequest()).toEqual({ ...range, groupBy: 'screen_item' });
+    getPlaybackExport.mockResolvedValue(new Blob());
+    for (const kind of ['summary', 'detail'] as const) {
+      await screen.getByTestId(`playback-download-${kind}`).click();
+      expect(getPlaybackExport).toHaveBeenLastCalledWith(range, kind, expect.any(AbortSignal));
+    }
+    await screen.getByLabelText('To').fill('2026-11-01');
+    await expect.element(screen.getByTestId('playback-blocked')).toBeVisible();
+    await expect.element(screen.getByText(notice)).not.toBeInTheDocument();
+  });
+
+  it('shows the kept title only with the notice, and stays quiet on load and a change of period', async () => {
+    const screen = await renderAt(old, report({ rows: [] }));
+    await expect.element(screen.getByText(notice)).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: title })).toBeVisible();
+    const status = screen.getByTestId('playback-announce');
+    expect(status.element().textContent).toBe('');
+    await screen.getByLabelText('From').fill('2026-10-01');
+    await expect
+      .element(screen.getByRole('heading', { name: 'No playback was logged in this period.' }))
+      .toBeVisible();
+    await expect.element(screen.getByText(notice)).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('heading', { name: title })).not.toBeInTheDocument();
+    expect(status.element().textContent).toBe('');
+  });
+
+  it('announces the kept title and leaves focus where the person moved it during Refresh', async () => {
+    const screen = await renderAt(old);
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    const next = deferred<PlaybackReportResponse>();
+    getPlaybackReport.mockReturnValue(next.promise);
+    await screen.getByRole('button', { name: 'Refresh' }).click();
+    const period = screen.getByRole('combobox', { name: 'Period' });
+    period.element().focus();
+    next.resolve(report({ rows: [] }));
+    await expect.element(screen.getByRole('heading', { name: title })).toBeVisible();
+    await expect.element(period).toHaveFocus();
+    await expect.element(screen.getByTestId('playback-announce')).toHaveTextContent(title);
+  });
+
+  it('keeps all five period choices within 93 days, including 93 days ending today', async () => {
+    const screen = await renderAt(
+      `/reports/playback?period=custom&from=2026-10-01&to=2027-01-01&screen=${LOBBY.id}`,
+    );
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    const period = screen.getByRole('combobox', { name: 'Period' });
+    for (const choice of [
+      'Custom dates',
+      'Yesterday',
+      'Last 7 days',
+      'Last 30 days',
+      'Last month',
+    ]) {
+      await period.selectOptions(choice);
+      await expect.element(screen.getByText(/TINNOX keeps playback/)).not.toBeInTheDocument();
+    }
+  });
+
+  it('warns for Last 30 days when the session keeps nine days', async () => {
+    const session = sessionFor('viewer', {
+      limits: { ...DEFAULT_LIMITS, playRecordRetentionDays: 9 },
+    });
+    listDisplays.mockResolvedValue([]);
+    getPlaybackReport.mockResolvedValue(report());
+    const screen = await render(
+      <AuthenticatedProvider session={session}>
+        <MemoryRouter initialEntries={['/reports/playback?period=last30']}>
+          <PlaybackReportPage />
+        </MemoryRouter>
+      </AuthenticatedProvider>,
+    );
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    await expect
+      .element(
+        screen.getByText(
+          'TINNOX keeps playback for 9 days. Playback before 24 December 2026 may be missing from this report and its files.',
+        ),
+      )
+      .toBeVisible();
   });
 });
 

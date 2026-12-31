@@ -429,7 +429,7 @@ export async function openReport(page: Page, query: string): Promise<PlaybackRep
     page
       .getByTestId('playback-count')
       .filter({ hasText: /\S/ })
-      .or(page.getByText('No playback was logged in this period.'))
+      .or(page.getByRole('heading', { name: 'No playback was logged in this period.' }))
       .or(page.getByTestId('playback-screen-notes'))
       .first(),
   ).toBeVisible();

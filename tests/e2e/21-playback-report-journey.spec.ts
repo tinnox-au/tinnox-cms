@@ -678,7 +678,9 @@ test('a screen whose player never reported says so, and the empty states read as
   );
   expect(empty.rows).toEqual([]);
   expect(empty.screens[0]?.everReported).toBe(true);
-  await expect(page.getByText('No playback was logged in this period.')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'No playback was logged in this period.' }),
+  ).toBeVisible();
   await expect(page.getByTestId('playback-screen-notes')).toHaveCount(0);
 });
 

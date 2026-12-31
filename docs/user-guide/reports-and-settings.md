@@ -33,6 +33,8 @@ In this example, the player recorded 4 minutes and 53 seconds for the picture. T
 
 The player records playback. A gap can mean a report is missing. These records can’t tell you whether the physical screen was on.
 
+TINNOX currently keeps playback for 93 days. If you choose an older period, a notice below the download buttons tells you which days may be missing from the report and both files.
+
 ## Download a playback report
 
 Get a file you can open in a spreadsheet.
