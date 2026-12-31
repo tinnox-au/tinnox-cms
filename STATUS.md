@@ -1604,6 +1604,11 @@ from: CMS-259
 **Evidence**
 Merged. A fault of the test only: Vitest moved the false clock while text was typed. The test now moves the clock itself; the editor is unchanged.
 
+### CMS-266
+
+**Notes**
+- 31 Dec: PR 475 is open. The cause is proven in CI: with a one second delay in the player the old test fails with the same error, and the new one passes. It was the test, not the player.
+
 ### CMS-267
 
 **Notes**
