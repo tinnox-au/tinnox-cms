@@ -379,7 +379,7 @@ describe('LayoutsPage: "Push this layout"', () => {
     await picker.getByRole('checkbox', { name: /^Screen 13/ }).click();
     await picker.getByRole('button', { name: 'Push to 3 screens' }).click();
 
-    const result = screen.getByRole('dialog', { name: 'Assigned to 1 of 2 screens' });
+    const result = screen.getByRole('dialog', { name: 'Assigned to 2 of 3 screens' });
     await expect.element(result).toBeVisible();
     expect(patchDisplay.mock.calls).toEqual([
       [ID(11), { assignedLayoutId: ONE.id }],
@@ -519,6 +519,10 @@ describe('LayoutsPage: "Push this layout"', () => {
     const picker = screen.getByTestId('layouts-assign-picker');
     await picker.getByRole('checkbox', { name: 'All screens' }).click();
     await picker.getByRole('button', { name: 'Assign only' }).click();
+    // The one that had it already is listed, and so counted.
+    await expect
+      .element(screen.getByTestId('layouts-assign-result').getByRole('status'))
+      .toMatchTextContent(/is now assigned to 2 screens/);
     await screen.getByTestId('layouts-assign-push').click();
     expect(patchDisplay).toHaveBeenCalledOnce();
     const both = [ID(12), ID(13)];
@@ -527,6 +531,39 @@ describe('LayoutsPage: "Push this layout"', () => {
       preselect: both,
       content: CONTENT,
     });
+  });
+
+  it('says that a screen changed since, once the plan shows it with something else', async () => {
+    const row = (n: number, layout: { readonly id: string; readonly name: string }) => ({
+      display: { id: ID(n), name: `Screen ${String(n)}` },
+      playlist: { id: ID(8), name: 'Menu' },
+      schedule: null,
+      layout,
+      state: 'changes' as const,
+      issues: [],
+      lastPushedAt: '2026-11-14T03:00:00.000Z',
+    });
+    const screen = await renderPage([ONE], 'admin', {
+      items: [row(12, { id: ONE.id, name: ONE.name }), row(13, { id: ID(99), name: 'Other' })],
+      pendingCount: 2,
+    });
+    listDisplays.mockResolvedValue([
+      display(12, 1920, 1080, null),
+      display(13, 1920, 1080, ONE.id),
+    ]);
+    listDisplayStatuses.mockResolvedValue([]);
+    patchDisplay.mockResolvedValue(display(12, 1920, 1080, ONE.id));
+    await screen.getByTestId('layouts-row-menu').click();
+    await screen.getByRole('menuitem', { name: 'Push this layout' }).click();
+    const picker = screen.getByTestId('layouts-assign-picker');
+    await picker.getByRole('checkbox', { name: 'All screens' }).click();
+    await picker.getByRole('button', { name: 'Assign only' }).click();
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(12)}`))
+      .toMatchTextContent(/Assigned.*Changes waiting/);
+    await expect
+      .element(screen.getByTestId(`layouts-assign-row-${ID(13)}`))
+      .toMatchTextContent(/Had it already.*Changed since/);
   });
 
   it('reads the push state of the layout that was assigned, and offers no push where it is blocked', async () => {

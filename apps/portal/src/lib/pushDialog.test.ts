@@ -20,7 +20,6 @@ import {
   batchIds,
   attemptFailure,
   classifyPushFailure,
-  contentsOf,
   defaultSelection,
   groupRows,
   heldBy,
@@ -49,7 +48,6 @@ import {
   selectableIds,
   selectedInOrder,
   summariseAttempt,
-  withoutMoved,
   withPlan,
   withSelection,
   withTimeout,
@@ -420,7 +418,7 @@ describe('dialog state', () => {
     // The operator unticks a screen; a refreshed plan must not tick it again.
     const unticked = withSelection(seeded, new Set([id(1)]));
     const refreshed = withPlan(unticked, PLAN);
-    expect(refreshed).toBe(unticked);
+    expect(refreshed).toEqual(unticked);
 
     // A screen that newly has changes waiting is not ticked behind the operator's back.
     const grown = withPlan(unticked, [...PLAN, row(6, 'changes')]);
@@ -558,19 +556,18 @@ describe('dialog state', () => {
       schedule: { id: id(501), name: 'Weekdays' },
     });
     const seeded = withPlan(openDialogState('key-a'), PLAN);
-    const contents = contentsOf(PLAN);
     const lost = afterAttempt(
       seeded,
       {
         requestedIds: [id(1), id(2)],
         results: [],
         failure: apiError(0, 'network_error', false),
-        contents,
+        rows: seeded.rows,
       },
       nextKey,
     );
     // The same content: still the retry, with its key.
-    expect(withPlan(lost, PLAN)).toBe(lost);
+    expect(withPlan(lost, PLAN)).toEqual(lost);
     const later = withPlan(lost, [given(1), row(2, 'never_pushed')]);
     expect(sorted(later.selected)).toEqual([id(2)]);
     expect(isRetryOf(later, [id(2)])).toBe(true);
@@ -581,7 +578,12 @@ describe('dialog state', () => {
 
     const done = afterAttempt(
       seeded,
-      { requestedIds: [id(1)], results: [result(1, 'published')], failure: null, contents },
+      {
+        requestedIds: [id(1)],
+        results: [result(1, 'published')],
+        failure: null,
+        rows: seeded.rows,
+      },
       nextKey,
     );
     expect(resultFor(withPlan(done, [row(1, 'up_to_date')]), id(1))?.outcome).toBe('published');
@@ -594,12 +596,55 @@ describe('dialog state', () => {
         requestedIds: [id(1)],
         results: [],
         failure: apiError(0, 'network_error', false),
-        contents: contentsOf([given(1)]),
+        rows: replaced.rows,
       },
       nextKey,
     );
     expect(resultFor(again, id(1))).toBeUndefined();
     expect(isRetryOf(again, [id(1)])).toBe(true);
+
+    // The plan that shows it came first, while the push was on its way: the same.
+    const meanwhile = withPlan(seeded, [given(1), row(2, 'never_pushed')]);
+    const late = afterAttempt(
+      meanwhile,
+      {
+        requestedIds: [id(1), id(2)],
+        results: [result(1, 'published')],
+        failure: apiError(0, 'network_error', false),
+        rows: seeded.rows,
+      },
+      nextKey,
+    );
+    expect(resultFor(late, id(1))).toBeUndefined();
+    expect(isRetryOf(late, [id(2)])).toBe(true);
+    const lateLost = afterAttempt(
+      meanwhile,
+      {
+        requestedIds: [id(1)],
+        results: [],
+        failure: apiError(0, 'network_error', false),
+        rows: seeded.rows,
+      },
+      nextKey,
+    );
+    expect(isRetryOf(lateLost, [id(1)])).toBe(false);
+  });
+
+  it('takes changes made after a push arrived for a new push of the same content', () => {
+    const newer: PushPlanRow = { ...row(1, 'changes'), lastPushedAt: '2026-11-15T02:00:00.000Z' };
+    const seeded = withPlan(openDialogState('key-a'), PLAN);
+    const attempt = { requestedIds: [id(1)], results: [], failure: null, rows: seeded.rows };
+    // The answer was lost, but the push arrived: the old key would be answered with it again.
+    const failure = apiError(0, 'network_error', false);
+    const lost = withPlan(afterAttempt(seeded, { ...attempt, failure }, nextKey), [newer]);
+    expect(sorted(lost.selected)).toEqual([id(1)]);
+    expect(isRetryOf(lost, [id(1)])).toBe(false);
+    expect(keyForPush(lost, [id(1)], () => 'key-new')).toBe('key-new');
+    // Its answer stays while nothing newer waits.
+    const done = afterAttempt(seeded, { ...attempt, results: [result(1, 'published')] }, nextKey);
+    const upToDate = { ...newer, state: 'up_to_date' } as const;
+    expect(resultFor(withPlan(done, [upToDate]), id(1))?.outcome).toBe('published');
+    expect(resultFor(withPlan(done, [newer]), id(1))).toBeUndefined();
   });
 
   it('after a batch failed part of the way: keeps answers, keeps the rest ticked, keeps the key', () => {
@@ -1099,10 +1144,15 @@ describe('a push asked for outside the dialog ("Push this playlist")', () => {
   });
 
   it('drops the tick of a screen that was given something else since, and keeps one set on it later', () => {
-    const before = [row(1, 'changes'), row(2, 'changes'), moved(3, 'changes')];
-    const now = [row(1, 'changes'), moved(2, 'changes'), moved(3, 'changes')];
-    const state = withSelection(openDialogState('key-a'), new Set([id(1), id(2), id(3)]));
-    expect(sorted(withoutMoved(state, before, now, FOYER).selected)).toEqual([id(1), id(3)]);
-    expect(withoutMoved(state, now, now, FOYER)).toBe(state);
+    const opened = withPlan(openDialogState('key-a'), [row(1, 'changes'), row(2, 'changes')]);
+    const now = [row(1, 'changes'), moved(2, 'changes')];
+    const later = withPlan(opened, now);
+    expect(sorted(later.selected)).toEqual([id(1)]);
+    const ticked = withSelection(later, new Set([id(1), id(2)]));
+    expect(sorted(withPlan(ticked, now).selected)).toEqual([id(1), id(2)]);
+    // Set for what it showed then, not for what it is given after that.
+    expect(sorted(withPlan(ticked, [row(1, 'changes'), row(2, 'changes')]).selected)).toEqual([
+      id(1),
+    ]);
   });
 });

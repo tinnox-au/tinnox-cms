@@ -200,9 +200,26 @@ function contentKey(row: PushPlanRow): string {
   return now === null ? '' : `${now.kind}:${idKey(now.id)}`;
 }
 
-/** What each screen of the plan has assigned, by lower-case display id (`PushAttempt.contents`). */
-export function contentsOf(rows: readonly PushPlanRow[]): ReadonlyMap<string, string> {
-  return new Map(rows.map((row) => [idKey(row.display.id), contentKey(row)]));
+/** The rows of a plan by lower-case display id. */
+type RowsById = ReadonlyMap<string, PushPlanRow>;
+
+/** The screen was given something else between two plans. */
+function givenElse(before: PushPlanRow | undefined, now: PushPlanRow | undefined): boolean {
+  return before !== undefined && now !== undefined && contentKey(before) !== contentKey(now);
+}
+
+/**
+ * What was sent on the plan `before` is not what waits in the plan `now`: the screen was given
+ * something else, or that push arrived and the same content was changed again since.
+ */
+function overtaken(before: PushPlanRow | undefined, now: PushPlanRow | undefined): boolean {
+  return (
+    givenElse(before, now) ||
+    (before !== undefined &&
+      now !== undefined &&
+      isSelectable(now) &&
+      before.lastPushedAt !== now.lastPushedAt)
+  );
 }
 
 /** Such a push: the playlist or layout, and the screens chosen for it. */
@@ -289,26 +306,6 @@ export function nothingSentNotice(
         text: 'The screens you chose were already given the latest version.',
       }
     : { tone: 'warn', title: 'Nothing was pushed', text: leftOutLine(left) };
-}
-
-/**
- * Drops the tick of a screen that had what was asked for in the plan before and was given
- * something else since. A tick on a screen that showed its other content already is the person's.
- */
-export function withoutMoved(
-  state: PushDialogState,
-  before: readonly PushPlanRow[],
-  now: readonly PushPlanRow[],
-  asked: AskedContent,
-): PushDialogState {
-  const had = idSet(before.filter((row) => hasContent(row, asked)).map((row) => row.display.id));
-  const moved = idSet(
-    now
-      .filter((row) => !hasContent(row, asked) && had.has(idKey(row.display.id)))
-      .map((row) => row.display.id),
-  );
-  if (moved.size === 0) return state;
-  return withSelection(state, new Set([...state.selected].filter((id) => !moved.has(idKey(id)))));
 }
 
 /**
@@ -429,8 +426,8 @@ export interface PushAttempt {
   readonly key?: string;
   /** The screens that were asked for and not sent (`heldBy`). */
   readonly held?: readonly string[];
-  /** What each screen had assigned when it was sent (`contentsOf`). */
-  readonly contents?: ReadonlyMap<string, string>;
+  /** The plan it was sent on (`PushDialogState.rows`). */
+  readonly rows?: RowsById;
 }
 
 export interface PushDialogState {
@@ -441,11 +438,13 @@ export interface PushDialogState {
   readonly selected: ReadonlySet<string>;
   /** The latest answer per screen in this opening, by lower-case display id. */
   readonly results: ReadonlyMap<string, PushResult>;
+  /** The latest plan, to compare the next one with. */
+  readonly rows: RowsById;
   /**
-   * What each screen had when it was last sent, null when not known. One that was given something
-   * else since is taken out: its answer, and the key of its push, were for what it had.
+   * The screens sent in this opening, by lower-case display id, without those `overtaken` since:
+   * their answer, and the key of their push, were for something else than what waits now.
    */
-  readonly sent: ReadonlyMap<string, string | null>;
+  readonly sent: ReadonlySet<string>;
   /** The last finished attempt, for the summary. Null before the first. */
   readonly lastAttempt: PushAttempt | null;
   /**
@@ -462,7 +461,8 @@ export function openDialogState(key: string): PushDialogState {
     seeded: false,
     selected: new Set(),
     results: new Map(),
-    sent: new Map(),
+    rows: new Map(),
+    sent: new Set(),
     lastAttempt: null,
     retry: false,
   };
@@ -472,27 +472,26 @@ export function openDialogState(key: string): PushDialogState {
  * Applies a push plan that has just arrived. The first plan of an opening sets the default
  * selection; a later one only removes ticks, so a refresh never ticks a screen the operator did
  * not tick: from screens that can no longer be pushed to, and from those given something else
- * since they were sent, whose answer goes too (`sent`).
+ * since the plan before. An answer that was `overtaken` goes too (`sent`).
  */
 export function withPlan(
   state: PushDialogState,
   rows: readonly PushPlanRow[],
   preselect?: readonly string[],
 ): PushDialogState {
+  const now = new Map(rows.map((row) => [idKey(row.display.id), row]));
   if (!state.seeded) {
-    return { ...state, seeded: true, selected: defaultSelection(rows, preselect) };
+    return { ...state, seeded: true, rows: now, selected: defaultSelection(rows, preselect) };
   }
-  const moved = new Set(
-    [...contentsOf(rows)]
-      .filter(([id, content]) => (state.sent.get(id) ?? content) !== content)
-      .map(([id]) => id),
-  );
-  const selected = pruneToSelectable(
-    state.selected,
-    rows.filter((row) => !moved.has(idKey(row.display.id))),
-  );
-  if (moved.size === 0) return selected === state.selected ? state : { ...state, selected };
-  return { ...state, selected, sent: new Map([...state.sent].filter(([id]) => !moved.has(id))) };
+  return {
+    ...state,
+    rows: now,
+    selected: pruneToSelectable(
+      state.selected,
+      rows.filter((row) => !givenElse(state.rows.get(idKey(row.display.id)), row)),
+    ),
+    sent: new Set([...state.sent].filter((id) => !overtaken(state.rows.get(id), now.get(id)))),
+  };
 }
 
 export function withSelection(
@@ -513,7 +512,7 @@ export function mergeResults(
   return next;
 }
 
-/** The answer for a screen, while it has what was pushed. */
+/** The answer for a screen, while nothing else waits there since (`overtaken`). */
 export function resultFor(state: PushDialogState, displayId: string): PushResult | undefined {
   const id = idKey(displayId);
   return state.sent.has(id) ? state.results.get(id) : undefined;
@@ -537,9 +536,11 @@ export function afterAttempt(
   const retry = attempt.failure !== null && attemptFailure(attempt) === 'unknown';
   // The answer for what a screen had before must not come back with what was sent now.
   const current = new Map([...state.results].filter(([id]) => state.sent.has(id)));
-  const sent = new Map(state.sent);
-  for (const id of attempt.requestedIds) {
-    sent.set(idKey(id), attempt.contents?.get(idKey(id)) ?? null);
+  const sent = new Set(state.sent);
+  for (const id of attempt.requestedIds.map(idKey)) {
+    // A plan can arrive while the push is on its way.
+    if (overtaken(attempt.rows?.get(id), state.rows.get(id))) sent.delete(id);
+    else sent.add(id);
   }
   return {
     ...state,
@@ -554,7 +555,7 @@ export function afterAttempt(
 
 /**
  * The screens of the last attempt whose outcome is still unknown: sent, but not answered, and
- * with what they had then. Empty unless the state is a retry.
+ * not `overtaken` since. Empty unless the state is a retry.
  */
 function unansweredOfLastAttempt(state: PushDialogState): ReadonlySet<string> {
   const attempt = state.lastAttempt;
@@ -568,8 +569,8 @@ function unansweredOfLastAttempt(state: PushDialogState): ReadonlySet<string> {
 /**
  * True when pushing `ids` now repeats the intent whose outcome is unknown: every screen is
  * one that attempt sent and got no answer for. Unticking some of them keeps it the same
- * intent, narrowed; ticking any other screen, or one that was given something else since, makes
- * it a new one: the API would answer the old key with what it published before.
+ * intent, narrowed; ticking any other screen, or one `overtaken` since, makes it a new one: the
+ * API would answer the old key with what it published before.
  */
 export function isRetryOf(state: PushDialogState, ids: readonly string[]): boolean {
   if (ids.length === 0) return false;

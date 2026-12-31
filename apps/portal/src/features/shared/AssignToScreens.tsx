@@ -148,9 +148,14 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
   const doneIds = new Set(done.map(({ item: display }) => display.id));
   const having = (outcome?.chosen ?? []).filter(({ id }) => !failedIds.has(id));
   const pushIds = idsOf(having);
+  // Both are listed, so both are counted; not beside "No screen was changed".
+  const assigned = done.length === 0 ? 0 : having.length;
   const pushView = assignPushView(pushIds, push.plan, { kind, id: shown?.id ?? '' });
   const canPush = canPushAfterAssign(pushIds.length, pushView);
-  const note = assignResultNote(shown?.name ?? '', done.length);
+  // The plan has caught up with the last screen assigned: one it shows without the content was
+  // given something else since, or is gone.
+  const caughtUp = pushView.stateById.has(done.at(-1)?.item.id ?? '');
+  const note = assignResultNote(shown?.name ?? '', assigned);
   const nothingWaiting = pushIds.length > 0 && !canPush;
   // The push was asked for, and every screen has it, but the role or the licence was lost.
   const refusedPush = outcome?.push === true && failed.length === 0 && !mayPush;
@@ -186,7 +191,7 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
       <Dialog
         open={open && outcome !== null}
         onClose={onClose}
-        title={assignResultTitle(kind, done.length, failed.length, unsure)}
+        title={assignResultTitle(kind, assigned, failed.length, unsure)}
         size="md"
         drafts={[form]}
         footer={
@@ -276,6 +281,8 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
                   <span className="tx-shared-assign__result-end">
                     {state !== undefined ? (
                       <PushStatePill state={state} parked={pushView.parkedIds.has(display.id)} />
+                    ) : caughtUp ? (
+                      <StatusPill tone="neutral">Changed since</StatusPill>
                     ) : push.planError === null ? (
                       <>
                         <Skeleton variant="pill" width="112px" height="24px" />
