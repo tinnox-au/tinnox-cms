@@ -102,6 +102,7 @@ it('names every control by the current position of each copy of the same picture
     const tile = tiles.nth(position - 1);
     const copy = `Welcome at position ${position}`;
     const field = tile.getByRole('spinbutton');
+    await expect.element(tile.getByText('Seconds on screen', { exact: true })).toBeVisible();
     await expect.element(field).toHaveAccessibleName(`Seconds on screen of ${copy}`);
     await expect.element(field).toHaveValue(seconds);
     for (const name of [
@@ -122,7 +123,7 @@ it('names every control by the current position of each copy of the same picture
   expect(screen.getByLabelText('Seconds on screen', { exact: false }).elements()).toHaveLength(2);
   const earlier = screen.getByRole('button', { name: 'Move Welcome at position 2 earlier' });
   await earlier.hover();
-  await expect.element(screen.getByText('Move Welcome earlier')).toBeVisible();
+  await expect.element(screen.getByText('Move Welcome at position 2 earlier')).toBeVisible();
   await earlier.click();
   await checkTile(1, '12');
   await checkTile(2, '8');

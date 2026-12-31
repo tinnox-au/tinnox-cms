@@ -1,5 +1,5 @@
 import type { FitMode, Limits } from '@tinnox/contracts';
-import { useId, useState, type DragEvent } from 'react';
+import { useState, type DragEvent } from 'react';
 import { mediaFailureText } from '../../../lib/mediaDetailFacts.ts';
 import { presentMediaStatus } from '../../../lib/mediaName.ts';
 import { itemName, type DraftItem, type ItemChange } from '../../../lib/playlistDraft.ts';
@@ -116,7 +116,6 @@ export function SequenceTile({
   const name = itemName(item);
   const position = index + 1;
   const nameAtPosition = `${name} at position ${position}`;
-  const moveLabelId = useId();
   const notReady = media === null ? null : itemNotReadyMessage(media);
   const failure = media?.status === 'failed' ? mediaFailureText(media) : null;
   const status = presentMediaStatus(media?.status ?? 'ready', media?.kind);
@@ -345,18 +344,10 @@ export function SequenceTile({
 
       {!readOnly && (
         <div className="tx-playlist-editor-tile__actions">
-          {/* IconButton shows its label as a tooltip. Only the accessible name needs the position. */}
-          <span hidden id={`${moveLabelId}-earlier`}>
-            Move {nameAtPosition} earlier
-          </span>
-          <span hidden id={`${moveLabelId}-later`}>
-            Move {nameAtPosition} later
-          </span>
           <IconButton
             icon={ArrowLeft}
             size="sm"
-            label={`Move ${name} earlier`}
-            aria-labelledby={`${moveLabelId}-earlier`}
+            label={`Move ${nameAtPosition} earlier`}
             aria-disabled={index === 0 || locked || undefined}
             data-action="earlier"
             data-testid="playlist-editor-item-earlier"
@@ -367,8 +358,7 @@ export function SequenceTile({
           <IconButton
             icon={ArrowRight}
             size="sm"
-            label={`Move ${name} later`}
-            aria-labelledby={`${moveLabelId}-later`}
+            label={`Move ${nameAtPosition} later`}
             aria-disabled={index === count - 1 || locked || undefined}
             data-action="later"
             data-testid="playlist-editor-item-later"
