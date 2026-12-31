@@ -36,7 +36,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-/** Parsed, as every plan and answer here: the API could send it. */
+/** Parsed, so the API could send it. */
 const published = (ids: readonly string[]): PushResponse =>
   PushResponseSchema.parse({
     results: ids.map((displayId) => ({
