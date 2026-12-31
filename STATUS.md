@@ -65,7 +65,6 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | proposed | - | 1 Jan |
-| CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | proposed | - | 1 Jan |
 
 ## To do
 
@@ -117,6 +116,7 @@ None.
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
 | CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | - | 1 Jan |
 | CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | - | 1 Jan |
+| CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
