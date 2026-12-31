@@ -215,7 +215,7 @@ const NO_RAW_TRANSPORT_PROPERTIES = [
 
 // Configuration is read once, at an entry point, and passed down (apps/api/src/config.ts), so a
 // test can give any module its own values. The entry points and config modules named here are
-// the only readers: the API's two entry points (loadConfig(runtimeEnv(process.env)), D5), the
+// the only readers: the API's three entry points (loadConfig(runtimeEnv(process.env)), D5), the
 // media worker's entry point, and scripts/lib/env.ts (requireEnv) for the offline tools, whose
 // top-level scripts are entry points and outside this rule.
 const ENV_FILES = [
@@ -227,6 +227,8 @@ const ENV_FILES = [
 const ENV_READERS = [
   'apps/api/src/main.ts',
   'apps/api/src/alerts-once.ts',
+  // The file command of a customer's deletion: Michael agreed the entry, 1 January 2027 (CMS-195).
+  'apps/api/src/org-files-delete.ts',
   'apps/media-worker/src/main.ts',
   // The data fetcher: its settings are its container's environment (config.ts).
   'apps/data-fetcher/src/main.ts',
@@ -238,7 +240,7 @@ const ENV_READERS = [
   'scripts/lib/env.ts',
 ];
 const PROCESS_ENV_MESSAGE =
-  'Read configuration at an entry point and pass it down: in apps/api take it from AppConfig (loadConfig in config.ts, called by main.ts and alerts-once.ts), in scripts/lib call requireEnv from scripts/lib/env.ts, and otherwise add a parameter. Only the files in ENV_READERS of eslint.config.js read process.env.';
+  'Read configuration at an entry point and pass it down: in apps/api take it from AppConfig (loadConfig in config.ts, called by main.ts, alerts-once.ts and org-files-delete.ts), in scripts/lib call requireEnv from scripts/lib/env.ts, and otherwise add a parameter. Only the files in ENV_READERS of eslint.config.js read process.env.';
 // The import half (import { env } from 'node:process') is the `env` facet of the import-boundary
 // generator below. A default import of node:process (proc.env) is not seen: it is also how a file
 // sets exitCode.
