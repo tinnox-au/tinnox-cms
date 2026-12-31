@@ -1726,3 +1726,4 @@ Merged to main with every GitHub check on the pull request green, and GPT-6.3-As
 
 **Notes**
 - 1 Jan: Not a fault customers can meet: it needs two paths drawn over the same stretch, and the map checker refuses every such map. The random test draws such maps, so it can still fail, seen once in 386,439 cases
+- 1 Jan: Cause: two ways out of a junction have the same angle, and rounding in the 14th decimal decides which is 'sharper' (told() in wayfinding-directions-v2.ts). Likely fix: compare the angles with a tiny tolerance, or let the test draw no overlapping paths
