@@ -61,7 +61,6 @@ None.
 | CMS-252 | Licence payment, full version: an Owner's Billing page, card payment in the portal and renewal that the customer turns on (payment items 36 to 38) | proposed | - | 29 Dec |
 | CMS-253 | Schedules: the default of a schedule may be a layout too (third part of CMS-203: a migration and one new column permission) | proposed | - | 29 Dec |
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec |
-| CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | proposed | - | 30 Dec |
 | CMS-270 | Two phone page browser tests fail on a busy computer: they read the map after a fixed second, not once it is at rest | proposed | - | 31 Dec |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec |
 
@@ -110,6 +109,7 @@ None.
 | CMS-268 | Push to one or many screens in one press (Push this playlist), with ticked screens always visible | Michael 30 Dec | - | 30 Dec |
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 31 Dec |
 | CMS-266 | Flaky browser test: 24-web-pages-player, 'the emergency message covers a frame': 'the web layer went away' (seen on PR 452) | Michael 31 Dec | - | 31 Dec |
+| CMS-267 | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | Michael 31 Dec | - | 31 Dec |
 
 ## In review
 
