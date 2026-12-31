@@ -1371,7 +1371,7 @@ from: CMS-206
 - 30 Dec: Also accepted: publishing names every emergency place whose way changes, each with its own confirmation, and is refused if one loses every way on foot.
 - 30 Dec: Michael accepted ('Accept all four'): up to ten new step-free walks on a floor get one tick each, above ten one tick covers the floor. Taking the last way not closed now to an emergency place needs its own confirmation, checked by the server.
 - 31 Dec: Step 2b (462), the server's check, is merged. Michael accepted its six remaining risks ('accept other risks'); review by 30 March 2027. For very large sites TINNOX counts the places before quoting.
-- 31 Dec: Next: step 3 (463), reviewed, merges when its checks pass; then step 4. Nothing is released.
+- 31 Dec: Steps 3 and 4 (463, 484) are merged. Step 5 is being built (CMS-216); the first steps for walks come after it. Nothing is released.
 - 31 Dec: Michael ('Yes, allow it'): the portal may run background workers from its own files, for the map check in step 4. The worker gets its own strict policy: only the portal's scripts, no connections.
 - 31 Dec: Michael ('Yes, add it'): the portal may list Playwright, the browser test tool, as a development tool for the test of that worker.
 
