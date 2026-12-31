@@ -120,12 +120,12 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-269 | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | Michael 31 Dec | #470 | 31 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-269 | 31 Dec | Flaky component test: pages.a11y.test.tsx, 'at 768 px, /schedules/:id: schedule editor (light)', passed only at the second try (seen on PR 453) | #470 |
 | CMS-267 | 31 Dec | Wayfinding directions: a random test said a turn to the wrong side once in CI. Make CI keep the case, then find out if it is real (PR 452's run) | #471 |
 | CMS-265 | 30 Dec | Flaky browser test: LayoutEdgeOffer.test.tsx, 'waits until typing stops or the field is left' (CMS-259), passed only at the second try on PR 450 | #456 |
 | CMS-264 | 30 Dec | Flaky browser test: 12-layouts-portal, 'assigning a playlist to the screen': the Change content menu redraws as it is clicked (PR 449, a docs change) | #456 |
@@ -1636,6 +1636,9 @@ No turn to the wrong side was found in a search of over three million cases; the
 **Notes**
 - 31 Dec: Cause unknown: the CI log says only that the first try failed, not why. PR 453 does not touch the portal. Six local runs of this test alone, light and dark, all passed. First step: make CI print the first try's error.
 - 31 Dec: Cause: an event with a last day was redrawn every second, which interrupted every scan on a slow machine. PR 470 redraws it only when its last run is over, and makes the CI log say why a flaky test failed first (also the seed CMS-267 needs).
+
+**Evidence**
+PR 470 is merged with every check passing; the page is drawn again only when an event's last run is over
 
 ### CMS-270
 from: CMS-168
