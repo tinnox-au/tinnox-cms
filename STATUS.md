@@ -1513,13 +1513,12 @@ from: CMS-181
 from: CMS-6
 
 **Notes**
-- 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and 37 smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
+- 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
 - 28 Dec: From CMS-6: small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice.
-- 31 Dec: PR 472 is open: five of the small faults that PR 425 listed (Details, Canvas, Create app, Playback report, the playlist search of Add screen). The Pairing tab is left out on purpose. The card stays open for a person's listening pass.
-- 31 Dec: PR 472 is reviewed. Its CI is red only on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green.
-- 31 Dec: PR 472 is merged: focus after saving, stale field errors and the playlist counts are corrected. Left: a person listens with VoiceOver or NVDA; the Pairing tab was not part of it.
+- 31 Dec: PR 472 is merged: focus after saving, stale field errors and the playlist counts are corrected. The Pairing tab is left out on purpose.
 - 31 Dec: Listen for three things: the playlist heading may also speak when the list loads; the error summary is read again when a field is corrected; Enter in an empty Name that already has focus gives no new focus.
-- 31 Dec: Schedule editor, PR 480 merged: moves, adds and removals are announced now. Listen: is 'Moved event 3 ...' cut off when the error summary is showing? After Add event, are 'Added event 4' and the calendar's message both heard?
+- 31 Dec: Schedule editor (PR 480). Listen: is 'Moved event 3 ...' cut off when the error summary is showing? After Add event, are 'Added event 4' and the calendar's message both heard?
+- 1 Jan: Playlist editor (PR 482). Listen: is the position said twice after a move (button and announcement)? In Preview, is there a pause in 'Item 1 of 1, 10 s', and is the time joined to the item's name?
 
 ### CMS-252
 from: CMS-102
