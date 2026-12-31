@@ -1603,6 +1603,11 @@ from: CMS-259
 **Evidence**
 Merged. A fault of the test only: Vitest moved the false clock while text was typed. The test now moves the clock itself; the editor is unchanged.
 
+### CMS-267
+
+**Notes**
+- 31 Dec: PR 471 is open: the random test draws 800 cases instead of 600, so its own minimum no longer fails by chance. PR 470 makes CI print the first error. A search found no turn to the wrong side in about 3.4 million cases.
+
 ### CMS-268
 
 **Notes**
