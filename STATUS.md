@@ -1616,6 +1616,7 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 
 **Notes**
 - 31 Dec: Cause unknown: the CI log says only that the first try failed, not why. PR 453 does not touch the portal. Six local runs of this test alone, light and dark, all passed. First step: make CI print the first try's error.
+- 31 Dec: Cause: an event with a last day was redrawn every second, which interrupted every scan on a slow machine. PR 470 redraws it only when its last run is over, and makes the CI log say why a flaky test failed first (also the seed CMS-267 needs).
 
 ### CMS-270
 from: CMS-168
