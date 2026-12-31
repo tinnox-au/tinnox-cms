@@ -14,7 +14,15 @@ import { render } from 'vitest-browser-react';
 import { expectAccessible, usePortalDocument } from '../../../a11y.test-support.ts';
 import { ApiRequestError } from '../../../api/client.ts';
 import type { PortalPlaylistSummary } from '../../../api/playlistSummary.ts';
-import { WithSession } from '../../../session/session.test-support.tsx';
+import { heldReads } from '../../../hooks/heldReads.test-support.ts';
+import { NewBuildNotice } from '../../../shell/NewBuildNotice.tsx';
+import { NoticeStrip } from '../../../shell/NoticeStrip.tsx';
+import { LicenceBanner } from '../../../shell/LicenceBanner.tsx';
+import {
+  WithSession,
+  ACTIVE_LICENCE,
+  OVER_LIMIT_LICENCE,
+} from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { ScreenDetail } from './ScreenDetail.tsx';
@@ -130,7 +138,8 @@ const PAIRED_STATUS: DeliveryStatusView = {
 async function renderDetail(
   role: Role,
   options: {
-    readonly status?: DeliveryStatusView;
+    readonly status?: DeliveryStatusView | Promise<DeliveryStatusView>;
+    readonly notice?: React.ReactNode;
     readonly onReload?: () => void;
     readonly tags?: TagDto[];
     readonly display?: DisplayDto;
@@ -138,38 +147,42 @@ async function renderDetail(
 ) {
   // Without one the status stays loading: the menu does not wait for it.
   if (options.status === undefined) getDisplayStatus.mockReturnValue(new Promise(() => undefined));
-  else getDisplayStatus.mockResolvedValue(options.status);
+  else getDisplayStatus.mockReturnValue(Promise.resolve(options.status));
   listTags.mockResolvedValue(options.tags ?? []);
   const router = createMemoryRouter(
     [
       {
         path: '/screens/:id',
         element: (
-          <ScreenDetail
-            data={{ display: options.display ?? DISPLAY, site: null }}
-            refreshError={null}
-            back={{ to: '/screens', label: 'All screens' }}
-            onReload={options.onReload ?? (() => undefined)}
-            onChanged={() => undefined}
-          />
+          <>
+            {options.notice}
+            <ScreenDetail
+              data={{ display: options.display ?? DISPLAY, site: null }}
+              refreshError={null}
+              back={{ to: '/screens', label: 'All screens' }}
+              onReload={options.onReload ?? (() => undefined)}
+              onChanged={() => undefined}
+            />
+          </>
         ),
       },
       { path: '/screens', element: <p>The screens list</p> },
     ],
     { initialEntries: [`/screens/${DISPLAY.id}`] },
   );
-  const screen = await render(
-    <WithSession role={role}>
+  const view = (push = PUSH, licence = ACTIVE_LICENCE) => (
+    <WithSession role={role} licence={licence}>
       <ToastProvider>
-        <PushContext value={PUSH}>
+        <PushContext value={push}>
           <main>
             <RouterProvider router={router} />
           </main>
         </PushContext>
       </ToastProvider>
-    </WithSession>,
+    </WithSession>
   );
-  return { screen, router };
+  const screen = await render(view());
+  return { screen, router, view };
 }
 
 afterEach(() => {
@@ -460,6 +473,108 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
     await expect.element(change).toHaveFocus();
     expect(window.scrollY).toBe(0);
   });
+
+  it.each(['preview', 'status', 'push plan', 'licence', 'notice'] as const)(
+    'CMS-286: keeps Change usable when the %s arrives after opening',
+    async (answer) => {
+      const { innerWidth, innerHeight } = window;
+      onTestFinished(() => page.viewport(innerWidth, innerHeight));
+      await page.viewport(1280, 720);
+      answers();
+      const layout = heldReads<LayoutDto>();
+      const status = heldReads<DeliveryStatusView>();
+      const build = heldReads<string>();
+      getLayout.mockImplementation(layout.read);
+      const { screen, view } = await renderDetail('owner', {
+        display: LAID_OUT,
+        status: status.read(),
+        notice: (
+          <>
+            <NoticeStrip>
+              <NewBuildNotice source={{ own: '0123456789ab', load: build.read }} />
+            </NoticeStrip>
+            <LicenceBanner />
+          </>
+        ),
+      });
+      const change = screen.getByTestId('screen-detail-change-content');
+      const button = change.element();
+      button.scrollIntoView({ block: 'end' });
+      await change.click();
+      const choose = screen.getByRole('menuitem', { name: 'Choose a playlist…' });
+      await expect.element(choose).toBeVisible();
+      // Allow the popover's next placement and any resulting close to run.
+      const afterPlacement = () =>
+        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const notice = async () => {
+        build.live().at(-1)?.answer('ba9876543210');
+        await expect.element(screen.getByRole('button', { name: 'Reload page' })).toBeVisible();
+      };
+      const licence = async () => {
+        await screen.rerender(view(PUSH, OVER_LIMIT_LICENCE));
+        await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+      };
+      switch (answer) {
+        case 'preview':
+          // Chrome anchors the page as the strip grows. The preview then moves Change
+          // below the window, and the next banner makes the popover measure it again.
+          await notice();
+          await afterPlacement();
+          layout.live()[0]?.answer(LAYOUT);
+          await expect.element(screen.getByTestId('screen-detail-preview-zone-0')).toBeVisible();
+          await licence();
+          break;
+        case 'status':
+          status.live()[0]?.answer({
+            ...PAIRED_STATUS,
+            paired: false,
+            registrationId: null,
+            summary: 'unpaired',
+          });
+          await expect.element(screen.getByTestId('status-headline')).toBeVisible();
+          break;
+        case 'push plan':
+          await screen.rerender(
+            view({
+              ...PUSH,
+              plan: {
+                items: [
+                  {
+                    display: named(1, 'Lobby'),
+                    playlist: named(20, 'Menu'),
+                    layout: named(40, 'Foyer'),
+                    schedule: null,
+                    state: 'never_pushed',
+                    issues: [],
+                    lastPushedAt: null,
+                  },
+                ],
+                pendingCount: 1,
+              },
+            }),
+          );
+          await expect.element(screen.getByTestId('screen-detail-push-state')).toBeVisible();
+          break;
+        case 'licence':
+          await licence();
+          break;
+        case 'notice':
+          // Without browser anchoring the strip moves Change without rendering the card.
+          document.body.style.overflowAnchor = 'none';
+          onTestFinished(() => {
+            document.body.style.removeProperty('overflow-anchor');
+          });
+          await notice();
+          break;
+      }
+      await afterPlacement();
+      expect(change.element()).toBe(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      await expect.element(change).toBeInViewport({ ratio: 1 });
+      await choose.click();
+      await expect.element(screen.getByTestId('screen-detail-playlist-picker')).toBeVisible();
+    },
+  );
 
   it('draws every zone at its place, its first picture as this screen fits it, for a Viewer', async () => {
     usePortalDocument();

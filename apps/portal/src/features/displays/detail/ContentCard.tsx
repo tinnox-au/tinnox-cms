@@ -121,25 +121,31 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
     actionsRef.current?.querySelector('button')?.focus();
   }, [hasContent]);
 
-  // The preview and status can grow above Change while its menu is open. Keep the button
-  // where it was pressed, before the popover measures it again. Leave a user's scroll alone.
-  const menuAnchor = useRef<{ button: HTMLButtonElement; top: number; scrollY: number } | null>(
-    null,
-  );
+  // A notice can move Change without rendering this card. While open, check its position
+  // before the popover's next frame. Browser scroll anchoring can change scrollY while
+  // keeping Change in place. If scrolling moved the button too, leave the user in control.
+  const menuFrame = useRef(0);
+  useLayoutEffect(() => () => window.cancelAnimationFrame(menuFrame.current), []);
   const onMenuChange = (open: boolean) => {
+    window.cancelAnimationFrame(menuFrame.current);
     const button = open ? actionsRef.current?.querySelector('button') : null;
-    menuAnchor.current = button
-      ? { button, top: button.getBoundingClientRect().top, scrollY: window.scrollY }
-      : null;
+    if (!button) return;
+    let top = button.getBoundingClientRect().top;
+    let scrollY = window.scrollY;
+    const keepInPlace = () => {
+      if (!button.isConnected) return;
+      const shift = button.getBoundingClientRect().top - top;
+      // Ignore subpixel rounding, and accept the new position at a scroll limit.
+      if (Math.abs(shift) >= 1) {
+        if (window.scrollY !== scrollY) return;
+        window.scrollBy(0, shift);
+        if (window.scrollY === scrollY) top += shift;
+      }
+      scrollY = window.scrollY;
+      menuFrame.current = window.requestAnimationFrame(keepInPlace);
+    };
+    menuFrame.current = window.requestAnimationFrame(keepInPlace);
   };
-  useLayoutEffect(() => {
-    const anchor = menuAnchor.current;
-    if (anchor === null || !anchor.button.isConnected || anchor.scrollY !== window.scrollY) return;
-    const shift = anchor.button.getBoundingClientRect().top - anchor.top;
-    if (shift === 0) return;
-    window.scrollBy(0, shift);
-    anchor.scrollY = window.scrollY;
-  });
 
   // The save sent from here has answered: a picker closes once it went through, and stays open
   // with the failure when it did not. The answer reaches the page in the same render, so a save
