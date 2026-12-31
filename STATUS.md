@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 297
+next_id: 298
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -115,6 +115,7 @@ None.
 | CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | - | 1 Jan |
 | CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | - | 1 Jan |
 | CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | - | 1 Jan |
+| CMS-297 | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -1776,3 +1777,6 @@ from: CMS-264
 
 **Notes**
 - 1 Jan: 1 Jan: After a click on Change the item 'Choose a playlist…' did not appear for 15 seconds. PR 494 does not touch this page. First time seen; the test is from CMS-268. Cause not proven: likely the fault of CMS-264 again, by a page movement its repair does not cover
+
+### CMS-297
+from: CMS-296
