@@ -39,7 +39,8 @@ If you don’t see **First day** and **Last day** below the times, TINNOX hasn�
 1. Under **Days**, tick the days you want. The event can start only on ticked days within the dates you set.
 2. Set **First day** and **Last day**. Both are optional. Leave either box empty for no limit at that end.
 3. If you set **Last day**, check **Last plays** below the dates for the final run. **Last day** is the last day the event can start. An event that starts at 10 pm that day can still finish at 2 am the next morning.
-4. Select **Save**. [Push the schedule](#send-the-schedule-to-screens) to put the change on the screen.
+4. If another event runs at the same times, [move this one above it](#decide-which-event-wins). A new event starts at the bottom of the list, and the higher one plays.
+5. Select **Save**. [Push the schedule](#send-the-schedule-to-screens) to put the change on the screen.
 
 **Ended** means the last run has finished by your computer’s clock. The event stays in the list until someone removes it.
 
