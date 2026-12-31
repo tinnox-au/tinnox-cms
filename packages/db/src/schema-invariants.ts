@@ -20,7 +20,11 @@ import type pg from 'pg';
 
 const RUNTIME_ROLE = 'tinnox_app';
 const DEFINER_ROLE = 'tinnox_definer';
-/** The exact prosrc from 0001_schema.sql, including the spaces inside the dollar quotes. */
+/**
+ * The exact prosrc from 0001_schema.sql, including the spaces inside the dollar quotes. The
+ * runner checks it after every file, from 0001 on, so a migration that changes the function on
+ * purpose needs more than a new text here: the pin must then depend on the migration level.
+ */
 const APP_ORG_ID_SOURCE =
   " SELECT NULLIF(pg_catalog.current_setting('app.org_id', true), '')::pg_catalog.uuid ";
 /** The one setting every sec.* function carries, as pg_proc.proconfig stores it. */
