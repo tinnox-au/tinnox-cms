@@ -1605,12 +1605,10 @@ Merged. A fault of the test only: Vitest moved the false clock while text was ty
 ### CMS-268
 
 **Notes**
-- 30 Dec: Step 1 of 4, ticked screens always in view (459), is open for review. Step 2, the Push this playlist button, begins.
-- 31 Dec: Step 1 (459) is merged. Step 2, Push this playlist and Push this layout (464), is open for review. Step 3, the same press from a screen's page and the Screens list, begins.
-- 31 Dec: Step 3, the same press from a screen's page and the Screens list (466), is open for review on top of step 2 (464). Michael asked for a code review by GPT-6.3-Astra of both before they merge; step 4 (schedules) starts after that.
-- 31 Dec: Both GPT-6.3-Astra reviews found faults; the fixes are in PR 464 and PR 466 and are being checked again. Open for Michael: should a push also name the content it is for, so the server leaves out a screen someone else just changed (an API change the plan did not have)?
-- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request; no database or permission change.
-- 31 Dec: PR 469 is open: a push names what each screen was chosen for, and the server leaves out one that was given something else meanwhile. In review. PR 466 (step 3) is cleared by GPT-6.3-Astra; PR 464 (step 2) waits for its last look.
+- 30 Dec: Step 1 of 4, ticked screens always in view (459), is merged. Step 2, Push this playlist and Push this layout, is 464. Step 3, the same press from a screen's page and the Screens list, is 466, on top of 464.
+- 31 Dec: Michael asked for a code review by GPT-6.3-Astra of 464 and 466 before they merge; step 4 (schedules) starts after that.
+- 31 Dec: Michael decided: a push also names the content it is for, and the server leaves out a screen that was given something else meanwhile. Its own pull request (469); no database or permission change.
+- 31 Dec: GPT-6.3-Astra cleared 464, 466 and 469. 464 failed CI twice on the schedule editor's page scan (CMS-269), which it does not touch: it waits for PR 470, then takes main in and is merged when green. Michael is asked before 466 is merged.
 
 ### CMS-269
 
