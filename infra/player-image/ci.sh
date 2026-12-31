@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds and packages the player images as CI does (.github/workflows/player-image.yml, step 13
-# of docs/linux-player-build-plan.md, README.md section 12). The workflow adds only checkout,
-# the artifact steps and the final `gh release create`, so this runs the same on a Mac.
+# of docs/linux-player-build-plan.md, README.md section 12). The jobs that call it add only
+# checkout, Node, the artifact steps and the final `gh release create`, so this runs the same on a
+# Mac.
 #
 #   infra/player-image/ci.sh check
 #   TINNOX_RELEASE_TAG=player-image-v1 infra/player-image/ci.sh release

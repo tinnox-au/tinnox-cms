@@ -1,8 +1,10 @@
-// The CI guard of the Deploy workflow (CMS-66): reads main's history from the checkout and the
-// CI runs from GitHub's API (`gh api`, with GH_TOKEN), then lets scripts/lib/deploy-guard.ts
-// decide. Exits 1, with the reason as an error annotation, unless the release may go ahead.
-// Run by .github/workflows/deploy.yml with plain Node (type stripping), no `npm ci`: it imports
-// nothing but Node's own modules and that file. Needs the whole history (fetch-depth: 0).
+// The CI guard of the Deploy, Player release and Player image workflows (CMS-66, CMS-294): reads
+// main's history from the checkout and the CI runs from GitHub's API (`gh api`, with GH_TOKEN),
+// then lets scripts/lib/deploy-guard.ts decide. Exits 1, with the reason as an error annotation,
+// unless the release may go ahead.
+// Run with plain Node (type stripping), no `npm ci`: it imports nothing but Node's own modules and
+// that file. Needs the whole history (fetch-depth: 0). `--image-tag`, given by player-image.yml
+// only, releases a player-image-v* tag in place of main.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import {
@@ -78,6 +80,10 @@ interface ApiCompare {
   status: string;
 }
 
+interface ApiCommit {
+  sha: string;
+}
+
 interface ApiRun {
   id: number;
   path: string;
@@ -111,10 +117,21 @@ function readRuns(repository: string, sha: string): CiRun[] {
   }));
 }
 
+/**
+ * The commit a tag names on GitHub now: the API follows an annotated tag to its commit. By the
+ * whole ref (refs/tags/...), so a branch of the same name is never read in its place.
+ */
+function readTagCommit(repository: string, ref: string): string {
+  return (JSON.parse(run('gh', ['api', `repos/${repository}/commits/${ref}`])) as ApiCommit).sha;
+}
+
 function main(): void {
   const repository = env('GITHUB_REPOSITORY');
   const ref = env('GITHUB_REF');
   const deployedSha = env('GITHUB_SHA');
+  const tagCommit = process.argv.includes('--image-tag')
+    ? readTagCommit(repository, ref)
+    : undefined;
   const chain = readChain(deployedSha);
   const code = findCodeCommit(chain);
   const compare = JSON.parse(
@@ -139,6 +156,7 @@ function main(): void {
   const result = decide({
     repository,
     ref,
+    ...(tagCommit === undefined ? {} : { tagCommit }),
     deployedSha,
     compareWithMain: compare.status,
     chain,
