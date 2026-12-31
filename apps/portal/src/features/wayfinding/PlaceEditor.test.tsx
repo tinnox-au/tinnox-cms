@@ -4374,6 +4374,9 @@ describe('drawing a room', () => {
     await expect.element(panel(screen).getByText(/Type a number of metres/)).toBeVisible();
     await field(screen, 0, 'east').click();
     await expect.element(field(screen, 1, 'north')).toHaveValue('7,5');
+    // Longer than the outline takes to be judged.
+    await expect.poll(found(screen)).not.toContain('Working out');
+    await new Promise((done) => setTimeout(done, 100));
     await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
     await screen.getByTestId('area-back').click();
     await expect.element(field(screen, 1, 'north')).toHaveValue('8');
@@ -4525,6 +4528,7 @@ describe('drawing a room', () => {
       await put();
       await expect.element(screen.getByTestId('area-spot')).not.toBeInTheDocument();
       await expect.poll(() => screen.getByTestId('area-handle').all().length).toBe(1);
+      await expect.element(screen.getByTestId('area-put')).toHaveAttribute('aria-disabled', 'true');
       await tap(4, 8);
       await put();
       await expect.poll(() => outlineOfTrial(screen)).not.toBeNull();
@@ -4671,7 +4675,9 @@ describe('drawing a room', () => {
     await screen.getByTestId('area-draw').click();
     await field(screen, 1, 'north').fill('7');
     await apply(screen);
-    // Without the yes the tool stays as it was, and so does the draft.
+    // Without the yes the tool stays as it was, and so does the draft. Escape is the window's.
+    await expect.element(question).toBeVisible();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await answer('cancel');
     await expect.element(field(screen, 1, 'north')).toHaveValue('7');
     expect(changes()).toContain('8.0 m wide, 7.0 m deep');
@@ -4729,13 +4735,71 @@ describe('drawing a room', () => {
     expect(found(screen)()).toBe('Working out what this changes…');
     asked[1]!.tell(null);
     await expect.poll(found(screen)).toContain('Could not work out what this changes');
+    // Later still, it takes nothing from what is known of the newer one.
+    asked[0]!.tell(['Of the outline before.']);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(found(screen)()).toContain('Could not work out what this changes');
     await apply(screen);
     await expect.element(panel(screen)).not.toBeInTheDocument();
     expect(stop).toHaveBeenCalled();
   });
 
+  it('T24: waits where a newer version has the new room otherwise, until mine is kept', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [4, 1, 12, 8]);
+    await apply(screen);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByTestId('places-put-on-newest')).toBeVisible();
+    const ref = String(areas()[0]?.properties['ref']);
+    // It went through once, and somebody drew the room smaller since.
+    const theirs = floor([{ ref, name: null, box: [4, 1, 10, 8], audience: 'hidden' }]);
+    serve([
+      [wayfindingVersion(3), theirs],
+      [DRAFT, floor()],
+    ]);
+    // What is drawn meanwhile is of the version before, and goes with it.
+    await begin(screen);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await expect
+      .poll(textOf(screen.getByTestId('places-refusals')))
+      .toContain('A room you added is in this version already, and is not as you drew it.');
+    await screen.getByRole('button', { name: /^Keep my change/ }).click();
+    await expect
+      .poll(textOf(screen.getByTestId('places-changes')))
+      .toContain('Outline: 6.0 m wide, 7.0 m deep → 8.0 m wide, 7.0 m deep');
+    await save(screen);
+    expect(areas()).toMatchObject([
+      { geometry: { coordinates: [ring([4, 1, 12, 8])] }, properties: { ref, audience: 'hidden' } },
+    ]);
+  });
+
+  it('ends with the right to change the map, and with an undo of the room it draws again', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await begin(screen);
+    await type(screen, [4, 1, 12, 8]);
+    await apply(screen);
+    await inspect(screen, /Unnamed.*New/);
+    await screen.getByTestId('area-draw').click();
+    await expect.element(panel(screen)).toBeVisible();
+    await screen.getByRole('button', { name: /^Undo adding/ }).click();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await begin(screen);
+    await screen.asViewer();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+  });
+
   it('says why an outline that is no rectangle is only shown', async () => {
-    const map = floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }]);
+    const map = floor([
+      { ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] },
+      { ref: 'kite', name: 'Kite', box: [-4, 1, 4, 8] },
+    ]);
     map.areas.features[0]!.geometry.coordinates[0]![2] = at(-6, 8);
     serve([[DRAFT, map]]);
     const screen = await open();
@@ -4745,6 +4809,12 @@ describe('drawing a room', () => {
       .toMatchTextContent(/no rectangle/);
     await expect.element(screen.getByTestId('area-draw')).not.toBeInTheDocument();
     await expect.element(screen.getByTestId('area-change')).toBeVisible();
+    await screen.asViewer();
+    await expect.element(screen.getByTestId('area-no-rectangle')).not.toBeInTheDocument();
+    const list = screen.getByRole('region', { name: 'Rooms and areas' }).getByRole('list');
+    await list.getByRole('button', { name: /Kite/ }).click();
+    await expect.element(screen.getByTestId('area-details')).toMatchTextContent(/Kite/);
+    expect(screen.getByTestId('area-draw').query()).toBeNull();
   });
 
   it('is readable in dark, and shows a drawing to a scan', async () => {

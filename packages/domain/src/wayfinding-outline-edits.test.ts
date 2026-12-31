@@ -300,6 +300,11 @@ describe('an outline that cannot be', () => {
     }
   });
 
+  it('is said once to be wrong, not again for what else the draft says of the room', () => {
+    const flat = add('area-flat', rect(16, 8, 16, 16));
+    expect(codes([flat, ofNew('area_name', 'Flat', flat)])).toEqual([[0, 'outline_refused']]);
+  });
+
   it('takes a side of 0.1 m, however it was rounded', () => {
     for (let n = 0; n < 40; n += 1) {
       const west = 17 + n * 0.1;
@@ -439,13 +444,16 @@ describe('two outlines on one level', () => {
       .record({
         kite: fc.option(outline),
         finch: fc.option(outline),
-        added: fc.array(outline, { maxLength: 4 }),
+        added: fc.array(
+          fc.record({ to: outline, kind: fc.constantFrom('shop' as const, 'toilet' as const) }),
+          { maxLength: 4 },
+        ),
       })
       .chain(({ kite, finch, added }) => {
         const edits: WayfindingDrawingEdit[] = [
           ...(kite === null ? [] : [change('area_outline', 'kite', kite)]),
           ...(finch === null ? [] : [change('area_outline', 'finch', finch)]),
-          ...added.map((one, n) => add(`area-${String(n)}`, one)),
+          ...added.map(({ to, kind }, n) => add(`area-${String(n)}`, to, kind)),
         ];
         return fc.tuple(
           fc.constant(edits),

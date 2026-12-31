@@ -3314,6 +3314,17 @@ describe('a room that the draft changes itself', () => {
         'A tap in it on a phone opens nothing: no place that visitors see is in it or at its door.',
       ]);
       expect(notes([], [plum], 'nowhere')).toEqual([]);
+      // No visitor taps on a level that none sees.
+      const map = structuredClone(shop.check.checked.map) as unknown as Loose;
+      const { features } = (map as unknown as { levels: Loose['places'] }).levels;
+      const plant = { ref: 'plant-floor', ordinal: 1, name: 'Plant floor', short_name: 'P' };
+      features.push({
+        ...features[0]!,
+        properties: { ...features[0]!.properties, ...plant, audience: 'hidden' },
+      });
+      const deep = { ...round, to: { ...round.to, level: 'plant-floor' } };
+      const unseen = openVersion(wayfindingVersion(1), 1, map);
+      expect(outlineNotes(unseen, [], [deep], deep.ref)).toEqual([]);
     });
   });
 });

@@ -49,6 +49,20 @@ describe('two outlines on one level', () => {
     expect(how(store, shape(corners))).toBe(back[answer] ?? answer);
   });
 
+  it('knows two outlines for the same that begin with a strip narrower than two roundings', () => {
+    const strip = (high: number) =>
+      shape([
+        [0, 0],
+        [10, 0],
+        [20, 0],
+        [20, 10],
+        [10, 10],
+        [10, high],
+        [0, high],
+      ]);
+    expect(how(strip(0.05), strip(0.035))).toBe('same');
+  });
+
   it('knows what is not of an outline with a hole in it', () => {
     const ring = shape(box(0, 0, 20, 20), box(5, 5, 10, 10));
     expect(how(shape(box(5, 5, 10, 10)), ring)).toBe('apart');

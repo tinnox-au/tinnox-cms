@@ -773,11 +773,7 @@ export function checkOutline(
   const its = refusals.filter(({ index, code, rooms }) => {
     if (code === 'areas_cross') return rooms?.some((one) => sameRef({ ref: one }, ref)) === true;
     const edit = index === null ? undefined : pending[index];
-    return (
-      (edit?.edit === 'area_add' || edit?.edit === 'area_outline') &&
-      sameRef(edit, ref) &&
-      code !== 'area_changed'
-    );
+    return (edit?.edit === 'area_add' || edit?.edit === 'area_outline') && sameRef(edit, ref);
   });
   return {
     refusals: [...its.map(({ message }) => message), ...(full === null ? [] : [full])],
