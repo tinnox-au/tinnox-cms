@@ -49,7 +49,7 @@ Send one playlist to the screens you tick.
 3. Check the number on the button and select **Push to 2 screens**, or the button with your number of screens. The playlist is sent straight away.
 4. Read the result and select **Done**.
 
-For one screen, open the three-dot menu beside its name and choose **Assign content**. To send a layout to several screens, [start from the layout](layouts.md#put-the-layout-on-screens).
+For one screen, open the three-dot menu beside its name and choose **Assign content**. To send a layout or a schedule to several screens, start from [the layout](layouts.md#put-the-layout-on-screens) or [the schedule](schedules.md#send-the-schedule-to-screens).
 
 If a screen has something else assigned when the push reaches it, that screen is left out and the result says so.
 

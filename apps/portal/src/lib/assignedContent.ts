@@ -8,9 +8,6 @@ import { patchOf, type ChangedFields } from './patchOf.ts';
 
 export type ContentKind = 'playlist' | 'schedule' | 'layout';
 
-/** What "Push this playlist" puts on screens, from a list or an editor; a schedule goes from a screen's page. */
-export type AssignableKind = Exclude<ContentKind, 'schedule'>;
-
 export interface ContentRef {
   readonly kind: ContentKind;
   readonly id: string;
@@ -66,18 +63,22 @@ export function contentHref(kind: ContentKind, id: string): string {
 }
 
 /** The sentence an assign dialog adds when a screen it is about has content of another kind. */
-export const CONTENT_REPLACED_NOTE: Record<AssignableKind, string> = {
+export const CONTENT_REPLACED_NOTE: Record<ContentKind, string> = {
   playlist: 'A screen that has a schedule or a layout gets this playlist instead.',
+  schedule: 'A screen that has a playlist or a layout gets this schedule instead.',
   layout: 'A screen that has a playlist or a schedule gets this layout instead.',
 };
 
-/** What every dialog that assigns a layout says of the players. */
-export const LAYOUT_PLAYER_NOTE = 'Screens need player 0.5.0 or later to show a layout.';
+/** What every dialog that assigns a schedule or a layout says of the players. */
+export const PLAYER_NOTE: Record<Exclude<ContentKind, 'playlist'>, string> = {
+  schedule: "Screens need player 0.4.0 or later to play a schedule's events.",
+  layout: 'Screens need player 0.5.0 or later to show a layout.',
+};
 
 /** True when any of the screens has content of another kind: assigning `kind` replaces it. */
 export function anyHasOtherContent(
   displays: readonly Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>[],
-  kind: AssignableKind,
+  kind: ContentKind,
 ): boolean {
   return displays.some((display) => {
     const content = assignedContent(display);

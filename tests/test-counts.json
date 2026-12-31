@@ -10,7 +10,7 @@
     "07-apps-player.spec.ts": 7,
     "08-apps-portal.spec.ts": 7,
     "09-review-round-2.spec.ts": 23,
-    "09-schedules-portal.spec.ts": 9,
+    "09-schedules-portal.spec.ts": 10,
     "10-schedules-player.spec.ts": 5,
     "11-accessibility.spec.ts": 111,
     "12-layouts-portal.spec.ts": 16,

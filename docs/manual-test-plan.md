@@ -596,6 +596,7 @@ Expected:
 - [ ] At M + 3: the player returns to `Main loop`.
 - [ ] Overview tab: *Active item* carries the note "With a schedule, items are counted across all of its playlists, default playlist first."
 - [ ] The Screens list's Content column reads "Schedule: Weekday schedule". The push dialog row shows a calendar icon and "Schedule: Weekday schedule".
+- [ ] In **Schedules**, the row menu of `Weekday schedule` has **Push this schedule**, and so has the schedule's page under **Details**. Change the schedule's name and do not save: the button turns grey and the note says "Save the draft first. Only the saved schedule can be pushed." Put the name back, change the end of Event 1 to M + 4, save, and press the button: `Reception TV` starts ticked. Press **Push to 1 screen**: the push dialog sends by itself and says "Pushed to 1 screen".
 
 ### T11.4 Delete guards with a schedule
 

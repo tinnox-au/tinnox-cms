@@ -107,11 +107,14 @@ describe('anyHasOtherContent', () => {
     expect(anyHasOtherContent([NOTHING, withLayout], 'layout')).toBe(false);
     expect(anyHasOtherContent([NOTHING, withPlaylist], 'layout')).toBe(true);
     expect(anyHasOtherContent([withSchedule, NOTHING], 'layout')).toBe(true);
+    expect(anyHasOtherContent([withSchedule, NOTHING], 'schedule')).toBe(false);
+    expect(anyHasOtherContent([withSchedule, withLayout], 'schedule')).toBe(true);
   });
 
   it('says what assigning does to them', () => {
     expect(CONTENT_REPLACED_NOTE).toEqual({
       playlist: 'A screen that has a schedule or a layout gets this playlist instead.',
+      schedule: 'A screen that has a playlist or a layout gets this schedule instead.',
       layout: 'A screen that has a playlist or a schedule gets this layout instead.',
     });
   });

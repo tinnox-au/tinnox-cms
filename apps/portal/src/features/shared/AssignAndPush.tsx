@@ -1,5 +1,10 @@
-import type { AssignableKind } from '../../lib/assignedContent.ts';
-import { pushHoldReason, pushNote, rowsWithContent } from '../../lib/playlistEditor.ts';
+import type { ContentKind } from '../../lib/assignedContent.ts';
+import {
+  PUSH_STATE_NOT_READ,
+  pushHoldReason,
+  pushNote,
+  rowsWithContent,
+} from '../../lib/playlistEditor.ts';
 import { pushThisLabel } from '../../lib/playlistsListActions.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Plus, Send } from '../../ui/icons.ts';
@@ -11,8 +16,8 @@ import type { AssignForm } from './useAssignToScreens.ts';
 import './shared.css';
 
 export interface AssignAndPushProps {
-  readonly kind: AssignableKind;
-  /** The playlist or the layout as last saved: assigning and pushing act on it, not on the draft. */
+  readonly kind: ContentKind;
+  /** The content as last saved: assigning and pushing act on it, not on the draft. */
   readonly item: AssignableItem;
   /** The draft has unsaved changes: only what is saved can be pushed. */
   readonly dirty: boolean;
@@ -25,7 +30,7 @@ export interface AssignAndPushProps {
 }
 
 /**
- * "Push this playlist" (or layout) of an editor, the one button that puts it on screens: it opens
+ * "Push this playlist" (or schedule, or layout) of an editor, the one button that puts it on screens: it opens
  * the screen picker, whose main button assigns and pushes in one press, as the list's row menu
  * does. It is held, with the reason under it, while the draft has unsaved changes. Above it, the
  * screens of the last run that were not assigned. It shows for a role that holds `screen.assign`,
@@ -51,7 +56,7 @@ export function AssignAndPush({
   const hold = pushes && dirty ? pushHoldReason(kind) : null;
   const said = hold ?? pushNote(kind, rows, push.planError !== null);
   // The longest line holds the room of every one.
-  const room = keepsRoom ? pushNote(kind, []) : null;
+  const room = keepsRoom ? (pushNote(kind, []) ?? PUSH_STATE_NOT_READ) : null;
 
   const button = (
     <Button

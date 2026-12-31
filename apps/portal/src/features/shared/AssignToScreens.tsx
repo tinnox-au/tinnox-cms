@@ -5,7 +5,7 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { isWriteUnconfirmed } from '../../lib/writeFailure.ts';
-import { assignmentPatch, type AssignableKind } from '../../lib/assignedContent.ts';
+import { assignmentPatch, type ContentKind } from '../../lib/assignedContent.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
 import { mergeBulkOutcomes, runInSequence, type BulkOutcome } from '../../lib/bulkOutcome.ts';
 import {
@@ -61,8 +61,8 @@ const nothingUnsaved = () => false;
 const NONE_LOST: ReadonlySet<string> = new Set();
 
 export interface AssignToScreensProps {
-  readonly kind: AssignableKind;
-  /** The playlist or the layout to assign; null keeps both dialogs closed. */
+  readonly kind: ContentKind;
+  /** The content to assign; null keeps both dialogs closed. */
   readonly item: AssignableItem | null;
   /** Cancel in the picker; Close, "Push now" or Escape in the result; the push takes over. */
   readonly onClose: () => void;
@@ -71,7 +71,7 @@ export interface AssignToScreensProps {
 }
 
 /**
- * "Push this playlist" of a playlist or a layout, from its row menu (CMS-268). First the screens
+ * "Push this playlist" of a playlist, a schedule or a layout, from its row menu (CMS-268). First the screens
  * (`AssignPicker`), then one `PATCH` per chosen screen that does not have it yet, one after
  * another, and once all have it the push dialog, which sends it to all that were chosen. After
  * "Assign only", or when a screen could not be assigned, nothing is pushed and a result says what
@@ -84,7 +84,7 @@ export function AssignToScreens({ kind, item, onClose, onAssigned }: AssignToScr
   const mayPush = useCan('push.publish');
   const open = item !== null;
   const testId = `${kind}s-assign`;
-  // The playlist or the layout of this opening; it stays while a dialog fades out.
+  // The content of this opening; it stays while a dialog fades out.
   const [shown, setShown] = useState<AssignableItem | null>(item);
   if (item !== null && item !== shown) setShown(item);
   /** A first run that asked for a push and assigned every screen: the push dialog takes over. */

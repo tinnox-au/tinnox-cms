@@ -379,6 +379,7 @@ describe('"Push this playlist": choosing the screens', () => {
   it('names the button by what the press does', () => {
     expect(pushThisLabel('playlist', true)).toBe('Push this playlist');
     expect(pushThisLabel('layout', true)).toBe('Push this layout');
+    expect(pushThisLabel('schedule', true)).toBe('Push this schedule');
     expect(pushThisLabel('layout', false)).toBe('Assign to screens');
   });
 
@@ -390,6 +391,9 @@ describe('"Push this playlist": choosing the screens', () => {
     );
     expect(pushThisNote('layout', [loop])).toContain(
       'A screen that has a playlist or a schedule gets this layout instead. Screens need player 0.5.0',
+    );
+    expect(pushThisNote('schedule', [loop])).toContain(
+      'A screen that has a playlist or a layout gets this schedule instead. Screens need player 0.4.0',
     );
   });
 
