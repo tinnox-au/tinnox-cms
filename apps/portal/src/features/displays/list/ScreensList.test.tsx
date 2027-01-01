@@ -9,7 +9,7 @@ import type {
 import { useMemo, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { type Locator, userEvent } from 'vitest/browser';
+import { type Locator, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError, errorFromResponse, type ClientErrorCode } from '../../../api/client.ts';
 import { parkedStatus, playlist } from '../../../dialogScans.test-support.tsx';
@@ -2007,6 +2007,10 @@ describe('ScreensList: notices above the list while a row menu is open (CMS-316)
   });
 
   it('holds a notice back from one row menu to the next', async () => {
+    // Without the stylesheet an open menu stands in the middle of the window: in a taller one it
+    // does not cover the button of the next row.
+    await page.viewport(414, 1_400);
+    onTestFinished(() => page.viewport(414, 896));
     const { screen, give, actions, escape } = await openList();
     const notice = screen.getByTestId('screens-status-stale');
     await actions(2).click();
@@ -2020,8 +2024,7 @@ describe('ScreensList: notices above the list while a row menu is open (CMS-316)
 
     // Switch again at 0 ms. Screen 1's timer would expire at 1,000 ms, but Screen 2
     // closes at 500 ms, so its closing press must be protected until 1,500 ms.
-    // Without the stylesheet the open menu almost covers this button: press its upper edge.
-    await actions(2).click({ position: { x: 5, y: 2 } });
+    await actions(2).click();
     await settled();
     expect(screen.getByRole('menu', { name: 'Actions for Screen 2' }).query()).not.toBeNull();
     vi.advanceTimersByTime(500);
