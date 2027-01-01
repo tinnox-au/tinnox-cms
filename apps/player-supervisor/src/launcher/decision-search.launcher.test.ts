@@ -443,8 +443,12 @@ const BACK_TO_11 = 'point 11 > request 11';
 /** Release 11 demoted once and back: its next demotion marks it bad. */
 const DEMOTED_ONCE = `${TO_11} > exited > exited > request 11 > verdict confirmed`;
 
-/** Each run in the walk's own step names. A name the model has no step for fails the test. */
-const RUNS: ReadonlyArray<readonly [title: string, steps: string]> = [
+/**
+ * Each run in the walk's own step names. A name the model has no step for fails the test. `refuses`:
+ * the card takes no new copy in the place of one that cannot be read, so repair mode asks for the
+ * release last demoted instead (CMS-319).
+ */
+const RUNS: ReadonlyArray<readonly [title: string, steps: string, card?: 'refuses']> = [
   [
     'updates, a rollback and its bad mark, a long run, a stop and a start',
     `${TO_11} > settled > point 12 > fetch 12 > request 12 > verdict failed > verdict confirmed > exited > settled > stop > start`,
@@ -561,8 +565,13 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string]> = [
     `${TO_11} > point 12 > fetch 12 > stop > lose both > start > hung > hung > remove 11 > exited > fetch 11 > request 11 > settled > stop > start`,
   ],
   [
-    'the same, and release 11 cannot be read: repair mode goes on to release 12, the one demoted, and 11 takes the screen back once it can be read',
+    'the same, and release 11 cannot be read: repair mode fetches it again',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start > hung > hung > block 11 > exited > fetch 11 > request 11 > settled > stop > start`,
+  ],
+  [
+    'the same, and the card takes no new copy: repair mode goes on to release 12, the one demoted, and 11 takes the screen back once it can be read',
     `${TO_11} > point 12 > fetch 12 > stop > lose both > start > hung > hung > block 11 > exited > request 12 > exited > exited > exited > readable again > exited > stop > start`,
+    'refuses',
   ],
   [
     'route C: a restored release that is the pending one does not mark itself bad',
@@ -592,18 +601,24 @@ const RUNS_THREE: ReadonlyArray<readonly [title: string, steps: string]> = [
 
 /** Each run in its world. */
 const WORLD_RUNS = [
-  ...RUNS.map(([title, steps]) => ({ title, steps, of: FLOOR_STAYS })),
-  ...RUNS.filter(([, steps]) => !steps.includes(BACK_TO_11)).map(([title, steps]) => ({
+  ...RUNS.map(([title, steps, card]) => ({ title, steps, of: FLOOR_STAYS, card })),
+  ...RUNS.filter(([, steps]) => !steps.includes(BACK_TO_11)).map(([title, steps, card]) => ({
     title: `${title}; the floor raised`,
     steps,
     of: FLOOR_RISES,
+    card,
   })),
-  ...RUNS_READS_LESS.map(([title, steps]) => ({ title, steps, of: ELEVEN_READS_LESS })),
-  ...RUNS_THREE.map(([title, steps]) => ({ title, steps, of: THREE })),
+  ...RUNS_READS_LESS.map(([title, steps]) => ({
+    title,
+    steps,
+    of: ELEVEN_READS_LESS,
+    card: undefined,
+  })),
+  ...RUNS_THREE.map(([title, steps]) => ({ title, steps, of: THREE, card: undefined })),
 ];
 
 /** The real launcher and the model take the same steps; after each one both must say the same. */
-async function takeBoth(of: RunWorld, steps: string) {
+async function takeBoth(of: RunWorld, steps: string, card?: 'refuses') {
   const device = await RealDevice.make(of);
   devices.push(device);
   const model = new DeviceModel(
@@ -616,6 +631,7 @@ async function takeBoth(of: RunWorld, steps: string) {
         manifest: { sequence: 1, minSequence: 1, state: of.factory },
       },
       limits: SHORT_LIMITS,
+      cardRefuses: card === 'refuses',
     },
     { exact: true },
   );
@@ -645,15 +661,19 @@ async function takeBoth(of: RunWorld, steps: string) {
 }
 
 describe('the launcher of the search does what the real one does, over real files', () => {
-  it.each(WORLD_RUNS)('$title', { timeout: 60_000 }, async ({ steps, of }) => {
+  it.each(WORLD_RUNS)('$title', { timeout: 60_000 }, async ({ steps, of, card }) => {
     if (steps.includes(' > block ') && process.getuid?.() === 0) return;
-    await takeBoth(of, steps);
+    await takeBoth(of, steps, card);
   });
 
   // With the floor raised, these runs end where the pointer goes back to release 11: no supervisor
   // asks for a release below the floor, so the walk has no such step, and the rest of the run is
   // held with the floor as it was only. The launcher refuses a request for it all the same.
-  it.each(RUNS.filter(([, steps]) => steps.includes(BACK_TO_11)))(
+  it.each(
+    RUNS.filter(([, steps]) => steps.includes(BACK_TO_11)).map(
+      ([title, steps]) => [title, steps] as const,
+    ),
+  )(
     '%s; the floor raised: a request below it is no step, and is refused',
     { timeout: 60_000 },
     async (_title, steps) => {

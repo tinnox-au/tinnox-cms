@@ -52,6 +52,7 @@ import {
   searchRelease,
   SHORT_LIMITS,
   walk,
+  WayBack,
   type DeviceState,
   type Faults,
   type NamedState,
@@ -85,16 +86,23 @@ const world = (
     readonly elevenReadsLess?: boolean;
     /** Release 12 exits soon after every start. */
     readonly twelveNeverWorks?: boolean;
+    /** Release 11 does. */
+    readonly elevenNeverWorks?: boolean;
     /** A release directory that cannot be read never reads again. */
     readonly unreadableForGood?: boolean;
+    /** The card takes no new copy in the place of one that cannot be read. */
+    readonly cardRefuses?: boolean;
+    /** A release directory may also come to hold a copy that repair mode can read and never replaces. */
+    readonly keptCopies?: boolean;
   } = {},
 ): SearchWorld => {
   const minSequence = options.minimum ?? 11;
   const raises = options.three !== true || options.twelveRaises === true;
+  const eleven = searchRelease(11, 11, options.elevenReadsLess === true ? FIRST_ONLY : FIRST_LEVEL);
   const twelve = searchRelease(12, minSequence, raises ? BOTH_LEVELS : FIRST_LEVEL);
   return {
     releases: [
-      searchRelease(11, 11, options.elevenReadsLess === true ? FIRST_ONLY : FIRST_LEVEL),
+      eleven,
       twelve,
       ...(options.three === true ? [searchRelease(13, 11, BOTH_LEVELS)] : []),
     ],
@@ -104,8 +112,13 @@ const world = (
       writes: 1,
     }),
     limits: { ...SHORT_LIMITS, ...options.limits },
-    neverWorks: options.twelveNeverWorks === true ? [twelve.id] : [],
+    neverWorks: [
+      ...(options.elevenNeverWorks === true ? [eleven.id] : []),
+      ...(options.twelveNeverWorks === true ? [twelve.id] : []),
+    ],
     unreadableForGood: options.unreadableForGood === true,
+    cardRefuses: options.cardRefuses === true,
+    keptCopies: options.keptCopies === true,
   };
 };
 
@@ -316,7 +329,7 @@ const DEEP_CASES: readonly Case[] = [
       'the keys revoked, all four files lost and one release directory damaged, unreadable or gone',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
     faults: { revocations: 1, wipes: 1, directories: 1 },
-    states: 385_774,
+    states: 382_062,
     reaches: [],
   },
   {
@@ -503,6 +516,9 @@ const LOWER_CAN_ASK = world({ three: true, limits: THREE_ENDS });
 /** Release 12, downloaded and never tried, does not work. */
 const NEWEST_NEVER_WORKS = world({ twelveNeverWorks: true, limits: THREE_ENDS });
 
+/** The card takes no new copy in the place of one that cannot be read. */
+const REFUSES = { cardRefuses: true };
+
 /** Release 12 raises the floor to itself, so 11 is below it. */
 const FLOOR_RISES = world({ minimum: 12, limits: THREE_ENDS });
 
@@ -524,6 +540,21 @@ const ON_12 =
 const ON_11 = `${FILES_LOST} > exited > exited > exited`;
 const HELD_BY_THE_NEWEST =
   '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12';
+
+/** Release 11 never works, 12 is good, and both are on the disk when the files are lost. */
+const LOWEST_NEVER_WORKS = world({
+  elevenNeverWorks: true,
+  unreadableForGood: true,
+  limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+});
+const filesLostWithBoth = (model: DeviceModel): DeviceState =>
+  model.afterLostFiles(
+    Object.fromEntries(model.world.releases.map(({ id }) => [id, 'whole' as const])),
+    model.world.releases[0]!.id,
+    { ...NO_FAULTS, directories: 1 },
+  );
+/** Release 12 ended once, and 11 runs in its place. */
+const ON_THE_LOWEST = 'start > exited';
 
 /** Runs of steps by name, and where each one ends. */
 const BEHIND: ReadonlyArray<
@@ -591,32 +622,44 @@ const BEHIND: ReadonlyArray<
     '12, level 2, current 13, demoted none, confirmed none, bad none, whole on the disk 11+12',
   ],
   [
-    'the other cannot be read any more: repair mode goes on to the newest, and it runs again',
+    'the other cannot be read any more: repair mode replaces its copy, and it runs again',
     { ...TWO_GOOD, unreadableForGood: true },
+    `${FILES_LOST} > hung > hung > hung > block 11 > exited > fetch 11 > request 11`,
+    '11, level 2, current 11, demoted 12, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
+    'the same where the newest never works: the good one comes back, and not the newest',
+    { ...NEWEST_NEVER_WORKS, unreadableForGood: true },
+    `${ON_11} > block 11 > exited > fetch 11 > request 11`,
+    '11, level 2, current 11, demoted 12, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
+    'the other cannot be read any more and the card takes no new copy: repair mode goes on to the newest',
+    { ...TWO_GOOD, ...REFUSES, unreadableForGood: true },
     `${FILES_LOST} > hung > hung > hung > block 11 > exited > request 12`,
     '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12',
   ],
   [
     'and when the newest hangs again, it is held: it gives way to nothing but the holding page',
-    { ...TWO_GOOD, unreadableForGood: true },
+    { ...TWO_GOOD, ...REFUSES, unreadableForGood: true },
     `${FILES_LOST} > hung > hung > hung > block 11 > exited > request 12 > hung > hung > hung > hung`,
     '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12',
   ],
   [
-    'RES-182: 11 cannot be read for a while, and 12, which never works, runs in its place',
-    NEWEST_NEVER_WORKS,
+    'RES-182: 11 cannot be read for a while, the card takes no new copy, and 12, which never works, runs in its place',
+    { ...NEWEST_NEVER_WORKS, ...REFUSES },
     `${ON_11} > block 11 > exited > request 12 > exited > exited > exited > exited`,
     HELD_BY_THE_NEWEST,
   ],
   [
     'RES-182: and once 11 can be read, it takes the screen back at the next end of 12',
-    NEWEST_NEVER_WORKS,
+    { ...NEWEST_NEVER_WORKS, ...REFUSES },
     `${ON_11} > block 11 > exited > request 12 > exited > exited > exited > exited > readable again > exited`,
     '11, level 2, current 11, demoted none, confirmed none, bad 12, whole on the disk 11',
   ],
   [
     'RES-182: but not where 11 was damaged and fetched again just before: nothing names it any more',
-    NEWEST_NEVER_WORKS,
+    { ...NEWEST_NEVER_WORKS, ...REFUSES },
     `${ON_11} > damage 11 > exited > fetch 11 > block 11 > request 12 > readable again > exited > exited > exited > exited > stop > start`,
     '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 11+12',
   ],
@@ -636,46 +679,76 @@ const BEHIND: ReadonlyArray<
 
 interface UnreadableCase {
   readonly title: string;
-  readonly world: SearchWorld;
+  readonly minimum: 11 | 12;
+  /** With a card that takes the new copy, and with one that refuses it. */
   readonly states: number;
+  readonly refusedStates: number;
+  /** How many dead ends there are where the copy is kept: before CMS-319, or on such a card. */
+  readonly deadEndsKept: number;
 }
 /** Files lost once, and one release directory damaged, gone, or not readable ever again. */
 const UNREADABLE: readonly UnreadableCase[] = [
   {
     title: 'release 11 below the floor of 12',
-    world: world({
-      minimum: 12,
-      unreadableForGood: true,
-      limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
-    }),
-    states: 71_956,
+    minimum: 12,
+    states: 71_436,
+    refusedStates: 71_956,
+    deadEndsKept: 15,
   },
   ...(DEEP
     ? [
         {
           title: 'the floor as it was',
-          world: world({
-            unreadableForGood: true,
-            limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
-          }),
-          states: 276_760,
+          minimum: 11 as const,
+          states: 276_240,
+          refusedStates: 276_760,
+          deadEndsKept: 17,
         },
       ]
     : []),
 ];
+const unreadableWorld = (minimum: 11 | 12, more: { readonly cardRefuses?: boolean } = {}) =>
+  world({
+    minimum,
+    unreadableForGood: true,
+    limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+    ...more,
+  });
 
 /**
  * Release 12 never works, the files are lost once, and one release directory is damaged, gone or not
  * readable. Where the read may pass, and where it never does.
  */
-const NEVER_WORKS_AND_A_DIRECTORY = [false, true].map((unreadableForGood) => ({
-  title: unreadableForGood ? 'the read never passes' : 'the read may pass',
+const NEVER_WORKS_AND_A_DIRECTORY = [
+  { title: 'the read may pass', options: {}, states: 11_892, deadEnds: 5, deadEndsKept: 5 },
+  {
+    title: 'the read never passes',
+    options: { unreadableForGood: true },
+    states: 11_892,
+    deadEnds: 5,
+    deadEndsKept: 13,
+  },
+  {
+    title: 'the read never passes, and the card takes no new copy',
+    options: { unreadableForGood: true, cardRefuses: true },
+    states: 12_052,
+    deadEnds: 13,
+    deadEndsKept: 13,
+  },
+  {
+    title: 'the read never passes, or the copy is one that repair mode never replaces',
+    options: { unreadableForGood: true, keptCopies: true },
+    states: 14_690,
+    deadEnds: 13,
+    deadEndsKept: 13,
+  },
+].map(({ options, ...one }) => ({
+  ...one,
   world: world({
     twelveNeverWorks: true,
-    unreadableForGood,
     limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+    ...options,
   }),
-  states: 12_052,
 }));
 
 /**
@@ -694,7 +767,8 @@ const THREE_AFTER_LOST_FILES = (DEEP ? [false, true] : []).map((unreadableForGoo
     unreadableForGood,
     limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1, demotionsBeforeBad: 1 },
   }),
-  states: 1_391_493,
+  states: 1_384_044,
+  deadEnds: 42,
 }));
 
 /** A device that has just lost its files, in every way `THREE_AFTER_LOST_FILES` starts from. */
@@ -726,8 +800,12 @@ function everyLossOfFiles(model: DeviceModel): ReadonlyMap<string, DeviceState> 
 }
 
 /** The state one run of steps leads to. A step that is not there throws. */
-function follow(model: DeviceModel, steps: string): DeviceState {
-  let state = model.first({ ...NO_FAULTS, cuts: 1, wipes: 2, directories: 2, revocations: 1 });
+function follow(
+  model: DeviceModel,
+  steps: string,
+  from = model.first({ ...NO_FAULTS, cuts: 1, wipes: 2, directories: 2, revocations: 1 }),
+): DeviceState {
+  let state = from;
   for (const name of steps.split(' > ')) {
     // The steps of a way back have one that the others have not: a directory that reads again.
     const step = [...model.steps(state, false), ...model.steps(state, true)].find(
@@ -792,17 +870,40 @@ describe('every state the updater can come to', () => {
     },
   );
 
-  // A directory that never reads again leaves dead ends that no start can close: most have no good
-  // release left on the disk. What is asked here is what repair mode does where there is one.
+  // CMS-319: a directory that never reads again no longer needs a visit, as long as the file host
+  // serves the release and the card takes it. Kept, as before, it leaves every dead end counted here.
   it.each(UNREADABLE)(
-    'a directory that stays unreadable: repair mode goes on to the demoted release; $title ($states states)',
+    'a directory that stays unreadable: repair mode replaces the copy, and there is a way back from every state; $title ($states states)',
     { timeout: TIMEOUT_MS },
-    async ({ world: of, states }) => {
+    async ({ minimum, states, deadEndsKept }) => {
+      const options = { faults: { ...NO_FAULTS, wipes: 1, directories: 1 }, cap: CAP };
+      const found = walk(unreadableWorld(minimum), options);
+      const examples = JSON.stringify(Object.fromEntries(found.broken), null, 2);
+      expect(inOrder(found.broken.keys()), examples).toEqual([]);
+      await expectRealRepairOrder(found.repairs);
+      expect(found.states).toBe(states);
+      const kept = walk(unreadableWorld(minimum), {
+        ...options,
+        planted: { unreadableKept: true },
+      });
+      expect(inOrder(kept.broken.keys())).toEqual(['way_back']);
+      expect(kept.deadEnds.size).toBe(deadEndsKept);
+    },
+  );
+
+  // Where the card takes no new copy no start can close the dead ends: most have no good release left
+  // on the disk. What is asked here is what repair mode does where there is one.
+  it.each(UNREADABLE)(
+    'a directory that stays unreadable on a card that takes no new copy: repair mode goes on to the demoted release; $title ($refusedStates states)',
+    { timeout: TIMEOUT_MS },
+    async ({ minimum, refusedStates, deadEndsKept }) => {
+      const of = unreadableWorld(minimum, { cardRefuses: true });
       const options = { faults: { ...NO_FAULTS, wipes: 1, directories: 1 }, cap: CAP };
       const found = walk(of, options);
       expect(inOrder(found.broken.keys())).toEqual(['way_back']);
       await expectRealRepairOrder(found.repairs);
       const ends = inOrder(found.deadEnds.keys());
+      expect(ends).toHaveLength(deadEndsKept);
       // Release 12 failed its trial while 11 could not be read; or 11 was fetched again after the
       // lost files and not tried yet, so nothing names it. No release runs that could ask for it.
       expect(ends.filter((name) => !name.endsWith('whole on the disk none'))).toEqual([
@@ -810,7 +911,7 @@ describe('every state the updater can come to', () => {
         `${IN_REPAIR} current 11, demoted none, confirmed 11, bad none, whole on the disk 12`,
         `${IN_REPAIR} current 12, demoted none, confirmed none, bad none, whole on the disk 11`,
       ]);
-      expect(found.states).toBe(states);
+      expect(found.states).toBe(refusedStates);
       // Without the demoted release on the list two more, and the same others.
       const without = walk(of, { ...options, planted: { demotedRepaired: 'never' } });
       expect(inOrder(without.deadEnds.keys())).toEqual(
@@ -826,17 +927,25 @@ describe('every state the updater can come to', () => {
   // Repair mode that goes on to the demoted release after any failure takes the last way back: 11 is
   // damaged or gone, the host does not serve it once, and 12, which never works, becomes the current
   // release with nothing behind it. The dead end it leads to has the name of one that other faults
-  // lead to as well, so only the promise on the step tells them apart.
+  // lead to as well, so only the promise on the step tells them apart. The same holds for going on to
+  // it while a new copy of 11 may still take the place of one that cannot be read.
   it.each(NEVER_WORKS_AND_A_DIRECTORY)(
     'a release that never works and a directory fault: no step of repair mode takes the last way back; $title ($states states)',
     { timeout: TIMEOUT_MS },
-    ({ world: of, states }) => {
+    ({ world: of, states, deadEnds, deadEndsKept }) => {
       const options = { faults: { ...NO_FAULTS, wipes: 1, directories: 1 }, cap: CAP };
       const found = walk(of, options);
       const examples = JSON.stringify(Object.fromEntries(found.broken), null, 2);
       expect(inOrder(found.broken.keys()), examples).toEqual(['way_back']);
       expect(found.states).toBe(states);
       const ends = inOrder(found.deadEnds.keys());
+      expect(ends).toHaveLength(deadEnds);
+      // No dead end that was not there when such a copy was kept.
+      const kept = inOrder(
+        walk(of, { ...options, planted: { unreadableKept: true } }).deadEnds.keys(),
+      );
+      expect(kept).toHaveLength(deadEndsKept);
+      expect(kept).toEqual(expect.arrayContaining(ends));
       const never = walk(of, { ...options, planted: { demotedRepaired: 'never' } });
       expect(inOrder(never.deadEnds.keys())).toEqual(ends);
       const always = walk(of, { ...options, planted: { demotedRepaired: 'always' } });
@@ -846,10 +955,35 @@ describe('every state the updater can come to', () => {
     },
   );
 
+  it('going on to the demoted release while the copy of the target may still be replaced takes the last way back', () => {
+    const of = world({
+      twelveNeverWorks: true,
+      unreadableForGood: true,
+      limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+    });
+    const found = walk(of, {
+      faults: { ...NO_FAULTS, wipes: 1, directories: 1 },
+      cap: CAP,
+      planted: { demotedRepaired: 'unreadable' },
+    });
+    expect(inOrder(found.broken.keys())).toEqual(['repair_keeps_way_back', 'way_back']);
+    const broke = found.broken.get('repair_keeps_way_back');
+    expect(broke?.count).toBe(104);
+    expect(broke?.example.slice(-6)).toEqual([
+      'lose both',
+      'start',
+      'exited',
+      'block 11',
+      // Release 11 asks for a trial of 12, and its own manifest cannot be read: repair mode.
+      'request 12',
+      'request 12',
+    ]);
+  });
+
   it.each(THREE_AFTER_LOST_FILES)(
     'three releases after lost files, 12 never works, and a directory fault: no step of repair mode takes the last way back; $title ($states states)',
     { timeout: TIMEOUT_MS },
-    async ({ world: of, states }) => {
+    async ({ world: of, states, deadEnds }) => {
       const found = walk(of, {
         faults: { ...NO_FAULTS, directories: 1 },
         cap: 2 * CAP,
@@ -859,6 +993,7 @@ describe('every state the updater can come to', () => {
       expect(inOrder(found.broken.keys()), examples).toEqual(['way_back']);
       await expectRealRepairOrder(found.repairs);
       expect(found.states).toBe(states);
+      expect(found.deadEnds.size).toBe(deadEnds);
     },
   );
 
@@ -887,22 +1022,64 @@ describe('every state the updater can come to', () => {
   // only hung waits for the host too is what the rule costs (RES-182): the model cannot tell the two
   // apart, nor can a device.
   it.each([
-    ['damaged', 'damage 11', ['healthy: fetch 11']],
-    ['gone', 'remove 11', ['healthy: fetch 11']],
-    ['there and cannot be read', 'block 11', ['healthy: request 12']],
+    ['damaged', 'damage 11', ['healthy: fetch 11'], {}],
+    ['gone', 'remove 11', ['healthy: fetch 11'], {}],
+    ['there and cannot be read', 'block 11', ['healthy: fetch 11'], {}],
+    [
+      'there, cannot be read, and the card refuses a new copy',
+      'block 11',
+      ['healthy: request 12'],
+      REFUSES,
+    ],
+    [
+      'there in a copy that is never replaced',
+      'keep 11',
+      ['healthy: request 12'],
+      { keptCopies: true },
+    ],
   ])(
     'RES-182: release 11 is %s, and release 12 never works or only hung: what repair mode asks for',
-    (_what, fault, asked) => {
+    (_what, fault, asked, more) => {
       for (const [of, before] of [
         [NEWEST_NEVER_WORKS, ON_11],
         [TWO_GOOD, `${FILES_LOST} > hung > hung > hung`],
       ] as const) {
-        const model = new DeviceModel(of);
+        const model = new DeviceModel({ ...of, ...more });
         const state = follow(model, `${before} > ${fault} > exited`);
         expect(repairSteps(model, state)).toEqual(asked);
       }
     },
   );
+
+  // What replacing the copy costs, the other way round (RES-182): 11 is the one that never works, and
+  // 12 is good and failed once. Repair mode went on to 12 when it could not read 11. Now it fetches 11
+  // again, as it did before CMS-319 when 11 was damaged or gone, and 11 holds the screen for good.
+  it.each([
+    ['cannot be read', 'block 11', {}],
+    ['is damaged', 'damage 11', {}],
+    ['is damaged, before CMS-319', 'damage 11', { unreadableKept: true }],
+    ['is gone', 'remove 11', {}],
+    ['is gone, before CMS-319', 'remove 11', { unreadableKept: true }],
+  ])(
+    'RES-182: release 11 never works and %s, and 12 is good: 11 is fetched again and holds the screen',
+    (_what, fault, planted) => {
+      const model = new DeviceModel(LOWEST_NEVER_WORKS, { planted });
+      const state = follow(model, `${ON_THE_LOWEST} > ${fault} > exited`, filesLostWithBoth(model));
+      expect(repairSteps(model, state)).toEqual(['healthy: fetch 11']);
+      const after = follow(model, 'fetch 11 > request 11 > exited > stop > start > exited', state);
+      expect(describeState(model, after)).toBe(
+        '11, level 2, current 11, demoted 12, confirmed none, bad none, whole on the disk 11+12',
+      );
+      expect(new WayBack(model, CAP).from(after)).toBe(false);
+    },
+  );
+
+  it('RES-182: release 11 never works and cannot be read, and 12 is good: before CMS-319 12 ran', () => {
+    const model = new DeviceModel(LOWEST_NEVER_WORKS, { planted: { unreadableKept: true } });
+    const state = follow(model, `${ON_THE_LOWEST} > block 11 > exited`, filesLostWithBoth(model));
+    expect(repairSteps(model, state)).toEqual(['healthy: request 12']);
+    expect(new WayBack(model, CAP).from(state)).toBe(true);
+  });
 
   // CMS-311: a release that no trial confirmed runs as the current one after lost files, with the next
   // installed one behind it.

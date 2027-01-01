@@ -11,8 +11,8 @@
 //     unless the release is installed; the release itself once the rename that installs it and the
 //     sync of releases/ after it came before the cut (so a stage that returned `staged` survives
 //     every later cut); and a tree moved to the trash stays out of the final name: a damaged one
-//     from the sync after its move, one that gives way (its key revoked, CMS-298, or its
-//     release.json damaged, CMS-312) from the sync after the rename that follows its move at once
+//     from the sync after its move, one that gives way (its key revoked, CMS-298, its release.json
+//     damaged, CMS-312, or in repair mode one that cannot be read, CMS-319) from the sync after the rename that follows its move at once
 //     and puts the new copy in its place. Until then a copy that gives way is there byte for byte;
 //   - after the launcher's start removes the leftovers, a stage resumed from that disk finishes,
 //     fetches no finished file again, and continues each part from its recorded length.
@@ -134,12 +134,19 @@ interface Tally {
   damaged: number;
 }
 
-/** Whether a tree held the new release's name before the stage: a damaged one, or one that gives way. */
-type Before = boolean | 'gives_way';
+/**
+ * Whether a tree held the new release's name before the stage: a damaged one, one that gives way, or
+ * one that cannot be read, which repair mode replaces (CMS-319).
+ */
+type Before = boolean | 'gives_way' | 'unreadable';
+/** Whether the tree that was there keeps its name until the new one is ready to take it. */
+const keepsItsName = (before: Before): before is 'gives_way' | 'unreadable' =>
+  before === 'gives_way' || before === 'unreadable';
 
 /** Every file under `dir` with its bytes, or a mark for a directory: two equal trees give equal maps. */
 async function contentsOf(dir: string, at = ''): Promise<Map<string, string>> {
   const contents = new Map<string, string>();
+  if (!(await lstat(dir)).isDirectory()) return contents.set('', await readFile(dir, 'base64'));
   for (const entry of await readdir(join(dir, at), { withFileTypes: true })) {
     const path = join(at, entry.name);
     if (entry.isDirectory()) {
@@ -192,8 +199,9 @@ async function everyCut(
   before: Before = false,
 ): Promise<{ ops: number; tally: Tally }> {
   const rec = await RecordingFileOps.over(dev.dataRoot);
-  const held =
-    before === 'gives_way' ? await contentsOf(join(dev.paths.releasesDir, dev.next.id)) : null;
+  const held = keepsItsName(before)
+    ? await contentsOf(join(dev.paths.releasesDir, dev.next.id))
+    : null;
   let names = 0;
   const result: InstallResult = await installRelease(
     {
@@ -205,6 +213,7 @@ async function everyCut(
       keepFreeBytes: 0,
       syncEveryBytes: 4096,
       random: () => `${label}${(names += 1)}`.padStart(16, '0'),
+      replaceUnreadable: before === 'unreadable',
     },
     dev.next.release,
   );
@@ -213,7 +222,7 @@ async function everyCut(
   expect(durable.installed).toBeGreaterThan(0);
   expect(durable.finished.size).toBeGreaterThan(0);
   if (before !== false) expect(durable.trashed).toBeGreaterThanOrEqual(0);
-  if (before === 'gives_way') {
+  if (keepsItsName(before)) {
     // The name is free between two operations and no longer: the move, then the rename of the new
     // one. Then the sync of releases/, and nothing of the old copy is touched before it.
     expect(durable.installed).toBe(durable.trashed + 1);
@@ -281,12 +290,12 @@ async function checkCut(
         expect(await readFile(join(target, 'bundle', 'index.html'), 'utf8'), where).toBe(DAMAGED);
       } else {
         expect(await inspectTarget(unsynced, pathsUnder(root), dev.next.key, dev.context)).toEqual({
-          kind: 'gives_way',
+          kind: there,
         });
         expect(await contentsOf(target), `${where}: the held copy was touched`).toEqual(at.held);
       }
       // The move of a copy that gives way is synced with the rename after it.
-      const moved = there === 'gives_way' ? at.durable.installed : at.durable.trashed;
+      const moved = keepsItsName(there) ? at.durable.installed : at.durable.trashed;
       expect(
         durableAt(moved, at.cut),
         `${where}: the tree before came back after its move to the trash was synced`,
@@ -323,6 +332,7 @@ async function checkCut(
       source: sourceOf(dev.next, { log }),
       running: dev.old.key,
       keepFreeBytes: 0,
+      replaceUnreadable: there === 'unreadable',
     },
     dev.next.release,
   );
@@ -432,6 +442,26 @@ describe('a power cut while a copy whose release.json is damaged gives up its na
     },
     60_000,
   );
+});
+
+// CMS-319: the same order for a copy that cannot be read, which repair mode gave up. A file in the
+// place of the directory stands for it, as the model of the disk holds no read errors; a directory that
+// cannot be read takes the same steps as the two above (stage.test.ts).
+describe('a power cut while a copy that cannot be read gives up its name to repair mode', () => {
+  it('leaves that copy as it was, the new one whole or the name free, and a stage that finishes', async () => {
+    const dev = await makeDevice();
+    try {
+      await writeFile(join(dev.paths.releasesDir, dev.next.id), 'not a directory');
+      const { ops, tally } = await everyCut(dev, 'e', 'unreadable');
+      expect(tally.cuts).toBe((ops + 1) * VARIANTS.length);
+      expect(tally.damaged).toBeGreaterThan(0);
+      // One disk only, as above: the cut between the two renames, both kept so far.
+      expect(tally.newAbsent).toBe(1);
+      expect(tally.newWhole).toBeGreaterThan(0);
+    } finally {
+      await cleanup(dev);
+    }
+  }, 60_000);
 });
 
 // ---------------------------------------------------------------------------------------------

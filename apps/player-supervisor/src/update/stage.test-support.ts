@@ -189,8 +189,14 @@ export async function makeDevice(trust: Trust = makeTrust()): Promise<Device> {
   };
 }
 
-export const cleanup = (device: Device): Promise<void> =>
-  rm(device.base, { recursive: true, force: true });
+export async function cleanup(device: Device): Promise<void> {
+  // A test may have left a directory that cannot be listed or written, which `rm` does not delete.
+  await chmod(device.paths.releasesDir, 0o755).catch(() => undefined);
+  for (const name of await readdir(device.paths.releasesDir).catch(() => [])) {
+    await chmod(join(device.paths.releasesDir, name), 0o700).catch(() => undefined);
+  }
+  await rm(device.base, { recursive: true, force: true });
+}
 
 /** What a source was asked for: each request's file and offset. */
 export interface SourceLog {
@@ -293,23 +299,28 @@ export const changeReleaseFile = async (
 export const LISTED_FILE = 'a listed file that never reads';
 
 /**
- * The damage that staging does not repair: each makes the release directory `dir` one that the
- * launcher never starts and that gives way to nothing (stage.ts, `kept`). Any file of the copy that
- * never reads does it: the release.json, or one of the files it lists, which hold far more bytes.
- * With a listed file (LISTED_FILE), the copy still gives way once its key is revoked: the launcher's
- * check judges the key before it reads that file.
+ * The damage that makes a release directory `dir` one that no one can read (stage.ts, `UNREADABLE`):
+ * the launcher never starts it, and only repair mode replaces it, when it is its target (CMS-319). Any
+ * file of the copy that never reads does it: the release.json, or one of the files it lists, which hold
+ * far more bytes. With a listed file (LISTED_FILE), the copy also gives way once its key is revoked:
+ * the launcher's check judges the key before it reads that file.
  */
-export const NEVER_REPAIRED: Readonly<Record<string, (dir: string) => Promise<void>>> = {
-  'a changed byte in a key id': (dir) => changeReleaseFile(dir, withKeyIdChanged),
+export const CANNOT_READ: Readonly<Record<string, (dir: string) => Promise<void>>> = {
   'a release.json that never reads': (dir) => chmod(join(dir, RELEASE_FILE), 0o000),
   [LISTED_FILE]: (dir) => chmod(join(dir, 'supervisor/main.js'), 0o000),
+  'a directory that never reads': (dir) => chmod(dir, 0o000),
   'a file in the place of the directory': async (dir) => {
     await rm(dir, { recursive: true });
     await writeFile(dir, 'not a directory');
   },
 };
 
-/** Whether `damage` of NEVER_REPAIRED is none here: root reads a file of mode 000. */
+/** Damage that leaves a copy which reads, never starts, and gives way to nothing (`kept`). */
+export const NEVER_REPAIRED: Readonly<Record<string, (dir: string) => Promise<void>>> = {
+  'a changed byte in a key id': (dir) => changeReleaseFile(dir, withKeyIdChanged),
+};
+
+/** Whether `damage` of CANNOT_READ is none here: root reads a file of mode 000. */
 export const readsAsRoot = (damage: string): boolean =>
   damage.endsWith('never reads') && process.getuid?.() === 0;
 
