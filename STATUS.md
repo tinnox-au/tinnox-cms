@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 306
+next_id: 307
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -68,6 +68,7 @@ None.
 | CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | proposed | - | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | proposed | - | 1 Jan |
 | CMS-305 | Playlist library: files move down when the note about apps appears with a folder or tag filter on | proposed | - | 1 Jan |
+| CMS-306 | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1876,3 +1877,6 @@ from: CMS-286
 
 ### CMS-305
 from: CMS-287
+
+### CMS-306
+from: CMS-195
