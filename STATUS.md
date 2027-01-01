@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 311
+next_id: 312
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -110,6 +110,7 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
+| CMS-311 | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -1937,3 +1938,6 @@ from: CMS-305
 
 ### CMS-310
 from: CMS-304
+
+### CMS-311
+from: CMS-301
