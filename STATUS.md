@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 334
+next_id: 335
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -69,6 +69,7 @@ None.
 | CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | proposed | - | 2 Jan |
 | CMS-332 | Portal: a banner above the page (emergency, licence, end of session, new build) pushes an open row menu down, so a click can land on another action | proposed | - | 2 Jan |
 | CMS-333 | Late tags still move rows or cards: Screens list on a phone, playlist editor library, Media library on a desktop, and after Try again in the library | proposed | - | 2 Jan |
+| CMS-334 | Phone: screens in the picker and the emergency panel move when the text Last report gets longer, for example from 9 to 10 seconds | proposed | - | 2 Jan |
 
 ## To do
 
@@ -2025,4 +2026,7 @@ from: CMS-315
 from: CMS-316
 
 ### CMS-333
+from: CMS-315
+
+### CMS-334
 from: CMS-315
