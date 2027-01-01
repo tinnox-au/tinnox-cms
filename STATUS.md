@@ -68,7 +68,6 @@ None.
 | CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | proposed | - | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | proposed | - | 1 Jan |
 | CMS-305 | Playlist library: files move down when the note about apps appears with a folder or tag filter on | proposed | - | 1 Jan |
-| CMS-306 | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | proposed | - | 1 Jan |
 
 ## To do
 
@@ -114,6 +113,7 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | - | 1 Jan |
 | CMS-301 | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | Michael 1 Jan | - | 1 Jan |
+| CMS-306 | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
