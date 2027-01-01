@@ -719,6 +719,8 @@
 
 .tx-layout-fill-dialog > .tx-dialog__body {
   flex-grow: 1;
+  /* A scrollbar appearing with a late list would narrow the grid and move the files. */
+  scrollbar-gutter: stable;
 }
 
 /* The dialog is the library's card here: its own edge would cost a phone a sixth of the width. */

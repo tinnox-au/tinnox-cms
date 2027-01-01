@@ -316,6 +316,63 @@ describe('LayoutEditor: keeping files in place in the dialog (CMS-308)', () => {
     );
   });
 
+  it.each([1280, 390])(
+    'moves no card when the apps answer last at %i px (CMS-317)',
+    async (width) => {
+      const apps = heldReads<AppDto[]>();
+      api.listApps.mockImplementation(apps.read);
+      api.listWebPages.mockResolvedValue([webPage(8)]);
+      api.listWayfindingApps.mockResolvedValue([wayfindingApp(9)]);
+      const screen = await openLibrary(width);
+      const box = await settledDialog(screen);
+      const cards = () =>
+        [...box.querySelectorAll('.tx-playlist-editor-media')].map((card) => {
+          const { left, top } = card.getBoundingClientRect();
+          return { name: card.textContent, left, top };
+        });
+      const before = cards();
+      apps.live()[0]!.answer([CLOCK]);
+      await expect.element(count(screen)).toHaveTextContent('5 items');
+      expect(cards()).toHaveLength(5);
+      expect(cards().slice(0, before.length)).toEqual(before);
+    },
+  );
+
+  it('keeps files in place when a late list brings a scrollbar (CMS-317)', async ({
+    onTestFinished,
+  }) => {
+    // Reset the inherited colour so headless Chromium honours the scrollbar width.
+    const style = document.createElement('style');
+    style.textContent = `
+      .tx-layout-fill-dialog > .tx-dialog__body { scrollbar-color: auto }
+      .tx-layout-fill-dialog > .tx-dialog__body::-webkit-scrollbar { inline-size: 15px }
+    `;
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+
+    const items = [SUNRISE, FILM, media(3, 'image'), media(4, 'image')];
+    api.listMedia.mockResolvedValue({ items, storage: { usedBytes: 0, limitBytes: 1_000_000 } });
+    const apps = heldReads<AppDto[]>();
+    api.listApps.mockImplementation(apps.read);
+    api.listWebPages.mockResolvedValue([]);
+    api.listWayfindingApps.mockResolvedValue([]);
+    const screen = await openLibrary(1280);
+    const box = await settledDialog(screen);
+    const body = box.querySelector<HTMLElement>('.tx-dialog__body')!;
+    const places = () =>
+      items.map(({ name }) => {
+        const { left, top } = file(screen, name).element().getBoundingClientRect();
+        return { left, top };
+      });
+    expect(body.scrollHeight).toBe(body.clientHeight);
+    const before = places();
+    apps.live()[0]!.answer([CLOCK]);
+    await expect.element(count(screen)).toHaveTextContent('5 items');
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    expect(body.offsetWidth - body.clientWidth).toBe(15);
+    expect(places()).toEqual(before);
+  });
+
   it('keeps the search field in place when five matches become one', async () => {
     api.listWebPages.mockResolvedValue([webPage(8)]);
     api.listWayfindingApps.mockResolvedValue([wayfindingApp(9)]);
