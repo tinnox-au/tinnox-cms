@@ -199,12 +199,18 @@ export async function freePort(): Promise<number> {
   }
 }
 
+/** The state levels of a release's manifest. */
+export interface StateLevels {
+  readonly reads: readonly number[];
+  readonly writes: number;
+}
+
 /**
  * A data root with its three directories, a trust directory (three roots, one of them a
  * development root, so the test limits apply; key set version 1) and an unsigned factory release
- * of sequence 1.
+ * of sequence 1, on the state levels of this build unless others are given.
  */
-export async function makeRig(): Promise<Rig> {
+export async function makeRig(factoryState?: StateLevels): Promise<Rig> {
   const dir = await mkdtemp(join(tmpdir(), 'launcher-'));
   const dataRoot = join(dir, 'data');
   const trustDir = join(dir, 'trust');
@@ -218,7 +224,11 @@ export async function makeRig(): Promise<Rig> {
   const factory = await writeReleaseTree(dir, {
     signers: [],
     files: FAKE_FILES,
-    manifest: releaseManifest(FAKE_FILES, { sequence: 1, minSequence: 1 }),
+    manifest: releaseManifest(FAKE_FILES, {
+      sequence: 1,
+      minSequence: 1,
+      ...(factoryState === undefined ? {} : { state: factoryState }),
+    }),
     name: 'factory',
   });
   return {
@@ -245,11 +255,16 @@ export interface Installed {
 export async function install(
   rig: Rig,
   sequence: number,
-  options: { readonly signer?: TestKey; readonly minSequence?: number } = {},
+  options: {
+    readonly signer?: TestKey;
+    readonly minSequence?: number;
+    readonly state?: StateLevels;
+  } = {},
 ): Promise<Installed> {
   const manifest = releaseManifest(FAKE_FILES, {
     sequence,
     minSequence: options.minSequence ?? 1,
+    ...(options.state === undefined ? {} : { state: options.state }),
   });
   const tree = await writeReleaseTree(rig.releasesDir, {
     signers: [options.signer ?? rig.trust.releaseKey],

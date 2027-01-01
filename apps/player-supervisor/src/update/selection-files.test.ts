@@ -8,16 +8,18 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readdir,
   readFile,
   rm,
   symlink,
   truncate,
   writeFile,
+  type FileHandle,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   decodeRecordFile,
   encodeMarks,
@@ -36,6 +38,7 @@ import {
   writeMarks,
   writeSelection,
   type WriteStep,
+  type WriteStepHook,
 } from './selection-files.ts';
 import {
   EMPTY_SELECTION,
@@ -444,6 +447,44 @@ describe('a write that stops at each step', () => {
     await writeSelection(dir, { ...old, level: 4 });
     expect((await readSelection(dir)).selection?.level).toBe(4);
   });
+
+  // No test can see what reaches the storage; this one holds the two sync calls in place, for the
+  // state file's writer as for this one (file-state-store.test.ts).
+  it.each([
+    ['the selection', (hook: WriteStepHook) => writeSelection(dir, { ...FULL, level: 3 }, hook)],
+    ['the marks', (hook: WriteStepHook) => writeMarks(dir, { ...MARKS, level: 3 }, hook)],
+  ])(
+    '%s: the new file is synced before it takes its name, and the directory after',
+    async (_, write) => {
+      await writeSelection(dir, FULL);
+      await writeMarks(dir, MARKS);
+      const probe = await open(join(dir, '..', 'probe'), 'w');
+      const sync = vi.spyOn(Object.getPrototypeOf(probe) as FileHandle, 'sync');
+      await probe.close();
+      try {
+        const seen: string[] = [];
+        await write((step, when) => void seen.push(`${when} ${step}: ${sync.mock.calls.length}`));
+        expect(seen).toEqual([
+          'before write-temp: 0',
+          'after write-temp: 0',
+          'before sync-temp: 0',
+          'after sync-temp: 1',
+          'before close-temp: 1',
+          'after close-temp: 1',
+          'before link-previous: 1',
+          'after link-previous: 1',
+          'before rename-previous: 1',
+          'after rename-previous: 1',
+          'before rename: 1',
+          'after rename: 1',
+          'before sync-directory: 1',
+          'after sync-directory: 2',
+        ]);
+      } finally {
+        sync.mockRestore();
+      }
+    },
+  );
 
   it.each(WRITE_STEPS.map((step) => [step]))(
     'marks stopped before %s keep everything they held',

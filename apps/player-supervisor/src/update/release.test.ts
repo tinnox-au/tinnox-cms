@@ -2,6 +2,7 @@
 // (tree-check.ts): docs/linux-player-update-design.md, sections 3 and 10 "Unit". Every key is
 // made as the test runs.
 import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +37,7 @@ import {
   RELEASE_KIND,
   releaseDirectoryName,
   requirementsMet,
+  verifyEd25519,
   verifyRelease,
   type ReleaseContext,
 } from './release.ts';
@@ -447,6 +449,19 @@ describe('the helpers of a release', () => {
     expect(nodeVersionAtLeast('nonsense', '22')).toBe(false);
     expect(requirementsMet({ node: '1', launcher: 1 })).toBe(true);
     expect(requirementsMet({ node: '1', launcher: 1 }, '22.18.0', 0)).toBe(false);
+  });
+
+  it('a signature of any length but 64 bytes is no signature', () => {
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const message = Buffer.from('the message');
+    const signature = sign(null, message, privateKey);
+    expect(verifyEd25519(publicKey, message, signature)).toBe(true);
+    const wrong = [
+      Buffer.alloc(0),
+      signature.subarray(0, 63),
+      Buffer.concat([signature, Buffer.of(0)]),
+    ];
+    for (const other of wrong) expect(verifyEd25519(publicKey, message, other)).toBe(false);
   });
 
   it('names a directory by sequence and the first 12 characters of the hash', () => {

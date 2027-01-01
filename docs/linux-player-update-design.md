@@ -23,7 +23,7 @@ Status: **DECIDED** (DEC-39 of `docs/decisions-2026-11.md`): Michael took every 
 
 ## 1. Decisions for Michael
 
-All twelve are decided as recommended (DEC-39, 4 December 2026). The table is kept as it was put to Michael.
+All twelve are decided as recommended (DEC-39, 4 December 2026). The table is kept as it was put to Michael. Ruled since, beside U9: the repair-mode dead end is fixed in a new image, before the first unattended site (Michael, 1 January 2027; board card CMS-296).
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|

@@ -6,15 +6,22 @@
 // Then the amendments of design section 13: faults of the device never stop the launcher, the
 // backoff between starts, a child that cannot be stopped, the trial's grace before its end is
 // decided on, the trial limits a key set raises, and the ends that are not the release's doing.
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeRequest, writeVerdict } from '../update/notes.ts';
-import { readMarks, readSelection, writeMarks, writeSelection } from '../update/selection-files.ts';
-import type { ReleaseKey, Selection, StartPlan } from '../update/selection.ts';
-import { spawnSupervisor, type SpawnedChild } from './child.ts';
+import {
+  readMarks,
+  readSelection,
+  SELECTION_FILE,
+  writeMarks,
+  writeSelection,
+} from '../update/selection-files.ts';
+import type { Marks, ReleaseKey, Selection } from '../update/selection.ts';
+import { spawnSupervisor } from './child.ts';
 import { limitsOf, loadLauncherConfig, TIMING } from './config.ts';
-import { Launcher, type Clock } from './launcher.ts';
+import { FakeChild, ManualClock } from './fake-child.test-support.ts';
+import { Launcher } from './launcher.ts';
 import {
   install,
   makeRig,
@@ -23,75 +30,6 @@ import {
   type Installed,
   type Rig,
 } from './launcher.test-support.ts';
-
-class ManualClock implements Clock {
-  private time = 0;
-  private readonly timers = new Set<{ at: number; run: () => void }>();
-
-  now(): number {
-    return this.time;
-  }
-
-  after(ms: number, run: () => void): () => void {
-    const timer = { at: this.time + ms, run };
-    this.timers.add(timer);
-    return () => this.timers.delete(timer);
-  }
-
-  /** When the next timer falls due, or null when none waits. */
-  nextDue(): number | null {
-    const times = [...this.timers].map((t) => t.at);
-    return times.length === 0 ? null : Math.min(...times);
-  }
-
-  /** Moves the time on, running each timer that falls due, in order. */
-  advance(ms: number): void {
-    const end = this.time + ms;
-    for (;;) {
-      const due = [...this.timers].filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
-      if (due === undefined) break;
-      this.timers.delete(due);
-      this.time = due.at;
-      due.run();
-    }
-    this.time = end;
-  }
-}
-
-class FakeChild implements SpawnedChild {
-  readonly signals: string[] = [];
-  private listener: ((code: number | null, signal: string | null) => void) | null = null;
-  private ended = false;
-  readonly plan: StartPlan;
-  readonly env: Record<string, string>;
-  /** Exit at SIGTERM, as the supervisor does; a hung child does not. */
-  stopsOnSigterm = true;
-  /** Not even SIGKILL ends it: a process stuck in the kernel on a failing card. */
-  unkillable = false;
-  /** The launcher's clock when it was started. */
-  startedAt = 0;
-
-  constructor(plan: StartPlan, env: Record<string, string>) {
-    this.plan = plan;
-    this.env = env;
-  }
-
-  kill(signal: 'SIGTERM' | 'SIGKILL'): void {
-    this.signals.push(signal);
-    if (this.unkillable) return;
-    if (signal === 'SIGKILL' || this.stopsOnSigterm) this.exit(null, signal);
-  }
-
-  onExit(listener: (code: number | null, signal: string | null) => void): void {
-    this.listener = listener;
-  }
-
-  exit(code: number | null, signal: string | null = null): void {
-    if (this.ended) return;
-    this.ended = true;
-    queueMicrotask(() => this.listener?.(code, signal));
-  }
-}
 
 interface Harness {
   readonly rig: Rig;
@@ -102,6 +40,8 @@ interface Harness {
   readonly launcher: Launcher;
   answering: boolean;
   failSelection: boolean;
+  /** The write of the marks fails, at its first step: the files stay as they were. */
+  failMarks: boolean;
   /**
    * The log throws once, when it is given this event. Nothing a device does is known to make an
    * event fail outside the launcher's own checks; this stands for whatever might.
@@ -144,9 +84,10 @@ async function harness(
   const exits: number[] = [];
   const waiting = new Set<{ holds: () => boolean; resolve: () => void }>();
   const clock = new ManualClock();
-  const state: Pick<Harness, 'answering' | 'failSelection' | 'throwOnLog'> = {
+  const state: Pick<Harness, 'answering' | 'failSelection' | 'failMarks' | 'throwOnLog'> = {
     answering: true,
     failSelection: false,
+    failMarks: false,
     throwOnLog: null,
   };
   const launcher = new Launcher({
@@ -178,7 +119,10 @@ async function harness(
     probe: async () => state.answering,
     exit: (code) => exits.push(code),
     writes: {
-      writeMarks,
+      writeMarks: async (dir: string, marks: Marks) => {
+        if (state.failMarks) throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
+        await writeMarks(dir, marks);
+      },
       writeSelection: async (dir: string, selection: Selection) => {
         if (state.failSelection) throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
         await writeSelection(dir, selection);
@@ -325,6 +269,28 @@ describe('the launcher, with a clock of its own', () => {
     });
     expect(trial.signals).toEqual([]);
     expect(h.children).toHaveLength(2);
+  });
+
+  it('writes no selection after marks that failed: the file on the disk says what it said before', async () => {
+    const h = await runningTwelve();
+    await askFor(h, h.r13.key);
+    const before = await readFile(join(h.rig.updateDir, SELECTION_FILE));
+    h.failMarks = true;
+    await writeVerdict(h.rig.updateDir, { release: h.r13.key, result: 'confirmed', reason: null });
+    h.clock.advance(TIMING.verdictPollMs);
+    await h.until(() => h.logged('trial_confirmed'));
+    expect(h.logged('write_failed', { file: 'marks', code: 'ENOSPC' })).toBe(true);
+    // A selection that named 13 as the current release, beside marks that do not hold it as
+    // confirmed, would be a release no mark speaks for.
+    expect(await readFile(join(h.rig.updateDir, SELECTION_FILE))).toEqual(before);
+    expect((await readSelection(h.rig.updateDir)).selection?.trial?.release).toEqual(h.r13.key);
+
+    // Both are still owed, and the next try writes both.
+    h.failMarks = false;
+    h.clock.advance(TIMING.writeRetryMs);
+    await h.until(() => h.logged('write_retried'));
+    expect((await readMarks(h.rig.updateDir)).marks?.floor).toBe(12);
+    expect((await readSelection(h.rig.updateDir)).selection?.current).toEqual(h.r13.key);
   });
 
   it('starts no trial whose selection cannot be written: the release that asked runs again', async () => {
