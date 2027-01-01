@@ -3,8 +3,8 @@
 # its own. See that file for what is built and checked.
 set -eu
 UNIT=/unit
-TRY="node $UNIT/check/try.mjs"
-LISTEN="node $UNIT/check/listen.mjs"
+TRY="$UNIT/check/try.mjs"
+LISTEN="$UNIT/check/listen.mjs"
 MAIN=/app/apps/data-fetcher/src/main.ts
 failures=0
 
@@ -57,14 +57,14 @@ ip route add default via 10.20.1.254
 ip -6 route add default via fd00:1::254
 
 # The edge's published port on every address of the server, and its SSH port.
-$LISTEN tcp:443 tcp6:443 tcp:22 &
-ip netns exec A $LISTEN tcp:4000 &
-ip netns exec W $LISTEN tcp:443 tcp6:443 tcp:80 tcp:5432 tcp:53 udp:53 &
+node "$LISTEN" tcp:443 tcp6:443 tcp:22 &
+ip netns exec A node "$LISTEN" tcp:4000 &
+ip netns exec W node "$LISTEN" tcp:443 tcp6:443 tcp:80 tcp:5432 tcp:53 udp:53 &
 sleep 1
 
 # --- helpers -----------------------------------------------------------------------------------
 check() { # what, wanted, kind, host, port
-  got=$(ip netns exec F $TRY "$3" "$4" "$5")
+  got=$(ip netns exec F node "$TRY" "$3" "$4" "$5")
   if [ "$got" = "$2" ]; then
     printf '   ok    %-46s %s\n' "$1" "$got"
   else
@@ -130,7 +130,7 @@ line=$(self_test)
 # The provider cannot be proved here: the sandbox has no real resolver or certificate.
 wanted 'the self-test finds every place silent (only "provider" is left)' "$line" '"failed":\["provider"\]'
 # The rest of the server is untouched: the API's container still reaches out.
-got=$(ip netns exec A $TRY tcp 8.8.4.4 443)
+got=$(ip netns exec A node "$TRY" tcp 8.8.4.4 443)
 wanted 'another container is not judged by these rules' "$got" '^connected$'
 
 echo '4. a false DNS answer puts inside addresses into the provider set: still nothing inside'
@@ -210,7 +210,7 @@ printf '#!/bin/sh\necho "docker $*" >> /tmp/asked\n' > /usr/bin/docker
 chmod +x /usr/bin/systemctl /usr/bin/docker
 state() { # unit running (0 yes), unit enabled (0 yes; "0 1": yes, then no), Docker running (0 yes)
   echo "$1" > /tmp/unit-active
-  printf '%s\n' $2 > /tmp/unit-enabled
+  printf '%s\n' "$2" | tr ' ' '\n' > /tmp/unit-enabled
   echo "$3" > /tmp/docker-active
   : > /tmp/asked
 }

@@ -2264,7 +2264,7 @@
       "findings": [
         "RES-51"
       ],
-      "reason": "The D14 shape check and check:workflows leave workflow shell scripts unchecked, including the End-to-end job's last step, which could pass even if a part failed. Neither verifies GitHub's runtime behaviour (CI-5).",
+      "reason": "check:workflows runs actionlint with ShellCheck on supported shell steps. Neither it nor the D14 shape check proves that the End-to-end job's last step fails for a failed part or verifies GitHub's runtime behaviour (CI-5). check:shell now checks standalone scripts under infra and scripts. Of the previously unchecked player image tree, only infra/player-image/build-device-app.sh is checked. The recipe stays unchecked until the CMS-164 image shrink lands because its branches change the same files. Shell inside here-documents, infra/aws/environment.yml (UserData and runCommand), Dockerfiles and package.json scripts remains unchecked. ShellCheck's default rules miss guards that pass when a command feeding them fails. Only the specific cases in scripts/lib/build-device-app.test.ts, scripts/lib/bootstrap-shell.test.ts and scripts/lib/provision-shell.test.ts are tested.",
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
