@@ -195,7 +195,12 @@ export function LibraryCard({
   const waitingForMatches = appsOnly
     ? loading[filters.kind]
     : filters.kind === 'all' && !mediaOnlyFilters(effective) && waiting;
-  const showCount = media.state.status === 'ready' && !waiting;
+  // In the dialog, let the tag filter take its final height before a file can be pressed.
+  const libraryStatus =
+    media.state.status === 'ready' && dragSource === null && tags.status === 'loading'
+      ? 'loading'
+      : media.state.status;
+  const showCount = libraryStatus === 'ready' && !waiting;
   const usage = useMemo(() => usageInDraft(draft), [draft]);
   const filtered = libraryFiltersActive(effective);
   const full = remainingCapacity(draft, limits) === 0;
@@ -347,7 +352,7 @@ export function LibraryCard({
         </div>
       )}
 
-      {media.state.status === 'loading' && <LibrarySkeleton label="Loading media" />}
+      {libraryStatus === 'loading' && <LibrarySkeleton label="Loading media" />}
 
       {media.state.status === 'error' && (
         <ErrorNotice
@@ -390,7 +395,7 @@ export function LibraryCard({
       )}
 
       <p
-        className={media.state.status === 'ready' ? 'tx-toolbar__count' : 'tx-visually-hidden'}
+        className={libraryStatus === 'ready' ? 'tx-toolbar__count' : 'tx-visually-hidden'}
         aria-live="polite"
         data-testid="playlist-editor-library-count"
       >
@@ -403,7 +408,7 @@ export function LibraryCard({
           )}
       </p>
 
-      {media.state.status === 'ready' && (
+      {libraryStatus === 'ready' && (
         <>
           {entries.length === 0 && (empty ? waiting : waitingForMatches) ? (
             <LibrarySkeleton />
