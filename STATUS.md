@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 316
+next_id: 317
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -66,6 +66,7 @@ None.
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
 | CMS-314 | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | proposed | - | 1 Jan |
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | proposed | - | 1 Jan |
+| CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1958,3 +1959,6 @@ from: CMS-310
 
 ### CMS-315
 from: CMS-308
+
+### CMS-316
+from: CMS-310
