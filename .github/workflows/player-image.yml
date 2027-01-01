@@ -189,6 +189,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
+          # This job installs nothing and could save an empty npm cache under the shared key.
+          package-manager-cache: false
       # Plain Node runs the TypeScript (type stripping); the script needs no npm package.
       - name: Refuse unless CI is green for the newest commit that changed more than STATUS.md
         env:
