@@ -40,8 +40,11 @@ function failingWrite(failure: Error): AppContext {
   } as unknown as AppContext;
 }
 
+/** The level and fields of each line a request logged. */
+type Logged = [level: 'warn' | 'error', fields: unknown];
+
 /** POST /api/folders, as the role guard lets it through. */
-function folderRequest(): FastifyRequest {
+function folderRequest(logged: Logged[] = []): FastifyRequest {
   return {
     method: 'POST',
     routeOptions: { url: ROUTES.folders },
@@ -51,7 +54,10 @@ function folderRequest(): FastifyRequest {
       createdAt: '2026-11-24T00:00:00.000Z',
     } as unknown as OperatorSession,
     permission: { required: { all: ['content.write'] }, audit: { actions: ['folder.create'] } },
-    log: { warn: () => undefined, error: () => undefined },
+    log: {
+      warn: (fields: unknown) => logged.push(['warn', fields]),
+      error: (fields: unknown) => logged.push(['error', fields]),
+    },
   } as unknown as FastifyRequest;
 }
 
@@ -67,11 +73,15 @@ const nameTaken = (): HttpError => new HttpError('conflict', 'Taken.');
 const ANSWERS = { folder_org_name_key: nameTaken } as const satisfies ConstraintAnswers;
 
 /** Runs a folder write that fails with `failure`, and returns what it threw. */
-async function thrownBy(failure: Error, constraints?: ConstraintAnswers): Promise<unknown> {
+async function thrownBy(
+  failure: Error,
+  constraints?: ConstraintAnswers,
+  logged?: Logged[],
+): Promise<unknown> {
   try {
     await changeAsOperator(
       failingWrite(failure),
-      folderRequest(),
+      folderRequest(logged),
       async (tx) => {
         await tx.query('WRITE');
         throw new Error('the write was expected to fail');
@@ -113,14 +123,31 @@ describe('the constraints option of changeAsOperator (step 26)', () => {
     expect(await thrownBy(lookalike, ANSWERS)).toBe(lookalike);
   });
 
-  it('still answers a lock timeout with 503 and Retry-After, and nothing else transient', async () => {
-    const thrown = await thrownBy(serverError('55P03'), ANSWERS);
-    expect(thrown).toMatchObject({
+  it.each([
+    ['a lock timeout', '55P03'],
+    ['a deadlock', '40P01'],
+  ])('answers %s (%s) with 503 service_unavailable and Retry-After 2', async (_, code) => {
+    expect(await thrownBy(serverError(code), ANSWERS)).toMatchObject({
       statusCode: 503,
       code: 'service_unavailable',
       headers: { 'retry-after': '2' },
     });
-    const deadlock = serverError('40P01');
-    expect(await thrownBy(deadlock, ANSWERS)).toBe(deadlock);
+  });
+
+  it('logs a lock timeout as a warning and a deadlock, a fault of our lock order, as an error that names it (CMS-323)', async () => {
+    const logged: Logged[] = [];
+    await thrownBy(serverError('55P03'), ANSWERS, logged);
+    await thrownBy(serverError('40P01'), ANSWERS, logged);
+    expect(logged).toEqual([
+      ['warn', { pgCode: '55P03' }],
+      ['error', { pgCode: '40P01', dbFailure: 'deadlock' }],
+    ]);
+  });
+
+  it('passes through serialization failures and statement timeouts unchanged', async () => {
+    for (const code of ['40001', '57014']) {
+      const failure = serverError(code);
+      expect(await thrownBy(failure, ANSWERS)).toBe(failure);
+    }
   });
 });

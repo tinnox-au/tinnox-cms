@@ -166,14 +166,29 @@ export function LibraryCard({
   const webMatches = useMemo(() => filterWebPages(webList, effective), [webList, effective]);
   const mapList = maps !== null && maps.state.status === 'ready' ? maps.state.data : NO_MAPS;
   const mapMatches = useMemo(() => filterWayfindingApps(mapList, effective), [mapList, effective]);
+  const loading = {
+    app: apps.state.status === 'loading',
+    web: webPages?.state.status === 'loading',
+    wayfinding: maps?.state.status === 'loading',
+  };
+  // "All" lists a kind only once every kind before it has answered or failed: a late first answer
+  // then adds cards at the end and moves none (CMS-317). A kind's own chip waits for no other list.
+  const holdWeb = filters.kind === 'all' && loading.app;
+  const holdMaps = filters.kind === 'all' && (loading.app || loading.web);
   const entries = useMemo<readonly LibraryEntry[]>(
     () => [
       ...matches.map((item) => ({ kind: 'media' as const, media: item })),
       ...appMatches.map((app) => ({ kind: 'app' as const, app })),
-      ...webMatches.map((webPage) => ({ kind: 'web' as const, webPage })),
-      ...mapMatches.map((wayfindingApp) => ({ kind: 'wayfinding' as const, wayfindingApp })),
+      ...(holdWeb ? NO_WEB_PAGES : webMatches).map((webPage) => ({
+        kind: 'web' as const,
+        webPage,
+      })),
+      ...(holdMaps ? NO_MAPS : mapMatches).map((wayfindingApp) => ({
+        kind: 'wayfinding' as const,
+        wayfindingApp,
+      })),
     ],
-    [matches, appMatches, webMatches, mapMatches],
+    [matches, appMatches, webMatches, mapMatches, holdWeb, holdMaps],
   );
   const kindChoices = [
     ...KIND_CHOICES,
@@ -184,11 +199,6 @@ export function LibraryCard({
   const appsOnly =
     filters.kind === 'app' || filters.kind === 'web' || filters.kind === 'wayfinding';
   const otherCount = appList.length + webList.length + mapList.length;
-  const loading = {
-    app: apps.state.status === 'loading',
-    web: webPages?.state.status === 'loading',
-    wayfinding: maps?.state.status === 'loading',
-  };
   const waiting = loading.app || loading.web || loading.wayfinding;
   const empty = ready.length === 0 && otherCount === 0;
   // The total needs every list. A filtered search needs only the kinds that can match.

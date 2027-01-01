@@ -14,6 +14,7 @@
  *  - `statement-timeout`: PostgreSQL cancels a statement of the change (57014) once everything
  *    the change writes has been sent; the transaction rolls back and the route knows it.
  *  - `lock-timeout`: the same with a wait past lock_timeout (55P03).
+ *  - `deadlock`: the same with PostgreSQL ending the transaction as a deadlock's victim (40P01).
  *  - `backend-killed`: the backend is ended mid-transaction; the server rolls back.
  *  - `lost-commit-answer`: the COMMIT is sent and answered, and the connection is lost before
  *    the answer arrives: the change is stored and the route cannot know it.
@@ -118,10 +119,11 @@ import {
 
 const HERE = 'TABLE in apps/api/test/commit-outcome.integration.test.ts';
 
-/** The four modes every row runs, in this order: the three known rollbacks, then the lost answer. */
+/** The modes every row runs, in this order: the known rollbacks, then the lost answer. */
 const MODES = [
   'statement-timeout',
   'lock-timeout',
+  'deadlock',
   'backend-killed',
   'lost-commit-answer',
 ] as const;
@@ -131,7 +133,7 @@ const MODES = [
  * harness does not make PostgreSQL raise: the callback's transaction has no statement a test
  * can make fail otherwise, so the error is the test's own (`never-sent` with an error).
  */
-const CALLBACK_MODES = ['deadlock', 'serialization-failure', 'database-error'] as const;
+const CALLBACK_MODES = ['serialization-failure', 'database-error'] as const;
 type Mode = (typeof MODES)[number] | (typeof CALLBACK_MODES)[number];
 const LOST = 'lost-commit-answer' satisfies Mode;
 
@@ -141,7 +143,7 @@ type Answer =
   | { readonly redirect: string }
   | { readonly ok: unknown };
 const error = (code: AnsweredErrorCode): Answer => ({ error: code });
-/** A wait past lock_timeout as every write answers it. */
+/** A wait past lock_timeout, or a deadlock (CMS-323), as every write answers it. */
 const BUSY: Answer = { error: 'service_unavailable', retryAfter: '2' };
 
 /** How the route opens the transaction the faults strike: it decides the default answers. */
@@ -152,20 +154,23 @@ const DEFAULT_ANSWERS: Record<Through, Record<(typeof MODES)[number], Answer>> =
   changeAsOperator: {
     'statement-timeout': FAILED,
     'lock-timeout': BUSY,
+    deadlock: BUSY,
     'backend-killed': FAILED,
     'lost-commit-answer': error('commit_outcome_unknown'),
   },
   changeAsDevice: {
     'statement-timeout': FAILED,
     'lock-timeout': BUSY,
+    deadlock: BUSY,
     'backend-killed': FAILED,
     'lost-commit-answer': error('commit_outcome_unknown'),
   },
-  // Each route on changePreOrg maps a lock timeout itself, with lockTimeoutAsUnavailable, as
+  // Each route on changePreOrg maps a lock timeout or a deadlock itself, with lockTimeoutAsUnavailable, as
   // changeAsOperator and changeAsDevice do for theirs (Michael, 25 Nov 2026).
   changePreOrg: {
     'statement-timeout': FAILED,
     'lock-timeout': BUSY,
+    deadlock: BUSY,
     'backend-killed': FAILED,
     'lost-commit-answer': error('commit_outcome_unknown'),
   },
@@ -173,6 +178,7 @@ const DEFAULT_ANSWERS: Record<Through, Record<(typeof MODES)[number], Answer>> =
   readOrg: {
     'statement-timeout': FAILED,
     'lock-timeout': FAILED,
+    deadlock: FAILED,
     'backend-killed': FAILED,
     'lost-commit-answer': FAILED,
   },
@@ -1191,7 +1197,7 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
   //  - a statement timeout or a killed backend answers 500 internal_error, and no auth.logout
   //    row exists: the accepted CX-01 residual (the audit-debt guard is given leave for it, as
   //    in audit-failure.test.ts);
-  //  - a lock timeout rolled back too, and the fallback then ended the session, so the sign-out
+  //  - a lock timeout or a deadlock rolled back too, and the fallback then ended the session, so the sign-out
   //    happened and answers as one, with no audit row (the same residual). "Try again" (503)
   //    would be untrue: there is nothing left to end. The cases where the fallback finds
   //    nothing, or fails too, are in the describe "the sign-out catch-all says what happened"
@@ -1225,7 +1231,10 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
         },
       };
     },
-    answers: { 'lock-timeout': { ok: { redirectTo: null } } },
+    answers: {
+      'lock-timeout': { ok: { redirectTo: null } },
+      deadlock: { ok: { redirectTo: null } },
+    },
     rollbackLeaves: (before, after) => {
       expect([before, after]).toEqual([1, 0]);
     },
@@ -1915,37 +1924,46 @@ describe('[S24] the sign-out catch-all says what happened, in its answer and its
     expectLinesName(from, leaving);
   });
 
-  it('a lock timeout, and the fallback ends the session: the sign-out answers 200 with the cookie cleared, not 503, with the provider URL of any sign-out, and the log line says it was not audited', async () => {
-    const leaving = await signedIn('Lottie Locked', { idToken: ID_TOKEN });
-    const mark = await newestAuditRow();
-    const from = logs.lines.length;
-    const fault = faults.arm({ mode: 'lock-timeout', at: AT_AUDIT });
-    const response = await whileUnauditedAllowed(migratorUrl(), 'session', RESIDUAL, () =>
-      leaving.signOut(),
-    );
-    expect((await fault.delivered).sqlstate).toBe('55P03');
-    expect(response.status).toBe(200);
-    // The fallback hands on the ID token it got back from sec.session_revoke, so the provider
-    // ends its own session as after any sign-out, without asking the user to confirm.
-    expect(await response.json()).toEqual({
-      redirectTo: `${PROVIDER_SIGN_OUT}?id_token_hint=${ID_TOKEN}`,
-    });
-    // Given up once: the session row keeps no copy.
-    expect(
-      await administrator(
-        'SELECT revoked_at IS NOT NULL AS ended, id_token FROM public.session WHERE id_hash = $1',
-        [leaving.idHash],
-      ),
-    ).toEqual([{ ended: true, id_token: null }]);
-    expect(response.headers.get('retry-after')).toBeNull();
-    expect(setCookie(response, t.config.sessionCookieName)).toBe('');
-    expect(await leaving.live()).toBe(0);
-    expect(await auditRowsAfter(mark)).toEqual([]);
-    expect(signOutLines(from)).toEqual([`50 ${NOT_AUDITED}`]);
-    expectLinesName(from, leaving);
-    // The session is gone for the browser too.
-    await expectError(await leaving.session.fetch('/api/displays'), 'unauthenticated');
-  });
+  // CMS-323: a deadlock is answered as a lock timeout is, here too.
+  const LOCK_FAILURES = [
+    { mode: 'lock-timeout', sqlstate: '55P03' },
+    { mode: 'deadlock', sqlstate: '40P01' },
+  ] as const;
+
+  it.each(LOCK_FAILURES)(
+    'a $mode, and the fallback ends the session: the sign-out answers 200 with the cookie cleared, not 503, with the provider URL of any sign-out, and the log line says it was not audited',
+    async ({ mode, sqlstate }) => {
+      const leaving = await signedIn(`Lottie Locked ${mode}`, { idToken: ID_TOKEN });
+      const mark = await newestAuditRow();
+      const from = logs.lines.length;
+      const fault = faults.arm({ mode, at: AT_AUDIT });
+      const response = await whileUnauditedAllowed(migratorUrl(), 'session', RESIDUAL, () =>
+        leaving.signOut(),
+      );
+      expect((await fault.delivered).sqlstate).toBe(sqlstate);
+      expect(response.status).toBe(200);
+      // The fallback hands on the ID token it got back from sec.session_revoke, so the provider
+      // ends its own session as after any sign-out, without asking the user to confirm.
+      expect(await response.json()).toEqual({
+        redirectTo: `${PROVIDER_SIGN_OUT}?id_token_hint=${ID_TOKEN}`,
+      });
+      // Given up once: the session row keeps no copy.
+      expect(
+        await administrator(
+          'SELECT revoked_at IS NOT NULL AS ended, id_token FROM public.session WHERE id_hash = $1',
+          [leaving.idHash],
+        ),
+      ).toEqual([{ ended: true, id_token: null }]);
+      expect(response.headers.get('retry-after')).toBeNull();
+      expect(setCookie(response, t.config.sessionCookieName)).toBe('');
+      expect(await leaving.live()).toBe(0);
+      expect(await auditRowsAfter(mark)).toEqual([]);
+      expect(signOutLines(from)).toEqual([`50 ${NOT_AUDITED}`]);
+      expectLinesName(from, leaving);
+      // The session is gone for the browser too.
+      await expectError(await leaving.session.fetch('/api/displays'), 'unauthenticated');
+    },
+  );
 
   // The two cases below take the session row for real, for the fallback: it runs outside the
   // wrapped pool (sessionRevokeUnaudited through poolAsTx), so only a real lock makes it wait.
@@ -1956,35 +1974,39 @@ describe('[S24] the sign-out catch-all says what happened, in its answer and its
   // 5 s (TST-1): the route sees the same 55P03 in the same transaction.
   const AT_REVOKE = (text: string): boolean => text.includes('sec.session_revoke(');
 
-  it('a lock timeout behind a revocation that then commits: the fallback waits for it too and finds nothing to end, so the answer is the 401 of a session that is not live, and no row is missing', async () => {
-    const leaving = await signedIn('Elsa Elsewhere');
-    const mark = await newestAuditRow();
-    const from = logs.lines.length;
-    const held = faults.hold(AT_REVOKE);
-    const fault = faults.arm({ mode: 'lock-timeout', at: AT_REVOKE });
-    const signingOut = leaving.signOut();
-    await reachedBefore(held, signingOut, 'the sign-out');
-    await whileSessionRowIsHeld(leaving.idHash, async (holder) => {
-      held.release();
-      expect((await fault.delivered).sqlstate).toBe('55P03');
-      // The audited transaction timed out, and the fallback now waits for the session row the
-      // other revocation holds.
-      await fallbackWaitsBehind(backendPid(holder), signingOut);
-      await holder.query('COMMIT');
-    });
-    const response = await signingOut;
-    expect(response.headers.get('retry-after')).toBeNull();
-    await expectError(response, 'unauthenticated');
-    expect(setCookie(response, t.config.sessionCookieName)).toBe('');
-    expect(await leaving.live()).toBe(0);
-    // The sign-out wrote nothing: the other revocation ended the session (the test's own SQL).
-    expect(await auditRowsAfter(mark)).toEqual([]);
-    expect(signOutLines(from)).toEqual([`50 ${ENDED_ELSEWHERE}`]);
-    expectLinesName(from, leaving);
-  });
+  it.each(LOCK_FAILURES)(
+    'a $mode behind a revocation that then commits: the fallback waits for it too and finds nothing to end, so the answer is the 401 of a session that is not live, and no row is missing',
+    async ({ mode, sqlstate }) => {
+      const leaving = await signedIn(`Elsa Elsewhere ${mode}`);
+      const mark = await newestAuditRow();
+      const from = logs.lines.length;
+      const held = faults.hold(AT_REVOKE);
+      const fault = faults.arm({ mode, at: AT_REVOKE });
+      const signingOut = leaving.signOut();
+      await reachedBefore(held, signingOut, 'the sign-out');
+      await whileSessionRowIsHeld(leaving.idHash, async (holder) => {
+        held.release();
+        expect((await fault.delivered).sqlstate).toBe(sqlstate);
+        // The audited transaction rolled back, and the fallback now waits for the session row the
+        // other revocation holds.
+        await fallbackWaitsBehind(backendPid(holder), signingOut);
+        await holder.query('COMMIT');
+      });
+      const response = await signingOut;
+      expect(response.headers.get('retry-after')).toBeNull();
+      await expectError(response, 'unauthenticated');
+      expect(setCookie(response, t.config.sessionCookieName)).toBe('');
+      expect(await leaving.live()).toBe(0);
+      // The sign-out wrote nothing: the other revocation ended the session (the test's own SQL).
+      expect(await auditRowsAfter(mark)).toEqual([]);
+      expect(signOutLines(from)).toEqual([`50 ${ENDED_ELSEWHERE}`]);
+      expectLinesName(from, leaving);
+    },
+  );
 
   it.each([
     { mode: 'lock-timeout', sqlstate: '55P03', code: 'service_unavailable', retryAfter: '2' },
+    { mode: 'deadlock', sqlstate: '40P01', code: 'service_unavailable', retryAfter: '2' },
     { mode: 'database-error', sqlstate: '23001', code: 'internal_error', retryAfter: null },
   ] as const)(
     'keeps the browser cookie after $mode and a failed fallback so a retry can end the live session',

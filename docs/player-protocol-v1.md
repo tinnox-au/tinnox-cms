@@ -702,6 +702,10 @@ that long and at least its ordinary backoff. A value above 10 minutes is read as
 This also holds when a media download gives up on a 429 (the next update attempt waits for it)
 and when a pairing code is about to expire (the code's deadline shortens only the ordinary backoff).
 A 5xx answer keeps the backoff even when it also carries `Retry-After`.
+Since 2 January 2027 a request that changes state and that PostgreSQL ends as the victim of a
+deadlock gets the same `503 service_unavailable` with `Retry-After: 2` as one that waits past the
+lock timeout (sections 3, 4 and 8, and `POST /player/plays` of section 13), and stores nothing;
+before, it answered `500 internal_error`, as a read still does (card CMS-323).
 Since 30 November 2026 the browser player's transport (`PlayerHttpApi`) also keeps the wait for
 each route (method and path pattern; every pairing poll is one route, and so is every media file):
 after any answer that carries `Retry-After`, the `503` of a lock wait included, no request to that

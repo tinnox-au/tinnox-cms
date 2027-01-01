@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useHeldRows } from '../../../hooks/useHeldRows.ts';
+import { useMenuHold } from '../../../hooks/useMenuHold.ts';
 import { SCREENS_EMPTY } from '../../../lib/guidance.ts';
 import {
   anyHasOtherContent,
@@ -266,6 +267,7 @@ export function ScreensList() {
   const tags = useTags('display');
   const { plan, planError, refresh: refreshPush, openDialog: openPushDialog } = usePush();
   const refreshSession = useRefreshSession();
+  const { licence } = useSession();
   const toast = useToast();
   const canSetup = useCan('screen.setup');
   // On a phone Add screen follows the search in the markup, so it shares the search's line
@@ -463,7 +465,13 @@ export function ScreensList() {
     () => ({ query, statusFilter, tagFilterRaw, sort, page, pageSize }),
     [query, statusFilter, tagFilterRaw, sort, page, pageSize],
   );
-  const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId, choices, statusUnknown);
+  const { shownRows, onMenuOpenChange: holdRows } = useHeldRows(
+    rows,
+    list,
+    rowId,
+    choices,
+    statusUnknown,
+  );
 
   // Screens that are no longer listed (gone, or hidden by the search, status or tag filter)
   // leave the selection, as in the media library: the selection bar and every bulk action
@@ -479,6 +487,36 @@ export function ScreensList() {
     // No counts until both the screens and their statuses are known: never a misleading 0.
     () => (statusList === null || displayList === null ? null : countByStatusFilter(rows)),
     [rows, statusList, displayList],
+  );
+
+  // What comes and goes by itself above the rows would move them, and an open menu with them.
+  // What the person caused (an assignment, a revoke) is not in here: it shows at once.
+  const {
+    shown: above,
+    onMenuOpenChange: holdAbove,
+    release: showAbove,
+  } = useMenuHold({
+    licence,
+    heldParked,
+    parkingSoon,
+    displays,
+    statuses,
+    sites,
+    planError,
+    tags,
+    // One more digit in a count can wrap the line of chips.
+    statusCounts,
+    total: rows.length,
+  });
+  // Of the tags only the first answer waits. Later ones show at once: a tag that was deleted
+  // elsewhere must not stay as a filter.
+  const filterTags = above.tags.status === 'loading' ? above.tags : tags;
+  const onMenuOpenChange = useCallback(
+    (open: boolean) => {
+      holdRows(open);
+      holdAbove(open);
+    },
+    [holdRows, holdAbove],
   );
 
   const setParam = useCallback(
@@ -513,6 +551,8 @@ export function ScreensList() {
 
   /** Reads all that a revoked player or a deleted screen changes, the licence's count included. */
   const refreshScreens = () => {
+    // The person asked for it, or caused it: a parked notice that is over goes at once.
+    showAbove();
     // Statuses with the list: a stale status naming the screen would reload the list again.
     reloadDisplays();
     reloadStatuses();
@@ -822,8 +862,8 @@ export function ScreensList() {
       <Page title="Screens">
         <div className="tx-stack">
           {/* The licence banner leaves these to this page (LicenceBanner.tsx). */}
-          <OverScreenLimitNotice held={heldParked} />
-          <ParkingSoonNotice soon={null} />
+          <OverScreenLimitNotice licence={licence} held={heldParked} />
+          <ParkingSoonNotice licence={licence} soon={null} />
           <ErrorNotice
             error={displays.error}
             title="The screens could not be loaded"
@@ -937,48 +977,48 @@ export function ScreensList() {
       actions={canSendEmergency ? <SendEmergencyButton /> : undefined}
     >
       <div className="tx-stack tx-screens">
-        <OverScreenLimitNotice held={heldParked} />
-        <ParkingSoonNotice soon={parkingSoon} />
-        {displays.status === 'ready' && displays.refreshError !== null && (
+        <OverScreenLimitNotice licence={above.licence} held={above.heldParked} />
+        <ParkingSoonNotice licence={above.licence} soon={above.parkingSoon} />
+        {above.displays.status === 'ready' && above.displays.refreshError !== null && (
           <ErrorNotice
-            error={displays.refreshError}
+            error={above.displays.refreshError}
             title="The list could not be refreshed"
             onRetry={reloadDisplays}
           />
         )}
-        {statuses.status === 'error' && (
+        {above.statuses.status === 'error' && (
           <div data-testid="screens-status-error">
             <ErrorNotice
-              error={statuses.error}
+              error={above.statuses.error}
               title="The status of the screens could not be loaded"
               onRetry={reloadStatuses}
             />
           </div>
         )}
-        {statuses.status === 'ready' && statuses.refreshError !== null && (
+        {above.statuses.status === 'ready' && above.statuses.refreshError !== null && (
           <PartialNotice
             testId="screens-status-stale"
             title="The status could not be refreshed"
             note="The list shows what was last received, and the age of each report keeps counting."
-            error={statuses.refreshError}
+            error={above.statuses.refreshError}
             onRetry={reloadStatuses}
           />
         )}
-        {sites.status === 'error' && (
+        {above.sites.status === 'error' && (
           <PartialNotice
             testId="screens-sites-error"
             title="The sites could not be loaded"
             note="The screens are listed without their site."
-            error={sites.error}
+            error={above.sites.error}
             onRetry={reloadSites}
           />
         )}
-        {planError !== null && (
+        {above.planError !== null && (
           <PartialNotice
             testId="screens-plan-error"
             title="The push state could not be read"
             note="The Content column may not show which screens have changes waiting."
-            error={planError}
+            error={above.planError}
             onRetry={refreshPush}
           />
         )}
@@ -1043,10 +1083,10 @@ export function ScreensList() {
                   }}
                 >
                   All
-                  {statusCounts !== null && (
+                  {above.statusCounts !== null && (
                     <>
                       <span className="tx-visually-hidden">, </span>
-                      <span className="tx-screens-chip__count">{rows.length}</span>
+                      <span className="tx-screens-chip__count">{above.total}</span>
                     </>
                   )}
                 </Chip>
@@ -1066,11 +1106,11 @@ export function ScreensList() {
                     }}
                   >
                     {SCREEN_STATUS_FILTER_LABELS[value]}
-                    {statusCounts !== null && (
+                    {above.statusCounts !== null && (
                       <>
                         {/* Keeps the label and the count apart in the name: "Needs attention, 5". */}
                         <span className="tx-visually-hidden">, </span>
-                        <span className="tx-screens-chip__count">{statusCounts[value]}</span>
+                        <span className="tx-screens-chip__count">{above.statusCounts[value]}</span>
                       </>
                     )}
                   </Chip>
@@ -1084,7 +1124,7 @@ export function ScreensList() {
         {/* Row 2: the tag chips, with the view controls at the end. */}
         <div className="tx-toolbar">
           <TagFilter
-            tags={tags}
+            tags={filterTags}
             selected={tagFilter}
             onChange={(next) => {
               setTagFilter(next);

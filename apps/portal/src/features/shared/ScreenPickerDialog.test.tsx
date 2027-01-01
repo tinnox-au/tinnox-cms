@@ -3,9 +3,10 @@
  * every ticked screen is chosen, whatever the search hides.
  */
 import type { DeliveryStatusView, DisplayDto, TagDto } from '@tinnox/contracts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { display, Host, tag } from '../../dialogScans.test-support.tsx';
+import { heldReads, settle } from '../../hooks/heldReads.test-support.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { ScreenPickerDialog } from './ScreenPickerDialog.tsx';
 
@@ -197,5 +198,110 @@ describe('ScreenPickerDialog: ticks and the search', () => {
     await screen.getByTestId('shared-screen-picker-search').fill('zzzz');
     await expect.element(screen.getByText('No screen matches')).toBeVisible();
     await expect.element(screen.getByRole('checkbox', { name: /Gym entrance/ })).toBeChecked();
+  });
+});
+
+describe('ScreenPickerDialog: no screen moves when the tags come late (CMS-315)', () => {
+  const picker = (open = true) => (
+    <Host>
+      <ScreenPickerDialog
+        open={open}
+        multiple
+        onClose={() => undefined}
+        onConfirm={() => undefined}
+      />
+    </Host>
+  );
+
+  it.each(['none', 'some', 'failed'])('waits for the tags at each opening (%s)', async (answer) => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    const screen = await render(picker());
+    const rows = screen.getByTestId('shared-screen-picker-option');
+    for (const opening of [1, 2]) {
+      await vi.waitFor(() => expect(tags.live()).toHaveLength(1));
+      // The screens and their statuses are there by now.
+      await settle();
+      expect(rows.elements(), `opening ${String(opening)}`).toHaveLength(0);
+      await expect.element(screen.getByText('Loading screens')).toBeInTheDocument();
+      const read = tags.live()[0]!;
+      if (answer === 'failed') read.fail(new Error('offline'));
+      else read.answer(answer === 'none' ? [] : [CAFES]);
+      await expect.element(rows.first()).toBeVisible();
+      expect(rows.elements()).toHaveLength(3);
+      if (answer === 'failed') {
+        await expect.element(screen.getByText(/The tags could not be loaded/)).toBeVisible();
+      }
+      if (opening === 1) {
+        await screen.rerender(picker(false));
+        await expect.element(screen.getByTestId('shared-screen-picker')).not.toBeVisible();
+        await screen.rerender(picker());
+      }
+    }
+  });
+
+  it('says that the screens failed without waiting for the tags, and waits after a new try', async () => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    api.listDisplays.mockRejectedValue(new Error('offline'));
+    const screen = await render(picker());
+    await expect.element(screen.getByText('The screens could not be loaded')).toBeVisible();
+    api.listDisplays.mockResolvedValue([display(1)]);
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('Loading screens')).toBeInTheDocument();
+    expect(screen.getByTestId('shared-screen-picker-option').elements()).toHaveLength(0);
+    tags.live()[0]!.answer([]);
+    await expect.element(screen.getByTestId('shared-screen-picker-option')).toBeVisible();
+  });
+
+  it('shows no screen while failed tags are read again, at every try, and keeps the ticks and the search', async () => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    const screen = await render(picker());
+    const rows = screen.getByTestId('shared-screen-picker-option');
+    const search = screen.getByTestId('shared-screen-picker-search');
+    const gym = screen.getByRole('checkbox', { name: /Gym entrance/ });
+    await vi.waitFor(() => expect(tags.live()).toHaveLength(1));
+    tags.live()[0]!.fail(new Error('offline'));
+    await gym.click();
+    await search.fill('Gym');
+    for (const answer of ['failed', 'came']) {
+      await screen.getByRole('button', { name: 'Try again' }).click();
+      await expect.element(screen.getByText('Loading screens')).toBeInTheDocument();
+      expect(rows.elements()).toHaveLength(0);
+      expect(tags.live()).toHaveLength(1);
+      if (answer === 'failed') tags.live()[0]!.fail(new Error('offline'));
+      else tags.live()[0]!.answer([CAFES]);
+      await expect.element(gym).toBeChecked();
+    }
+    expect(rows.elements()).toHaveLength(1);
+    await expect.element(search).toHaveValue('Gym');
+    await expect.element(search).toHaveFocus();
+  });
+
+  it('shows no screen, not for a single frame, while the tags are read anew after the screens failed', async () => {
+    const tags = heldReads<TagDto[]>();
+    const screens = heldReads<DisplayDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    api.listDisplays.mockImplementation(screens.read);
+    const screen = await render(picker());
+    tags.live()[0]!.answer([CAFES]);
+    await expect.element(screen.getByRole('button', { name: 'Cafes' })).toBeVisible();
+    screens.live()[0]!.fail(new Error('offline'));
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    const rows = screen.getByTestId('shared-screen-picker-option');
+    let most = 0;
+    // Called before the next paint, whatever the page shows by then.
+    const watch = new MutationObserver(() => {
+      most = Math.max(most, rows.elements().length);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    onTestFinished(() => watch.disconnect());
+    screens.live()[0]!.answer([display(1)]);
+    await expect.element(screen.getByText('Loading tags')).toBeInTheDocument();
+    await settle();
+    expect(most).toBe(0);
+    tags.live()[0]!.answer([CAFES]);
+    await expect.element(rows).toBeVisible();
   });
 });

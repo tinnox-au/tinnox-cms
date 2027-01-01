@@ -53,9 +53,16 @@ export interface NewTagOptions {
 
 const NO_TAGS: readonly TagDto[] = [];
 
-/** Loads the tags of `scope` (`media` or `display`) with the portal's `useLoad` pattern. */
-export function useTags(scope: TagScope): TagsResource {
-  const load = useCallback((signal: AbortSignal) => api.listTags(scope, signal), [scope]);
+/**
+ * Loads the tags of `scope` (`media` or `display`) with the portal's `useLoad` pattern.
+ * A dialog mounted closed can pass `wanted` as false to defer the first read until it opens.
+ */
+export function useTags(scope: TagScope, wanted = true): TagsResource {
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      wanted ? api.listTags(scope, signal) : new Promise<TagDto[]>(() => undefined),
+    [scope, wanted],
+  );
   const { state, reload, setData } = useLoad(load);
   const data = state.status === 'ready' ? state.data : null;
 

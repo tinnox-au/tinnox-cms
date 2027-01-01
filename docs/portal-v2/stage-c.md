@@ -1242,9 +1242,15 @@ Shared steps of the three member writes (PATCH, remove, sign-out), after the wra
 
 Every refusal by these routes (`self`, `rank`, `grant`, `not_signed_in`, `last_owner`) is written with `always: true`.
 
-### 6.8 Lock order (no cycle)
+### 6.8 Lock order
 
-- Content write: actor `membership` row `FOR SHARE` → its own locks as today (display `FOR NO KEY UPDATE`, playlists `FOR SHARE`, pairing advisory locks, …). It never takes the membership advisory lock, another member's row or `member_invite`.
+- Content write: actor `membership` row `FOR SHARE` → its own locks (playlists `FOR SHARE`, pairing advisory locks, …). It never takes the membership advisory lock, another member's row or `member_invite`.
+- A screen edit locks the display `FOR UPDATE` and a media edit locks the item `FOR NO KEY UPDATE`. The edit reads the joins to find removals without locking them. Before writing any `display_tag` or `media_tag` row, it locks the following tags of that organisation and scope together in id order `FOR KEY SHARE`.
+  - A replacement (`tagIds`) locks every requested tag, including those it keeps, and every tag it drops. An empty list locks all the item's current tags.
+  - A delta (`tagChanges`) locks every tag in `add` and only the tags in `remove` that the item carries. It leaves other tags alone, including a removal that matches no join.
+- A tag delete locks the tag `FOR UPDATE` before cascading to the joins. An edit removing that tag now waits for a delete already holding it. If the delete commits, the removal has nothing to do. Edits on different items can share a tag lock, and a rename can proceed.
+- Neither a screen delete nor a hard media delete locks the tags. Deleting a screen takes the organisation's `screen_licence` lock before deleting its joins, so two screen deletes in one organisation take turns.
+- **A cycle remains possible** when hard deletes of two media items X and Y race deletes of two tags A and B on both items. If the cascades visit the joins in opposite orders, X holds X/A and waits for X/B, B holds X/B and waits for Y/B, Y holds Y/B and waits for Y/A, and A holds Y/A and waits for X/A.
 - Member change: membership advisory lock → actor row `FOR SHARE` → target row `FOR NO KEY UPDATE` → `session` rows (definer) → `member_invite` rows. It waits for the target's in-flight writes (their `FOR SHARE`), never the other way round. Two member changes serialise on the advisory lock first.
 - Sign-in: own row `FOR NO KEY UPDATE` → `session` insert → previous session row (the rotation, 6.5). A member change on that row makes it wait and then re-read. Both take the member row before session rows.
 - Pairing completion (`sec.pairing_complete`): pairing row `FOR UPDATE` → claimer's member row `FOR SHARE`. No member change locks pairing rows.
