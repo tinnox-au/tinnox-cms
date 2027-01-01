@@ -2,7 +2,7 @@
 // factory release, a data root with release 12 installed and selected), a new release signed with
 // a key made as the test runs, a source that serves its files, and the launcher's choice at its
 // start, made as the launcher makes it (selection.ts fed with the facts of src/launcher/facts.ts).
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkRelease } from '../launcher/facts.ts';
@@ -267,6 +267,29 @@ export async function replaceReleaseFile(dir: string, bytes: Uint8Array | null):
   await rm(file, { recursive: true, force: true });
   if (bytes !== null) await writeFile(file, bytes, { mode: 0o444 });
 }
+
+/** `release.json` with one character of its first signature changed to another that base64 has. */
+export function withSignatureChanged(whole: Uint8Array): Buffer {
+  const changed = Buffer.from(whole);
+  const at = changed.indexOf('"sig":"') + 20;
+  changed[at] = changed[at] === 0x61 ? 0x62 : 0x61;
+  return changed;
+}
+
+/**
+ * The damage that staging does not repair: each makes the release directory `dir` one that the
+ * launcher never starts and that gives way to nothing (stage.ts, `kept`). A process that runs as
+ * root reads a file of mode 000, so the second is none there.
+ */
+export const NEVER_REPAIRED: Readonly<Record<string, (dir: string) => Promise<void>>> = {
+  'a changed byte in a signature': async (dir) =>
+    replaceReleaseFile(dir, withSignatureChanged(await readFile(join(dir, RELEASE_FILE)))),
+  'a release.json that never reads': (dir) => chmod(join(dir, RELEASE_FILE), 0o000),
+  'a file in the place of the directory': async (dir) => {
+    await rm(dir, { recursive: true });
+    await writeFile(dir, 'not a directory');
+  },
+};
 
 /** The launcher's paths for a data root of the device's (the trust and factory stay put). */
 export function launcherView(device: Device, dataRoot: string) {

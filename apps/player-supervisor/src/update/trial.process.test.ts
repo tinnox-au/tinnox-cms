@@ -63,7 +63,8 @@ import {
 import { releaseDirectoryName } from './release.ts';
 import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 import { readMarks, readSelection } from './selection-files.ts';
-import { replaceReleaseFile } from './stage.test-support.ts';
+import { HOLDING_PAGE } from './repair.ts';
+import { NEVER_REPAIRED, replaceReleaseFile } from './stage.test-support.ts';
 import type { Baseline, ReleaseKey } from './selection.ts';
 
 /** The release's meta element in a page, as a browser would find it. */
@@ -822,4 +823,80 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
     expect((await selected(on))?.current).toEqual(r13.key);
   });
+
+  /**
+   * Releases 13, current, and 12, both confirmed and both held in a copy that is never repaired
+   * (CMS-312), and whole on the file host; release 14 published, and the channel offers it at
+   * 02:30 in Brisbane, inside the night window.
+   */
+  async function heldDamaged(damage: (dir: string) => Promise<void>, fields: object = {}) {
+    const on = await device();
+    const factoryDir = await realFactory(on);
+    const r13 = await installFake(on, 13, { ...fields });
+    const r12 = await installFake(on, 12, { ...fields });
+    const r14 = await installFake(on, 14, { ...fields });
+    for (const sequence of [12, 13, 14]) await publishFiles(on, sequence, FAKE_FILES);
+    await rm(r14.dir, { recursive: true });
+    for (const { dir } of [r13, r12]) await damage(dir);
+    on.host.offer(r14.key);
+    on.host.pointer = { ...on.host.pointer, date: 'Fri, 04 Dec 2026 16:30:00 GMT' };
+    return { on, r12, r13, r14, env: { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir } };
+  }
+  // A process that runs as root reads a file of mode 000.
+  const kinds = Object.entries(NEVER_REPAIRED).filter(
+    ([name]) => name !== 'a release.json that never reads' || process.getuid?.() !== 0,
+  );
+
+  it.each(kinds)(
+    '%s, in every release it may fetch: the holding page stays, with a later release offered and after a restart',
+    async (_name, damage) => {
+      const { on, r12, r13, env } = await heldDamaged(damage, level5);
+      await writeState(on.rig, { current: r13.key, previous: r12.key, level: 5 }, [
+        r12.key,
+        r13.key,
+      ]);
+      for (let run = 1; run <= 2; run++) {
+        const launched = start(on, env);
+        await launched.waitFor(event('repair_mode'), 'repair mode');
+        await launched.waitFor(
+          event('update_failed', { sequence: 13, step: 'stage', reason: 'unreadable' }),
+          'release 13 refused over the held copy',
+        );
+        const page = await fetch(`http://127.0.0.1:${String(on.rig.port)}/`);
+        expect(await page.text()).toBe(HOLDING_PAGE);
+        launched.signal('SIGTERM');
+        await launched.exited;
+        expect(launched.lines.filter((line) => line['fake'] !== undefined)).toEqual([]);
+      }
+      expect((await selected(on))?.current).toEqual(r13.key);
+      expect(on.host.requests.filter((r) => r.server === 'api')).toEqual([]);
+    },
+  );
+
+  // The same copies where the factory release reads the recorded state: it runs as any release
+  // does, so the channel reaches the device. Side by side, as each waits for its first check.
+  it('the same damage with state the factory release reads: it asks the channel, and the later release is installed, tried and kept', async () => {
+    await Promise.all(
+      kinds.map(async ([name, damage]) => {
+        const { on, r12, r13, r14, env } = await heldDamaged(damage);
+        await writeState(on.rig, { current: r13.key, previous: r12.key }, [r12.key, r13.key]);
+        await control(on.rig, { [r14.id]: { trialVerdict: 'confirmed' } });
+        const launched = start(on, env);
+        await launched.waitFor(event('watchdog_started'), `${name}: the factory release running`);
+        expect(launched.indexOf(event('repair_mode')), name).toBe(-1);
+        for (const what of ['update_staged', 'trial_started']) {
+          for (let waited = 0; launched.indexOf(event(what, { sequence: 14 })) < 0; waited += 50) {
+            if (waited > 25_000)
+              throw new Error(`${name}: no ${what}: ${JSON.stringify(launched.lines)}`);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+        }
+        for (let waited = 0; (await selected(on))?.current?.sequence !== 14; waited += 50) {
+          if (waited > 10_000)
+            throw new Error(`${name}: not kept: ${JSON.stringify(launched.lines)}`);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }),
+    );
+  }, 60_000);
 });
