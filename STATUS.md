@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 318
+next_id: 319
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -68,6 +68,7 @@ None.
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | proposed | - | 1 Jan |
 | CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | proposed | - | 1 Jan |
 | CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | proposed | - | 1 Jan |
+| CMS-318 | Build one new device image after the shrink work (CMS-164): it carries the updater fixes (PRs 512, 514, CMS-311, 312, 313); bench run first, then CMS-302 | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1975,3 +1976,6 @@ from: CMS-310
 
 ### CMS-317
 from: CMS-308
+
+### CMS-318
+from: CMS-296
