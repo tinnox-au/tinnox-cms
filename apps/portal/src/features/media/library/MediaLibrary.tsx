@@ -200,7 +200,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   // The first answer about the tags or folders changes the height of their chips. Later ones show at once.
   const chipTags = shown.tags.status === 'loading' ? shown.tags : tags;
   const chipFolders = shown.folders.status === 'loading' ? shown.folders : folders;
-  /** After the person's own change or Refresh: its answer shows at once. */
+  /** After the person's own change or Refresh: its answer shows at once, unless a menu opens before it. */
   const reload = () => {
     release();
     readAgain();

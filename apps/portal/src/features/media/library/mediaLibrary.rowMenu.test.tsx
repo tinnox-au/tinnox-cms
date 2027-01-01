@@ -118,7 +118,8 @@ const order = () =>
     )
     .join('');
 
-async function open(items: MediaDto[], address = '/media') {
+// The view is named each time: the page remembers the one chosen last, also from test to test.
+async function open(items: MediaDto[], address = '/media?view=list') {
   answer(items);
   const router = createMemoryRouter([{ path: '/media', element: <MediaLibrary kind="all" /> }], {
     initialEntries: [address],
@@ -230,7 +231,9 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     await actions(2).click();
     await waitUntil(start + 1900);
     answer([file(3, 10), checking(9, 9), file(2, 2), file(1, 1)]);
-    const press = now();
+    // The time of the press itself: the click needs a moment to reach the page.
+    let press = 0;
+    document.addEventListener('pointerdown', () => (press = now()), { capture: true, once: true });
     await box(9).click();
     await frames(2);
     expect(box(9).query()).toBeChecked();
@@ -320,6 +323,14 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     itemCount: 0,
   };
 
+  const LIFTS: TagDto = {
+    id: '00000000-0000-4000-8000-0000000000f2',
+    name: 'Lifts',
+    scope: 'media',
+    colour: 'slate',
+    usageCount: 0,
+  };
+
   const NINE = Array.from({ length: 9 }, (_, n) => ({
     id: `00000000-0000-4000-8000-00000000000${n}`,
     name: `A rather long name ${n}`,
@@ -353,21 +364,46 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     expect(library.screen.getByText('A rather long name 0').query()).toBeVisible();
   });
 
-  it('opens a dialog with the newest answer about the file, not with the row as it was', async () => {
-    listFolders.mockResolvedValue([LOBBY]);
-    const { screen, actions } = await open([checking(9, 9), ...REST]);
+  it('shows a later answer about the tags and folders at once', async () => {
+    const { screen, actions } = await open(REST);
+    const lateTags = heldReads<TagDto[]>();
+    const lateFolders = heldReads<FolderDto[]>();
+    listTags.mockImplementation(lateTags.read);
+    listFolders.mockImplementation(lateFolders.read);
+    await screen.getByTestId('media-library-refresh').click();
     await actions(2).click();
-    answer([
-      file(2, 10, { folderId: LOBBY.id }),
-      checking(9, 9),
-      file(4, 4),
-      file(3, 3),
-      file(1, 1),
-    ]);
-    await poll();
-    await screen.getByRole('menuitem', { name: 'Move to folder' }).click();
-    await expect.element(screen.getByRole('radio', { name: /Lobby/ })).toBeChecked();
+    lateTags.live()[0]?.answer([LIFTS]);
+    lateFolders.live()[0]?.answer([LOBBY]);
+    await frames();
+    expect(screen.getByRole('menu').query()).toBeVisible();
+    expect(screen.getByText('Lifts').query()).toBeVisible();
+    expect(screen.getByTestId('media-library-folder').query()).toBeVisible();
   });
+
+  it.each([
+    ['Move to folder', 'radio', { name: /Lobby/, checked: true }],
+    ['Edit tags', 'option', { name: /Lifts/, selected: true }],
+  ] as const)(
+    'opens "%s" with the newest answer about the file, not with the row as it was',
+    async (action, role, chosen) => {
+      listFolders.mockResolvedValue([LOBBY]);
+      listTags.mockResolvedValue([LIFTS]);
+      const { screen, actions } = await open([checking(9, 9), ...REST]);
+      await actions(2).click();
+      answer([
+        file(2, 10, { folderId: LOBBY.id, tagIds: [LIFTS.id] }),
+        checking(9, 9),
+        file(4, 4),
+        file(3, 3),
+        file(1, 1),
+      ]);
+      await poll();
+      // The chips stand still with the rows.
+      expect(screen.getByTestId('media-library-folder').query()).toHaveTextContent('Lobby 0 files');
+      await screen.getByRole('menuitem', { name: action }).click();
+      await expect.element(screen.getByRole('dialog').getByRole(role, chosen)).toBeVisible();
+    },
+  );
 
   it('keeps the menu of a file as it opened, and offers Add to playlist when it opens again', async () => {
     const { screen, actions, escape } = await open([checking(9, 9), checking(2, 2), file(1, 1)]);
@@ -405,7 +441,7 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     expect(order()).toBe('39421');
   });
 
-  it('applies a search at once while the menu is open', async () => {
+  it('applies a filter at once while the menu is open', async () => {
     const { screen, actions } = await open([checking(9, 9), ...REST]);
     await actions(2).click();
     clickOnly(screen.getByTestId('media-library-status-filter').getByText('Ready'));
@@ -451,6 +487,22 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     expect(under()).toBe('Edit tags');
     expect(order()).toBe('4321');
     await library.escape();
+    await wait(1100);
+    expect(order()).toBe('94321');
+  });
+
+  it('keeps the rows when an upload ends in the second after a menu closed', async () => {
+    const library = await open(REST);
+    const upload = drop();
+    await library.screen.getByRole('button', { name: 'Done' }).click();
+    await library.actions(2).click();
+    await library.escape();
+    answer([checking(9, 9), ...REST]);
+    const reads = listMedia.mock.calls.length;
+    upload.all()[0]?.answer({ kind: 'uploaded', media: checking(9, 9) });
+    await vi.waitFor(() => expect(listMedia.mock.calls.length).toBe(reads + 1), { interval: 0 });
+    await frames();
+    expect(order()).toBe('4321');
     await wait(1100);
     expect(order()).toBe('94321');
   });

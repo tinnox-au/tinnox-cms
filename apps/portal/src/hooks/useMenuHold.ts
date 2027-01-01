@@ -4,11 +4,11 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 const AFTER_MENU_MS = 1_000;
 
 /**
- * `value` as it was when a row menu opened, until a second after the last open menu closed or
- * `release()`. Anything else that moved the rows would put another item of the open menu under a
- * resting pointer. The time after closing covers the press that closes the menu (it closes on
- * pointerdown) and a quick second one. It is a time and not "the next answer", as in useHeldRows:
- * where a list is read only while something is processed, that comes at once or never.
+ * `value` as it was when a row menu opened, until a second after the last open menu closed, or
+ * `release()` once none is open. Anything else that moved the rows would put another item of the
+ * open menu under a resting pointer. The time after closing covers the press that closes the menu
+ * (it closes on pointerdown) and a quick second one. It is a time and not "the next answer", as in
+ * useHeldRows: where a list is read only while something is processed, that comes at once or never.
  */
 export function useMenuHold<T>(value: T) {
   const [held, setHeld] = useState<{ readonly value: T } | null>(null);
