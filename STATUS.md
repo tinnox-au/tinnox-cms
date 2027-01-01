@@ -122,7 +122,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-308 | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | Michael 1 Jan | #525 | 1 Jan |
 | CMS-310 | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | Michael 1 Jan | #526 | 1 Jan |
 
 ## Done, last 14 days
@@ -130,6 +129,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-309 | 1 Jan | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | #524 |
+| CMS-308 | 1 Jan | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | #525 |
 | CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
 | CMS-305 | 1 Jan | Playlist library: files move down when the note about apps appears with a folder or tag filter on | #516 |
 | CMS-304 | 1 Jan | Menus: when the page cannot scroll, an open menu stays put while its button moves | #517 |
@@ -1940,6 +1940,9 @@ from: CMS-299
 
 ### CMS-308
 from: CMS-305
+
+**Evidence**
+The layout dialog keeps one height and waits for the tags, so files, search field and buttons no longer move when apps, web pages or maps arrive late, at desktop and phone width. Tests caught every planted fault that moves a file. All checks green, two independent reviews.
 
 ### CMS-309
 
