@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 333
+next_id: 334
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -68,6 +68,7 @@ None.
 | CMS-330 | Tags: two hard media deletes and two tag deletes can still deadlock (reproduced in the work on PR 535); one lock order for a media delete and its tags | proposed | - | 2 Jan |
 | CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | proposed | - | 2 Jan |
 | CMS-332 | Portal: a banner above the page (emergency, licence, end of session, new build) pushes an open row menu down, so a click can land on another action | proposed | - | 2 Jan |
+| CMS-333 | Late tags still move rows or cards: Screens list on a phone, playlist editor library, Media library on a desktop, and after Try again in the library | proposed | - | 2 Jan |
 
 ## To do
 
@@ -2022,3 +2023,6 @@ from: CMS-315
 
 ### CMS-332
 from: CMS-316
+
+### CMS-333
+from: CMS-315
