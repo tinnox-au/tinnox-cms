@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 340
+next_id: 341
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -73,6 +73,7 @@ None.
 | CMS-335 | Playlist library: Refresh, Retry and the notice that a list failed still move cards someone is about to press | proposed | - | 2 Jan |
 | CMS-338 | Release tool: refuse the 14 weak Ed25519 key encodings and an off-curve key when it builds or signs a key set or a roots file (found by the table test, PR 541) | proposed | - | 2 Jan |
 | CMS-339 | Layout editor: a nudge of a zone's corner can give a value below zero; the property test found it on main's CI (seed and case in the card's note) | proposed | - | 2 Jan |
+| CMS-340 | Emergency message on an iPhone: a double tap on Review may send at once, before the confirmation is read; try it on a real iPhone, then guard it | proposed | - | 2 Jan |
 
 ## To do
 
@@ -2099,3 +2100,6 @@ from: CMS-336
 **Notes**
 - 2 Jan: Shrunk case: zones [{0,0,3,1},{3,0,9997,1},{0,1,4,9999},{4,1,9996,9999}] as x,y,width,height; zone 0, handle se, area 16x16, one press axis x px -10. Not caused by the pull requests merged that night; none touches the portal.
 - 2 Jan: Main CI after the merge of PR 542: the test "nudged: any run of presses keeps a valid layout" in layoutGeometry.property.test.ts failed once, then passed on retry, which rule U-15 counts as red. It read: expected -1 to be >= 0. The seed is in that run log.
+
+### CMS-340
+from: CMS-315
