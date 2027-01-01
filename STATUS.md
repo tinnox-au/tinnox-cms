@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 304
+next_id: 305
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -66,6 +66,7 @@ None.
 | CMS-299 | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | proposed | - | 1 Jan |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | proposed | - | 1 Jan |
+| CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1821,3 +1822,6 @@ from: CMS-285
 
 **Notes**
 - 1 Jan: Read in the code, not seen in a run: map-view.ts bringIntoSight leaves the map box scrolled until MapLibre's scroll event, so a key held on a slow computer measures shifted buttons. Likely fix: set the map box's scrollLeft and scrollTop to 0 right after scrollIntoView.
+
+### CMS-304
+from: CMS-286
