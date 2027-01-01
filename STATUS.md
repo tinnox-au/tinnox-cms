@@ -1790,6 +1790,7 @@ The guide explains an event's first and last day and a heading's size, weight an
 
 **Notes**
 - 1 Jan: Michael, 1 Jan 2027: the revocation order is the rule. Retire first; revoke only when every screen reports a release first published under a key the new set keeps.
+- 1 Jan: Michael, 1 Jan 2027: only the owner decides to use --strand-devices. Releases are not signed with both the active and the spare key for now.
 
 ### CMS-297
 from: CMS-296
