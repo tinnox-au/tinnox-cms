@@ -74,7 +74,6 @@ None.
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
-| CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-318 | Build one new device image after the shrink work (CMS-164): it carries the updater fixes (PRs 512, 514, CMS-311, 312, 313); bench run first, then CMS-302 | Michael 1 Jan | - | 1 Jan |
 | CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 1 Jan |
 
@@ -122,6 +121,7 @@ None.
 | CMS-326 | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | Michael 2 Jan | - | 2 Jan |
 | CMS-327 | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | Michael 2 Jan | - | 2 Jan |
 | CMS-328 | Update tool: channel-move refuses, unless confirmed, when no other channel already offers that release | Michael 2 Jan | - | 2 Jan |
+| CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 
 ## In review
 
