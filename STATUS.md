@@ -121,7 +121,6 @@ None.
 | CMS-301 | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | Michael 1 Jan | #512 | 1 Jan |
 | CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | #514 | 1 Jan |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | Michael 1 Jan | #515 | 1 Jan |
-| CMS-305 | Playlist library: files move down when the note about apps appears with a folder or tag filter on | Michael 1 Jan | #516 | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | Michael 1 Jan | #517 | 1 Jan |
 
 ## Done, last 14 days
@@ -129,6 +128,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
+| CMS-305 | 1 Jan | Playlist library: files move down when the note about apps appears with a folder or tag filter on | #516 |
 | CMS-297 | 1 Jan | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | #508 |
 | CMS-295 | 1 Jan | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | #501 |
 | CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
@@ -1885,6 +1885,9 @@ from: CMS-286
 
 ### CMS-305
 from: CMS-287
+
+**Evidence**
+The note about apps shows as soon as a folder or tag filter is on, so late lists no longer move the files. Measured on the full playlist page and in the layout dialog, on a desktop and a phone width: the files stay in place. All checks passed.
 
 ### CMS-306
 from: CMS-195
