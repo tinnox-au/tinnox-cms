@@ -1773,6 +1773,7 @@ The LED installation guide is in docs/led-install-runbook.md and linked from the
 **Notes**
 - 1 Jan: Not a fault customers can meet: it needs two paths drawn over the same stretch, and the map checker refuses every such map. The random test draws such maps, so it can still fail, seen once in 386,439 cases
 - 1 Jan: Cause: two ways out of a junction have the same angle, and rounding in the 14th decimal decides which is 'sharper' (told() in wayfinding-directions-v2.ts). Likely fix: compare the angles with a tiny tolerance, or let the test draw no overlapping paths
+- 1 Jan: Correction: customers can meet it. On a map the checker accepts, a short path and a slightly longer one round a pillar that meet again within 5 m have the same angle; drawing one the other way changed the words in a few of the cases tried. The fix covers both.
 
 ### CMS-284
 
