@@ -30,7 +30,7 @@ import {
   changePreOrg,
   classifyDbError,
   errorField,
-  isLockTimeout,
+  isLockTimeoutOrDeadlock,
   loginStatePut,
   loginStateTake,
   poolAsTx,
@@ -48,7 +48,7 @@ import {
 import { can, permissionsOf } from '@tinnox/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { IdentityProviderError, mfaSatisfied } from '../auth/oidc.ts';
-import { lockTimeoutAsUnavailable, parseRole } from '../auth/permissions.ts';
+import { lockTimeoutAsUnavailable, logTransientFailure, parseRole } from '../auth/permissions.ts';
 import {
   clearSessionCookie,
   operatorOf,
@@ -395,8 +395,9 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
           if (ended.failure?.kind === 'transient') {
             // A member change held the member row past lock_timeout, or a deadlock, a
             // serialization failure or a statement timeout ended the transaction (step 26).
-            request.log.warn(
-              { pgCode: ended.failure.sqlstate },
+            logTransientFailure(
+              request,
+              ended.failure,
               'sign-in ended by a lock wait or another transient failure',
             );
             await recordLoginFailure(reason);
@@ -535,13 +536,13 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
    * Each line names the session's member and organisation, never its hash or ID token, so a
    * sign-out with no audit row can be told apart from the log alone (control ISM-2067).
    *
-   * A wait past lock_timeout (55P03) is answered by what the fallback found, because "try
-   * again" is true only while the session may still be there: 503 with Retry-After when the
-   * fallback failed too, as every other write answers a lock timeout; a sign-out's own answer
-   * when the fallback ended the session, with the provider's end-session URL built from the ID
-   * token the fallback got back, as after any sign-out; and the 401 of a session that is no
-   * longer live when another request had ended it (Michael, 29 Nov 2026). Every other failure
-   * keeps the answer it had.
+   * A wait past lock_timeout (55P03), and since CMS-323 a deadlock (`failed.lockTimeout` is
+   * both), is answered by what the fallback found, because "try again" is true only while the
+   * session may still be there: 503 with Retry-After when the fallback failed too, as every other
+   * write answers; a sign-out's own answer when the fallback ended the session, with the
+   * provider's end-session URL built from the ID token the fallback got back, as after any
+   * sign-out; and the 401 of a session that is no longer live when another request had ended it
+   * (Michael, 29 Nov 2026). Every other failure keeps the answer it had.
    * When the fallback ends the local session and the answer is a 500, the identity provider's
    * session stays live (RES-35 in docs/security/controls.json).
    */
@@ -630,7 +631,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         case 'rolled_back': {
           const after = await afterFailedSignOut(request, reply, session, first.error, {
             unconfirmed: false,
-            lockTimeout: isLockTimeout(first.failure),
+            lockTimeout: isLockTimeoutOrDeadlock(first.failure),
           });
           if ('answer' in after) return after.answer;
           throw after.error;

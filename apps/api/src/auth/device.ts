@@ -68,7 +68,7 @@ export async function verifyDeviceCredential(
  *
  * `fn` returns `{ value, audit }` and writes no audit row itself. The change is refused before
  * COMMIT when it recorded an action the route's entry in OTHER_ROUTE_AUDIT does not state.
- * A lock timeout (55P03) raised anywhere inside becomes 503 service_unavailable with
+ * A lock timeout or deadlock raised anywhere inside becomes 503 service_unavailable with
  * retry-after 2, as in changeAsOperator; it rolled back, so nothing of it is stored. A COMMIT
  * that did not confirm is thrown as it came (CommitOutcomeUnknownError).
  */

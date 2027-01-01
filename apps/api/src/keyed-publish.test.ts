@@ -215,8 +215,20 @@ describe('changeOncePerKey (step 27)', () => {
     expect(calls).toEqual({ publish: 1, replay: 0 });
   });
 
+  it('answers a deadlocked publish with 503 and Retry-After 2 without running it again', async () => {
+    const { ctx, transactions } = scripted([{ publishFails: serverError('40P01') }]);
+    const { change, calls } = keyed();
+    expect(await thrownBy(changeOncePerKey(ctx, publishRequest(), change))).toMatchObject({
+      statusCode: 503,
+      code: 'service_unavailable',
+      headers: { 'retry-after': '2' },
+    });
+    expect(transactions).toEqual([['ROLE CHECK', 'KEY LOCK', 'KEY LOOKUP', 'PUBLISH', 'ROLLBACK']]);
+    expect(calls).toEqual({ publish: 1, replay: 0 });
+  });
+
   it('does not run again after any other failure', async () => {
-    for (const failure of [notFound('The screen'), serverError('40P01'), new Error('boom')]) {
+    for (const failure of [notFound('The screen'), serverError('40001'), new Error('boom')]) {
       const { ctx, transactions } = scripted([{ publishFails: failure }]);
       const { change, calls } = keyed();
       expect(await thrownBy(changeOncePerKey(ctx, publishRequest(), change))).toBe(failure);

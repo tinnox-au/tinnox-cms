@@ -31,7 +31,7 @@ export interface SaveFailure {
 /**
  * The codes with which the API itself answers a write whose outcome it knows, although their
  * status is one `isOutcomeUnknown` reads as unknown: its rate limiter answers 429 before the route
- * runs (R2-02); a lock timeout is a definite rollback, 503 `service_unavailable` (D9); 503
+ * runs (R2-02); a lock timeout or a deadlock is a definite rollback, 503 `service_unavailable` (D9); 503
  * `mail_not_configured` stored nothing; 503 `confirmation_not_sent` stored the address and sent
  * no mail (packages/contracts/src/errors.ts). The same status from anything but the API (a proxy's
  * page, read as `invalid_response`) stays unknown.
