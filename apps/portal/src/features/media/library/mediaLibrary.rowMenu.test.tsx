@@ -97,7 +97,7 @@ const wait = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);
   await frames();
 };
-// Browser clicks can advance the fake clock too. Count from the press that closed the menu.
+// Browser clicks and keys can advance the fake clock too. Count from the one that closed the menu.
 const now = () => Number(vi.getMockedSystemTime());
 const waitUntil = (time: number) => wait(time - now());
 /** The next answer of the poll, 2 s after the last one. */
@@ -135,11 +135,15 @@ async function open(items: MediaDto[], address = '/media?view=list') {
   );
   const actions = (n: number) => screen.getByRole('button', { name: `Actions for file-${n}.png` });
   const box = (n: number) => screen.getByRole('checkbox', { name: `Select file-${n}.png` });
+  /** Closes the open menu, and answers with the time of the key itself. */
   const escape = async () => {
+    let key = 0;
+    document.addEventListener('keydown', () => (key = now()), { capture: true, once: true });
     (screen.getByRole('menu').element() as HTMLElement).focus();
     await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
     await frames(2);
     expect(screen.getByRole('menu').query()).toBeNull();
+    return key;
   };
   await expect.element(actions(1)).toBeVisible();
   return { screen, actions, box, escape };
@@ -214,11 +218,11 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     answer([file(3, 10), file(4, 4), file(2, 2), file(1, 1)]);
     await poll();
     const reads = listMedia.mock.calls.length;
-    await escape();
+    const closed = await escape();
     expect(actions(2).query()).toHaveFocus();
-    await wait(900);
+    await waitUntil(closed + 900);
     expect(order()).toBe('4321');
-    await wait(200);
+    await waitUntil(closed + 1100);
     expect(order()).toBe('3421');
     await expect.element(actions(2)).toHaveFocus();
     expect(screen.getByTestId('media-library-processing-note').query()).toBeNull();
@@ -290,10 +294,10 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     await escape();
     await wait(500);
     await actions(3).click();
-    await escape();
-    await wait(900);
+    const closed = await escape();
+    await waitUntil(closed + 900);
     expect(order()).toBe('9321');
-    await wait(200);
+    await waitUntil(closed + 1100);
     expect(order()).toBe('3921');
   });
 
@@ -437,8 +441,7 @@ describe('MediaLibrary: answers while a row menu is open (CMS-314)', () => {
     expect(screen.getByRole('menu').query()).toBeNull();
     answer([file(3, 10), checking(9, 9), file(4, 4), file(2, 2), file(1, 1)]);
     await poll();
-    await wait(100);
-    expect(order()).toBe('39421');
+    await expect.poll(order).toBe('39421');
   });
 
   it('applies a filter at once while the menu is open', async () => {
