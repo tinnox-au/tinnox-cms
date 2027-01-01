@@ -228,7 +228,7 @@ export class SyncLoop {
   #wake: AbortController | null = null;
   #wakeRequested = false;
   #gcRequested = false;
-  #running = false;
+  #running: Promise<void> | null = null;
   #status: SyncStatus = {
     lastCycleAt: null,
     lastResult: 'never',
@@ -273,11 +273,14 @@ export class SyncLoop {
 
   /** Starts the loop. It ends when `deps.signal` is aborted or the device is revoked. */
   start(): void {
-    if (this.#running) return;
-    this.#running = true;
-    void this.#run().finally(() => {
-      this.#running = false;
+    this.#running ??= this.#run().finally(() => {
+      this.#running = null;
     });
+  }
+
+  /** Settles when the loop and any update it started have finished. */
+  get stopped(): Promise<void> {
+    return this.#running ?? Promise.resolve();
   }
 
   /** Runs the next cycle now instead of waiting (network came back, server hinted at a publish). */

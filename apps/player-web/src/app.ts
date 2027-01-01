@@ -23,6 +23,7 @@ import { MisfitReporter } from './core/led-fit.ts';
 import { atMostHourly, KioskSessions } from './core/kiosk.ts';
 import { MapScreens } from './core/maps.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './core/retry-after.ts';
+import { revokeSession } from './core/revocation.ts';
 import { HeartbeatLoop, type HeartbeatSnapshot } from './core/heartbeat.ts';
 import {
   canReusePairing,
@@ -1124,18 +1125,25 @@ export class PlayerApp {
     if (session === null || this.#machine.phase === 'revoked') return;
     if (!this.#machine.dispatch({ type: 'REVOKED' })) return;
     this.#session = null;
-    session.abort.abort();
-    session.emergency.dispose();
-    session.playback.clear();
-    session.stage.dispose();
-    this.#revokedDisplayName = session.registration.display.name;
-    this.#showRevoked(this.#revokedDisplayName);
-    try {
-      await this.#store?.markRevoked(new Date().toISOString());
-    } catch (err) {
-      console.error('player: could not record revocation', sanitiseMessage(describeError(err)));
-    }
-    await this.#purgeMedia(null);
+    await revokeSession(session, {
+      showRevoked: () => {
+        session.emergency.dispose();
+        session.playback.clear();
+        session.stage.dispose();
+        this.#revokedDisplayName = session.registration.display.name;
+        this.#showRevoked(this.#revokedDisplayName);
+      },
+      markRevoked: async () => {
+        try {
+          await this.#store?.markRevoked(new Date().toISOString());
+        } catch (err) {
+          console.error('player: could not record revocation', sanitiseMessage(describeError(err)));
+        }
+      },
+      purgeMedia: () => this.#purgeMedia(null),
+    }).catch((err: unknown) => {
+      console.error('player: could not show revocation', sanitiseMessage(describeError(err)));
+    });
   }
 
   /**

@@ -417,11 +417,13 @@ export function describeStateStoreContract(
         expect(await store.nextHeartbeatSeq(5)).toBeGreaterThan(before);
       });
 
-      it('keeps the first time when the registration is revoked again', async () => {
+      it('keeps the first time and clears staging when the registration is revoked again', async () => {
         await store.replaceRegistration(contractRegistration());
         await store.markRevoked(AT);
+        await store.putStaging(contractStaging(contractManifest(1)));
         await store.markRevoked(LATER);
         expect((await store.getRegistration())?.revokedAt).toBe(AT);
+        expect(await store.getStaging()).toBeNull();
       });
 
       it('leaves a store with no registration without one, and still drops the pairing session', async () => {
@@ -434,6 +436,7 @@ export function describeStateStoreContract(
 
     describe('the staging record', () => {
       it('is stored, replaced, read back after a restart and removed', async () => {
+        await store.replaceRegistration(contractRegistration());
         const first = contractStaging(contractScheduledManifest(1));
         await store.putStaging(first);
         expect(await store.getStaging()).toEqual(first);
@@ -711,6 +714,7 @@ export function describeStateStoreContract(
     });
 
     it('never hands back a record that does not match its schema', async () => {
+      await store.replaceRegistration(contractRegistration());
       // Either the put is refused or the record reads as absent: each implementation says which.
       const staging = unchecked<StagingRecord>({
         ...contractStaging(contractManifest(1)),
