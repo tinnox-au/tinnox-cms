@@ -22,6 +22,7 @@ export function CornerList({
   readonly onTake: (corner: number) => void;
 }) {
   const [turned, setTurned] = useState<{ readonly at: number; readonly page: number } | null>(null);
+  if (turned !== null && turned.at !== active) setTurned(null);
   const page = turned?.at === active ? turned.page : Math.floor(active / PAGE_SIZE) + 1;
   const { rows, info } = paginate(corners, page, PAGE_SIZE);
   return (
@@ -49,8 +50,9 @@ export function CornerList({
                 type="button"
                 className="tx-places-list__row"
                 aria-pressed={n === active}
-                onClick={() => {
-                  onTake(n);
+                // Not the second tap of a double tap on "Change single corners": the list is under it.
+                onClick={({ detail }) => {
+                  if (detail < 2) onTake(n);
                 }}
               >
                 <span>{`Corner ${String(n + 1)}`}</span>

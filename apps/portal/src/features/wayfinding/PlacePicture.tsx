@@ -20,6 +20,7 @@ import {
   finished,
   handlesOf,
   isPut,
+  putNext,
   spokenOf,
   withCorner,
   type AreaDrawing,
@@ -449,7 +450,7 @@ export function PlacePicture({
         const [first] = handles;
         const closes =
           canFinish(state) && first !== undefined && awayFrom(first, { x, y }) <= HIT_PX;
-        onChange(closes ? finished(state) : withCorner(state, state.active, at));
+        onChange(closes ? finished(state) : putNext(state, at));
       }
       return;
     }

@@ -8,6 +8,7 @@ import {
   rectangleRing,
   wallsLeaving,
 } from './wayfinding-drawing-geometry.ts';
+import { wayfindingSameOutline } from './wayfinding-drawing-edits.ts';
 import { inPolygon, localFrame, roundCoordinate, toMetres } from './wayfinding-metres.ts';
 import { box, type Metres } from './wayfinding-v2.test-support.ts';
 import { at } from './wayfinding.test-support.ts';
@@ -67,6 +68,28 @@ describe('two outlines on one level', () => {
         [0, high],
       ]);
     expect(how(strip(0.05), strip(0.035))).toBe('same');
+  });
+
+  it('knows an outline of 3 cm for the same as itself, from any corner and either way round', () => {
+    const metre = 1 / 111_195;
+    const closed = (corners: readonly (readonly [number, number])[]) => [
+      [...corners, corners[0]!].map(([x, y]): [number, number] => [x * metre, y * metre]),
+    ];
+    const strip = [
+      [0, 0],
+      [10, 0],
+      [10, 0.03],
+      [0, 0.03],
+    ] as const;
+    const one = closed(strip);
+    expect(wayfindingSameOutline(one, one)).toBe(true);
+    expect(wayfindingSameOutline(one, closed([...strip.slice(2), ...strip.slice(0, 2)]))).toBe(
+      true,
+    );
+    expect(wayfindingSameOutline(closed(strip.toReversed()), one)).toBe(true);
+    const longer = closed(strip.map(([x, y]) => [x === 10 ? 10.5 : x, y] as const));
+    expect(wayfindingSameOutline(one, longer)).toBe(false);
+    expect(wayfindingSameOutline(one, closed(strip.slice(0, 3)))).toBe(false);
   });
 
   it('knows what is not of an outline with a hole in it', () => {

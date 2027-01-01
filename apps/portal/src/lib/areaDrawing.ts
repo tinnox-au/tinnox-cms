@@ -60,10 +60,12 @@ export interface AreaDrawing {
   readonly byFinger: boolean;
   /** What "Back one point" goes back to, the last one last. */
   readonly past: readonly Step[];
+  /** How often a corner was taken: what is typed after that is of another one, and a step of its own. */
+  readonly takes: number;
 }
 
 const NOWHERE: Corner = { eastM: null, northM: null };
-const START = { spot: null, byFinger: false, past: [] } as const;
+const START = { spot: null, byFinger: false, past: [], takes: 0 } as const;
 
 /** A room to be drawn. Its reference is made here, once, and stays with it. */
 export const newDrawing = (level: string): AreaDrawing => ({
@@ -159,6 +161,14 @@ export function withCorner(
   };
 }
 
+/** A click, or the button for a finger: the next corner. One that was typed whole stays. */
+export function putNext(drawing: AreaDrawing, to: WayfindingMapPoint): AreaDrawing {
+  const { shape, corners, active } = drawing;
+  const on =
+    shape === 'traced' && isPut(corners[active]) ? withCorner(drawing, active, {}) : drawing;
+  return withCorner(on, on.active, to);
+}
+
 /** The drawing before the last corner was put, moved, typed, added or taken out. */
 export function oneBack(drawing: AreaDrawing): AreaDrawing {
   const last = drawing.past.at(-1);
@@ -195,11 +205,19 @@ export function finished(drawing: AreaDrawing): AreaDrawing {
   };
 }
 
-/** The corners as they were before a number of one was typed anew, which has emptied it. */
-const settled = ({ shape, corners, past }: AreaDrawing): readonly Corner[] =>
-  corners.every(isPut)
-    ? corners
-    : (past.findLast((one) => one.shape === shape && one.corners.every(isPut))?.corners ?? corners);
+/**
+ * The drawing as it was before a number of a corner was typed anew, which has emptied it: nothing came
+ * of that, so there is no step back to it either.
+ */
+function settled(drawing: AreaDrawing): AreaDrawing {
+  const { shape, corners, past } = drawing;
+  if (corners.every(isPut)) return drawing;
+  const at = past.findLastIndex((one) => one.shape === shape && one.corners.every(isPut));
+  const last = past[at];
+  return last === undefined
+    ? drawing
+    : { ...drawing, corners: last.corners, past: past.slice(0, at) };
+}
 
 /** A rectangle with each of its four corners by itself. */
 export function singleCorners(drawing: AreaDrawing): AreaDrawing {
@@ -220,8 +238,9 @@ export function singleCorners(drawing: AreaDrawing): AreaDrawing {
 }
 
 /** One corner more, halfway along the wall after the active one. */
-export function cornerAfter(drawing: AreaDrawing): AreaDrawing {
-  const [corners, { active }] = [settled(drawing), drawing];
+export function cornerAfter(from: AreaDrawing): AreaDrawing {
+  const drawing = settled(from);
+  const { corners, active } = drawing;
   const [one, other] = [corners[active], corners[(active + 1) % corners.length]];
   if (!isPut(one) || !isPut(other)) return drawing;
   const middle = {
@@ -238,8 +257,9 @@ export function cornerAfter(drawing: AreaDrawing): AreaDrawing {
 }
 
 /** The outline without the active corner, while it keeps three. */
-export function withoutCorner(drawing: AreaDrawing): AreaDrawing {
-  const [corners, { active }] = [settled(drawing), drawing];
+export function withoutCorner(from: AreaDrawing): AreaDrawing {
+  const drawing = settled(from);
+  const { corners, active } = drawing;
   if (corners.length <= LEAST_CORNERS) return drawing;
   return {
     ...drawing,
@@ -279,9 +299,14 @@ export function wallsBeside(
 /** Whether a corner was put, moved or typed since the tool was opened: leaving the page asks. */
 export const hasBegun = ({ past }: AreaDrawing): boolean => past.some(({ by }) => by !== SHAPE);
 
-/** Whether Cancel asks: a room that is there is drawn otherwise, or a new one has three corners. */
+/**
+ * Whether Cancel asks: a room that is there is drawn otherwise, or a new one has three corners, also
+ * while a number of one is typed anew.
+ */
 export const losesWork = (drawing: AreaDrawing): boolean =>
-  drawing.isNew ? putOf(drawing).length >= LEAST_CORNERS : hasBegun(drawing);
+  drawing.isNew
+    ? drawing.shape === 'free' || putOf(drawing).length >= LEAST_CORNERS
+    : hasBegun(drawing);
 
 export const CORNER_NAMES = ['South-west', 'South-east', 'North-east', 'North-west'] as const;
 type CornerName = (typeof CORNER_NAMES)[number];
@@ -293,44 +318,22 @@ export interface Handle {
   readonly isActive: boolean;
   readonly taken: AreaDrawing;
 }
-export function handlesOf(drawing: AreaDrawing): readonly Handle[] {
-  if (drawing.shape !== 'rectangle') {
-    const corners = drawing.shape === 'free' ? settled(drawing) : drawing.corners;
-    return corners.flatMap((at, n) =>
-      isPut(at)
-        ? [
-            {
-              at,
-              name: null,
-              isActive: n === drawing.active,
-              taken: { ...drawing, corners, active: n, spot: null },
-            },
-          ]
-        : [],
-    );
-  }
+export function handlesOf(from: AreaDrawing): readonly Handle[] {
+  const { shape, isNew } = from;
+  // While a number is typed anew they are the corners from before that.
+  const drawing = shape === 'free' || !isNew ? settled(from) : from;
+  const take = (corners: AreaDrawing['corners'], active: number): AreaDrawing => ({
+    ...drawing,
+    corners,
+    active,
+    spot: null,
+    takes: drawing.takes + 1,
+  });
   const both = bothPut(drawing);
-  // A number of it is being typed anew: they are the corners from before that.
-  const last = both === null && !drawing.isNew ? drawing.past.at(-1) : undefined;
-  if (last !== undefined) {
-    const { corners } = last;
-    return handlesOf({ ...drawing, corners, past: drawing.past.slice(0, -1) }).map((one) => ({
-      ...one,
-      taken: { ...one.taken, past: drawing.past },
-    }));
-  }
-  if (drawing.isNew || both === null) {
-    return drawing.corners.flatMap((at, n) =>
-      isPut(at)
-        ? [
-            {
-              at,
-              name: null,
-              isActive: drawing.active === n,
-              taken: { ...drawing, active: n, spot: null },
-            },
-          ]
-        : [],
+  if (shape !== 'rectangle' || isNew || both === null) {
+    const { corners, active } = drawing;
+    return corners.flatMap((at, n) =>
+      isPut(at) ? [{ at, name: null, isActive: n === active, taken: take(corners, n) }] : [],
     );
   }
   const [fixed, moving] = both;
@@ -355,7 +358,7 @@ export function handlesOf(drawing: AreaDrawing): readonly Handle[] {
       at,
       name,
       isActive: n === held,
-      taken: { ...drawing, corners: [opposite, at], active: 1, spot: null },
+      taken: take([opposite, at], 1),
     };
   });
 }

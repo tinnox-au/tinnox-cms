@@ -25,6 +25,7 @@ import {
   localFrame,
   nearestOnSegment,
   roundCoordinate,
+  WAYFINDING_SAME_M,
 } from './wayfinding-metres.ts';
 import type { WayfindingPlaceEditRefusal } from './wayfinding-place-edits.ts';
 import {
@@ -518,6 +519,21 @@ export function wayfindingSameOutline(
   one: DeepReadonly<WayfindingCoordinate[][]>,
   other: DeepReadonly<WayfindingCoordinate[][]>,
 ): boolean {
+  // By their corners first: a strip thinner than two roundings has no ground to compare.
+  const [mine, its] = [item(one, 0).slice(1), item(other, 0).slice(1)];
+  const count = mine.length;
+  const turns = (from: number, way: number) =>
+    mine.every(
+      (corner, n) =>
+        distanceBetweenM(corner, item(its, (from + n * way) % count)) <= WAYFINDING_SAME_M,
+    );
+  if (
+    one.length + other.length === 2 &&
+    count === its.length &&
+    its.some((_, from) => turns(from, 1) || turns(from, count - 1))
+  ) {
+    return true;
+  }
   const [lon, lat] = item(item(one, 0), 0);
   const frame = localFrame({ lon, lat });
   const { shared, alone, rest } = partsOf(drawnShape(frame, one), drawnShape(frame, other));

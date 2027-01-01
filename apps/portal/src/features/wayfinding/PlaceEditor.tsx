@@ -495,11 +495,20 @@ export function PlaceEditor({
   const undo = (keys: ReadonlySet<string>) => {
     setMoveRefused(null);
     if (locked) return;
-    take(
-      withoutEdits(edits, keys),
-      // The button pressed goes with its change.
-      () => draftRef.current?.focus(),
-    );
+    const left = withoutEdits(edits, keys);
+    // The button pressed goes with its change.
+    const then = () => {
+      take(left, () => draftRef.current?.focus());
+    };
+    // The room that is drawn again goes with it, and the drawing.
+    const ends =
+      drawing?.isNew === false &&
+      losesWork(drawing) &&
+      !draftAreas(document.areas, left).features.some(
+        ({ properties: { ref } }) => ref === drawing.ref,
+      );
+    if (ends) setLosing({ does: 'undo adding the room', then });
+    else then();
   };
   const changeRoom = (next: Edits) => {
     setMoveRefused(null);
@@ -571,7 +580,7 @@ export function PlaceEditor({
       : (roomValues(opened.check.checked, edits, drawing.ref)?.name ?? 'Room with no name');
   /** What waits for the answer whether the drawing may be lost. */
   const [losing, setLosing] = useState<{
-    readonly does: 'stop drawing' | 'open another version';
+    readonly does: 'stop drawing' | 'open another version' | 'undo adding the room';
     readonly then: () => void;
   } | null>(null);
   const addRoomRef = useRef<HTMLButtonElement>(null);
@@ -929,7 +938,13 @@ export function PlaceEditor({
                                   endDrawing(
                                     drawing.isNew
                                       ? 'Added. The room is hidden and has no name. To name it or to show it, choose it under “Inspect rooms”.'
-                                      : 'Applied. The new outline is in your draft until you save it.',
+                                      : pendingEdits(opened.check.checked, next).some(
+                                            ({ edit, ref }) =>
+                                              ref === drawing.ref &&
+                                              (edit === 'area_outline' || edit === 'area_add'),
+                                          )
+                                        ? 'Applied. The new outline is in your draft until you save it.'
+                                        : 'Nothing to save: the outline is as in the version you opened.',
                                   );
                                 });
                               }}

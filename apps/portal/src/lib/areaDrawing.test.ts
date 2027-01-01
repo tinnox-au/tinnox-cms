@@ -18,6 +18,7 @@ import {
   newDrawing,
   oneBack,
   outlineOf,
+  putNext,
   singleCorners,
   spokenOf,
   tracing,
@@ -245,7 +246,32 @@ describe('drawing a free outline', () => {
     // Another one is taken from where they were, also while a number is typed anew.
     const typed = withCorner(done, 1, { northM: null }, '1:northM');
     expect(handlesOf(typed)[3]!.taken).toMatchObject({ active: 3, corners: L });
-    expect(oneBack(handlesOf(typed)[3]!.taken).corners).toEqual(L);
+    // Nothing came of what was typed, so there is no step back to it.
+    expect(handlesOf(typed)[3]!.taken.past).toEqual(done.past);
+    const room = drawingOf(map.areas, metres, 'room')!;
+    const emptied = withCorner(room, 1, { eastM: null }, '1:eastM');
+    for (const { taken } of handlesOf(emptied)) {
+      expect([hasBegun(taken), losesWork(taken)]).toEqual([false, false]);
+    }
+  });
+
+  it('asks for a new outline whose corner is being typed anew, as for any that is finished', () => {
+    const three = finished(traced(L.slice(0, 3)));
+    expect(losesWork(three)).toBe(true);
+    expect(losesWork(withCorner(three, 2, { eastM: null }, '2:eastM'))).toBe(true);
+  });
+
+  it('puts the corner after one that was typed, and not in its place', () => {
+    const typed = withCorner(traced(L.slice(0, 2)), 2, { eastM: 6 }, '2:eastM');
+    const both = withCorner(typed, 2, { northM: 2 }, '2:northM');
+    const next = putNext(both, L[3]!);
+    expect(next).toMatchObject({ active: 4, corners: [...L.slice(0, 4), {}] });
+    // A step back takes only the click.
+    expect(oneBack(next).corners).toEqual([...L.slice(0, 3), { eastM: null, northM: null }]);
+    // Half a corner is made whole by the click.
+    expect(putNext(typed, L[2]!).corners).toHaveLength(4);
+    const first = putNext(newDrawing('ground'), at(0, 0));
+    expect(putNext(first, at(4, 4))).toMatchObject({ corners: [at(0, 0), at(4, 4)] });
   });
 
   it('offers the nearest place on a wall, at any angle', () => {

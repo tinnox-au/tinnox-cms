@@ -4816,6 +4816,27 @@ describe('drawing a room', () => {
     await expect.element(field(screen, 1, 'east')).toHaveValue('-12');
     // In whole centimetres, as a saved position rounds.
     await expect.element(field(screen, 1, 'north')).toHaveValue('7.99');
+    // Both eastern corners have the same East: half a number stays with the one it was typed of.
+    await which.selectOptions('North-east');
+    await field(screen, 1, 'east').fill('-');
+    await which.selectOptions('South-east');
+    await expect.element(field(screen, 1, 'east')).toHaveValue('-4');
+    await field(screen, 1, 'east').fill('abc');
+    const [x, y] = onScreen(screen, -4, 8);
+    pointer(screen, 'pointerdown', [x, y]);
+    pointer(screen, 'pointerup', [x, y]);
+    await expect.element(which).toHaveValue('North-east');
+    await expect.element(field(screen, 1, 'east')).toHaveValue('-4');
+    // What is typed of two corners is two steps back.
+    await field(screen, 1, 'east').fill('-5');
+    await which.selectOptions('South-west');
+    await field(screen, 1, 'east').fill('-11');
+    await screen.getByTestId('area-back').click();
+    await expect.poll(size(screen)).toContain('7.0 m wide');
+    // A step back leaves no half a number.
+    await field(screen, 1, 'north').fill('-');
+    await screen.getByTestId('area-back').click();
+    await expect.element(field(screen, 1, 'north')).toHaveValue('7.99');
   });
 
   it('T24: a room drawn round a place that goes waits, and is kept by a choice made for it', async () => {
@@ -4941,7 +4962,18 @@ describe('drawing a room', () => {
     await expect.element(list.getByRole('button').first()).toMatchTextContent(/Unnamed.*New/);
     await screen.getByTestId('area-draw').click();
     await expect.element(panel(screen)).toBeVisible();
-    await screen.getByRole('button', { name: /^Undo adding/ }).click();
+    // With a corner moved it asks first.
+    await field(screen, 1, 'east').fill('11');
+    const undo = screen.getByRole('button', { name: /^Undo adding/ });
+    await undo.click();
+    await expect
+      .element(screen.getByTestId('area-losing'))
+      .toMatchTextContent(/lost if you undo adding the room/);
+    await held();
+    await screen.getByTestId('area-losing-cancel').click();
+    await expect.element(field(screen, 1, 'east')).toHaveValue('11');
+    await screen.getByTestId('area-back').click();
+    await undo.click();
     await expect.element(panel(screen)).not.toBeInTheDocument();
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
     await begin(screen);
@@ -5047,6 +5079,19 @@ describe('drawing a room', () => {
     await savedBeside(screen, [0, 3]);
   });
 
+  it('goes on by a click after a corner that was typed, which stays', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await trace(screen);
+    await typeCorner(screen, [-4, 1]);
+    await clickAt(screen, 4, 1);
+    await typeCorner(screen, [4, 8]);
+    await clickAt(screen, -4, 8);
+    await screen.getByTestId('area-finish').click();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 4 of 4/);
+    await expect.poll(() => outlineOfTrial(screen)).toMatch(/^M-4,-1.*4,-8/);
+  });
+
   it('closes nothing by a click on the first corner while there are only two', async () => {
     serve([[DRAFT, floor()]]);
     const screen = await open();
@@ -5133,6 +5178,15 @@ describe('drawing a room', () => {
       }
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
       await expectAccessible('page wayfinding places, drawing a room on a phone');
+      for (const [id, count] of [
+        ['area-corner-after', 5],
+        ['area-corner-remove', 4],
+      ] as const) {
+        await new Promise((done) => setTimeout(done, 600));
+        await press(id);
+        await new Promise((done) => setTimeout(done, 100));
+        expect(screen.getByTestId('area-corners').getByRole('button').all()).toHaveLength(count);
+      }
       await savedBeside(screen, []);
     });
   });
@@ -5240,9 +5294,21 @@ describe('drawing a room', () => {
     await field(screen, 1, 'east').fill('-4');
     await apply(screen);
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('places-move-refused'))
+      .toMatchTextContent(/^Nothing to save: the outline is as in the version you opened\.$/);
     await screen.getByTestId('area-draw').click();
     await expect.element(screen.getByTestId('area-corner')).toBeVisible();
     await screen.getByTestId('area-single').click();
+    // The second click of a double click on that button lands on the list: it takes no corner.
+    screen
+      .getByTestId('area-corners')
+      .getByRole('button')
+      .first()
+      .element()
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await new Promise((done) => setTimeout(done, 50));
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 3 of 4/);
     await screen.getByTestId('area-back').click();
     await expect.element(screen.getByTestId('area-corner')).toHaveValue('North-east');
   });
@@ -5274,6 +5340,22 @@ describe('drawing a room', () => {
       .element(screen.getByTestId('area-corners').getByRole('button', { pressed: true }))
       .toMatchTextContent(/^Corner 61/);
     await expectAccessible('page wayfinding places, drawing a room (light)');
+    // Turned by hand, then another corner, then the one it was turned from.
+    const pages = screen.getByRole('navigation', { name: 'Pages of corners' });
+    await pages.getByRole('button', { name: /Previous/ }).click();
+    await expect.element(panel(screen)).toMatchTextContent(/1 to 50 of 120/);
+    await screen
+      .getByTestId('area-corners')
+      .getByRole('button', { name: /^Corner 1\b/ })
+      .first()
+      .click();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 1 of 120/);
+    // The page has scrolled.
+    const there = onScreen(screen, -9, 0);
+    pointer(screen, 'pointerdown', there);
+    pointer(screen, 'pointerup', there);
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 61 of 120/);
+    await expect.element(panel(screen)).toMatchTextContent(/51 to 100 of 120/);
   });
 
   it('T24: asks before a drawing is lost by Cancel, Escape, another version or a link, by name', async () => {
@@ -5316,6 +5398,18 @@ describe('drawing a room', () => {
     await answer('confirm', /“New room”/);
     await expect.element(panel(screen)).not.toBeInTheDocument();
     await expect.poll(focused).toBe('areas-add');
+
+    // Three corners, one of which is being typed anew.
+    await trace(screen);
+    await typeAll(screen, [
+      [-2, 1],
+      [4, 1],
+      [4, 8],
+    ]);
+    await field(screen, 1, 'east').fill('');
+    escape(document.body);
+    await answer('confirm', /“New room”/);
+    await expect.element(panel(screen)).not.toBeInTheDocument();
 
     // A room that is there, from the first corner that is changed.
     await inspect(screen, /Finch/);

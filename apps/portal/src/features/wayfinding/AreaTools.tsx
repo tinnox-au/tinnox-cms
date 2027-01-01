@@ -18,6 +18,7 @@ import {
   newDrawing,
   oneBack,
   outlineOf,
+  putNext,
   singleCorners,
   spokenOf,
   tracing,
@@ -143,7 +144,7 @@ export function OutlinePanel({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const { checked } = opened.check;
-  const { ref, level, kind, isNew, shape, corners, active, spot, past } = drawing;
+  const { ref, level, kind, isNew, shape, corners, active, spot, past, takes } = drawing;
 
   useEffect(() => {
     // The picture stays where it is: that is where the corners go.
@@ -211,6 +212,7 @@ export function OutlinePanel({
     readonly text: string;
     readonly at: number | null;
   } | null>(null);
+  const keyOf = (n: number, axis: string) => `${String(takes)}:${String(n)}:${axis}`;
   const typed = (key: string, value: number | null) =>
     typing?.key === key && typing.at === value ? typing.text : null;
   const shown = held === null ? drawing : withCorner(drawing, active, held);
@@ -219,7 +221,7 @@ export function OutlinePanel({
   /** A field shows what cannot be read as a number. */
   const unread = fields.some((n) =>
     AXES.some(({ axis }) => {
-      const text = typed(`${String(n)}:${axis}`, shown.corners[n]?.[axis] ?? null) ?? '';
+      const text = typed(keyOf(n, axis), shown.corners[n]?.[axis] ?? null) ?? '';
       return text.trim() !== '' && parseStepperValue(text) === null;
     }),
   );
@@ -250,7 +252,7 @@ export function OutlinePanel({
     <FieldGroup key={slot} legend={legend}>
       <div className="tx-places__pair">
         {AXES.map(({ axis, label, way }) => {
-          const key = `${String(n)}:${axis}`;
+          const key = keyOf(n, axis);
           const value = shown.corners[n]?.[axis] ?? null;
           const text = typed(key, value) ?? (value === null ? '' : formatStepperValue(value, 0.01));
           const wrong =
@@ -315,7 +317,7 @@ export function OutlinePanel({
           <Button
             aria-disabled={locked || spot === null || undefined}
             onClick={() => {
-              if (spot !== null) onChange(withCorner(drawing, active, spot));
+              if (spot !== null) onChange(putNext(drawing, spot));
             }}
             data-testid="area-put"
           >
@@ -460,8 +462,9 @@ export function OutlinePanel({
             <Button
               size="sm"
               aria-disabled={locked || undefined}
-              onClick={() => {
-                if (!locked) go(cornerAfter(drawing));
+              onClick={({ detail }) => {
+                // A double tap is one tap: two corners would come, or go.
+                if (!locked && detail < 2) go(cornerAfter(drawing));
               }}
               data-testid="area-corner-after"
             >
@@ -470,8 +473,8 @@ export function OutlinePanel({
             <Button
               size="sm"
               aria-disabled={locked || corners.length <= 3 || undefined}
-              onClick={() => {
-                if (!locked) go(withoutCorner(drawing));
+              onClick={({ detail }) => {
+                if (!locked && detail < 2) go(withoutCorner(drawing));
               }}
               data-testid="area-corner-remove"
             >
