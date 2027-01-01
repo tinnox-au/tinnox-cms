@@ -66,13 +66,13 @@ docker() {
       while [[ $# -gt 0 && $1 != --mount ]]; do shift; done
       [[ $# -ge 2 && $2 == "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" && -s $file ]] || exit 44
       echo 'mounted the migrator file read-only'
-      if [ "$FAULT" = term ]; then
+      if [[ $FAULT == TERM || $FAULT == HUP ]]; then
         # Docker is a foreground process. It needs the source again at start after create.
         bash -c '
-          kill -TERM "$1"
+          kill -s "$3" "$1"
           sleep 0.1
           if [ -s "$2" ]; then echo "source present at start"; fi
-        ' docker "$$" "$file"
+        ' docker "$$" "$file" "$FAULT"
       fi ;;
     compose*)
       # Check before the EXIT trap has a chance to remove anything.
@@ -81,6 +81,10 @@ docker() {
       [[ $# -eq 1 && $1 == "$API_ENV_FILE" && -f $1 ]] || exit 45
       [ ! -e "$file" ] || exit 46
       echo 'only api.env at compose'
+      case "$FAULT" in
+        after-TERM) kill -TERM "$$" ;;
+        after-HUP) kill -HUP "$$" ;;
+      esac
       exit 0 ;;
   esac
 }
@@ -178,11 +182,23 @@ it('removes the migrator file if chown fails after the write', () => {
   expect(existsSync(migrator)).toBe(false);
 });
 
-it('on TERM keeps the migrator file until Docker returns, then removes it', () => {
-  const run = release('term');
-  expect(run.signal).toBe('SIGTERM');
-  expect(run.stdout).toContain('source present at start');
-  expect(existsSync(migrator)).toBe(false);
+it.each(['TERM', 'HUP'])(
+  'on %s waits for Docker, removes the migrator file and reports the stopped API with exit 143',
+  (signal) => {
+    const run = release(signal);
+    expect(run.stdout).toContain('source present at start');
+    expect(run.status).toBe(143);
+    expect(existsSync(migrator)).toBe(false);
+    expect(run.stdout).toContain('did not finish (exit 143)');
+    expect(run.stdout).toContain('no API container is running');
+    expect(run.stdout).not.toContain('only api.env at compose');
+  },
+);
+
+it.each(['TERM', 'HUP'])('restores the default %s handling before Compose', (signal) => {
+  const run = release(`after-${signal}`);
+  expect(run.stdout).toContain('only api.env at compose');
+  expect(run.signal).toBe(`SIG${signal}`);
 });
 
 it('leaves the active release files alone when the lock is busy', () => {

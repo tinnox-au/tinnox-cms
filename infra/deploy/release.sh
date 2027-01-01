@@ -495,9 +495,9 @@ run_migrations() {
   chmod 0400 "$file"
   log 'running the migrations'
   # --mount refuses a missing file. --volume would create a directory in its place.
-  # Losing the file between container creation and start can still leave the name taken.
-  # Bash defers a caught TERM until the foreground command returns, then we re-raise it.
-  trap 'trap - TERM; kill -TERM "$$"' TERM
+  # Bash defers caught signals until Docker returns, keeping the file through container
+  # start. Exit with a failure so finish also reports whether the API is running.
+  trap 'exit 143' TERM HUP
   docker run --rm --name tinnox-cms-migrate \
     --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
     --pids-limit 128 --memory 512m \
@@ -505,7 +505,7 @@ run_migrations() {
     --mount "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" \
     --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
     "$RELEASE_IMAGE" || status=$?
-  trap - TERM
+  trap - TERM HUP
   rm -f "$file"
   cleanup_file=''
   [ "$status" -eq 0 ] || fail "the migrations failed (exit $status)"
