@@ -62,7 +62,7 @@ import { sniffMediaType } from '../media/sniff.ts';
 import { displayNameFromUpload } from '../media/upload-name.ts';
 import { updateTags, UNKNOWN_TAG } from '../tags.ts';
 
-/** The folder or a tag of a media change was deleted between the check and the write. */
+/** A folder deleted after the check or a missing tag caught by its foreign key answers 404. */
 const FOLDER_OR_TAG_GONE = {
   media_folder_fk: () => notFound('The folder'),
   ...UNKNOWN_TAG,
