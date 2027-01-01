@@ -738,7 +738,8 @@ export function createMapView(
     container.scrollIntoView({ block: 'nearest' });
     // The map can be taller than the screen, and is then not moved by that.
     element.scrollIntoView({ block: 'nearest' });
-    // A second arrow can measure the zoom buttons before MapLibre's scroll event puts them back.
+    // That also scrolled the map's own box, with the zoom buttons in it. MapLibre puts it back a
+    // frame later: too late for a second arrow, and for what is measured below.
     container.scrollTo(0, 0);
     if (element.classList.contains('is-emergency')) return;
     const box = element.getBoundingClientRect();
