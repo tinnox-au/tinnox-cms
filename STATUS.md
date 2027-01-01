@@ -1865,6 +1865,7 @@ from: CMS-296
 
 **Notes**
 - 1 Jan: Michael, 1 Jan 2027 ('Yes to all'): a fourth change (onStart: a bad current release gives way to the previous one); the new start also applies when every confirmed release in the marks is bad.
+- 1 Jan: Michael, 1 Jan 2027: the case that stays (two storage faults, a raised floor, the only good release below the floor) is recorded as a residual; the floor is not weakened.
 
 ### CMS-302
 from: CMS-296
