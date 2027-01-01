@@ -42,6 +42,7 @@
     "test:component": "vitest run --project component",
     "test:integration": "vitest run --project integration",
     "test:state-kills": "TINNOX_STATE_KILLS=1000 vitest run --project process apps/player-supervisor/src/state-file.kill.test.ts",
+    "test:updater-search": "TINNOX_UPDATER_SEARCH=deep vitest run --project unit apps/player-supervisor/src/update/decision-search.test.ts",
     "test:e2e": "npm run e2e -w @tinnox/tests",
     "e2e:merge-parts": "tsx scripts/merge-e2e-parts.ts",
     "audit": "tsx scripts/audit.ts",
