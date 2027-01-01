@@ -1572,11 +1572,15 @@ describe('ScreensList: refreshes while a row menu is open (CMS-310)', () => {
   const original = ['Screen 1', 'Screen 2', 'Screen 3'];
 
   // Like useLoad, keep the arrays between answers. Clicking Refresh would dismiss the menu.
-  async function polling(views: DeliveryStatusView[], address = '/screens') {
+  async function polling(
+    views: DeliveryStatusView[],
+    address = '/screens',
+    displays = [display(1), display(2), display(3)],
+  ) {
     let answer!: (statuses: DeliveryStatusView[], displays?: DisplayDto[]) => void;
     mockedScreensData.mockImplementation(function usePollingScreens() {
       const [data, setData] = useState<ScreensData>(() => ({
-        ...screensData([display(1), display(2), display(3)]),
+        ...screensData(displays),
         statuses: { status: 'ready', data: views, refreshError: null, fetchedAt: 0 },
         reloadDisplays,
       }));
@@ -1727,11 +1731,42 @@ describe('ScreensList: refreshes while a row menu is open (CMS-310)', () => {
     (target.element() as HTMLElement).click();
   };
 
-  it('applies a filter at once if it changes while the menu is open', async () => {
-    const { screen, order } = await sorted();
+  it('applies a filter at once if it changes while the menu is open, then keeps its rows', async () => {
+    const { screen, answer, order } = await sorted();
     clickOnly(screen.getByTestId('screens-status-updating').getByRole('button'));
     await expect.poll(order).toEqual(['Screen 2']);
+    answer([report(1, 'updating'), report(2, 'in_sync'), report(3, 'in_sync')]);
+    await expect.element(screen.getByTestId(`screens-row-${ID(2)}`)).toMatchTextContent(/In sync/);
+    expect(order()).toEqual(['Screen 2']);
     await expect.element(screen.getByRole('menu')).toBeVisible();
+  });
+
+  it('keeps the rows when the tag they are filtered by was deleted elsewhere', async () => {
+    const tag: TagDto = {
+      id: ID(50),
+      name: 'Lifts',
+      colour: 'teal',
+      scope: 'display',
+      usageCount: 2,
+    };
+    listTags.mockResolvedValue([tag]);
+    const tagged = [display(1), display(2, { tagIds: [tag.id] }), display(3, { tagIds: [tag.id] })];
+    const { screen, actions, answer, order } = await polling(attention, '/screens', tagged);
+    const chip = screen.getByRole('button', { name: 'Lifts' });
+    await chip.click();
+    await expect.poll(order).toEqual(['Screen 2', 'Screen 3']);
+
+    let answerTags!: (tags: TagDto[]) => void;
+    listTags.mockReturnValue(new Promise((resolve) => (answerTags = resolve)));
+    await screen.getByTestId('screens-refresh').click();
+    await actions(3).click();
+    answerTags([]);
+    await expect.element(chip).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+    expect(order()).toEqual(['Screen 2', 'Screen 3']);
+    await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    answer(attention);
+    await expect.poll(order).toEqual(original);
   });
 
   it('keeps the rows while one of two open menus is left', async () => {

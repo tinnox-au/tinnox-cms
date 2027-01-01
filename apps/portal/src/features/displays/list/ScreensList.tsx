@@ -453,9 +453,10 @@ export function ScreensList() {
       }),
     [rows, query, statusFilter, tagFilter, sort, page, pageSize],
   );
+  // The ticked tags, not the ones left of them: an answer about the tags is no choice.
   const choices = useMemo(
-    () => ({ query, statusFilter, tagFilter, sort, page, pageSize }),
-    [query, statusFilter, tagFilter, sort, page, pageSize],
+    () => ({ query, statusFilter, tagFilterRaw, sort, page, pageSize }),
+    [query, statusFilter, tagFilterRaw, sort, page, pageSize],
   );
   const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId, choices);
 

@@ -4,8 +4,8 @@ import type { ListViewResult } from '../lib/listView.ts';
 /**
  * Keep the visible page in place under an open menu, but still show each row's latest values.
  * `choices` is the person's own search, filters, sort and page: an object that changes only when
- * one of them does. A new choice always shows at once, even if the menu is still open (the
- * browser's Back button can change a filter without a press in the page).
+ * one of them does. A new choice shows at once, even if the menu is still open (the browser's
+ * Back button can change a filter without a press in the page), and its rows are then kept.
  */
 export function useHeldRows<T>(
   rows: readonly T[],
@@ -19,8 +19,12 @@ export function useHeldRows<T>(
     readonly until: ListViewResult<T> | null;
   } | null>(null);
 
+  if (held?.until === null && held.choices !== choices) {
+    setHeld({ rows: list.rows, choices, until: null });
+  }
+
   let shownRows = list.rows;
-  if (held?.choices === choices && (held.until === null || held.until === list)) {
+  if (held !== null && (held.until === null || held.until === list)) {
     // A row can leave the filter or be deleted altogether. Neither should move its neighbours.
     const fresh = new Map(rows.map((row) => [rowId(row), row]));
     shownRows = held.rows.map((row) => fresh.get(rowId(row)) ?? row);
