@@ -21,8 +21,8 @@
 #   install script runs), and a change to those apps, the packages they import (packages/contracts
 #   is the API's contract too, so an API contract change also builds the images) or the lockfile
 #   starts the check too. Beside it, a job runs the supervisor's, the launcher's and the release
-#   tool's tests on the Node the image runs (node.pin, DEC-41); it runs for every event, a tag's
-#   too.
+#   tool's tests on the Node the image runs (node.pin, DEC-41), and the deeper search of the
+#   updater's decisions (CMS-301); it runs for every event, a tag's too.
 # - Every week the same check runs on main, strict: package versions are not pinned, so what the
 #   archive changed is red within a week, not first at a tag.
 # - Actions > Player image > Run workflow runs the same check on any branch, and publishes nothing.
@@ -141,7 +141,7 @@ jobs:
   supervisor-on-image-node:
     name: Supervisor and release tool on the image's Node
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -164,6 +164,11 @@ jobs:
       # One of them drives the device player in headless Chromium through a whole update.
       - run: npx playwright install --with-deps chromium
       - run: npx vitest run --project unit --project process apps/player-supervisor scripts/player-release packages/player-state
+      # The launcher and its decisions are frozen into the image, so their deeper search (CMS-296)
+      # must pass before one is built. Four minutes on a laptop.
+      - name: Search the updater's decisions further than the unit tests do
+        timeout-minutes: 30
+        run: npm run test:updater-search
 
   # Deploy's guard, on a tag. The same condition as build-release, which needs this job: where it
   # is skipped, so is the build.
