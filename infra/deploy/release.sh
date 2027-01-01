@@ -5,7 +5,7 @@
 # image of the commit and sets the variables below. Nothing else starts it.
 #
 # What it does, in this order:
-#   1. pulls the commit's three images, so a missing image fails before anything stops;
+#   1. pulls the commit's images and clears the migration container name before anything stops;
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
 #      settings file could change on the way (see write_api_settings), and takes the switch
 #      for PDF documents from it for the media worker (see export_documents_switch), and
@@ -89,7 +89,9 @@ readonly RUN_DIR=${TINNOX_RUN_DIR:-/run}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly here
 
-exec > >(tee -a /var/log/tinnox-release.log) 2>&1
+# A stop sent to the process group also reaches tee. Keep it reading until finish closes
+# the pipe so logging the failure cannot kill the release shell with SIGPIPE.
+exec > >(trap '' TERM HUP; tee -a /var/log/tinnox-release.log) 2>&1
 readonly tee_pid=$!
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
@@ -98,10 +100,17 @@ fail() {
   exit 1
 }
 
+# The EXIT trap runs even if we failed to take the release lock. Only clean up the file this
+# release is working on, first the API's temporary file and later the migrator's file.
+cleanup_file=''
+
 # What is said about the API on failure comes from its real state, not from how far the
 # script got. The last lines must not be lost, so the script waits for tee before it ends.
 finish() {
   local status=$?
+  if [ -n "$cleanup_file" ]; then
+    rm -f "$cleanup_file" || true
+  fi
   if [ "$status" -ne 0 ]; then
     log "release of $TINNOX_TAG did not finish (exit $status)"
     if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$PROJECT" \
@@ -154,7 +163,10 @@ write_api_settings() {
     fail "could not read the parameters under $prefix"
   [ -n "$listing" ] || fail "no parameter under $prefix: run infra/aws/bootstrap.sh first"
   mkdir -p "$SETTINGS_DIR"
+  # A killed release may have left a partial file. Keep api.env until the rename succeeds.
+  rm -f "$SETTINGS_DIR"/api.env.*
   tmp=$(mktemp "$SETTINGS_DIR/api.env.XXXXXX")
+  cleanup_file=$tmp
   while IFS=$'\t' read -r name value; do
     # A value of more than one line reads as a second record: its text is never printed.
     if [[ $name != "$prefix"* ]]; then
@@ -189,6 +201,7 @@ write_api_settings() {
   fi
   chmod 0600 "$tmp"
   mv -f "$tmp" "$API_ENV_FILE"
+  cleanup_file=''
   log "wrote $count settings for the API"
 }
 
@@ -443,6 +456,17 @@ container_of() {
     --filter "label=com.docker.compose.service=$1"
 }
 
+# An interruption between Docker create and start can leave the name taken despite --rm.
+# Never use --force here. A previous release's migration may still be running. If the name
+# is still taken, refuse this release before stopping the API.
+remove_previous_migration_container() {
+  local remaining
+  docker rm tinnox-cms-migrate >/dev/null 2>&1 || true
+  remaining=$(docker ps -aq --filter 'name=^/tinnox-cms-migrate$') ||
+    fail 'could not check for a previous migration container'
+  [ -z "$remaining" ] || fail 'a previous migration is still running or its container could not be removed'
+}
+
 stop_api() {
   local id
   id=$(container_of api)
@@ -452,12 +476,14 @@ stop_api() {
   log 'stopped the API'
 }
 
-# The migrator's connection string goes to this one container, as a file in /run, which
-# is memory, not disk, and which is removed as soon as the migrations end. It is in no
-# environment and no argument: Docker keeps a container's environment in plain text on
+# The migrator's connection string goes to this one container as a file in /run (memory).
+# We remove it when the migrations end, or in the EXIT trap on failure. After SIGKILL,
+# the next release to reach this step or a server restart removes it. We keep the string out
+# of arguments and the environment because Docker stores the environment in plain text on
 # the data disk, which the nightly snapshots copy.
 run_migrations() {
   local file="$RUN_DIR/tinnox-migrator-url" status=0
+  cleanup_file=$file
   rm -f "$file"
   (
     umask 077
@@ -470,14 +496,20 @@ run_migrations() {
   chown 10002:10002 "$file"
   chmod 0400 "$file"
   log 'running the migrations'
+  # --mount refuses a missing file. --volume would create a directory in its place.
+  # Bash defers caught signals until Docker returns, keeping the file through container
+  # start. Exit with a failure so finish also reports whether the API is running.
+  trap 'exit 143' TERM HUP
   docker run --rm --name tinnox-cms-migrate \
     --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
     --pids-limit 128 --memory 512m \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
-    --volume "$file:/run/secrets/migrator-url:ro" \
+    --mount "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" \
     --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
     "$RELEASE_IMAGE" || status=$?
+  trap - TERM HUP
   rm -f "$file"
+  cleanup_file=''
   [ "$status" -eq 0 ] || fail "the migrations failed (exit $status)"
 }
 
@@ -676,6 +708,7 @@ for image in "$RELEASE_IMAGE" "$API_IMAGE" "$WEB_IMAGE" "$WORKER_IMAGE"; do
 done
 log 'pulled the images'
 
+remove_previous_migration_container
 write_api_settings
 export_documents_switch
 check_web_pages_switch

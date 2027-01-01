@@ -37,7 +37,7 @@
 #   - the network is the host's, not the compose file's fixed-address bridge, and the listener
 #     is on 127.0.0.1 because that network is shared; TRUST_PROXY keeps the compose file's
 #     value, which no peer here has, so X-Forwarded-For is never believed.
-# The migration container's options are a copy of release.sh's, which nothing compares.
+# The migration container's options copy release.sh's. release-cleanup.test.ts checks the mount.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -107,7 +107,7 @@ docker run --rm --name tinnox-cms-image-check-migrate --network host \
   --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
   --pids-limit 128 --memory 512m \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
-  --volume "$work/migrator-url:/run/secrets/migrator-url:ro" \
+  --mount "type=bind,source=$work/migrator-url,target=/run/secrets/migrator-url,readonly" \
   --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
   "$RELEASE_IMAGE"
 

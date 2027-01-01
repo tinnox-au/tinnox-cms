@@ -738,23 +738,23 @@ of that commit pulls the images, writes the API's settings file, stops the API, 
 migrations, starts everything, waits for `/readyz` and requires that the media worker can
 confine its parsers. Before anything stops, the new API checks all of its settings as its own
 start does and, when the Stripe settings are set, that a staff address and a mail server are
-too: a wrong one ends the release with everything still running, and the output names the
-setting, never its value. The check opens no connection and no file, so a database that does not
-answer, a wrong database password or a missing certificate file still shows only when the new
-API starts. If a migration fails the API stays stopped until a release
-succeeds. If only the worker's check fails, the new release is live and the worker probably
-refuses every upload: the output says what did not hold. Its output is in the workflow run and
-in `/var/log/tinnox-release.log`.
+too: a wrong one ends the release with everything still running, and the output names the setting, never its value.
+The check opens no connection and no file, so a database that does not answer, a wrong database password or a
+missing certificate file still shows only when the new API starts. If a migration fails the API stays stopped
+until a release succeeds. If only the worker's check fails, the new release is live and the worker probably refuses
+every upload: the output says what did not hold. Its output is in the workflow run and in `/var/log/tinnox-release.log`.
+After `SIGKILL` or a power loss, a partial `/etc/tinnox/api.env.XXXXXX` containing API secrets can remain
+on disk across restarts until a later release reaches the step that writes the API settings.
 
 The GitHub deployment environment needs three variables, none of them secret:
 `AWS_REGION` (`ap-southeast-2`), `AWS_DEPLOY_ROLE_ARN` (the `DeployRoleArn` output) and
 `API_PUBLIC_ORIGIN` (the `PortalOrigin` output).
 
-**The migrator's connection string** must never reach the API: the API refuses to start
-with it (`apps/api/src/config.ts`). `release.sh` gives it to the one
-migration container as a file in `/run` (memory), removed when the migrations end, and to
-nothing else; that container is the release image, not the API's. It is not passed in the
-environment, because Docker keeps a container's environment on the data disk.
+**The migrator's connection string** must never reach the API, which refuses to start with it
+(`apps/api/src/config.ts`). Only the migration container (release image) gets it as a file in
+`/run` (memory). `release.sh` removes the file when migrations end or in its exit trap on failure.
+After `SIGKILL`, the next release to reach migrations or a server restart removes it. The string
+stays out of the environment because Docker stores container environments on the data disk.
 The server's role can read the whole path, `migrator/` included, because the migrations
 run on the server; containers cannot use the server's role (metadata hop limit of 1).
 
