@@ -214,6 +214,11 @@ describe('what an outline changes', () => {
     });
     expect(facts(map, added(map, 'area-1', rect(16, 12, 20, 16)), 'area-1').cue).toBe(true);
     expect(facts(map, added(map, 'area-1', rect(30, 12, 34, 16)), 'area-1').cue).toBe(false);
+    // At its door, and where the place stood in it until now.
+    const door = added(map, 'area-1', rect(20, 12, 24, 16));
+    expect(facts(map, door, 'area-1').cue).toBe(true);
+    const round = added(map, 'area-1', rect(16, 12, 20, 16));
+    expect(facts(round, drawn(round, 'area-1', rect(30, 12, 34, 16)), 'area-1').cue).toBe(true);
     expect(facts(map, added(map, 'area-1', rect(16, 12, 20, 16), 'corridor'), 'area-1').cue).toBe(
       false,
     );

@@ -3580,6 +3580,17 @@ describe('a room that the draft changes itself', () => {
       expect(outlineNotes(start, [], door, 'room')).toContain(
         'A screen in the building takes “Collection” for no room, and a phone for the room “Store”.',
       );
+      // Nothing of a place that is neither its own before nor after: another room beside it is drawn.
+      const other = of(
+        start,
+        withOutline(start.check.checked, [], 'room', outline([29, -5, 38, 2])),
+        { audience: 'public' },
+        'room',
+      );
+      const near = drawn([18, 3, 27, 8], 'area-near');
+      expect(outlineNotes(start, other, [...other, near], near.ref).join(' ')).not.toMatch(
+        /A screen in the building/i,
+      );
       // No visitor taps on a level that none sees.
       const map = structuredClone(shop.check.checked.map) as unknown as Loose;
       const { features } = (map as unknown as { levels: Loose['places'] }).levels;

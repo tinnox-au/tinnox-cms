@@ -469,6 +469,27 @@ describe('an outline that cannot be', () => {
     ]);
   });
 
+  it('keeps a neck that the room had, and refuses a new corner beside a wall that it had', () => {
+    // The fifth corner is 5 cm from the middle of the first wall.
+    const neck: Metres[] = [
+      [8, 8],
+      [16, 8],
+      [16, 16],
+      [13, 16],
+      [12, 8.05],
+      [8, 16],
+    ];
+    const on = site((map) => {
+      loose(map, 'kite').geometry.coordinates = [ring(neck)];
+    });
+    const drawn = (corners: readonly Metres[]) =>
+      refusals([change('area_outline', 'kite', ring(corners), on)], on).map(([, , it]) => it);
+    expect(drawn(neck.with(2, [16, 15]))).toEqual([]);
+    expect(drawn(neck.toSpliced(5, 0, [10, 8.05]))).toEqual([
+      'The shop “Kite” has corner 6 less than 0.1 m from wall 1 (corner 1 to 2). Move one of them.',
+    ]);
+  });
+
   it('is refused when a wall that a removed corner joins runs too near another corner', () => {
     const dented: Metres[] = [
       [8, 8],

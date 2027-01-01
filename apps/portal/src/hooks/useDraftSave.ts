@@ -213,20 +213,6 @@ export function draftsOf(drafts: EditorDrafts): readonly AnyDraftSave[] {
   return typeof drafts === 'symbol' ? [] : drafts;
 }
 
-/**
- * Something begun on a page that is in no draft yet, such as an outline that is not applied: leaving
- * asks for it as for a draft. It has no save of its own.
- */
-export const unappliedWork = (name: string, begun: boolean): AnyDraftSave => ({
-  [LEAVE]: {
-    name,
-    blocks: begun,
-    blocksNow: () => begun,
-    pending: false,
-    released: () => false,
-  },
-});
-
 export function leaveStateOf(draft: AnyDraftSave): LeaveState {
   return draft[LEAVE];
 }
@@ -538,3 +524,17 @@ export function useDraftSave<S, D, A, V = void>(
     },
   };
 }
+
+/**
+ * Something begun on a page that is in no draft yet, such as an outline that is not applied: leaving
+ * asks for it as for a draft. It has no save of its own.
+ */
+export const unappliedWork = (name: string, begun: boolean): AnyDraftSave => ({
+  [LEAVE]: {
+    name,
+    blocks: begun,
+    blocksNow: () => begun,
+    pending: false,
+    released: () => false,
+  },
+});
