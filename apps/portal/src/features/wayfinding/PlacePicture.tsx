@@ -15,9 +15,12 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  bothPut,
+  canFinish,
+  canTake,
+  finished,
   handlesOf,
   isPut,
+  spokenOf,
   withCorner,
   type AreaDrawing,
   type Handle,
@@ -26,6 +29,7 @@ import type { Point } from '../../lib/wayfindingFloorPlan.ts';
 import type { PlaceRow } from '../../lib/wayfindingPlaces.ts';
 import { Button, cx, IconButton } from '../../ui/index.ts';
 import { Minus, Plus } from '../../ui/icons.ts';
+import { CORNER_HIT_PX, HELD_HIT_PX, HIT_PX, TrialOutline } from './TrialOutline.tsx';
 import { useFloorPlan } from './useFloorPlan.tsx';
 import './places.css';
 
@@ -60,11 +64,6 @@ export interface PlacePictureProps {
 
 /** Movement under this many CSS px is a click. */
 const THRESHOLD_PX = 3;
-/** How near a press must be to a place to mean it, in CSS px. */
-const HIT_PX = 16;
-/** The same of a finger to a corner: 44 px across. The active one may be taken from beside it. */
-const CORNER_HIT_PX = 22;
-const HELD_HIT_PX = 32;
 /** A place moves in steps of this many metres: finer than a door, coarser than a hand's shake. */
 const STEP_M = 0.1;
 const ZOOMS = [1, 2, 4, 8, 16] as const;
@@ -289,28 +288,23 @@ export function PlacePicture({
   };
 
   const handles = drawing === null ? [] : handlesOf(drawing.state);
+  const awayFrom = ({ at }: Handle, { x, y }: Point) =>
+    Math.hypot(at.eastM - x, -at.northM - y) / px;
   /**
-   * The corner a press means: the active one first, to a finger also from further off. None while
-   * the other one is still to be put, which may be close by.
+   * The corner a press means: the nearest, and of two as near the active one, which a finger may also
+   * take from further off.
    */
   const cornerAt = (at: Point, touch: boolean): Handle | null => {
-    if (drawing === null || bothPut(drawing.state) === null) return null;
-    const near = handles
-      .map((handle) => ({
-        handle,
-        distance: Math.hypot(handle.at.eastM - at.x, -handle.at.northM - at.y) / px,
-      }))
-      .filter(
-        ({ handle, distance }) =>
-          distance <= (!touch ? HIT_PX : handle.isActive ? HELD_HIT_PX : CORNER_HIT_PX),
-      )
-      .sort((a, b) => a.distance - b.distance);
-    const [nearest] = near;
-    const active = near.find(({ handle }) => handle.isActive);
-    // Right on another corner is that one.
-    return (
-      (nearest && nearest.distance <= HIT_PX / 2 ? nearest : (active ?? nearest))?.handle ?? null
-    );
+    if (drawing === null || !canTake(drawing.state)) return null;
+    let nearest: Handle | null = null;
+    let least = Infinity;
+    for (const handle of handles) {
+      const away = awayFrom(handle, at);
+      const reach = !touch ? HIT_PX : handle.isActive ? HELD_HIT_PX : CORNER_HIT_PX;
+      if (away > reach || away > least || (away === least && !handle.isActive)) continue;
+      [nearest, least] = [handle, away];
+    }
+    return nearest;
   };
 
   // Drawing begins with the picture in sight, wherever its button was.
@@ -450,7 +444,13 @@ export function PlacePicture({
       const { state, onChange } = drawing;
       const at = { eastM: steps(x), northM: -steps(y) };
       if (byTouch.current) onChange({ ...state, spot: at, byFinger: true });
-      else onChange(withCorner(state, state.active, at));
+      else {
+        // On the first corner it closes the outline. One that is to lie so near can be typed.
+        const [first] = handles;
+        const closes =
+          canFinish(state) && first !== undefined && awayFrom(first, { x, y }) <= HIT_PX;
+        onChange(closes ? finished(state) : withCorner(state, state.active, at));
+      }
       return;
     }
     if (!placing) return;
@@ -463,8 +463,8 @@ export function PlacePicture({
     let about = selected === null ? centre : null;
     if (drawing !== null) {
       // About the corner that is put next, or where it could go: a finger cannot move the picture.
-      const { spot, corners, active } = drawing.state;
-      const at = spot ?? corners[active];
+      const { spot, corners } = drawing.state;
+      const at = spot ?? corners[spokenOf(drawing.state)];
       about = isPut(at) ? { x: at.eastM, y: -at.northM } : centre;
     }
     setPanned(next === 0 ? null : about);
@@ -496,7 +496,6 @@ export function PlacePicture({
     drawing === null || held === null
       ? (drawing?.state ?? null)
       : withCorner(drawing.state, drawing.state.active, held);
-  const both = trial === null ? null : bothPut(trial);
 
   return (
     <div className="tx-places-picture">
@@ -576,52 +575,7 @@ export function PlacePicture({
             );
           },
         )}
-        {trial !== null && (
-          <g data-testid="area-trial">
-            <path
-              className="tx-places-picture__origin"
-              pointerEvents="none"
-              transform={`scale(${String(px)})`}
-              d="M-7,0H7M0,-7V7"
-            />
-            {both !== null && (
-              <path
-                className="tx-places-picture__trial"
-                pointerEvents="none"
-                d={`M${String(both[0].eastM)},${String(-both[0].northM)}H${String(both[1].eastM)}V${String(-both[1].northM)}H${String(both[0].eastM)}Z`}
-              />
-            )}
-            {/* The active one last, so that it is taken first where they lie close. */}
-            {handlesOf(trial)
-              .toSorted((a, b) => Number(a.isActive) - Number(b.isActive))
-              .map(({ at, isActive }, n) => (
-                <g
-                  // The same element all through a drag, whichever corner it is by then.
-                  key={isActive ? 'active' : n}
-                  className="tx-places-picture__corner"
-                  transform={`translate(${String(at.eastM)} ${String(-at.northM)}) scale(${String(px)})`}
-                  data-testid="area-handle"
-                  data-active={isActive ? '' : undefined}
-                  data-movable={isActive && both !== null && !locked ? '' : undefined}
-                >
-                  <circle
-                    className="tx-places-picture__hit"
-                    r={isActive ? HELD_HIT_PX : CORNER_HIT_PX}
-                  />
-                  <circle className="tx-places-picture__handle" r={isActive ? 9 : 6} />
-                </g>
-              ))}
-            {trial.spot !== null && (
-              <path
-                className="tx-places-picture__spot"
-                pointerEvents="none"
-                transform={`translate(${String(trial.spot.eastM)} ${String(-trial.spot.northM)}) scale(${String(px)})`}
-                d="M-14,0H-4M4,0H14M0,-14V-4M0,4V14"
-                data-testid="area-spot"
-              />
-            )}
-          </g>
-        )}
+        {trial !== null && <TrialOutline trial={trial} px={px} locked={locked} />}
         {plan.marks.map(({ x, y }, index) => (
           <g
             key={index}

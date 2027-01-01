@@ -3389,31 +3389,27 @@ describe('a room that the draft changes itself', () => {
     it('has one outline whatever the order of saves, versions, resizes and undos', () => {
       const sides = [9, 10, 12, 14];
       const step = fc.oneof(
-        {
-          weight: 3,
-          arbitrary: fc.record({
-            does: fc.constant('resize' as const),
-            to: fc.constantFrom(...sides),
-          }),
-        },
-        {
-          weight: 3,
-          arbitrary: fc.record({ does: fc.constant('open' as const), to: fc.nat(9) }),
-        },
-        {
-          weight: 2,
-          arbitrary: fc.record({
-            does: fc.constant('save' as const),
-            to: fc.constantFrom(false, false, true),
-          }),
-        },
+        fc.record({ does: fc.constant('resize' as const), to: fc.constantFrom(...sides) }),
+        fc.record({ does: fc.constant('open' as const), to: fc.nat(9) }),
+        fc.record({ does: fc.constant('save' as const), to: fc.boolean() }),
         fc.record({ does: fc.constant('again' as const), to: fc.constant(0) }),
         fc.record({ does: fc.constant('name' as const), to: fc.constantFrom('Plum', 'Pear') }),
         fc.record({ does: fc.constant('undo' as const), to: fc.nat(3) }),
       );
       let twice = 0;
       fc.assert(
-        fc.property(fc.array(step, { minLength: 5, maxLength: 14 }), (steps) => {
+        fc.property(fc.boolean(), fc.array(step, { maxLength: 12 }), (late, its) => {
+          // Half of them begin with a save whose answer was lost and a resize on its version.
+          const steps = [
+            ...(late
+              ? ([
+                  { does: 'save', to: false },
+                  { does: 'open', to: 1 },
+                  { does: 'resize', to: 9 },
+                ] as const)
+              : []),
+            ...its,
+          ];
           const versions = [shop];
           let on = shop;
           let edits: Draft = [plum];

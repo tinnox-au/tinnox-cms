@@ -11,13 +11,19 @@ import {
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
 import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { unappliedWork, useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useReread } from '../../hooks/useReread.ts';
-import { drawingOf, newDrawing, type AreaDrawing } from '../../lib/areaDrawing.ts';
+import {
+  drawingOf,
+  hasBegun,
+  losesWork,
+  newDrawing,
+  type AreaDrawing,
+} from '../../lib/areaDrawing.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { findingsFromApi } from '../../lib/wayfinding.ts';
 import { draftChecker } from '../../lib/wayfindingDrawing.ts';
@@ -62,6 +68,7 @@ import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx'
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { Plus, RefreshCw } from '../../ui/icons.ts';
 import {
+  ConfirmDialog,
   Banner,
   Button,
   Card,
@@ -547,15 +554,30 @@ export function PlaceEditor({
     setPlacing(false);
     setDrawn({ on: opened, state });
   };
-  /** The tool closes, and the keyboard is back at the button that opened it. */
+  /**
+   * The tool closes, and the keyboard is back at the button that opened it; or at what is said of the
+   * outline, where a second press of Enter on "Apply" opens nothing.
+   */
   const endDrawing = (said: string | null) => {
     setMoveRefused(said);
     setDrawn(null);
-    focusLauncher.current = drawing?.isNew === true ? addRoomRef : outlineRef;
+    focusLauncher.current =
+      said !== null ? saidRef : drawing?.isNew === true ? addRoomRef : outlineRef;
   };
+  const begun = drawing !== null && hasBegun(drawing);
+  const drawingCalled =
+    drawing === null || drawing.isNew
+      ? 'New room'
+      : (roomValues(opened.check.checked, edits, drawing.ref)?.name ?? 'Room with no name');
+  /** What waits for the answer whether the drawing may be lost. */
+  const [losing, setLosing] = useState<{
+    readonly does: 'stop drawing' | 'open another version';
+    readonly then: () => void;
+  } | null>(null);
   const addRoomRef = useRef<HTMLButtonElement>(null);
   const outlineRef = useRef<HTMLButtonElement>(null);
-  const focusLauncher = useRef<typeof addRoomRef | null>(null);
+  const saidRef = useRef<HTMLParagraphElement>(null);
+  const focusLauncher = useRef<RefObject<HTMLElement | null> | null>(null);
   // Once the list of rooms, with its button, is there again.
   useEffect(() => {
     if (drawing !== null) return;
@@ -652,6 +674,13 @@ export function PlaceEditor({
     }
   };
 
+  /** The same, once the member has said that what is being drawn may be lost. */
+  const openAsking = (versionId: string | null) => {
+    const then = () => void open(versionId);
+    if (begun && !form.pending && !reading) setLosing({ does: 'open another version', then });
+    else then();
+  };
+
   const save = () => {
     if (!savable || form.locked) return;
     // The map that passed stays in the worker, so what is sent is checked once more, here.
@@ -664,7 +693,7 @@ export function PlaceEditor({
     <EditorPage
       title={`Edit places of ${map.name}`}
       back={{ to: mapPage, label: map.name }}
-      drafts={[form]}
+      drafts={[form, unappliedWork(drawingCalled, begun)]}
       status={
         <span role="status" data-testid="places-save-state">
           {lostSave?.reading === true
@@ -722,7 +751,7 @@ export function PlaceEditor({
               icon={RefreshCw}
               busy={opening}
               onClick={() => {
-                void open(null);
+                openAsking(null);
               }}
               data-testid="places-put-on-newest"
             >
@@ -751,7 +780,7 @@ export function PlaceEditor({
               busy={form.pending || reading}
               startRef={startRef}
               onOpen={(versionId) => {
-                void open(versionId);
+                openAsking(versionId);
               }}
               query={query}
               onQuery={setQuery}
@@ -900,12 +929,16 @@ export function PlaceEditor({
                                   endDrawing(
                                     drawing.isNew
                                       ? 'Added. The room is hidden and has no name. To name it or to show it, choose it under “Inspect rooms”.'
-                                      : null,
+                                      : 'Applied. The new outline is in your draft until you save it.',
                                   );
                                 });
                               }}
                               onCancel={() => {
-                                endDrawing(null);
+                                const then = () => {
+                                  endDrawing(null);
+                                };
+                                if (losesWork(drawing)) setLosing({ does: 'stop drawing', then });
+                                else then();
                               }}
                             />
                           ),
@@ -914,7 +947,13 @@ export function PlaceEditor({
                   onSelect={select}
                   onMove={move}
                 />
-                <p role="status" className="tx-small" data-testid="places-move-refused">
+                <p
+                  ref={saidRef}
+                  tabIndex={-1}
+                  role="status"
+                  className="tx-small"
+                  data-testid="places-move-refused"
+                >
                   {moveRefused}
                 </p>
               </div>
@@ -1016,6 +1055,32 @@ export function PlaceEditor({
           }}
         />
       </div>
+      <ConfirmDialog
+        open={losing !== null}
+        // The question of a page that is left with changes (LeaveDialog).
+        title={
+          losing?.does === 'open another version'
+            ? 'Open another version without saving?'
+            : 'Stop drawing without saving?'
+        }
+        confirmLabel="Discard the drawing"
+        cancelLabel="Keep drawing"
+        tone="danger"
+        returnFocus="opener"
+        testId="area-losing"
+        onConfirm={() => {
+          losing?.then();
+          setLosing(null);
+        }}
+        onCancel={() => {
+          setLosing(null);
+        }}
+      >
+        <p>
+          The changes to <strong className="tx-break">“{drawingCalled}”</strong> are not saved. They
+          will be lost if you {losing?.does ?? 'stop drawing'}.
+        </p>
+      </ConfirmDialog>
     </EditorPage>
   );
 }

@@ -390,9 +390,22 @@
   stroke-width: 2.5px;
 }
 
+.tx-places-picture__point {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 6px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
 .tx-places-picture__corner[data-active] .tx-places-picture__handle {
   fill: var(--accent);
   stroke: var(--surface);
+}
+
+/* Short enough to have the picture in sight. */
+.tx-places-corners {
+  max-block-size: 176px;
 }
 
 /* A finger moves the active corner alone, as the selected place above. */

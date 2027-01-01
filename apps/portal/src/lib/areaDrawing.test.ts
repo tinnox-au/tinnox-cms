@@ -7,13 +7,23 @@ import {
 } from '../features/wayfinding/wayfinding.test-support.ts';
 import {
   bothPut,
-  cornerNearby,
+  canFinish,
+  cornerAfter,
   drawingOf,
+  finished,
   handlesOf,
+  hasBegun,
+  losesWork,
+  nearbyOf,
   newDrawing,
   oneBack,
   outlineOf,
+  singleCorners,
+  spokenOf,
+  tracing,
+  wallsBeside,
   withCorner,
+  withoutCorner,
 } from './areaDrawing.ts';
 import { openVersion } from './wayfindingPlaces.ts';
 
@@ -85,11 +95,12 @@ describe('drawing a rectangle', () => {
     const [west, south] = map.areas.features[0]!.geometry.coordinates[0]![0]!;
     const corner = metres.pointOf([west, south]);
     const near = (eastM: number, northM: number) =>
-      cornerNearby(withCorner(newDrawing('ground'), 1, at(eastM, northM)), map, map.areas, metres);
+      nearbyOf(withCorner(newDrawing('ground'), 1, at(eastM, northM)), map, map.areas, metres)
+        .corner;
     // The first corner is still to be put, and it is the active one.
     expect(near(corner.eastM, corner.northM)).toBeNull();
     const by = (drawing: ReturnType<typeof newDrawing>) =>
-      cornerNearby({ ...drawing, active: 1 }, map, map.areas, metres);
+      nearbyOf({ ...drawing, active: 1 }, map, map.areas, metres).corner;
     const beside = by(
       withCorner(newDrawing('ground'), 1, at(corner.eastM + 0.3, corner.northM - 0.4)),
     );
@@ -100,10 +111,159 @@ describe('drawing a rectangle', () => {
     ).toBeNull();
     // Never its own.
     const its = handlesOf(drawingOf(map.areas, metres, 'room')!)[0]!.taken;
-    expect(cornerNearby(its, map, map.areas, metres)).toBeNull();
+    expect(nearbyOf(its, map, map.areas, metres).corner).toBeNull();
     const edge = metres.pointOf(map.levels.features[0]!.geometry.coordinates[0]![0]!);
     expect(by(withCorner(newDrawing('ground'), 1, at(edge.eastM + 0.1, edge.northM)))?.of).toBe(
       'the edge of Ground',
     );
+  });
+});
+
+describe('drawing a free outline', () => {
+  const L = [at(0, 0), at(6, 0), at(6, 2), at(2, 2), at(2, 5), at(0, 5)];
+  const traced = (corners = L) =>
+    corners.reduce(
+      (drawing, corner) => withCorner(drawing, drawing.active, corner),
+      tracing(newDrawing('ground')),
+    );
+
+  it('takes corner after corner, and is an outline once it is finished', () => {
+    let drawing = tracing(newDrawing('ground'));
+    expect([hasBegun(drawing), canFinish(drawing), spokenOf(drawing)]).toEqual([false, false, 0]);
+    for (const [n, corner] of L.entries()) {
+      drawing = withCorner(drawing, drawing.active, corner);
+      expect(drawing.active).toBe(n + 1);
+      expect(spokenOf(drawing)).toBe(n);
+      expect([canFinish(drawing), losesWork(drawing)]).toEqual([n >= 2, n >= 2]);
+      expect(hasBegun(drawing)).toBe(true);
+    }
+    expect(outlineOf(drawing, metres)).toBeNull();
+    const done = finished(drawing);
+    expect(done).toMatchObject({ shape: 'free', corners: L, active: 5 });
+    expect(outlineOf(done, metres)).toEqual([...L, L[0]!].map(metres.coordinateOf));
+    // A step back opens it again, and each more takes one corner away.
+    expect(oneBack(done)).toMatchObject({ shape: 'traced', active: 6 });
+    expect(oneBack(oneBack(done)).corners).toHaveLength(6);
+    // With two corners there is nothing to finish.
+    const two = traced(L.slice(0, 2));
+    expect(finished(two)).toBe(two);
+  });
+
+  it('takes a typed corner when it is added, and no half of one', () => {
+    let drawing = traced(L.slice(0, 2));
+    drawing = withCorner(drawing, 2, { eastM: 6 }, '1:eastM');
+    expect([drawing.active, canFinish(drawing)]).toEqual([2, false]);
+    drawing = withCorner(drawing, 2, { northM: 2 }, '1:northM');
+    // It counts already: "Finish" takes it along.
+    expect([drawing.corners.length, drawing.active, canFinish(drawing)]).toEqual([3, 2, true]);
+    expect(finished(drawing).corners).toEqual(L.slice(0, 3));
+    const added = withCorner(drawing, 2, {});
+    expect([added.corners.length, added.active]).toEqual([4, 3]);
+    const half = withCorner(added, 3, { eastM: 1 }, '1:eastM');
+    expect([canFinish(half), finished(half)]).toEqual([false, half]);
+    // The one before it can be put on a corner nearby, and the next one is still the next.
+    const put = withCorner(added, 2, at(6, 2.1));
+    expect(put).toMatchObject({ active: 3, corners: [L[0], L[1], at(6, 2.1), {}] });
+  });
+
+  it('gives a corner more after another, takes one out, and stops at three', () => {
+    const done = { ...finished(traced()), active: 1 };
+    const more = cornerAfter(done);
+    expect([more.active, more.corners[2], more.corners.length]).toEqual([2, at(6, 1), 7]);
+    expect(withoutCorner(more)).toMatchObject({ corners: L, active: 1 });
+    // After the last one is before the first.
+    const last = cornerAfter({ ...done, active: 5 });
+    expect([last.active, last.corners[6]]).toEqual([6, at(0, 2.5)]);
+    let few = withoutCorner({ ...done, active: 0 });
+    expect([few.active, few.corners]).toEqual([0, L.slice(1)]);
+    few = withoutCorner(withoutCorner(few));
+    expect(few.corners).toHaveLength(3);
+    expect(withoutCorner(few)).toBe(few);
+    expect(oneBack(more)).toMatchObject({ corners: L, active: 1 });
+    // None beside a corner whose number is typed anew: that is the corner from before.
+    const typed = withCorner(done, 1, { eastM: null }, '1:eastM');
+    expect(cornerAfter(typed).corners).toEqual(more.corners);
+    expect(outlineOf(typed, metres)).toBeNull();
+  });
+
+  it('says how long the walls beside a corner are', () => {
+    const done = finished(traced());
+    expect(wallsBeside({ ...done, active: 1 })).toEqual([
+      { to: 1, metres: 6 },
+      { to: 3, metres: 2 },
+    ]);
+    expect(wallsBeside({ ...done, active: 0 })).toEqual([
+      { to: 6, metres: 5 },
+      { to: 2, metres: 6 },
+    ]);
+    // While it is traced only the one before is there.
+    expect(wallsBeside(traced(L.slice(0, 2)))).toEqual([{ to: 1, metres: 6 }]);
+    expect(wallsBeside(traced(L.slice(0, 1)))).toEqual([]);
+  });
+
+  it('opens a rectangle as single corners, and goes back to it', () => {
+    const room = drawingOf(map.areas, metres, 'room')!;
+    const single = singleCorners(room);
+    expect(single).toMatchObject({ shape: 'free', active: 2 });
+    expect(outlineOf(single, metres)).toEqual(outlineOf(room, metres));
+    expect(oneBack(single)).toMatchObject({ shape: 'rectangle', corners: room.corners });
+    // Nothing of it is lost: no corner has moved.
+    expect([hasBegun(single), losesWork(single)]).toEqual([false, false]);
+    const moved = withCorner(single, 2, at(1, 1));
+    expect([hasBegun(moved), losesWork(moved)]).toEqual([true, true]);
+    expect(losesWork(oneBack(moved))).toBe(false);
+  });
+
+  it('opens a room that is no rectangle by its corners, as they are', () => {
+    const { areas } = map;
+    const ring = [...L, L[0]!].map(metres.coordinateOf);
+    const [first] = areas.features;
+    const other = {
+      ...areas,
+      features: [
+        { ...first!, geometry: { type: 'Polygon' as const, coordinates: [ring.toReversed()] } },
+      ],
+    };
+    const drawing = drawingOf(other, metres, 'room')!;
+    expect(drawing).toMatchObject({ shape: 'free', active: 0, isNew: false });
+    expect(outlineOf(drawing, metres)).toEqual(ring.toReversed());
+    // Of a new rectangle with both corners there is nothing that two clicks do not give again.
+    const two = withCorner(withCorner(newDrawing('ground'), 0, at(0, 0)), 1, at(4, 4));
+    expect([hasBegun(two), losesWork(two), losesWork(singleCorners(two))]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+
+  it('has a handle at each corner, which takes hold of it', () => {
+    const done = { ...finished(traced()), active: 1 };
+    const handles = handlesOf(done);
+    expect(handles.map(({ at: where }) => where)).toEqual(L);
+    expect(handles.findIndex(({ isActive }) => isActive)).toBe(1);
+    expect(handles[3]!.taken).toMatchObject({ active: 3, corners: L, spot: null });
+    // Another one is taken from where they were, also while a number is typed anew.
+    const typed = withCorner(done, 1, { northM: null }, '1:northM');
+    expect(handlesOf(typed)[3]!.taken).toMatchObject({ active: 3, corners: L });
+    expect(oneBack(handlesOf(typed)[3]!.taken).corners).toEqual(L);
+  });
+
+  it('offers the nearest place on a wall, at any angle', () => {
+    const { areas } = map;
+    const [first] = areas.features;
+    const ring = [at(0, 0), at(8, 4), at(4, 8), at(0, 0)].map(metres.coordinateOf);
+    const other = {
+      ...areas,
+      features: [{ ...first!, geometry: { type: 'Polygon' as const, coordinates: [ring] } }],
+    };
+    const near = (eastM: number, northM: number) =>
+      nearbyOf(traced([at(eastM, northM)]), map, other, metres);
+    const { wall, corner } = near(4.2, 1.6);
+    expect(corner).toBeNull();
+    expect(wall).toMatchObject({ of: '“Finch”', awayM: expect.closeTo(0.447, 2) as number });
+    expect([wall!.at.eastM, wall!.at.northM]).toEqual([expect.closeTo(4, 1), expect.closeTo(2, 1)]);
+    // By a corner the corner itself is the one.
+    expect(near(-0.3, -0.2)).toMatchObject({ corner: { of: '“Finch”' }, wall: null });
+    expect(near(5, 1)).toMatchObject({ corner: null, wall: null });
   });
 });
