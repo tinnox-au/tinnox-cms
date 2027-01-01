@@ -1863,6 +1863,9 @@ from: CMS-293
 ### CMS-301
 from: CMS-296
 
+**Notes**
+- 1 Jan: Michael, 1 Jan 2027 ('Yes to all'): a fourth change (onStart: a bad current release gives way to the previous one); the new start also applies when every confirmed release in the marks is bad.
+
 ### CMS-302
 from: CMS-296
 
