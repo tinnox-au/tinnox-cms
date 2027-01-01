@@ -33,8 +33,9 @@
 // A release directory that cannot be read reads again later (`#readableAgain`), as staging keeps one
 // that it cannot read, so that the read may pass. In a world with `unreadableForGood` it never does.
 //
-// Not walked: a release.json that is empty or cut short
-// is kept in the same way, and it stays as it is. Nor the launcher's own fallback after an event that
+// Not walked: a release whose release.json is damaged or gone, which the launcher skips as it does an
+// unreadable one, and which gives way like one under a revoked key (CMS-312; stage.test.ts asks the
+// real staging). Nor the launcher's own fallback after an event that
 // failed (launcher.ts, `fail`), a key set's floor, the times between two requests (any wait is taken
 // to pass), and a supervisor that lies (RES-106).
 import { decideDownload } from './download.ts';
@@ -1261,7 +1262,7 @@ export type NamedState =
 
 /**
  * A directory staging neither takes as installed nor replaces (inspectTarget of stage.ts, `kept`).
- * One under a revoked key is none: the same release signed again takes its place (`key_refused`).
+ * One under a revoked key is none: the same release signed again takes its place (`gives_way`).
  */
 export const keptAsItIs = (directory: Directory | undefined): boolean => directory === 'unreadable';
 
