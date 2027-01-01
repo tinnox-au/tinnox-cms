@@ -20,7 +20,8 @@ afterAll(() => commands.emulateColorScheme(null));
 
 const WIDE_SPACING = { 'line-height': '1.5', 'letter-spacing': '0.12em', 'word-spacing': '0.16em' };
 
-describe('a wide screen with larger text', () => {
+// Loading the map and its markers, waiting for it to settle and visiting each focus stop add up.
+describe('a wide screen with larger text', { timeout: 60_000 }, () => {
   it.each([
     ['text twice as large', 1280, 800, '200%', {}, 'walk'],
     ['text half as large again, driving', 1366, 768, '150%', {}, 'vehicle'],
@@ -92,7 +93,8 @@ describe('a wide screen with larger text', () => {
   );
 });
 
-describe('the drawing of the map', () => {
+// Each case opens the map, waits for it to settle and takes three full-page pictures.
+describe('the drawing of the map', { timeout: 60_000 }, () => {
   it.each([
     ['light', 390, 844],
     ['dark', 390, 844],
@@ -107,19 +109,21 @@ describe('the drawing of the map', () => {
       await mapAtRest(map);
       window.scrollTo(0, 0);
       document.querySelector<HTMLElement>('.level:last-child')?.focus({ preventScroll: true });
-      const count = async (colour: string) => {
-        const { data } = await drawn(byId('map').getBoundingClientRect());
-        const [r, g, b] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
-        let n = 0;
-        for (let i = 0; i < data.length; i += 4)
-          if (data[i] === r && data[i + 1] === g && data[i + 2] === b) n += 1;
-        return n;
-      };
       const colours = scheme === 'light' ? ['#b35c00', '#ffffff'] : ['#ffb35c', '#171a21'];
-      const before = await Promise.all(colours.map(count));
+      const counts = async () => {
+        const { data } = await drawn(byId('map').getBoundingClientRect());
+        return colours.map((colour) => {
+          const [r, g, b] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+          let n = 0;
+          for (let i = 0; i < data.length; i += 4)
+            if (data[i] === r && data[i + 1] === g && data[i + 2] === b) n += 1;
+          return n;
+        });
+      };
+      const before = await counts();
       await userEvent.keyboard('{Tab}');
       expect(document.activeElement).toBe(map.getCanvas());
-      const after = await Promise.all(colours.map(count));
+      const after = await counts();
       // Each of them along the map's four sides, but for what lies over the ring and rounding.
       const sides = 2 * (byId('map').clientWidth + byId('map').clientHeight);
       after.forEach((n, at) =>
@@ -128,12 +132,14 @@ describe('the drawing of the map', () => {
       // And not for a finger or a mouse.
       byId('start-field').focus();
       await userEvent.click(map.getCanvas(), { position: { x: w / 2, y: 20 } });
-      expect(await count(colours[0] ?? '')).toBeLessThan(sides / 10);
+      const [focusColour] = await counts();
+      expect(focusColour).toBeLessThan(sides / 10);
     },
   );
 });
 
-describe('a step chosen with the keyboard', () => {
+// The map has to settle on opening and again after each step choice.
+describe('a step chosen with the keyboard', { timeout: 60_000 }, () => {
   it.each([
     [320, 640],
     [390, 844],

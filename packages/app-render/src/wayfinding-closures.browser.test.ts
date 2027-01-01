@@ -204,6 +204,7 @@ describe('the line about closed paths, in a box about as wide as it is high', ()
   };
   const near = (height: number) =>
     [0.9, 0.97, 1, 1.03, 1.06, 1.1, 1.14].map((part) => [Math.round(part * height), height]);
+  // At the limit we draw 32 boxes × 2 fonts × 4 views in turn, each waiting for a frame.
   it.each([
     ['600 px high', near(600)],
     ['1080 px high', near(1080)],
@@ -218,7 +219,7 @@ describe('the line about closed paths, in a box about as wide as it is high', ()
         [width, width + 31],
       ]),
     ],
-  ])('cuts nothing that is whole without it, %s', async (_where, boxes) => {
+  ])('cuts nothing that is whole without it, %s', { timeout: 60_000 }, async (_where, boxes) => {
     let whole = 0;
     for (const font of ['Arial', 'Verdana']) {
       for (const [width = 0, height = 0] of boxes) {
@@ -278,9 +279,13 @@ describe('what the map gives for the line', () => {
       [1000, true],
     ] as const) {
       host.style.setProperty('width', `${String(width)}px`);
-      await vi.waitFor(() => {
-        expect(written() === before, String(width)).toBe(isSame);
-      });
+      // The drawing changes when ResizeObserver delivers the new size on a frame.
+      await vi.waitFor(
+        () => {
+          expect(written() === before, String(width)).toBe(isSame);
+        },
+        { timeout: 5_000 },
+      );
     }
   });
 });
