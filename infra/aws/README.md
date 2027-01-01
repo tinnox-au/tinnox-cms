@@ -925,11 +925,11 @@ carries that text, or the page names a link Cognito does not show yet.
   - **To switch it off**, set the parameter to exactly `false` or delete it, and release: the
     unit is disabled and the container removed. Any other value (`off`, `False`) refuses the
     release and leaves the data fetcher running as it was.
-  - **To change the provider's key** (after a leak, or for the paid plan), write the new value
-    to the parameter with the command of step 3 and `--overwrite` added, still with
-    `--key-id alias/tinnox-cms-<environment>-secrets`, and **release**; a release of the same
-    commit is enough. Restarting the container does not take a new key: the settings file is
-    written by a release only.
+  - **To change the provider's key** (after a leak or for the paid plan), repeat step 3 with `--overwrite` and
+    `--key-id alias/tinnox-cms-<environment>-secrets`, then **release**. The same commit works. A restart keeps the old key.
+    `release.sh` renames `/etc/tinnox/data-fetcher.env.XXXXXX` to `data-fetcher.env` on success and removes the
+    temporary file on a write failure, `TERM` or `HUP`. After `SIGKILL` or power loss it can survive a restart until
+    a release reaches the data fetcher's settings step, even if weather is then off.
   - **A release that changes the firewall's files.** A release with weather on compares seven
     files of its `data-fetcher/` folder with the server's copies (`firewall.nft`,
     `addresses.sh`, `loaded-rules.sh` and the four unit files), and refuses if one differs,
