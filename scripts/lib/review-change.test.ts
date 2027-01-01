@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
 import { workflowRunSteps } from './playwright-configs.ts';
-import { LINT_FILE_LIMIT, RULES, formatPlan, planReview } from './review-change.ts';
+import { LINT_FILE_LIMIT, RULES, formatPlan, planReview, shellRules } from './review-change.ts';
 import { projectOf } from './vitest-projects.ts';
 import { parseWorkflowYaml } from './workflow-yaml.ts';
 
@@ -151,10 +151,49 @@ describe('device, shell and safeguard changes (CMS-326)', () => {
     'infra/player-image/recipe/layer/tinnox-base.d/hooks/late/preimage90-check-cmdline',
     'infra/player-image/recipe/layer/tinnox-setup.d/customize.overlay/usr/libexec/tinnox/device-setup',
     'infra/player-image/recipe/layer/tinnox-hardening.d/customize.overlay/usr/share/initramfs-tools/scripts/init-bottom/tinnox-machine-id',
-  ])('names ShellCheck by hand and asks if a failed command can pass a guard in %s', (path) => {
-    const plan = planReview([path]);
-    expect(plan.warnings.join(' ')).toMatch(/ShellCheck by hand.*CI/);
-    expect(plan.judgements.join(' ')).toContain('guard pass when the command that feeds it fails');
+  ])(
+    'asks if a failed command can pass a guard in %s and falls back to ShellCheck by hand without the script',
+    (path) => {
+      const plan = planReview([path]);
+      expect(plan.judgements.join(' ')).toContain(
+        'guard pass when the command that feeds it fails',
+      );
+      const fallback = planReview([path], {}, shellRules({}));
+      expect(fallback.checks).not.toContain('npm run check:shell');
+      expect(fallback.warnings.join(' ')).toMatch(/ShellCheck by hand.*CI has no check:shell step/);
+    },
+  );
+
+  const withShell = shellRules({ 'check:shell': 'tsx scripts/check-shell.ts' });
+
+  it.each([
+    'infra/deploy/release.sh',
+    'scripts/image-check.sh',
+    'infra/player-image/build-device-app.sh',
+  ])('uses check:shell without a manual warning for %s when the script exists', (path) => {
+    const plan = planReview([path], {}, withShell);
+    expect(plan.checks).toContain('npm run check:shell');
+    expect(plan.warnings).toEqual([]);
+  });
+
+  it.each(['infra/player-image/ci.sh', 'infra/player-image/recipe/hooks/postbuild60-check-pi5'])(
+    'keeps ShellCheck by hand for %s even when check:shell exists',
+    (path) => {
+      const plan = planReview([path], {}, withShell);
+      expect(plan.checks).toContain('npm run check:shell');
+      expect(plan.warnings.join(' ')).toMatch(
+        /ShellCheck by hand.*CMS-164.*infra\/player-image except build-device-app\.sh/,
+      );
+      expect(plan.warnings.join(' ')).not.toContain('CI has no check:shell step');
+    },
+  );
+
+  it('includes check:shell in the repository rules exactly when package.json provides it', () => {
+    const { scripts } = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    const plan = planReview(['infra/deploy/release.sh']);
+    expect(plan.checks.includes('npm run check:shell')).toBe(Object.hasOwn(scripts, 'check:shell'));
   });
 
   it('names ShellCheck for the shell helpers installed in libexec and leaves the Python helpers out', () => {

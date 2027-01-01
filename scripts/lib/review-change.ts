@@ -4,6 +4,7 @@
 // the rules are written, and its tests (review-change.test.ts) fail when a section it names is
 // no longer a heading there, a script is gone from package.json or a command is no longer a
 // workflow step. Server CI stays the source of truth; the plan says what CI alone runs.
+import packageJson from '../../package.json' with { type: 'json' };
 
 export interface Rule {
   /** What the matching paths are. */
@@ -24,6 +25,43 @@ export interface Rule {
 const SKILLS = '6. Skills for each kind of round';
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const WIRE_PINS = /^packages\/contracts\/src\/wire-pins(\/|\.test\.ts$)/;
+
+/** The script and its CI step can land on either side of the router change. */
+export function shellRules(scripts: Readonly<Record<string, string>>): readonly Rule[] {
+  // Hooks have no .sh suffix. The installed helpers in libexec mix shell and Python.
+  const recipe = [
+    /^infra\/player-image\/recipe\/(.*\/)?hooks\/(.*\/)?[^/.]+$/,
+    /^infra\/player-image\/recipe\/.*\/initramfs-tools\/scripts\/init-bottom\/[^/.]+$/,
+    /^infra\/player-image\/recipe\/.*\/libexec\/tinnox\/(browser-nightly-restart|device-setup|grow-data-partition|kiosk-browser|nm-known-profiles|trim-journal|web-memory|web-window|wifi-backstop|wifi-driver)$/,
+  ];
+  const shell: Rule = {
+    name: 'Shell scripts, image hooks and deployment',
+    paths: [/\.sh$/, /^infra\/deploy\//, ...recipe],
+    judgements: [
+      'Can a guard pass when the command that feeds it fails, even after producing output?',
+    ],
+  };
+  if (!Object.hasOwn(scripts, 'check:shell')) {
+    return [
+      {
+        ...shell,
+        warnings: [
+          'Run ShellCheck by hand on the changed shell scripts. CI has no check:shell step.',
+        ],
+      },
+    ];
+  }
+  return [
+    { ...shell, checks: ['npm run check:shell'] },
+    {
+      name: 'Image scripts outside check:shell',
+      paths: [/^infra\/player-image\/(?!build-device-app\.sh$).*\.sh$/, ...recipe],
+      warnings: [
+        'Run ShellCheck by hand on the changed image scripts and hooks. Until the image shrink (CMS-164) lands, check:shell skips everything under infra/player-image except build-device-app.sh.',
+      ],
+    },
+  ];
+}
 
 export const RULES: readonly Rule[] = [
   {
@@ -159,21 +197,7 @@ export const RULES: readonly Rule[] = [
       'Does a tool connect as tinnox_migrator only from a controlled host?',
     ],
   },
-  {
-    name: 'Shell scripts, image hooks and deployment',
-    paths: [
-      /\.sh$/,
-      /^infra\/deploy\//,
-      // Hooks have no .sh suffix. The installed helpers in libexec mix shell and Python.
-      /^infra\/player-image\/recipe\/(.*\/)?hooks\/(.*\/)?[^/.]+$/,
-      /^infra\/player-image\/recipe\/.*\/initramfs-tools\/scripts\/init-bottom\/[^/.]+$/,
-      /^infra\/player-image\/recipe\/.*\/libexec\/tinnox\/(browser-nightly-restart|device-setup|grow-data-partition|kiosk-browser|nm-known-profiles|trim-journal|web-memory|web-window|wifi-backstop|wifi-driver)$/,
-    ],
-    warnings: ['Run ShellCheck by hand on the changed shell scripts. CI has no check:shell step.'],
-    judgements: [
-      'Can a guard pass when the command that feeds it fails, even after producing output?',
-    ],
-  },
+  ...shellRules(packageJson.scripts),
   {
     name: 'Release switches and data fetcher',
     paths: [/^infra\/deploy\/release\.sh$/],
