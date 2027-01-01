@@ -121,25 +121,51 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
     actionsRef.current?.querySelector('button')?.focus();
   }, [hasContent]);
 
-  // The preview and status can grow above Change while its menu is open. Keep the button
-  // where it was pressed, before the popover measures it again. Leave a user's scroll alone.
-  const menuAnchor = useRef<{ button: HTMLButtonElement; top: number; scrollY: number } | null>(
-    null,
+  // Whatever arrives above an open menu moves Change, also without rendering this card, and the
+  // menu closes once Change is out of the window. So the page follows the button, frame by frame,
+  // before the popover measures it again. The browser's own scroll anchoring is off meanwhile:
+  // then a scroll this did not make is the person's, and is left as it is.
+  const letGo = useRef<() => void>(() => undefined);
+  useLayoutEffect(
+    () => () => {
+      letGo.current();
+    },
+    [],
   );
   const onMenuChange = (open: boolean) => {
+    letGo.current();
     const button = open ? actionsRef.current?.querySelector('button') : null;
-    menuAnchor.current = button
-      ? { button, top: button.getBoundingClientRect().top, scrollY: window.scrollY }
-      : null;
+    if (!button) return;
+    let top = button.getBoundingClientRect().top;
+    let scrollY = window.scrollY;
+    let frame = 0;
+    document.body.style.overflowAnchor = 'none';
+    letGo.current = () => {
+      window.cancelAnimationFrame(frame);
+      document.body.style.removeProperty('overflow-anchor');
+    };
+    const follow = () => {
+      if (!button.isConnected) {
+        letGo.current();
+        return;
+      }
+      const { scrollHeight, clientHeight } = document.documentElement;
+      const scrolled = window.scrollY - scrollY;
+      // At the end of a page that got shorter, the browser scrolled back, not the person.
+      const atEnd = window.scrollY > scrollHeight - clientHeight - 1;
+      if (!(scrolled < 0 && atEnd)) top -= scrolled;
+      const shift = button.getBoundingClientRect().top - top;
+      // Less than a pixel is rounding.
+      if (Math.abs(shift) >= 1) {
+        // A button the person scrolled away stays away: the menu closes.
+        if (top < clientHeight && top + button.offsetHeight > 0) window.scrollBy(0, shift);
+        top = button.getBoundingClientRect().top;
+      }
+      scrollY = window.scrollY;
+      frame = window.requestAnimationFrame(follow);
+    };
+    frame = window.requestAnimationFrame(follow);
   };
-  useLayoutEffect(() => {
-    const anchor = menuAnchor.current;
-    if (anchor === null || !anchor.button.isConnected || anchor.scrollY !== window.scrollY) return;
-    const shift = anchor.button.getBoundingClientRect().top - anchor.top;
-    if (shift === 0) return;
-    window.scrollBy(0, shift);
-    anchor.scrollY = window.scrollY;
-  });
 
   // The save sent from here has answered: a picker closes once it went through, and stays open
   // with the failure when it did not. The answer reaches the page in the same render, so a save
