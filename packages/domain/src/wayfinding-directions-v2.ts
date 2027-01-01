@@ -934,12 +934,15 @@ function told(turn: WayfindingTurnV2, route: number, others: readonly number[]):
 
 /**
  * How a junction is said. `route` is the way out's angle from straight on (positive left),
- * `others` the other ways'. Null when it is not said: straight on with no way as straight.
+ * `ways` the other ways'. Null when it is not said: straight on with no way as straight.
  */
-function junctionTurn(route: number, others: readonly number[], cluster: boolean): Told | null {
+function junctionTurn(route: number, ways: readonly number[], cluster: boolean): Told | null {
   const d = WAYFINDING_V2_DIRECTIONS;
   const size = Math.abs(route);
   const turn = turnOf(route);
+  // A way at the route's own angle joins it again within `lookM` (two ways round a pillar).
+  // Either will do, so the words do not choose between them: rounding would.
+  const others = ways.filter((way) => Math.abs(turnBetween(way, route)) > SAME_ANGLE_DEG);
   if (size < d.slightBelowDeg) {
     // A branch off a way that goes on straight is a slight turn, not a fork.
     const straightOn = others.some((other) => Math.abs(other) < d.straightBelowDeg);
@@ -950,11 +953,10 @@ function junctionTurn(route: number, others: readonly number[], cluster: boolean
         Math.abs(turnBetween(other, route)) < d.forkDeg ||
         Math.abs(other) <= size + d.keepMarginDeg,
     );
-    if (rivals.length > 0) {
-      // In junctions drawn as two close points, two ways can leave side by side: one within
-      // `keepSameDeg` of the route's own is on neither side, and the route is the middle way.
-      const beside =
-        cluster && rivals.some((other) => Math.abs(turnBetween(other, route)) < d.keepSameDeg);
+    // In junctions drawn as two close points, two ways can leave side by side: one within
+    // `keepSameDeg` of the route's own is on neither side, and the route is the middle way.
+    const beside = cluster && ways.some((way) => Math.abs(turnBetween(way, route)) < d.keepSameDeg);
+    if (beside || rivals.length > 0) {
       const keep: WayfindingTurnV2 = beside
         ? 'keep_middle'
         : rivals.every((other) => route > other)
@@ -1371,7 +1373,10 @@ const MAX_WAYS_OUT = 64;
  */
 const MAX_ROOM_WORK = 500_000;
 const ROOM_WORK = 25_000;
-/** Float noise never moves an angle across a threshold (45 degrees is a common one). */
+/**
+ * Two angles this close are the same. So rounding moves no side to set off by across its limit
+ * (45 degrees is a common one), and never chooses between two ways out of a junction.
+ */
 const SAME_ANGLE_DEG = 1e-6;
 
 /**
