@@ -11224,6 +11224,1770 @@
       ],
       "failedOn": "2027-01-01",
       "digest": "fb9b1cdb2a2315363342f2540dd7e0b507e7dba5d3c85eee38ee6f5f14b631d7"
+    },
+    {
+      "id": "guard-any-ref",
+      "change": "Deploy and player signing accept any ref when the commit is on main",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (input.tagCommit === undefined) {\n    if (input.ref !== MAIN_REF)\n      return refuse(`Deploy was started on ${input.ref}; it releases ${MAIN_REF} only`);\n  } else {\n",
+          "replace": "  if (input.tagCommit !== undefined) {\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses the ref %s for deploys and signing runs"
+        },
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses an image tag for deploys and signing runs"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "f07a54b78930ad79246b3ddce5c53802b0d78cf40200d78784a25ff0541d8941"
+    },
+    {
+      "id": "guard-image-mode-from-ref",
+      "change": "The image guard treats a main branch ref as a deploy even when an image tag was requested",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "if (input.tagCommit === undefined)",
+          "replace": "if (input.tagCommit === undefined || input.ref === MAIN_REF)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses %s for a device image release"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "1c76d32dd71089f9d9b54a80b28feffadfd6d591dba831bdb06ea5f42fd70d1d"
+    },
+    {
+      "id": "guard-image-any-tag",
+      "change": "Any tag can request an image release regardless of its name",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "input.ref.startsWith(IMAGE_TAG_REF)",
+          "replace": "input.ref.startsWith('refs/tags/')"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses %s for a device image release"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "232a8ebdfc21bbb4562bfaa9f792974161256a8a37fcf68099d657d1e757889a"
+    },
+    {
+      "id": "guard-image-ref-anywhere",
+      "change": "The image guard accepts a branch whose name contains the whole image tag ref",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "!input.ref.startsWith(IMAGE_TAG_REF)",
+          "replace": "!input.ref.includes(IMAGE_TAG_REF)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses %s for a device image release"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "5a0f235c2d8104d0c6ceb9cfcefc215762d07a9c0854d670a27cdfc250fa9ef3"
+    },
+    {
+      "id": "guard-image-tag-moved",
+      "change": "An image tag can name a different commit from the one being released",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "    if (input.tagCommit !== input.deployedSha)\n      return refuse(\n        `${input.ref} names ${short(input.tagCommit)}, not the commit being released, ${deployed}`,\n      );\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses %s for a device image release"
+        },
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] judges an annotated tag by its commit, and refuses the tag object's id in its place"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "0a8481f522dffbd3a5713c57ff4b60cc811781f6c2fc7aeabdd83a6fc279f6ec"
+    },
+    {
+      "id": "guard-off-main",
+      "change": "A green commit can be released even after it has left main",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (input.compareWithMain !== 'identical' && input.compareWithMain !== 'ahead')\n    return refuse(\n      `${deployed} is not on ${MAIN_BRANCH} now (compare: ${input.compareWithMain}); was ${MAIN_BRANCH} force-pushed?`,\n    );\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses a commit that is not known to be on main (compare %s)"
+        },
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses %s for a device image release"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "88d1585fff4f9e941b72542001f81b5d17ed824265f9a1b6ad5089a57845133d"
+    },
+    {
+      "id": "guard-main-tip-only",
+      "change": "The guard refuses a green commit on main as soon as main advances",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "input.compareWithMain !== 'identical' && input.compareWithMain !== 'ahead'",
+          "replace": "input.compareWithMain !== 'identical'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] releases an image tag on an earlier main commit whose CI is green"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "073bc1f2d9b055b6cc0c28d872c8f097a5e128bd504260af032d918517a26c43"
+    },
+    {
+      "id": "guard-wrong-history",
+      "change": "The guard accepts a history starting at a different commit from the one being released",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (input.chain[0]?.sha !== input.deployedSha)\n    return refuse(`the history read does not start at ${deployed}`);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses when the history read does not start at the deployed commit"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "796a2e2ad78c7a562711ce420ebdab7aa643d304c66e5959369dde110733920a"
+    },
+    {
+      "id": "guard-board-without-code",
+      "change": "The guard treats the oldest board change it can reach as code when it has found no code commit",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "if (!onlyBoard(commit.files))",
+          "replace": "if (!onlyBoard(commit.files) || commit === chain.at(-1))"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses when no commit in reach changed code, even with green CI on the board"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "134db5b1bf38e45a0178deaca21d1ceb40504ee8ed4ba31d3888422d0e62dbee"
+    },
+    {
+      "id": "guard-board-outside-root",
+      "change": "A nested STATUS.md is enough to skip CI for that change",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "file === BOARD_FILE",
+          "replace": "file.endsWith(BOARD_FILE)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] does not treat a STATUS.md outside the root as board-only"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "156c4df7b2e4aac9e0e044f2ac18d140ed47651c4ec67e7905948cdd12139c9e"
+    },
+    {
+      "id": "guard-board-hides-code",
+      "change": "A change to STATUS.md hides changes to other files in the same commit",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "if (!onlyBoard(commit.files))",
+          "replace": "if (!commit.files.includes(BOARD_FILE))"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] treats a commit that changes STATUS.md and another file as a code commit"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "9499dacb61f69e8cb4bb83b487728cba6f8c659272ec1b69eac559a9fc078595"
+    },
+    {
+      "id": "guard-wrong-tree",
+      "change": "A deployed tree can differ from the CI-tested tree in files other than STATUS.md",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (!onlyBoard(input.treeDiff))\n    return refuse(\n      `${deployed} differs from ${codeSha}, the newest commit that changed code, in more than ${BOARD_FILE}: ${input.treeDiff.filter((f) => f !== BOARD_FILE).join(', ')}`,\n    );\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses a deployed tree that differs from the code commit in more than STATUS.md"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "e0653b593742f91c2eb655acbafe4b6131728a84a84dd64f143e5a5b41a9e9ba"
+    },
+    {
+      "id": "guard-older-code-counts",
+      "change": "The guard counts runs from before the newest change to code",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "for (const sha of code.sameCode)",
+          "replace": "for (const sha of Object.keys(input.runs))"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] treats a commit that changes STATUS.md and another file as a code commit"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "6ae0c5bbd23a145f1736abbbc78648a29bab937305f6948ff548259806aa1ce6"
+    },
+    {
+      "id": "guard-head-runs-only",
+      "change": "The guard discards a green run on the code commit below a board change",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "for (const sha of code.sameCode)",
+          "replace": "for (const sha of [input.deployedSha])"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] releases board-only commits on top of a green code commit"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "477a9bc4efa33e376607f16cc02572a78fee0d882a3a4a3553b4f5ed92a5dbff"
+    },
+    {
+      "id": "guard-code-runs-only",
+      "change": "The guard ignores runs on later board-only commits, including a failure beside a green code commit",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "for (const sha of code.sameCode)",
+          "replace": "for (const sha of [code.codeSha])"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] counts a green run on a board-only commit on top, which has the same code"
+        },
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses when any counted run of the same code is red, even beside a green one"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "b40ab03c01f7311ed96843c8f92860b3add272a8ad211c63c5df8e3bb02fd901"
+    },
+    {
+      "id": "guard-first-run-only",
+      "change": "A green first run hides a later failure on the same commit",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "for (const run of input.runs[sha] ?? [])",
+          "replace": "for (const run of (input.runs[sha] ?? []).slice(0, 1))"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses when any counted run of the same code is red, even beside a green one"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "a9f1ca28120549cd341e127beaec830d5f771962b0efab52a6e71e16ee1b2d00"
+    },
+    {
+      "id": "guard-other-workflow",
+      "change": "A different workflow can supply the green jobs",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (run.path !== CI_WORKFLOW_PATH) return `it is a run of ${run.path}, not ${CI_WORKFLOW_PATH}`;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] does not count %s as evidence for this code"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "03e2599713bee52a1f5ee1f818b7aeca02470649dc2d7e9d99865929935cd88c"
+    },
+    {
+      "id": "guard-other-commit",
+      "change": "The guard reverses the SHA check and lets a different commit supply the green run",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "if (run.headSha !== sha)",
+          "replace": "if (run.headSha === sha)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] does not count %s as evidence for this code"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "b629908b6c49a881c8cefe40009f57b892529254e641fee85b49cd2f480775c6"
+    },
+    {
+      "id": "guard-other-event",
+      "change": "A pull request run can stand in for CI on main",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (!CI_EVENTS.includes(run.event)) return `it ran for a ${run.event} event`;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] does not count %s as evidence for this code"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "666bb9e346d67a77d97856b77a6c593fca27f43087259e6fc495411741e69220"
+    },
+    {
+      "id": "guard-push-only",
+      "change": "The guard disregards a green manual CI run on main",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "['push', 'workflow_dispatch']",
+          "replace": "['push']"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] releases a main commit with a green %s run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "b8c723bddb0f541f06c9fba70abf88bc357182529eee8586279243569a28c8d5"
+    },
+    {
+      "id": "guard-other-branch",
+      "change": "A run on a different branch can supply the green jobs",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (run.headBranch !== MAIN_BRANCH) return `it ran on the branch ${run.headBranch ?? '(none)'}`;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] does not count %s as evidence for this code"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "a4d64ba09dde2514b197e22e898c5892ff70af83bcae8987aa32c07f7835417b"
+    },
+    {
+      "id": "guard-other-repository",
+      "change": "The guard reverses the repository check and lets a fork supply the green run",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "if (run.headRepository !== repository)",
+          "replace": "if (run.headRepository === repository)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] does not count %s as evidence for this code"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "3a1878bebbf44922a5d4d7e69cf207fc4e4d09664c8676e53af4ca01ae9ea130"
+    },
+    {
+      "id": "guard-no-run",
+      "change": "The run count starts at one so code with no matching CI run is released",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "let counted = 0;",
+          "replace": "let counted = 1;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses a commit with no CI run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "2d6e5ca065e154bd85ddc4b0be481b9eb8ee12b437ad58177b26ddcd87e8d612"
+    },
+    {
+      "id": "guard-unfinished-run",
+      "change": "An unfinished CI run with a success conclusion counts as green",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (run.status !== 'completed') problems.push(`run ${run.id} is ${run.status}`);\n  else if (run.conclusion !== 'success')\n",
+          "replace": "  if (run.conclusion !== 'success')\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses an unfinished run even when its conclusion and every job say success"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "24f0877ed2085d1741a6df6653aed9c20cd4cc0d0e7210dd75fe8e1357a4048d"
+    },
+    {
+      "id": "guard-run-conclusion",
+      "change": "Successful jobs suffice whatever the completed run concluded",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  else if (run.conclusion !== 'success')\n    problems.push(`run ${run.id} ended as ${run.conclusion ?? 'nothing'}`);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses a completed run with conclusion %s even when every job passed"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "4fc43fdfaa1fbacb0c07821b7a08943b9dac44852b929a4617d03370daf60350"
+    },
+    {
+      "id": "guard-required-list",
+      "change": "The list of required CI jobs drops Semantic SAST",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  'Semantic SAST',\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] requires exactly the jobs of ci.yml on main, reading the integration parts through their summary"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "50e84ad35b944a66bfed4be7292a17a71148fa58e98bcffe2d9b1222e5ab10d3"
+    },
+    {
+      "id": "guard-job-prefix",
+      "change": "The guard counts a different job whose name starts with a required name",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "job.name === name",
+          "replace": "job.name.startsWith(name)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses a run missing any required job, even with a similarly named job"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "677dff6f40cbdf745f52ec4167480e792962d4ecb97d4dbfe23504289e06ef67"
+    },
+    {
+      "id": "guard-missing-job",
+      "change": "The guard skips over a missing required job",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "if (job === undefined) problems.push(`run ${run.id} has no job \"${name}\"`);",
+          "replace": "if (job === undefined) continue;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses a run missing any required job, even with a similarly named job"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "31d7280555bb529241507f96cd6dd883c709e595072e06b5a292346700e16d4d"
+    },
+    {
+      "id": "guard-duplicate-job",
+      "change": "The guard takes the first job when a required name occurs twice",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "    else if (jobs.length > 1) problems.push(`run ${run.id} has ${jobs.length} jobs \"${name}\"`);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses duplicate required jobs even when both succeeded"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "236c95c14b6d747a0c7b0cd5d1bb124ab76d48173dc03744e1e92f3de436819f"
+    },
+    {
+      "id": "guard-unfinished-job",
+      "change": "An unfinished required job with a success conclusion counts as green",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "    else if (job.status !== 'completed')\n      problems.push(`job \"${name}\" of run ${run.id} is ${job.status}`);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses an unfinished required job even when both conclusions say success"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "c7acad79e26565529b9f407a71ea7963898e8ab0ac017539e7f39be493b839a7"
+    },
+    {
+      "id": "guard-job-conclusion",
+      "change": "The guard accepts a completed job without a success conclusion",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "    else if (job.conclusion !== 'success')\n      problems.push(`job \"${name}\" of run ${run.id} ended as ${job.conclusion ?? 'nothing'}`);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses a required job with conclusion %s even when the run says success"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "2f7010c86bb1d5afc1eb1887b63c1082f5dbe32437b700ffe6ffdfae9dfd50c0"
+    },
+    {
+      "id": "guard-problems-ignored",
+      "change": "The guard releases when at least one run counts even if a counted run or job is red",
+      "edits": [
+        {
+          "file": "scripts/lib/deploy-guard.ts",
+          "find": "  if (problems.length > 0)\n    return refuse(...lines, ...problems, `CI for ${codeSha} is not green; refusing to release`);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] refuses when any counted run of the same code is red, even beside a green one"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "8553ffc815835402fcc6381df687b6aa3298413f26bc1ef3d33d35530f62d0a3"
+    },
+    {
+      "id": "release-deploy-guard-optional",
+      "change": "Deploy lets the CI guard job fail without failing the workflow",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "  ci-guard:\n",
+          "replace": "  ci-guard:\n    continue-on-error: true\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] lets no job or step fail quietly"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "7323e4b84165531a8aa470fea1d35afe424ed7d992d07909c941cd9cb680ab14"
+    },
+    {
+      "id": "release-deploy-step-optional",
+      "change": "Deploy ignores a failed guard command",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "        run: node scripts/deploy-guard.ts",
+          "replace": "        continue-on-error: true\n        run: node scripts/deploy-guard.ts"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] lets no job or step fail quietly"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "fdb72c8940be8382f3868baa61d1e9ece19759155b644e8499a856c330e4bd47"
+    },
+    {
+      "id": "release-deploy-guard-ref",
+      "change": "Deploy runs the guard on any ref",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "    name: CI is green for the code being released\n    if: github.ref == 'refs/heads/main'",
+          "replace": "    name: CI is green for the code being released\n    if: always()"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] is started by hand only, and every job runs on main only"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "79765521da7c7a7106c89d490475afa708233dbff0ddf3791e6aea13ba1b2ad2"
+    },
+    {
+      "id": "release-deploy-guard-skipped",
+      "change": "Deploy skips the guard command while the job itself can pass",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "        run: node scripts/deploy-guard.ts",
+          "replace": "        if: github.event_name == 'push'\n        run: node scripts/deploy-guard.ts"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] runs the guard and sweep first with no conditional steps"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "2005bd020e43903debb4875967601c68753acc46ec17d3e6c721c48fca7d2526"
+    },
+    {
+      "id": "release-deploy-guard-command",
+      "change": "Deploy prints the Node version instead of running the guard",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "        run: node scripts/deploy-guard.ts",
+          "replace": "        run: node --version"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] runs the guard and sweep first with no conditional steps"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "c129f9024593acb827f6018a6fba909b941b3094c12ae27e762355c3d13c0ce8"
+    },
+    {
+      "id": "release-sign-guard-optional",
+      "change": "Player release lets the CI guard job fail without failing the workflow",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "  ci-guard:\n",
+          "replace": "  ci-guard:\n    continue-on-error: true\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] runs the main branch guard first and lets it fail the signing run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "c1aab55985759cfd9039038088242e6c1efb9da538fda47b2c3966d97217b394"
+    },
+    {
+      "id": "release-sign-step-optional",
+      "change": "Player release ignores a failed guard command",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "        run: node scripts/deploy-guard.ts",
+          "replace": "        continue-on-error: true\n        run: node scripts/deploy-guard.ts"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] runs the main branch guard first and lets it fail the signing run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "45819f03af97035663e33c0376922dd0068279eb0f006c8342481669fcbd5255"
+    },
+    {
+      "id": "release-sign-guard-ref",
+      "change": "Player release runs the guard on any ref",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "    name: CI is green for the code being released\n    if: ${{ github.ref == 'refs/heads/main' }}",
+          "replace": "    name: CI is green for the code being released\n    if: always()"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] runs the main branch guard first and lets it fail the signing run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "a44951effee0ea00e41917a4960d674a071ec30b49f4f661f8e14796d8d990b0"
+    },
+    {
+      "id": "release-sign-guard-skipped",
+      "change": "Player release skips the guard command while the job itself can pass",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "        run: node scripts/deploy-guard.ts",
+          "replace": "        if: github.event_name == 'push'\n        run: node scripts/deploy-guard.ts"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] runs the main branch guard first and lets it fail the signing run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "6453f74c0383e3436c2cd633f203884f109f24fcc5a945dd52c13dbef728fc65"
+    },
+    {
+      "id": "release-sign-guard-command",
+      "change": "Player release prints the Node version instead of running the guard",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "        run: node scripts/deploy-guard.ts",
+          "replace": "        run: node --version"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] runs the main branch guard first and lets it fail the signing run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "d2f7428b2e9df207dc4915c96b463bd14eae68a2c1d374858b48a8910c478e9b"
+    },
+    {
+      "id": "release-image-guard-optional",
+      "change": "Player image lets the CI guard job fail without failing the workflow",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "  ci-guard:\n",
+          "replace": "  ci-guard:\n    continue-on-error: true\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the image tag guard first on every release tag and lets it fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "aa4bffdf813941c0c293c0da6548cbb404a423c5d964f7f88e1f078ebb1f1723"
+    },
+    {
+      "id": "release-image-step-optional",
+      "change": "Player image ignores a failed guard command",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "        run: node scripts/deploy-guard.ts --image-tag",
+          "replace": "        continue-on-error: true\n        run: node scripts/deploy-guard.ts --image-tag"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the image tag guard first on every release tag and lets it fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "de43347dd3c03fe7c7dbc7ddcbab87330bada588528bc9d0a849567e7c064aa8"
+    },
+    {
+      "id": "release-image-guard-ref",
+      "change": "Player image runs the guard on any ref",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "    name: CI is green for the code being released\n    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/player-image-v') }}",
+          "replace": "    name: CI is green for the code being released\n    if: always()"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the image tag guard first on every release tag and lets it fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "2b017b0f025d06ebb526d3192a3535a290acd137b295a2689adc4335568d324f"
+    },
+    {
+      "id": "release-image-guard-skipped",
+      "change": "Player image skips the guard command while the job itself can pass",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "        run: node scripts/deploy-guard.ts --image-tag",
+          "replace": "        if: github.event_name == 'workflow_dispatch'\n        run: node scripts/deploy-guard.ts --image-tag"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the image tag guard first on every release tag and lets it fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "1e5274690cb414056162ab10c4799c2a08a4e13b6b49389bb5085ac69508a401"
+    },
+    {
+      "id": "release-image-guard-command",
+      "change": "Player image calls the guard without the image tag check",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "        run: node scripts/deploy-guard.ts --image-tag",
+          "replace": "        run: node scripts/deploy-guard.ts"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the image tag guard first on every release tag and lets it fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "26d7a2d9f78e73aeb2f752e0c5567a90a4dd5451b1d2ab4b84bfaed9a48902b8"
+    },
+    {
+      "id": "release-deploy-without-guard",
+      "change": "Deploy waits for the sweep alone and releases without the CI guard",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "    needs: [ci-guard, release-sweep]",
+          "replace": "    needs: release-sweep"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] releases only after the CI guard and the sweep of the release script, and has no other job"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "0c841bc6add2deb5009c3983a08b76c44d25d07b25488208f0031da42962fd1d"
+    },
+    {
+      "id": "release-deploy-without-sweep",
+      "change": "Deploy waits for the CI guard alone and releases without the sweep",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "    needs: [ci-guard, release-sweep]",
+          "replace": "    needs: ci-guard"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] releases only after the CI guard and the sweep of the release script, and has no other job"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "09303fcfe1765d6c05970591b3f8696aedd7e2c73d889fe55c43c45189f95312"
+    },
+    {
+      "id": "release-deploy-partial-sweep",
+      "change": "Deploy runs the smaller unit suite instead of the full sweep of the release script",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "      - run: npm run test:release-sweep",
+          "replace": "      - run: npm test"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] runs the full sweep of the release script before Deploy can release"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "96b5b67fcf3e6fe0ffd40d96650c849125bc3a8d9a416dc185720015deebc496"
+    },
+    {
+      "id": "release-deploy-after-failure",
+      "change": "Deploy allows its release job to run even after a guard failure",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "    needs: [ci-guard, release-sweep]\n    if: github.ref == 'refs/heads/main'",
+          "replace": "    needs: [ci-guard, release-sweep]\n    if: always()"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] is started by hand only, and every job runs on main only"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "6dd58516c4964fa692b0051bc2a6c36fc7b9f70ff1884129f2a48f164cbb5c6d"
+    },
+    {
+      "id": "release-deploy-environment",
+      "change": "Deploy uses a different environment from the one that requires approval",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "    environment: test\n",
+          "replace": "    environment: staging\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] gives the environment test, and the right to sign in to AWS, to the release job alone"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "6a357e41b59595a148f041b83d42d0c1514d6fbf2baf5bc313a6d359673c2c46"
+    },
+    {
+      "id": "release-deploy-trigger",
+      "change": "Deploy also starts on a push",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "  workflow_dispatch:\n",
+          "replace": "  workflow_dispatch:\n  push:\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] is started by hand only, and every job runs on main only"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "d870625d01ad511ff36ab444168e6a00198870bcf5a74f0938fc01449668f767"
+    },
+    {
+      "id": "release-deploy-checkout",
+      "change": "Deploy checks out a moving branch instead of the approved commit in the release job",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "          persist-credentials: false\n\n      - name: Take the deploy role",
+          "replace": "          persist-credentials: false\n          ref: main\n\n      - name: Take the deploy role"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] checks out the commit it was started on, in every job"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "03fdb783480615a71eef7fa67be115bd4407da0ff63939d3b102c7469a07b32a"
+    },
+    {
+      "id": "release-deploy-cancelled",
+      "change": "A later Deploy run can cancel one already in progress",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "  cancel-in-progress: false",
+          "replace": "  cancel-in-progress: true"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-workflow.test.ts",
+          "title": "[S14.1] runs one release at a time and never cancels one that is under way"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "589db97ebc1fd116ac633ac7e3db70259a5ba1b8f13c2c79be851bdc67c202b0"
+    },
+    {
+      "id": "release-deploy-sweep-cache",
+      "change": "The Deploy sweep explicitly enables npm caching before running the release tests",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "          package-manager-cache: false\n      - run: npm ci",
+          "replace": "          cache: npm\n      - run: npm ci"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "315fad8bf7f4e0bf7abb560e756118ecb42fa638a2be5f06388a57c959a805a7"
+    },
+    {
+      "id": "release-sign-without-guard",
+      "change": "The player build can start before the guard passes",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "    needs: ci-guard\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] signs only after the main branch guard and a successful build"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "2624230498d7644efb55c5cabd406c7acc7eb1bcbec830f58e1cef1f69135f72"
+    },
+    {
+      "id": "release-sign-without-build",
+      "change": "The signing job no longer needs the guarded build",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "    needs: build\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] signs only after the main branch guard and a successful build"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "32239d71d39af6f9fd142babdc626e4f1bbdabcfda825e970da8a847a8c4d2e7"
+    },
+    {
+      "id": "release-sign-after-failure",
+      "change": "The player build can run even if the guard failed or was skipped",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "    needs: ci-guard\n",
+          "replace": "    needs: ci-guard\n    if: always()\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] signs only after the main branch guard and a successful build"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "9d88e91833a6da003f7eba08282320791d570981c9a579f58827398557a3dcf6"
+    },
+    {
+      "id": "release-sign-environment",
+      "change": "The signing job names a different environment from the one trusted with the key",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "    environment: player-release-signing",
+          "replace": "    environment: staging"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[B19.10] only the sign job names the signing environment and no other workflow names its role"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "031a27be5663ef63b77875cffb3653b74f8f9458c21d181da384405ba3a6e850"
+    },
+    {
+      "id": "release-sign-build-token",
+      "change": "The build of the unsigned player release can request a token",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "      contents: read\n    env:\n      SEQUENCE:",
+          "replace": "      contents: read\n      id-token: write\n    env:\n      SEQUENCE:"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] starts by hand only, and only its sign job may ask for a token"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "613bf0b940870b01a78ac29ddd0f7c8ee1250b978dc6d0ad91fef503ec34f99e"
+    },
+    {
+      "id": "release-sign-trigger",
+      "change": "Player signing also starts on a push",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "  workflow_dispatch:\n",
+          "replace": "  push:\n  workflow_dispatch:\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/workflow.test.ts",
+          "title": "[S14.1] starts by hand only, and only its sign job may ask for a token"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "76078147f7165eb460f0e36bcbfc1e6ac11c9c8704a660faace74db34c5c54e9"
+    },
+    {
+      "id": "release-sign-checkout",
+      "change": "The player guard checks out a different repository for its decision",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "          fetch-depth: 0",
+          "replace": "          fetch-depth: 0\n          repository: example/other"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] %s checks out the event commit from this repository in each release job that uses code"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "fcce4ad4aa0141ead35a545bbb3cc3e9f2c3bd1c6d14dacfd75c76ba005e6318"
+    },
+    {
+      "id": "release-image-without-guard",
+      "change": "The image build needs the supervisor tests alone",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "    needs: [ci-guard, supervisor-on-image-node]",
+          "replace": "    needs: supervisor-on-image-node"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] builds in the image release environment only after the guard and the image Node tests pass"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "fbfdc00dbe3b871c6052a6e3b96a61a88a96713d987bc65623150ab59442695b"
+    },
+    {
+      "id": "release-image-without-tests",
+      "change": "The image build needs the CI guard alone",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "    needs: [ci-guard, supervisor-on-image-node]",
+          "replace": "    needs: ci-guard"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] builds in the image release environment only after the guard and the image Node tests pass"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "e068936aaa5a6bea1071721e3b50d48a8fcc4b0301a98a609f907251c9dc587b"
+    },
+    {
+      "id": "release-image-after-failure",
+      "change": "The image build can run after a failed or skipped guard",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "    needs: [ci-guard, supervisor-on-image-node]\n    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/player-image-v') }}",
+          "replace": "    needs: [ci-guard, supervisor-on-image-node]\n    if: always()"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] builds in the image release environment only after the guard and the image Node tests pass"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "b666b43256890c1309473d1d7114ae2f413e35ce0e4b9687ade1df0afcec1a18"
+    },
+    {
+      "id": "release-image-environment",
+      "change": "The image build uses a different environment from the one that requires approval",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "    environment: player-image-release",
+          "replace": "    environment: staging"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] builds in the image release environment only after the guard and the image Node tests pass"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "4e60cbd22c23a6d831e07ef623ce6b19cb25d58740ed5289cc0d846af2a9ec6a"
+    },
+    {
+      "id": "release-image-without-build",
+      "change": "The draft release no longer needs the guarded image build",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "    needs: build-release\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] publishes a draft only after the guarded build for that image tag"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "0acaccfd79fbb7644b64e7eb07cefec36eae877ad39e7d48a46d72f8cbedb43a"
+    },
+    {
+      "id": "release-image-guard-environment",
+      "change": "The image guard itself can use the image release environment",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "  ci-guard:\n",
+          "replace": "  ci-guard:\n    environment: player-image-release\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] gives the image guard only read access and no release environment"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "9f4ccefeee76b8a3e6a030e88b3b3b677248de77948dcf9351b504ae00475922"
+    },
+    {
+      "id": "release-image-guard-writes",
+      "change": "The image guard is granted write access to repository contents",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "      contents: read\n      actions: read",
+          "replace": "      contents: write\n      actions: read"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] gives the image guard only read access and no release environment"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "0b45e2d8818010a759a20e2f8d28614ea417ff90cf682d2aae61684be11ed352"
+    },
+    {
+      "id": "release-image-tests-skipped",
+      "change": "The supervisor test job skips tag pushes",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "  supervisor-on-image-node:\n",
+          "replace": "  supervisor-on-image-node:\n    if: github.event_name != 'push'\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the supervisor tests on the image’s Node for every image tag and lets them fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "16bce111de95825d80fd959195b746b65fdc2a4828629fb6d19cbf1708df40ac"
+    },
+    {
+      "id": "release-image-tests-optional",
+      "change": "The supervisor job can report failure without stopping a tag release",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "  supervisor-on-image-node:\n",
+          "replace": "  supervisor-on-image-node:\n    continue-on-error: true\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the supervisor tests on the image’s Node for every image tag and lets them fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "e06b37917a359444238c15438d4f0fb84003afe216515fb5e60de5a740fca9cb"
+    },
+    {
+      "id": "release-image-suite-removed",
+      "change": "The supervisor job stops running the unit and process tests",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "      - run: npx vitest run --project unit --project process apps/player-supervisor scripts/player-release packages/player-state\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the supervisor tests on the image’s Node for every image tag and lets them fail the run"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "507ced345c92d2d47d542aad59ec8f3b726fc24e8928c61d810f8e324289c9d5"
+    },
+    {
+      "id": "release-image-search-removed",
+      "change": "The image job substitutes the ordinary tests for the deeper updater search",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "        run: npm run test:updater-search",
+          "replace": "        run: npm test"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/player-image-workflow.test.ts",
+          "title": "[S14.1] runs the deeper search of the updater’s decisions in that job, within its own time limit"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "d2fbb25b67548efca1519401d666efe47b6fd0ff9790f05019f223a2ddf7e309"
+    },
+    {
+      "id": "release-image-checkout",
+      "change": "The image build checks out main instead of the guarded tag",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "          persist-credentials: false\n          fetch-depth: 0",
+          "replace": "          persist-credentials: false\n          fetch-depth: 0\n          ref: main"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] %s checks out the event commit from this repository in each release job that uses code"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "c8f5d257a58fb1cdfaf5d5d21754c5aa011bef28e8dee5a5b32abfe2c3bc8643"
+    },
+    {
+      "id": "release-image-tests-auto-cache",
+      "change": "The image Node test job leaves automatic npm caching enabled",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "          node-version: ${{ steps.pin.outputs.node }}\n          package-manager-cache: false",
+          "replace": "          node-version: ${{ steps.pin.outputs.node }}"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "8d10a4402cc1e0302e667e743f08137a962faec2435b453882b9ed2ca7b4504c"
+    },
+    {
+      "id": "release-image-build-cache-override",
+      "change": "The tagged image build explicitly sets cache to npm despite disabling the automatic cache",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "          # No cache restored from other runs into the job that builds a release.\n          package-manager-cache: false",
+          "replace": "          # No cache restored from other runs into the job that builds a release.\n          package-manager-cache: false\n          cache: npm"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "aa007e743dcc37e26e2296d345295b57c9dcb43f91dea24482440e3a8e32c260"
+    },
+    {
+      "id": "release-image-guard-auto-cache",
+      "change": "The image guard leaves automatic npm caching enabled",
+      "edits": [
+        {
+          "file": ".github/workflows/player-image.yml",
+          "find": "          # This job installs nothing and could save an empty npm cache under the shared key.\n          package-manager-cache: false",
+          "replace": "          # This job installs nothing and could save an empty npm cache under the shared key."
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "eb1de5203b6fe6c516d28379e58a39e93ac498a9e4953e64bd468255c719d94b"
+    },
+    {
+      "id": "release-deploy-guard-cache-override",
+      "change": "The deploy guard explicitly sets cache to npm despite disabling the automatic cache",
+      "edits": [
+        {
+          "file": ".github/workflows/deploy.yml",
+          "find": "          # This job installs nothing and could save an empty npm cache under the shared key.\n          package-manager-cache: false",
+          "replace": "          # This job installs nothing and could save an empty npm cache under the shared key.\n          package-manager-cache: false\n          cache: npm"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "0111b2c06ade6294195d6cfa211031e46d7daa752fa54b0557f588dcbf43d1c1"
+    },
+    {
+      "id": "release-sign-guard-auto-cache",
+      "change": "The signing guard leaves automatic npm caching enabled",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "          # This job installs nothing and could save an empty npm cache under the shared key.\n          package-manager-cache: false",
+          "replace": "          # This job installs nothing and could save an empty npm cache under the shared key."
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "4306f9669a36c19e2c6c59a18c33d2e057be4bb170deb5de25478655da3e2885"
+    },
+    {
+      "id": "release-sign-build-auto-cache",
+      "change": "The unsigned build leaves automatic npm caching enabled",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "          # No cache restored from other runs into the job that builds a release.\n          package-manager-cache: false",
+          "replace": "          # No cache restored from other runs into the job that builds a release."
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "a6c3d11f780287ef5d8f30c5452e40223b9dcc9935b85279637e5a4c4ff571d0"
+    },
+    {
+      "id": "release-sign-job-cache-override",
+      "change": "The signing job explicitly sets cache to npm despite disabling the automatic cache",
+      "edits": [
+        {
+          "file": ".github/workflows/player-release.yml",
+          "find": "          node-version-file: .nvmrc\n          package-manager-cache: false",
+          "replace": "          node-version-file: .nvmrc\n          package-manager-cache: false\n          cache: npm"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/setup-node-cache.test.ts",
+          "title": "[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "cbde22d470ae672212e632632d8d435e6a8cc805b7a8839776a0e93409574441"
+    },
+    {
+      "id": "release-ci-filtered",
+      "change": "The CI workflow skips pull requests outside the selected path",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "  pull_request:\n",
+          "replace": "  pull_request:\n    paths: [apps/**]\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "a4bd89ba74114e9b251ddf191c758e11298a91fa40b616240cffb7796994cd26"
+    },
+    {
+      "id": "release-ci-other-branch",
+      "change": "CI runs on pushes to a different branch instead of main",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "    branches: [main]",
+          "replace": "    branches: [staging]"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] requires exactly the jobs of ci.yml on main, reading the integration parts through their summary"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "48248c0cda1db9c3d7af10e6dbb3053de3e2a9934a834a8b55bec1ef723f5213"
+    },
+    {
+      "id": "release-ci-job-renamed",
+      "change": "The CI workflow changes a job name without changing the required list",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "    name: Unit tests\n",
+          "replace": "    name: Unit checks\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/deploy-guard.test.ts",
+          "title": "[S14.1] requires exactly the jobs of ci.yml on main, reading the integration parts through their summary"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "5b028d56e38673c087dca46a31d021a105b4e368e0ea505ffa3a7ff4b0b606dc"
+    },
+    {
+      "id": "release-ci-quality-without-unit",
+      "change": "The quality summary can pass without waiting for the unit tests",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "    needs: [quality-checks, quality-unit, quality-browser]",
+          "replace": "    needs: [quality-checks, quality-browser]"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "39a93be97d0756d3f92e2ec2344e41842beb96d3568b6b2884efc5274785bf7c"
+    },
+    {
+      "id": "release-ci-optional-part",
+      "change": "CI ignores a failure of the unit tests",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "  quality-unit:\n",
+          "replace": "  quality-unit:\n    continue-on-error: true\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "a0fe3f2b3ae3f39342f9db5707051efb8dbbe537c054f317d58c6928ea15404e"
+    },
+    {
+      "id": "release-ci-summary-skipped",
+      "change": "The integration summary can be skipped on a failing part",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "    needs: integration-part\n    if: ${{ always() }}",
+          "replace": "    needs: integration-part\n    if: ${{ success() }}"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "feeff1899d31cd15dbdc9015b4af885b4c6b49a9f8eee86880898cbae74bf1f1"
+    },
+    {
+      "id": "release-ci-summary-optional",
+      "change": "The quality summary can fail without failing CI",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "  quality:\n",
+          "replace": "  quality:\n    continue-on-error: true\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "692f32b2676b8ff22862c27708c268b4f60ac469b81114d02b4eef0d4f0605c6"
+    },
+    {
+      "id": "release-ci-integration-without-parts",
+      "change": "The integration summary waits for quality in place of the integration matrix whose results the guard reads through it",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "    needs: integration-part\n",
+          "replace": "    needs: quality\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "532ff36cd8e3b8361183a24f4831f9904145786043e944fe2b1d4ad6c4ea0015"
+    },
+    {
+      "id": "release-ci-merge-optional",
+      "change": "The integration summary can ignore a failing merge of the parts’ reports",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "        run: npx vitest --merge-reports",
+          "replace": "        run: npx vitest --merge-reports\n        continue-on-error: true"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "24452968bd25a2dcdb6a3d82a9259ea8f0454f8fa706581d65ea18bdca100c1c"
+    },
+    {
+      "id": "release-ci-results-assumed",
+      "change": "The quality summary reads a fixed success instead of every part’s result",
+      "edits": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "find": "      - name: Every part of the quality job passed\n        if: ${{ always() }}\n        env:\n          PARTS: ${{ join(needs.*.result, ' ') }}",
+          "replace": "      - name: Every part of the quality job passed\n        if: ${{ always() }}\n        env:\n          PARTS: success"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/ci-workflow-check.test.ts",
+          "title": "[S14.1] CI runs every part and its two summaries require every result the release guard relies on"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "dfb146e6d39b9e10eb6e6398ed7a37829e995c75ccbaa1c79d97f29c8da28b33"
     }
   ]
 }

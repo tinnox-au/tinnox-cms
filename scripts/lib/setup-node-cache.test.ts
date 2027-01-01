@@ -5,13 +5,20 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
-import { listOf, mapOf, parseWorkflowYaml } from './workflow-yaml.ts';
+import { bareExpression, listOf, mapOf, parseWorkflowYaml } from './workflow-yaml.ts';
 
-function checkWorkflow(text: string) {
+function checkWorkflow(text: string, releaseEvent?: 'push' | 'workflow_dispatch') {
   const workflow = mapOf(parseWorkflowYaml(text));
   let setupCount = 0;
   const unsafeJobs: string[] = [];
   for (const [name, job] of Object.entries(mapOf(workflow['jobs']))) {
+    // Only an explicit exclusion of the release event (the image dry run) takes a job
+    // off the release path. A new job is checked even if it has its own condition.
+    if (
+      releaseEvent &&
+      bareExpression(mapOf(job)['if']) === `github.event_name != '${releaseEvent}'`
+    )
+      continue;
     const steps = listOf(mapOf(job)['steps']).map(mapOf);
     const setups = steps.filter(
       (step) =>
@@ -25,7 +32,7 @@ function checkWorkflow(text: string) {
         typeof step['run'] === 'string' &&
         /^npm ci\b/m.test(step['run']),
     );
-    if (installs) continue;
+    if (installs && !releaseEvent) continue;
 
     // An explicit cache input takes precedence over package-manager-cache.
     const caches = setups.some((step) => {
@@ -86,3 +93,20 @@ it('disables setup-node caching in every job without an unconditional npm ci', (
     'Add an unconditional npm ci step or remove cache and set package-manager-cache: false on setup-node.',
   ).toEqual([]);
 });
+
+it.each([
+  ['deploy.yml', 'workflow_dispatch'],
+  ['player-release.yml', 'workflow_dispatch'],
+  ['player-image.yml', 'push'],
+] as const)(
+  '[S14.1] %s disables the automatic package cache and sets no explicit cache on every release job, even with npm ci',
+  (file, event) => {
+    const text = readFileSync(join(repoRoot, '.github', 'workflows', file), 'utf8');
+    const { setupCount, unsafeJobs } = checkWorkflow(text, event);
+    expect(setupCount).toBeGreaterThan(0);
+    expect(
+      unsafeJobs,
+      'Remove cache and set package-manager-cache: false on every release setup-node step.',
+    ).toEqual([]);
+  },
+);

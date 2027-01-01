@@ -52,11 +52,14 @@ const refusal = (result: ReturnType<typeof decide>): string => {
 };
 
 describe('deploy guard (CMS-66)', () => {
-  it('releases a commit whose CI is green', () => {
-    const result = decide(input());
-    expect(result.ok).toBe(true);
-    expect(result.ok && result.codeSha).toBe(CODE);
-  });
+  it.each(['push', 'workflow_dispatch'])(
+    '[S14.1] releases a main commit with a green %s run',
+    (event) => {
+      const result = decide(input({ runs: { [CODE]: [green(CODE, { event })] } }));
+      expect(result.ok).toBe(true);
+      expect(result.ok && result.codeSha).toBe(CODE);
+    },
+  );
 
   it('refuses a commit whose CI failed, naming the job', () => {
     const run = green(CODE, {
@@ -68,7 +71,7 @@ describe('deploy guard (CMS-66)', () => {
     expect(text).toContain(CODE.slice(0, 12));
   });
 
-  it('refuses a commit with no CI run', () => {
+  it('[S14.1] refuses a commit with no CI run', () => {
     expect(refusal(decide(input({ runs: {} })))).toMatch(/no run of \.github\/workflows\/ci\.yml/);
   });
 
@@ -81,23 +84,56 @@ describe('deploy guard (CMS-66)', () => {
     expect(refusal(decide(input({ runs: { [CODE]: [run] } })))).toContain('is in_progress');
   });
 
-  it.each(['skipped', 'cancelled', 'neutral', null])('refuses a required job that %s', (c) => {
-    const run = green(CODE, {
-      jobs: green(CODE).jobs.map((j, i) => (i === 0 ? { ...j, conclusion: c } : j)),
-    });
+  // Isolate status from conclusion. Even a stale success must not pass an unfinished run or job.
+  it('[S14.1] refuses an unfinished run even when its conclusion and every job say success', () => {
+    const run = green(CODE, { status: 'in_progress' });
     expect(decide(input({ runs: { [CODE]: [run] } })).ok).toBe(false);
   });
 
-  it('refuses a run with a required job missing or doubled', () => {
-    const jobs = green(CODE).jobs;
-    expect(decide(input({ runs: { [CODE]: [green(CODE, { jobs: jobs.slice(1) })] } })).ok).toBe(
-      false,
-    );
-    const doubled = [...jobs, { ...jobs[0]!, conclusion: 'failure' }];
-    expect(decide(input({ runs: { [CODE]: [green(CODE, { jobs: doubled })] } })).ok).toBe(false);
+  it('[S14.1] refuses an unfinished required job even when both conclusions say success', () => {
+    const jobs = green(CODE).jobs.map((job, i) => (i === 0 ? { ...job, status: 'queued' } : job));
+    expect(decide(input({ runs: { [CODE]: [green(CODE, { jobs })] } })).ok).toBe(false);
   });
 
-  it('releases board-only commits on top of a green code commit', () => {
+  it.each(['failure', 'skipped', 'cancelled', 'neutral', null])(
+    '[S14.1] refuses a completed run with conclusion %s even when every job passed',
+    (conclusion) => {
+      const run = green(CODE, { conclusion });
+      expect(decide(input({ runs: { [CODE]: [run] } })).ok).toBe(false);
+    },
+  );
+
+  it.each(['failure', 'skipped', 'cancelled', 'neutral', null])(
+    '[S14.1] refuses a required job with conclusion %s even when the run says success',
+    (c) => {
+      const run = green(CODE, {
+        jobs: green(CODE).jobs.map((j, i) => (i === 0 ? { ...j, conclusion: c } : j)),
+      });
+      expect(decide(input({ runs: { [CODE]: [run] } })).ok).toBe(false);
+    },
+  );
+
+  it('[S14.1] refuses a run missing any required job, even with a similarly named job', () => {
+    const jobs = green(CODE).jobs;
+    for (const job of jobs) {
+      const rest = jobs.filter((other) => other !== job);
+      const similar = { ...job, name: `${job.name} (optional)` };
+      for (const remaining of [rest, [...rest, similar]]) {
+        const run = green(CODE, { jobs: remaining });
+        expect(decide(input({ runs: { [CODE]: [run] } })).ok, job.name).toBe(false);
+      }
+    }
+  });
+
+  it('[S14.1] refuses duplicate required jobs even when both succeeded', () => {
+    const jobs = green(CODE).jobs;
+    for (const conclusion of ['success', 'failure']) {
+      const run = green(CODE, { jobs: [...jobs, { ...jobs[0]!, conclusion }] });
+      expect(decide(input({ runs: { [CODE]: [run] } })).ok).toBe(false);
+    }
+  });
+
+  it('[S14.1] releases board-only commits on top of a green code commit', () => {
     const result = decide(
       input({ deployedSha: BOARD2, chain: boardOnTop, treeDiff: ['STATUS.md'] }),
     );
@@ -105,7 +141,7 @@ describe('deploy guard (CMS-66)', () => {
     expect(result.ok && result.codeSha).toBe(CODE);
   });
 
-  it('counts a green run on a board-only commit on top, which has the same code', () => {
+  it('[S14.1] counts a green run on a board-only commit on top, which has the same code', () => {
     const result = decide(
       input({
         deployedSha: BOARD2,
@@ -117,7 +153,7 @@ describe('deploy guard (CMS-66)', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('refuses when any counted run of the same code is red, even beside a green one', () => {
+  it('[S14.1] refuses when any counted run of the same code is red, even beside a green one', () => {
     const red = green(BOARD1, { id: 2, conclusion: 'failure' });
     expect(
       decide(
@@ -131,9 +167,10 @@ describe('deploy guard (CMS-66)', () => {
     ).toBe(false);
     const redCode = green(CODE, { id: 3, conclusion: 'failure' });
     expect(decide(input({ runs: { [CODE]: [green(CODE), redCode] } })).ok).toBe(false);
+    expect(decide(input({ runs: { [CODE]: [redCode, green(CODE)] } })).ok).toBe(false);
   });
 
-  it('treats a commit that changes STATUS.md and another file as a code commit', () => {
+  it('[S14.1] treats a commit that changes STATUS.md and another file as a code commit', () => {
     const chain: ChainCommit[] = [
       { sha: BOARD1, files: ['STATUS.md', 'infra/deploy/release.sh'] },
       { sha: CODE, files: ['apps/api/src/server.ts'] },
@@ -149,7 +186,7 @@ describe('deploy guard (CMS-66)', () => {
     expect(ok.ok && ok.codeSha).toBe(BOARD1);
   });
 
-  it('does not treat a STATUS.md outside the root, or a rename onto it, as board-only', () => {
+  it('[S14.1] does not treat a STATUS.md outside the root as board-only', () => {
     const chain: ChainCommit[] = [
       { sha: BOARD1, files: ['docs/STATUS.md'] },
       { sha: CODE, files: ['a'] },
@@ -158,7 +195,7 @@ describe('deploy guard (CMS-66)', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('refuses a deployed tree that differs from the code commit in more than STATUS.md', () => {
+  it('[S14.1] refuses a deployed tree that differs from the code commit in more than STATUS.md', () => {
     const text = refusal(
       decide(
         input({ deployedSha: BOARD2, chain: boardOnTop, treeDiff: ['STATUS.md', 'apps/x.ts'] }),
@@ -168,7 +205,7 @@ describe('deploy guard (CMS-66)', () => {
   });
 
   it.each(['refs/heads/feature', 'refs/tags/v1', 'refs/pull/7/merge'])(
-    'refuses the ref %s',
+    '[S14.1] refuses the ref %s for deploys and signing runs',
     (ref) => {
       expect(refusal(decide(input({ ref })))).toContain('releases refs/heads/main only');
     },
@@ -186,7 +223,7 @@ describe('deploy guard (CMS-66)', () => {
     });
     const running = green(CODE, { status: 'in_progress', conclusion: null });
 
-    it('releases a tag on a main commit whose CI is green', () => {
+    it('[S14.1] releases an image tag on an earlier main commit whose CI is green', () => {
       const result = decide(tagged());
       expect(result.ok && result.codeSha).toBe(CODE);
     });
@@ -233,11 +270,11 @@ describe('deploy guard (CMS-66)', () => {
         { tagCommit: BOARD1 },
         'not the commit being released',
       ],
-    ])('refuses %s', (_label, over, reason) => {
+    ])('[S14.1] refuses %s for a device image release', (_label, over, reason) => {
       expect(refusal(decide(tagged(over)))).toContain(reason);
     });
 
-    it("judges an annotated tag by its commit, and refuses the tag object's id in its place", () => {
+    it("[S14.1] judges an annotated tag by its commit, and refuses the tag object's id in its place", () => {
       expect(decide(tagged({ deployedSha: CODE, tagCommit: CODE })).ok).toBe(true);
       // Everything read for the object's id looks right, so only the comparison can refuse.
       const asObject = tagged({
@@ -248,22 +285,28 @@ describe('deploy guard (CMS-66)', () => {
       expect(refusal(decide(asObject))).toContain('not the commit being released');
     });
 
-    it('refuses the tag to a release that does not ask for it (Deploy, Player release)', () => {
+    it('[S14.1] refuses an image tag for deploys and signing runs', () => {
       expect(refusal(decide(input({ ref: IMAGE_TAG })))).toContain('releases refs/heads/main only');
     });
   });
 
-  it.each(['diverged', 'behind'])('refuses a commit no longer on main (compare %s)', (status) => {
-    expect(refusal(decide(input({ compareWithMain: status })))).toContain('force-pushed');
-  });
+  it.each(['diverged', 'behind', 'unknown'])(
+    '[S14.1] refuses a commit that is not known to be on main (compare %s)',
+    (status) => {
+      expect(refusal(decide(input({ compareWithMain: status })))).toContain('force-pushed');
+    },
+  );
 
-  it('refuses when the history read does not start at the deployed commit', () => {
+  it('[S14.1] refuses when the history read does not start at the deployed commit', () => {
     expect(decide(input({ deployedSha: BOARD1 })).ok).toBe(false);
   });
 
-  it('refuses when no commit in reach changed code', () => {
+  it('[S14.1] refuses when no commit in reach changed code, even with green CI on the board', () => {
     const chain: ChainCommit[] = [{ sha: BOARD1, files: ['STATUS.md'] }];
-    expect(refusal(decide(input({ deployedSha: BOARD1, chain })))).toContain('refusing');
+    const runs = { [BOARD1]: [green(BOARD1)] };
+    expect(refusal(decide(input({ deployedSha: BOARD1, chain, runs })))).toContain(
+      'changed anything but STATUS.md',
+    );
   });
 
   it.each<[string, Partial<CiRun>]>([
@@ -272,11 +315,38 @@ describe('deploy guard (CMS-66)', () => {
     ['a run on another branch', { headBranch: 'feature' }],
     ['a run from a fork', { headRepository: 'someone/tinnox-cms' }],
     ['a run on another commit', { headSha: BOARD1 }],
-  ])('does not count %s', (_label, over) => {
+  ])('[S14.1] does not count %s as evidence for this code', (_label, over) => {
     expect(refusal(decide(input({ runs: { [CODE]: [green(CODE, over)] } })))).toContain('no run');
+    const unrelated = green(CODE, { id: 2, conclusion: 'failure', ...over });
+    expect(decide(input({ runs: { [CODE]: [unrelated, green(CODE)] } })).ok).toBe(true);
   });
 
-  it('names exactly the jobs of ci.yml', () => {
+  // The player workflows must build and sign the commit the guard checked. The image's
+  // publish job uses only artifacts. Deploy checks all its jobs in deploy-workflow.test.ts.
+  it.each([
+    ['player-release.yml', ['ci-guard', 'build', 'sign']],
+    ['player-image.yml', ['ci-guard', 'supervisor-on-image-node', 'build-release']],
+  ] as const)(
+    '[S14.1] %s checks out the event commit from this repository in each release job that uses code',
+    (file, names) => {
+      const workflow = mapOf(parseWorkflowYaml(readFileSync(`.github/workflows/${file}`, 'utf8')));
+      const jobs = mapOf(workflow['jobs']);
+      for (const name of names) {
+        const checkouts = listOf(mapOf(jobs[name])['steps'])
+          .map(mapOf)
+          .filter(
+            ({ uses }) =>
+              typeof uses === 'string' && uses.toLowerCase().startsWith('actions/checkout@'),
+          );
+        expect(checkouts, name).toHaveLength(1);
+        const inputs = mapOf(checkouts[0]?.['with']);
+        expect(inputs, name).not.toHaveProperty('ref');
+        expect(inputs, name).not.toHaveProperty('repository');
+      }
+    },
+  );
+
+  it('[S14.1] requires exactly the jobs of ci.yml on main, reading the integration parts through their summary', () => {
     const workflow = mapOf(parseWorkflowYaml(readFileSync(CI_WORKFLOW_PATH, 'utf8')));
     const jobs = mapOf(workflow.jobs);
     // The integration tests' parts are one matrix job, whose check names carry the matrix values
