@@ -8,13 +8,16 @@ import {
   type PlaylistDto,
   type PlaylistInput,
   type Role,
+  type TagDto,
+  type WayfindingAppDto,
   type WebPageDto,
 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
 import type { StoredVersion } from '../../api/endpoints.ts';
-import { app, ID, media, webPage } from '../../lib/mediaLibrary.test-support.ts';
+import { heldReads, settle } from '../../hooks/heldReads.test-support.ts';
+import { app, ID, media, wayfindingApp, webPage } from '../../lib/mediaLibrary.test-support.ts';
 import {
   AuthenticatedProvider,
   type AuthenticatedSession,
@@ -39,6 +42,7 @@ const { api } = vi.hoisted(() => ({
     listMedia: vi.fn(),
     listApps: vi.fn<() => Promise<AppDto[]>>(),
     listWebPages: vi.fn<() => Promise<WebPageDto[]>>(),
+    listWayfindingApps: vi.fn<() => Promise<WayfindingAppDto[]>>(),
     listTags: vi.fn(),
     listFolders: vi.fn(),
     listPlaylists: vi.fn(),
@@ -229,6 +233,118 @@ const writes = () => [
   ...api.replacePlaylist.mock.calls,
   ...api.replaceLayout.mock.calls,
 ];
+
+describe('LayoutEditor: keeping files in place in the dialog (CMS-308)', () => {
+  const search = (screen: EditorScreen) => screen.getByTestId('playlist-editor-library-search');
+  const count = (screen: EditorScreen) => screen.getByTestId('playlist-editor-library-count');
+
+  async function openLibrary(width: number) {
+    await page.viewport(width, 900);
+    const screen = await openEditor('editor', {
+      features: { ...sessionFor('editor').features, webPages: true, wayfinding: true },
+    });
+    await opener(screen).click();
+    return screen;
+  }
+
+  async function settledDialog(screen: EditorScreen) {
+    await expect.element(screen.getByText('Loading tags')).not.toBeInTheDocument();
+    await expect.element(file(screen, SUNRISE.name)).toBeVisible();
+    const box = dialog(screen).element();
+    // Only the opening transition moves the dialog. The footer's scroll animation never ends.
+    await Promise.all(
+      box
+        .getAnimations()
+        .filter((run) => run instanceof CSSTransition)
+        .map((run) => run.finished),
+    );
+    await document.fonts.ready;
+    return box;
+  }
+
+  describe.each([1280, 390])('at %i px', (width) => {
+    it.each(['ready', 'late'])(
+      'keeps files, search and Use in place as lists arrive (tags %s)',
+      async (timing) => {
+        const apps = heldReads<AppDto[]>();
+        const pages = heldReads<WebPageDto[]>();
+        const maps = heldReads<WayfindingAppDto[]>();
+        const tags = heldReads<TagDto[]>();
+        api.listApps.mockImplementation(apps.read);
+        api.listWebPages.mockImplementation(pages.read);
+        api.listWayfindingApps.mockImplementation(maps.read);
+        if (timing === 'late') api.listTags.mockImplementation(tags.read);
+        const screen = await openLibrary(width);
+        if (timing === 'late') {
+          // Let the two files arrive while the tag filter still has its placeholder.
+          await settle();
+          expect(screen.getByText('Loading tags').element()).toBeInTheDocument();
+          expect(screen.getByTestId('playlist-editor-library-item').elements()).toHaveLength(0);
+          expect(screen.getByText('Loading media').element()).toBeInTheDocument();
+          tags.live()[0]!.answer([]);
+        }
+        const box = await settledDialog(screen);
+        await expect.element(file(screen, FILM.name)).toBeVisible();
+        const footer = box.querySelector('.tx-dialog__footer');
+        if (footer === null) throw new Error('the dialog has a footer');
+        const bounds = box.getBoundingClientRect();
+        expect(Math.abs(footer.getBoundingClientRect().bottom - bounds.bottom)).toBeLessThanOrEqual(
+          0.5,
+        );
+        if (width === 1280) expect(bounds.top).toBeGreaterThanOrEqual(24);
+        const tops = () => ({
+          file: file(screen, SUNRISE.name).element().getBoundingClientRect().top,
+          search: search(screen).element().getBoundingClientRect().top,
+          use: confirm(screen).element().getBoundingClientRect().top,
+        });
+        const before = tops();
+        apps.live()[0]!.answer([CLOCK]);
+        await expect.element(file(screen, CLOCK.name)).toBeVisible();
+        expect(tops()).toEqual(before);
+        pages.live()[0]!.answer([webPage(8)]);
+        await expect.element(file(screen, webPage(8).name)).toBeVisible();
+        expect(tops()).toEqual(before);
+        maps.live()[0]!.answer([wayfindingApp(9)]);
+        await expect.element(file(screen, wayfindingApp(9).name)).toBeVisible();
+        await expect.element(count(screen)).toHaveTextContent('5 items');
+        expect(tops()).toEqual(before);
+      },
+    );
+  });
+
+  it('keeps the search field in place when five matches become one', async () => {
+    api.listWebPages.mockResolvedValue([webPage(8)]);
+    api.listWayfindingApps.mockResolvedValue([wayfindingApp(9)]);
+    const screen = await openLibrary(1280);
+    await expect.element(count(screen)).toHaveTextContent('5 items');
+    await settledDialog(screen);
+    const field = search(screen);
+    const top = field.element().getBoundingClientRect().top;
+    await field.fill('sunrise');
+    await expect.element(count(screen)).toHaveTextContent('1 of 5 items');
+    expect(field.element().getBoundingClientRect().top).toBe(top);
+
+    const match = file(screen, SUNRISE.name);
+    const fileTop = match.element().getBoundingClientRect().top;
+    await match.click();
+    await expect.element(chosen(screen)).toHaveTextContent('1 item: sunrise.png');
+    expect(match.element().getBoundingClientRect().top).toBe(fileTop);
+  });
+
+  it('shows the files even if the tags fail', async () => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    const screen = await openEditor();
+    await opener(screen).click();
+    await settle();
+    expect(count(screen).element().textContent).toBe('');
+    tags.live()[0]!.fail(LOST());
+    await expect.element(screen.getByText(/The tags could not be loaded/)).toBeVisible();
+    await expect.element(count(screen)).toHaveTextContent('3 items');
+    await file(screen, SUNRISE.name).click();
+    await expect.element(chosen(screen)).toHaveTextContent('1 item: sunrise.png');
+  });
+});
 
 describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
   it('names each choice for its zone, including when another zone becomes main', async () => {

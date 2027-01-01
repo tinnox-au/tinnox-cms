@@ -49,6 +49,7 @@ export function LayoutZoneFill({ fill, label }: LayoutZoneFillProps) {
       open={fill.opened}
       onClose={fill.close}
       size="lg"
+      className="tx-layout-fill-dialog"
       title={`Media or apps for ${zone}`}
       description="Saving the layout makes a new playlist of them, listed under Playlists. No other playlist is changed."
       testId="layout-fill-dialog"

@@ -248,6 +248,17 @@ describe('LibraryCard: the count while lists are loading', () => {
     await expect.element(loading).not.toBeInTheDocument();
   });
 
+  it('shows files in the playlist editor while tags are loading (CMS-308)', async () => {
+    const tags = heldReads<TagDto[]>();
+    // StrictMode starts the read twice.
+    listTags.mockImplementationOnce(tags.read).mockImplementationOnce(tags.read);
+    const screen = await renderCard(null, () => null, null, { current: null }, [media(3, 'image')]);
+    expect(screen.getByText('Loading tags').element()).toBeInTheDocument();
+    expect(screen.getByTestId('playlist-editor-library-item').element()).toBeVisible();
+    tags.live()[0]!.answer([]);
+    await expect.element(screen.getByText('Loading tags')).not.toBeInTheDocument();
+  });
+
   it('keeps files searchable, draggable and addable until the apps arrive', async () => {
     const file = media(3, 'image');
     const { screen, count, checkCount, apps, onAdd, dragSource } = await open([
