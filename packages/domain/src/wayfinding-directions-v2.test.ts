@@ -764,6 +764,81 @@ describe('describeWayfindingRouteV2: forks and exits (H3, M2, L1)', () => {
   });
 });
 
+describe('describeWayfindingRouteV2: two ways out at the same angle (CMS-283)', () => {
+  // Reduced from the reversal property. Both paths share the first 10 m, so looking 5 m
+  // along them gives the same direction whichever way the unused path was drawn.
+  function sharedStart(from: Metres, side: 'left' | 'right', reverse: boolean) {
+    const point = (x: number, y: number): Metres => [x, side === 'left' ? y : -y];
+    const start = point(...from);
+    const junction = point(9.9, 56.2);
+    const shared = [junction, point(5.42, 53.98), point(0.89, 51.86)];
+    const end = point(7.9, -16.3);
+    const other = [...shared, point(9.6, 65.3)];
+    return onMap(
+      [
+        pathV2('f', [start, junction]),
+        pathV2('f', [...shared, end]),
+        pathV2('f', reverse ? other.toReversed() : other),
+      ],
+      [room('start', 'Start', start), room('end', 'End', end)],
+    );
+  }
+
+  it.each(['left', 'right'] as const)('counts a tied %s as the gentler turn', (side) => {
+    for (const reverse of [false, true]) {
+      expect(sharedStart([-11.16, 19.23], side, reverse)[1]).toMatchObject({
+        exit: 1,
+        among: 2,
+        text: `Take the gentler ${side} and walk about 10 metres to a ${side} turn.`,
+      });
+    }
+  });
+
+  it('takes the middle way when the shared stretch goes nearly straight on', () => {
+    for (const reverse of [false, true]) {
+      expect(sharedStart([30, 65], 'left', reverse)[1]).toMatchObject({
+        turn: 'keep_middle',
+        exit: null,
+        among: null,
+        text: 'Take the middle way and walk about 10 metres to a left turn.',
+      });
+    }
+  });
+
+  it.each(['left', 'straight'])('goes %s past a pillar on a checked map', (way) => {
+    // The direct path (4 m) and the way round the pillar (4.8 m) both end before 5 m.
+    // Move their common end across the map centre to vary the rounding at the last bend.
+    for (let cm = -100; cm <= 100; cm += 1) {
+      const d = cm / 100;
+      const end: Metres = [d, d];
+      const junction: Metres = [d - 2.4, d - 3.2];
+      const start: Metres = way === 'left' ? [d - 22.4, d - 3.2] : [d - 14.4, d - 19.2];
+      const around = pathV2('f', [junction, [d - 2.24, d - 0.82], end]);
+      const map = mapV2({
+        levels: [levelV2('f', 0, box(-40, -40, 40, 40))],
+        paths: [pathV2('f', [start, junction]), pathV2('f', [junction, end]), around],
+        places: [room('start', 'Start', start), room('end', 'End', end)],
+      });
+      const walk = () => {
+        const checked = checkWayfindingMapV2(map);
+        if (!checked.ok) throw new Error(checked.faults.map(({ message }) => message).join());
+        return stepsOn(buildWayfindingGraphV2(checked.checked), AB);
+      };
+      const before = walk();
+      around.geometry.coordinates.reverse();
+      expect(walk(), `${cm} cm`).toEqual(before);
+      expect(before[1], `${cm} cm`).toMatchObject({
+        exit: way === 'left' ? 1 : null,
+        among: way === 'left' ? 2 : null,
+        text:
+          way === 'left'
+            ? 'Take the gentler left and walk about 4 metres to End.'
+            : 'Take the middle way and walk about 4 metres to End.',
+      });
+    }
+  });
+});
+
 describe('describeWayfindingRouteV2: landmarks (M1)', () => {
   const desk = (where: Metres, more: Partial<WayfindingPlaceV2['properties']> = {}) =>
     placeV2('desk', 'f', 'information', 'Information Desk', where, more);

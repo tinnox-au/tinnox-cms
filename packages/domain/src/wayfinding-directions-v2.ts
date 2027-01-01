@@ -927,7 +927,7 @@ function told(turn: WayfindingTurnV2, route: number, others: readonly number[]):
   if (!alike) return { turn, exit: null, among: null };
   return {
     turn,
-    exit: 1 + sameSide.filter((other) => Math.abs(other) < size).length,
+    exit: 1 + sameSide.filter((other) => Math.abs(other) < size - SAME_ANGLE_DEG).length,
     among: sameSide.length + 1,
   };
 }
@@ -957,9 +957,9 @@ function junctionTurn(route: number, others: readonly number[], cluster: boolean
         cluster && rivals.some((other) => Math.abs(turnBetween(other, route)) < d.keepSameDeg);
       const keep: WayfindingTurnV2 = beside
         ? 'keep_middle'
-        : rivals.every((other) => route > other)
+        : rivals.every((other) => route - other > SAME_ANGLE_DEG)
           ? 'keep_left'
-          : rivals.every((other) => route < other)
+          : rivals.every((other) => other - route > SAME_ANGLE_DEG)
             ? 'keep_right'
             : 'keep_middle';
       return { turn: keep, exit: null, among: null };
@@ -1371,7 +1371,10 @@ const MAX_WAYS_OUT = 64;
  */
 const MAX_ROOM_WORK = 500_000;
 const ROOM_WORK = 25_000;
-/** Float noise never moves an angle across a threshold (45 degrees is a common one). */
+/**
+ * Float noise must never move an angle across a threshold (45 degrees is a common one)
+ * or decide which of two ways is sharper or which side to keep to.
+ */
 const SAME_ANGLE_DEG = 1e-6;
 
 /**
