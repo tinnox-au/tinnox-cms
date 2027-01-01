@@ -292,22 +292,26 @@ describe('LayoutEditor: keeping files in place in the dialog (CMS-308)', () => {
           0.5,
         );
         if (width === 1280) expect(bounds.top).toBeGreaterThanOrEqual(24);
-        const tops = () => ({
-          file: file(screen, SUNRISE.name).element().getBoundingClientRect().top,
+        // A late card listed before the files would push them along their row or to the next one.
+        const places = () => ({
+          files: [SUNRISE, FILM].map(({ name }) => {
+            const { left, top } = file(screen, name).element().getBoundingClientRect();
+            return { left, top };
+          }),
           search: search(screen).element().getBoundingClientRect().top,
           use: confirm(screen).element().getBoundingClientRect().top,
         });
-        const before = tops();
+        const before = places();
         apps.live()[0]!.answer([CLOCK]);
         await expect.element(file(screen, CLOCK.name)).toBeVisible();
-        expect(tops()).toEqual(before);
+        expect(places()).toEqual(before);
         pages.live()[0]!.answer([webPage(8)]);
         await expect.element(file(screen, webPage(8).name)).toBeVisible();
-        expect(tops()).toEqual(before);
+        expect(places()).toEqual(before);
         maps.live()[0]!.answer([wayfindingApp(9)]);
         await expect.element(file(screen, wayfindingApp(9).name)).toBeVisible();
         await expect.element(count(screen)).toHaveTextContent('5 items');
-        expect(tops()).toEqual(before);
+        expect(places()).toEqual(before);
       },
     );
   });
@@ -329,6 +333,16 @@ describe('LayoutEditor: keeping files in place in the dialog (CMS-308)', () => {
     await match.click();
     await expect.element(chosen(screen)).toHaveTextContent('1 item: sunrise.png');
     expect(match.element().getBoundingClientRect().top).toBe(fileTop);
+  });
+
+  it('says only that the media failed while the tags are loading', async () => {
+    api.listMedia.mockRejectedValue(LOST());
+    api.listTags.mockImplementation(heldReads<TagDto[]>().read);
+    const screen = await openEditor();
+    await opener(screen).click();
+    await expect.element(screen.getByText('Media could not be loaded')).toBeVisible();
+    expect(screen.getByText('Loading tags').element()).toBeInTheDocument();
+    expect(screen.getByText('Loading media').elements()).toHaveLength(0);
   });
 
   it('shows the files even if the tags fail', async () => {
