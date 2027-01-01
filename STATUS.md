@@ -120,7 +120,6 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | #514 | 1 Jan |
-| CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | Michael 1 Jan | #515 | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | Michael 1 Jan | #517 | 1 Jan |
 
 ## Done, last 14 days
@@ -143,6 +142,7 @@ None.
 | CMS-286 | 1 Jan | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | #505 |
 | CMS-285 | 1 Jan | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | #506 |
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
+| CMS-283 | 1 Jan | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | #515 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
 | CMS-281 | 1 Jan | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | #492 |
 | CMS-280 | 1 Jan | Playback report: say when the chosen dates are older than the playback we keep (93 days), so an old period does not read as if nothing played | #494 |
@@ -1775,6 +1775,9 @@ The LED installation guide is in docs/led-install-runbook.md and linked from the
 - 1 Jan: Not a fault customers can meet: it needs two paths drawn over the same stretch, and the map checker refuses every such map. The random test draws such maps, so it can still fail, seen once in 386,439 cases
 - 1 Jan: Cause: two ways out of a junction have the same angle, and rounding in the 14th decimal decides which is 'sharper' (told() in wayfinding-directions-v2.ts). Likely fix: compare the angles with a tiny tolerance, or let the test draw no overlapping paths
 - 1 Jan: Correction: customers can meet it. On a map the checker accepts, a short path and a slightly longer one round a pillar that meet again within 5 m have the same angle; drawing one the other way changed the words in a few of the cases tried. The fix covers both.
+
+**Evidence**
+Directions stay the same whichever way a path is drawn, also where two paths lead round a pillar. A path that joins the route again at once is no longer counted, so the words cannot lead into a dead end between the two. All checks and a long random run passed.
 
 ### CMS-284
 
