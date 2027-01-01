@@ -615,6 +615,16 @@ describe('checkLimits', () => {
       'the release has no supervisor/package.json',
     );
   });
+
+  it('refuses an entry point or a package file named in other letter cases, naming both', () => {
+    const [main, packageFile] = required as [ReleaseFile, ReleaseFile];
+    expect(() => checkLimits([file('supervisor/Main.js'), packageFile])).toThrow(
+      'the release has supervisor/Main.js; the device starts only supervisor/main.js, in these letters',
+    );
+    expect(() => checkLimits([main, file('supervisor/Package.json')])).toThrow(
+      'the release has supervisor/Package.json; the device starts only supervisor/package.json, in these letters',
+    );
+  });
 });
 
 describe('importProblems', () => {

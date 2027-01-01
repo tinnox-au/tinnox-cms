@@ -430,7 +430,8 @@ export class Launcher {
       // the marks: a write that failed may still have reached the file, and a launcher that went on
       // at a lower state level than the file's would demote the last release that can read it. So
       // the trial's marks stay (owed, if they were not written), and their level counts from now
-      // on, as it will at the next start.
+      // on, as it will at the next start. With no selection to go back to, the marks alone hold it,
+      // and the next decision on a child's end takes it from there.
       this.selection = before.selection && {
         ...before.selection,
         level: higherLevel(before.selection.level, decision.marks.level),

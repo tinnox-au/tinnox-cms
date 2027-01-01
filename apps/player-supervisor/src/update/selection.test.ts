@@ -315,6 +315,18 @@ describe('section 2: how the running release is chosen at start', () => {
     expect(started(again)).toEqual({ release: releaseId(R11), repair: false, judge: 'none' });
   });
 
+  it('a bad current release that was damaged too leaves no damage to the one that takes its place', () => {
+    // The mark of a damaged current release is the other one's no more: it is named, so its
+    // directory stays, although it cannot be checked at this start.
+    const { decision } = run(world([R11, { check: 'unusable' }]), {
+      selection: selection({ currentDamaged: true }),
+      marks: { ...MARKS, bad: [R12] },
+      event: { kind: 'start' },
+    });
+    expect(decision.selection).toMatchObject({ current: R11, currentDamaged: false });
+    expect(namedBy(decision.selection)).toEqual(new Set([releaseId(R11)]));
+  });
+
   it('a bad mark matches on the sequence or on the manifest hash alone', () => {
     expect(isBad({ ...EMPTY_MARKS, bad: [key(12, 'x')] }, R12)).toBe(true);
     expect(
@@ -610,6 +622,26 @@ describe('section 2: both generations lost', () => {
         });
         expect(started(next.decision).release).toBe(releaseId(R12));
       }
+    });
+
+    it('a factory release whose manifest cannot be read counts as one that cannot read the level', () => {
+      // It runs in repair mode at such a start. The check says the same of a read that failed once
+      // and of a manifest broken for good, and for the second no later start would do better.
+      const facts = world([R13, ok(R13, LEVEL_2)]);
+      facts.set(FACTORY, { check: 'damaged', manifest: null });
+      const { decision } = start(facts);
+      expect(started(decision)).toEqual({ release: releaseId(R13), repair: false, judge: 'none' });
+      // If that release keeps ending, a factory release that can be read again and reads the level
+      // takes over.
+      facts.set(FACTORY, factoryOk({ reads: [1, 2] }));
+      let { selection: held } = decision;
+      for (let end = 0; end < LIMITS.endsBeforeDemotion; end += 1) {
+        const next = run(facts, { selection: held, marks, event: ended(child(R13)) }).decision;
+        held = next.selection;
+        if (end < LIMITS.endsBeforeDemotion - 1) continue;
+        expect(started(next)).toEqual({ release: FACTORY, repair: false, judge: 'none' });
+      }
+      expect(held.demoted).toEqual(R13);
     });
 
     it('a factory release that reads the level runs, and no installed release is looked at', () => {
@@ -1027,6 +1059,30 @@ describe('step S2: the checks of a request', () => {
       ...(options.keysetFloor === undefined ? {} : { keysetFloor: options.keysetFloor }),
       event: ended(options.running ?? child(R12), { request: requestOf(release) }),
     }).decision;
+
+  it('judged by the level of the marks too, where the launcher holds no selection', () => {
+    // CMS-301. All four files were lost, and the trial of R12 that followed could not be written:
+    // the launcher holds its marks and no selection. R11 was started as a trial, confirmed, and
+    // given up at the next start for the level it cannot read.
+    const facts = world(
+      [R11, ok(R11, { reads: [1] })],
+      [R12, ok(R12, { reads: [1, 2], writes: 2 })],
+    );
+    facts.set(FACTORY, factoryOk({ reads: [1, 2] }));
+    const ask = (release: ReleaseKey): Decision =>
+      run(facts, {
+        selection: null,
+        marks: { ...EMPTY_MARKS, level: 2 },
+        event: ended(child(null), { request: requestOf(release) }),
+      }).decision;
+    expect(started(ask(R11))).toEqual({ release: FACTORY, repair: false, judge: 'none' });
+    expect(ask(R11).selection).toMatchObject({
+      trial: null,
+      level: 2,
+      last: { result: 'rejected', sequence: 11, reason: 'state_incompatible' },
+    });
+    expect(started(ask(R12))).toEqual({ release: releaseId(R12), repair: false, judge: 'trial' });
+  });
 
   it('a request that passes writes the trial and starts it, judged with the baseline', () => {
     const decision = ask(R13);

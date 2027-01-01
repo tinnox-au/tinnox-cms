@@ -39,15 +39,28 @@ import {
   type UpdateEvent,
   type Verdict,
 } from '../update/selection.ts';
+import type { ReleaseState } from '../update/release.ts';
 import { removeSuperseded } from '../update/stage.ts';
 import { limitsOf, loadLauncherConfig } from './config.ts';
 import { FakeChild, ManualClock } from './fake-child.test-support.ts';
 import { Launcher } from './launcher.ts';
 import { install, makeRig, type Rig } from './launcher.test-support.ts';
 
-const FACTORY_STATE = { reads: [1], writes: 1 };
 const NEWER_STATE = { reads: [1, 2], writes: 2 };
 const FIRST_STATE = { reads: [1, 2], writes: 1 };
+const FIRST_ONLY = { reads: [1], writes: 1 };
+
+/** What the releases of a run say: their levels, and the minimum that release 12 sets. */
+interface RunWorld {
+  readonly factory: ReleaseState;
+  readonly eleven: ReleaseState;
+  /** With 12 the floor rises once release 12 is confirmed, and release 11 is below it. */
+  readonly minimum: 11 | 12;
+}
+const FLOOR_STAYS: RunWorld = { factory: FIRST_ONLY, eleven: FIRST_STATE, minimum: 11 };
+const FLOOR_RISES: RunWorld = { ...FLOOR_STAYS, minimum: 12 };
+/** Release 11 cannot read what 12 writes, and the factory release can. */
+const ELEVEN_READS_LESS: RunWorld = { factory: FIRST_STATE, eleven: FIRST_ONLY, minimum: 11 };
 
 /** Every line that is of a decision. The rest are the launcher's own (a child, a check, a write). */
 const OF_A_DECISION: Readonly<Record<EventCode, true>> = {
@@ -117,16 +130,16 @@ class RealDevice {
     this.releases = releases;
   }
 
-  static async make(): Promise<RealDevice> {
-    const rig = await makeRig(FACTORY_STATE);
+  static async make({ factory, eleven, minimum }: RunWorld): Promise<RealDevice> {
+    const rig = await makeRig(factory);
     const releases = new Map<number, SearchRelease>();
-    for (const [sequence, state] of [
-      [11, FIRST_STATE],
-      [12, NEWER_STATE],
+    for (const [sequence, minSequence, state] of [
+      [11, 11, eleven],
+      [12, minimum, NEWER_STATE],
     ] as const) {
-      const { key, id, dir } = await install(rig, sequence, { minSequence: 11, state });
+      const { key, id, dir } = await install(rig, sequence, { minSequence, state });
       await rm(dir, { recursive: true });
-      releases.set(sequence, { id, key, manifest: { sequence, minSequence: 11, state } });
+      releases.set(sequence, { id, key, manifest: { sequence, minSequence, state } });
     }
     return new RealDevice(rig, releases);
   }
@@ -410,6 +423,8 @@ const modelSays = (state: DeviceState) => {
 
 const TO_11 = 'start > fetch 11 > request 11 > verdict confirmed';
 const TO_12 = `${TO_11} > point 12 > fetch 12 > request 12 > verdict confirmed`;
+/** Release 12 is confirmed and release 11 asked for: with the floor raised, 11 is below it. */
+const BACK_TO_11 = 'point 11 > request 11';
 /** Release 11 demoted once and back: its next demotion marks it bad. */
 const DEMOTED_ONCE = `${TO_11} > exited > exited > request 11 > verdict confirmed`;
 
@@ -524,43 +539,89 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string]> = [
   ],
 ];
 
-describe('the launcher of the search does what the real one does, over real files', () => {
-  it.each(RUNS)('%s', { timeout: 60_000 }, async (_title, steps) => {
-    const device = await RealDevice.make();
-    devices.push(device);
-    const model = new DeviceModel(
-      {
-        releases: [...device.releases.values()],
-        fresh: null,
-        factory: {
-          id: FACTORY,
-          key: { sequence: 1, manifestHash: 'f'.repeat(64) },
-          manifest: { sequence: 1, minSequence: 1, state: FACTORY_STATE },
-        },
-        limits: SHORT_LIMITS,
+const TO_12_FIRST = 'start > point 12 > fetch 12 > request 12 > verdict confirmed';
+/**
+ * Where release 11 reads the first state level only. A trial of the start after lost files is not
+ * written, so the launcher holds no selection, and only its marks hold the level of that trial:
+ * release 11, which cannot read it, is refused.
+ */
+const RUNS_READS_LESS: ReadonlyArray<readonly [title: string, steps: string]> = [
+  [
+    'a level that only the marks hold, and that never reached the disk: a request is judged by it',
+    `${TO_12_FIRST} > stop > lose both > start, fail marks start > point 11 > fetch 11 > request 11 > settled > stop > start > point 12 > fetch 12 > request 12 > verdict confirmed`,
+  ],
+];
+
+/** Each run in its world. */
+const WORLD_RUNS = [
+  ...RUNS.map(([title, steps]) => ({ title, steps, of: FLOOR_STAYS })),
+  ...RUNS.filter(([, steps]) => !steps.includes(BACK_TO_11)).map(([title, steps]) => ({
+    title: `${title}; the floor raised`,
+    steps,
+    of: FLOOR_RISES,
+  })),
+  ...RUNS_READS_LESS.map(([title, steps]) => ({ title, steps, of: ELEVEN_READS_LESS })),
+];
+
+/** The real launcher and the model take the same steps; after each one both must say the same. */
+async function takeBoth(of: RunWorld, steps: string) {
+  const device = await RealDevice.make(of);
+  devices.push(device);
+  const model = new DeviceModel(
+    {
+      releases: [...device.releases.values()],
+      fresh: null,
+      factory: {
+        id: FACTORY,
+        key: { sequence: 1, manifestHash: 'f'.repeat(64) },
+        manifest: { sequence: 1, minSequence: 1, state: of.factory },
       },
-      { exact: true },
-    );
-    let state = model.first({
-      cuts: 9,
-      failedWrites: 9,
-      storage: 9,
-      wipes: 0,
-      directories: 9,
-      revocations: 0,
-    });
-    const done: string[] = [];
-    for (const name of steps.split(' > ')) {
-      done.push(name);
-      const so = done.join(' > ');
-      const step = model.steps(state, false).find((one) => one.name === name);
-      if (step === undefined) throw new Error(`the model has no such step: ${so}`);
-      state = step.to;
-      const logged = await device.take(name);
-      expect({ held: device.held(), disk: await device.onDisk() }, so).toEqual(modelSays(state));
-      expect(logged, so).toEqual(step.events);
-    }
+      limits: SHORT_LIMITS,
+    },
+    { exact: true },
+  );
+  let state = model.first({
+    cuts: 9,
+    failedWrites: 9,
+    storage: 9,
+    wipes: 0,
+    directories: 9,
+    revocations: 0,
   });
+  const done: string[] = [];
+  for (const name of steps.split(' > ')) {
+    done.push(name);
+    const so = done.join(' > ');
+    const step = model.steps(state, false).find((one) => one.name === name);
+    if (step === undefined) throw new Error(`the model has no such step: ${so}`);
+    state = step.to;
+    const logged = await device.take(name);
+    expect({ held: device.held(), disk: await device.onDisk() }, so).toEqual(modelSays(state));
+    expect(logged, so).toEqual(step.events);
+  }
+  return { device, model, state };
+}
+
+describe('the launcher of the search does what the real one does, over real files', () => {
+  it.each(WORLD_RUNS)('$title', { timeout: 60_000 }, async ({ steps, of }) => {
+    await takeBoth(of, steps);
+  });
+
+  // With the floor raised, these runs end where the pointer goes back to release 11: no supervisor
+  // asks for a release below the floor, so the walk has no such step, and the rest of the run is
+  // held with the floor as it was only. The launcher refuses a request for it all the same.
+  it.each(RUNS.filter(([, steps]) => steps.includes(BACK_TO_11)))(
+    '%s; the floor raised: a request below it is no step, and is refused',
+    { timeout: 60_000 },
+    async (_title, steps) => {
+      const before = `${steps.slice(0, steps.indexOf(BACK_TO_11))}point 11`;
+      const { device, model, state } = await takeBoth(FLOOR_RISES, before);
+      expect(model.steps(state, false).map(({ name }) => name)).not.toContain('request 11');
+      expect(await device.take('request 11')).toContainEqual(
+        expect.objectContaining({ code: 'request_refused', sequence: 11, reason: 'below_floor' }),
+      );
+    },
+  );
 
   it('the runs take every step of the walk but the three named at the top of this file', () => {
     const plain = (name: string): string =>
