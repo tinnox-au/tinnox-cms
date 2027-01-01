@@ -625,6 +625,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'A question after a 409 stale: it is the state, and sends nothing.',
   'wayfinding discard question':
     'Asks before a long form is closed with something entered; it sends nothing, and the forms it stands over are scanned in their states.',
+  'wayfinding stop drawing question':
+    'Asks before an outline that is not in the draft is lost; it sends nothing.',
   'navigation drawer': 'Navigation, no write.',
   'discard playlist changes dialog': 'A question, no write.',
   'discard playlist changes dialog after a stale save': 'A question, no write.',

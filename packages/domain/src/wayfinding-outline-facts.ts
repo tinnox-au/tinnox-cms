@@ -8,13 +8,14 @@ import {
 import type { DeepReadonly } from './wayfinding-checked.ts';
 import { wayfindingOverlaps, type WayfindingOverlap } from './wayfinding-drawing-edits.ts';
 import { boundsOf, inPolygon, METRES_PER_DEGREE, type Bounds } from './wayfinding-metres.ts';
-import { wayfindingRoomsFollowing } from './wayfinding-rooms.ts';
+import { WAYFINDING_SHARED_AREAS, wayfindingRoomsFollowing } from './wayfinding-rooms.ts';
 import {
   WAYFINDING_NOT_A_SHOP,
   WAYFINDING_SHOP_DOOR_M,
   wayfindingBoxCentre,
   wayfindingDistanceToEdgeM,
   wayfindingShops,
+  wayfindingSmallestAreaAt,
   type WayfindingShops,
 } from './wayfinding-shops.ts';
 
@@ -44,8 +45,22 @@ interface WayfindingOutlineFacts {
    * that is at its door counts in the next room too: then no reason is given.
    */
   readonly noPlace: boolean;
-  /** The names that stand in it, each in the middle of its own room. */
-  readonly names: readonly { readonly place: Place; readonly area: Area }[];
+  /**
+   * Its own names, and those of other rooms that stand in it: each is in the middle of the box
+   * round its own room. That may be outside the room, of an L: `on` is the room it is on, if any.
+   */
+  readonly names: readonly {
+    readonly place: Place;
+    readonly area: Area;
+    readonly on: Area | null;
+  }[];
+  /** A place could be of this room for the words for setting off (wayfinding-outlines.ts). */
+  readonly cue: boolean;
+  /** What is near it, and whose place each is on the phone: for the screens' own rule. */
+  readonly near: {
+    readonly areas: readonly Area[];
+    readonly areaOf: ReadonlyMap<Place, Area | null>;
+  };
   /**
    * Each other room visitors see that shares ground with it or is another place's now: what a tap
    * opens there.
@@ -72,18 +87,21 @@ function seen(map: WayfindingMap, area: Area | undefined) {
   };
 }
 
-/** Whether two boxes are within `metres` of each other: never no when they are. */
-function near(one: Bounds, other: Bounds, metres: number): boolean {
+/** A box with `metres` more on every side: what is that near to it meets this one. */
+function around([[west, south], [east, north]]: Bounds, metres: number): Bounds {
   const high = metres / METRES_PER_DEGREE;
-  const lat = Math.max(...[one, other].flat().map(([, y]) => Math.abs(y))) + high;
+  const lat = Math.max(Math.abs(south), Math.abs(north)) + high;
   const wide = high / Math.cos((lat * Math.PI) / 180);
-  return (
-    one[0][0] - wide <= other[1][0] &&
-    other[0][0] - wide <= one[1][0] &&
-    one[0][1] - high <= other[1][1] &&
-    other[0][1] - high <= one[1][1]
-  );
+  return [
+    [west - wide, south - high],
+    [east + wide, north + high],
+  ];
 }
+const meet = (one: Bounds, other: Bounds): boolean =>
+  one[0][0] <= other[1][0] &&
+  other[0][0] <= one[1][0] &&
+  one[0][1] <= other[1][1] &&
+  other[0][1] <= one[1][1];
 /** More than a door may be from its shop, so that rounding leaves nothing out. */
 const NEAR_M = WAYFINDING_SHOP_DOOR_M + 1;
 
@@ -147,13 +165,16 @@ export function wayfindingOutlineFacts(
     .map((place) => ({ place, did: did(place), does: does(place) }));
 
   const overlaps = wayfindingOverlaps(after, ref);
+  const taps = tapsAndNames(before, after, old, now, overlaps);
   return {
     overlaps,
+    cue:
+      !WAYFINDING_SHARED_AREAS.includes(now.properties.kind) && (asked.length > 0 || !taps.noPlace),
     gained: here.filter((place) => isIn(place, now) && !isIn(place, old)),
     lost: here.filter((place) => isIn(place, old) && !isIn(place, now)),
     hides: asked.flatMap((one) => (one.does && !one.did ? [one.place] : [])),
     hidesNoMore: asked.flatMap((one) => (one.did && !one.does ? [one.place] : [])),
-    ...tapsAndNames(before, after, old, now, overlaps),
+    ...taps,
   };
 }
 
@@ -168,10 +189,13 @@ function tapsAndNames(
   old: Area | undefined,
   now: Area,
   overlaps: readonly WayfindingOverlap[],
-): Pick<WayfindingOutlineFacts, 'opens' | 'noPlace' | 'names' | 'taps'> {
+): Pick<WayfindingOutlineFacts, 'opens' | 'noPlace' | 'names' | 'near' | 'taps'> {
   const { level, kind } = now.properties;
   // The phone page asks nothing of a corridor or a lobby.
-  if (WAYFINDING_NOT_A_SHOP.has(kind)) return { opens: null, noPlace: false, names: [], taps: [] };
+  if (WAYFINDING_NOT_A_SHOP.has(kind)) {
+    const near = { areas: [], areaOf: new Map<Place, Area | null>() };
+    return { opens: null, noPlace: false, names: [], near, taps: [] };
+  }
   const boxes = new Map<Area, Bounds>();
   const boxOf = (area: Area): Bounds => {
     const box = boxes.get(area) ?? boundsOf(area.geometry.coordinates[0] ?? []);
@@ -180,12 +204,14 @@ function tapsAndNames(
     return box;
   };
   const shops = (area: Area) => !WAYFINDING_NOT_A_SHOP.has(area.properties.kind);
-  const ask = (map: WayfindingMap, its: Area | undefined): WayfindingShops => {
-    const { areas, places } = seen(map, its);
-    const all = areas.filter((area) => area.properties.level === level && shops(area));
+  const ask = (map: WayfindingMap, its: Area | undefined) => {
+    const { areas: open, places } = seen(map, its);
+    const all = open.filter((area) => area.properties.level === level && shops(area));
     const drawn = [old, now].flatMap((area) => (area === undefined ? [] : [boxOf(area)]));
     // A door between the two may be as far from the one as from the other.
-    const close = all.filter((area) => drawn.some((box) => near(boxOf(area), box, 2 * NEAR_M)));
+    const wide = drawn.map((box) => around(box, 2 * NEAR_M));
+    const close = all.filter((area) => wide.some((box) => meet(boxOf(area), box)));
+    const doors = [...drawn, ...close.map(boxOf)].map((box) => around(box, NEAR_M));
     const at = ({ geometry: { coordinates } }: Place): Bounds => {
       const [lon, lat] = coordinates;
       return [
@@ -194,17 +220,13 @@ function tapsAndNames(
       ];
     };
     const theirs = places.filter(
-      (place) =>
-        place.properties.level === level &&
-        [...drawn, ...close.map(boxOf)].some((box) => near(at(place), box, NEAR_M)),
+      (place) => place.properties.level === level && doors.some((box) => meet(at(place), box)),
     );
-    const others = all.filter((area) =>
-      theirs.some((place) => near(boxOf(area), at(place), NEAR_M)),
-    );
-    return wayfindingShops({
-      areas: { ...map.areas, features: others },
-      places: { ...map.places, features: theirs },
-    });
+    const steps = theirs.map((place) => around(at(place), NEAR_M));
+    const others = all.filter((area) => steps.some((box) => meet(boxOf(area), box)));
+    const areas = { ...map.areas, features: others };
+    const shown = { areas, places: { ...map.places, features: theirs } };
+    return { areas, close, ...wayfindingShops(shown) };
   };
   // The draft without this outline, as visitors would get it: a room that is hidden is not in it.
   const [was, is] = [ask(before, undefined), ask(after, now)];
@@ -227,12 +249,20 @@ function tapsAndNames(
     ),
     names: [...is.areaOf].flatMap(([place, area]) => {
       const middle = area === null ? null : wayfindingBoxCentre(area.geometry.coordinates);
-      return area !== null &&
-        middle !== null &&
-        (area === now || inPolygon(middle, now.geometry.coordinates))
-        ? [{ place, area }]
-        : [];
+      if (area === null || middle === null) return [];
+      const inIt = inPolygon(middle, area.geometry.coordinates);
+      if (area !== now && !inPolygon(middle, now.geometry.coordinates)) return [];
+      const on =
+        area !== now || inIt
+          ? now
+          : wayfindingSmallestAreaAt(
+              { areas: { ...after.areas, features: is.close } },
+              level,
+              middle,
+            );
+      return [{ place, area, on }];
     }),
+    near: { areas: is.areas.features, areaOf: is.areaOf },
     taps: seen(after, undefined).areas.flatMap((area) => {
       const { ref, level: its } = area.properties;
       if (area === now || its !== level || !shops(area)) return [];

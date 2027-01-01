@@ -5,7 +5,6 @@ import { countLabel, paginate } from '../../lib/listView.ts';
 import {
   AREA_KIND_LABELS,
   AUDIENCE_LABELS,
-  outlineFixed,
   roomFixed,
   roomValues,
   roomWaits,
@@ -105,13 +104,12 @@ export function AreaInspector({
   const selected = rows.find(({ ref }) => ref === selectedRef);
   const chosenRef = selected?.ref;
   const { checked } = opened.check;
-  const [fixed, noRectangle, now, waits] = useMemo(
+  const [fixed, now, waits] = useMemo(
     () =>
       chosenRef === undefined
-        ? [null, null, null, false]
+        ? [null, null, false]
         : [
             roomFixed(checked, chosenRef),
-            outlineFixed(checked, edits, chosenRef),
             roomValues(checked, edits, chosenRef),
             roomWaits(checked, edits, chosenRef),
           ],
@@ -258,11 +256,6 @@ export function AreaInspector({
                           again.
                         </p>
                       )}
-                      {canEdit && fixed === null && noRectangle !== null && (
-                        <p className="tx-small tx-muted" data-testid="area-no-rectangle">
-                          {noRectangle}
-                        </p>
-                      )}
                     </div>
                   )}
                 </div>
@@ -278,7 +271,7 @@ export function AreaInspector({
                     Change this room
                   </Button>
                 )}
-                {selected !== undefined && canEdit && noRectangle === null && (
+                {selected !== undefined && canEdit && fixed === null && (
                   <Button
                     ref={outlineRef}
                     size="sm"

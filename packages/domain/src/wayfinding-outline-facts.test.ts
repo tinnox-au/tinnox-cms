@@ -6,7 +6,14 @@ import { rectangleRing } from './wayfinding-drawing-geometry.ts';
 import { wayfindingOutlineFacts } from './wayfinding-outline-facts.ts';
 import { applyWayfindingPlaceEdits } from './wayfinding-place-edits.ts';
 import { wayfindingRoomsFollowing } from './wayfinding-rooms.ts';
-import { WAYFINDING_NOT_A_SHOP, wayfindingBoxCentre, wayfindingShops } from './wayfinding-shops.ts';
+import {
+  WAYFINDING_NOT_A_SHOP,
+  wayfindingBoxCentre,
+  wayfindingDistanceToEdgeM,
+  wayfindingPointInPolygon,
+  wayfindingShops,
+  wayfindingSmallestAreaAt,
+} from './wayfinding-shops.ts';
 import { areaV2, box, placeV2, wayfindingV2Fixture } from './wayfinding-v2.test-support.ts';
 import { at } from './wayfinding.test-support.ts';
 
@@ -17,6 +24,25 @@ type Map2 = WayfindingMapV2;
 const rect = (west: number, south: number, east: number, north: number) => [
   rectangleRing(at(west, south), at(east, north)),
 ];
+/** An L: the box from (x, y), `w` by `h`, without what is east of `a` and north of `b` in it. */
+const ell = (x: number, y: number, w: number, h: number, a: number, b: number) => [
+  (
+    [
+      [0, 0],
+      [w, 0],
+      [w, b],
+      [a, b],
+      [a, h],
+      [0, h],
+      [0, 0],
+    ] as const
+  ).map(([east, north]) => at(x + east, y + north)),
+];
+/** Boxes and, where there is room for a corner, Ls, in whole metres. */
+const shapeOf = (x: number, y: number, w: number, h: number, cut: number) => {
+  const [a, b] = [1 + (cut % 5), 1 + (cut % 3)];
+  return cut > 0 && a < w && b < h ? ell(x, y, w, h, a, b) : rect(x, y, x + w, y + h);
+};
 function site(change: (map: Map2) => void = () => undefined): Map2 {
   const map = wayfindingV2Fixture();
   map.areas.features.push(
@@ -68,7 +94,12 @@ const facts = (before: Map2, after: Map2, ref: string) => {
     hidesNoMore: refs(said.hidesNoMore),
     opens: said.opens?.properties.ref ?? null,
     noPlace: said.noPlace,
-    names: said.names.map(({ place, area }) => `${place.properties.ref} in ${area.properties.ref}`),
+    names: said.names.map(
+      ({ place, area, on }) =>
+        `${place.properties.ref} in ${area.properties.ref}` +
+        (on === area ? '' : `, on ${on?.properties.ref ?? 'none'}`),
+    ),
+    cue: said.cue,
     taps: said.taps.map(
       ({ area, before: was, after: is }) =>
         `${area.properties.ref}: ${was?.properties.ref ?? 'none'} > ${is?.properties.ref ?? 'none'}`,
@@ -90,6 +121,7 @@ describe('what an outline changes', () => {
       opens: 'kite',
       noPlace: false,
       names: ['kite in kite', 'plum in kite'],
+      cue: true,
       taps: [],
     });
     // And that is what the next save does.
@@ -159,7 +191,37 @@ describe('what an outline changes', () => {
     });
     // Drawn over the middle of the store, whose name stands there.
     const middle = facts(map, added(map, 'area-1', rect(2, 11, 6, 13)), 'area-1');
-    expect(middle).toMatchObject({ opens: null, names: ['finch in finch', 'cafe in finch'] });
+    expect(middle).toMatchObject({
+      opens: null,
+      names: ['finch in finch, on area-1', 'cafe in finch, on area-1'],
+    });
+  });
+
+  it('T24: says where the name of an L really stands: outside it, in the room beside it or in none', () => {
+    const map = site();
+    // Round Kite, and then with nothing in its corner.
+    const round = drawn(map, 'finch', ell(6, 2, 20, 20, 2, 2));
+    expect(facts(map, round, 'finch').names).toEqual(['finch in finch, on kite']);
+    const far = drawn(map, 'finch', ell(-30, 30, 20, 20, 2, 2));
+    far.places.features.find(({ properties }) => properties.ref === 'finch')!.geometry.coordinates =
+      at(-29, 40);
+    expect(facts(map, far, 'finch').names).toEqual(['finch in finch, on none']);
+  });
+
+  it('says that the words for setting off may change only where a place could be of the room', () => {
+    const map = site(({ places }) => {
+      places.features = [placeV2('its', 'g', 'shop', 'Its', [18, 14])];
+    });
+    expect(facts(map, added(map, 'area-1', rect(16, 12, 20, 16)), 'area-1').cue).toBe(true);
+    expect(facts(map, added(map, 'area-1', rect(30, 12, 34, 16)), 'area-1').cue).toBe(false);
+    // At its door, and where the place stood in it until now.
+    const door = added(map, 'area-1', rect(20, 12, 24, 16));
+    expect(facts(map, door, 'area-1').cue).toBe(true);
+    const round = added(map, 'area-1', rect(16, 12, 20, 16));
+    expect(facts(round, drawn(round, 'area-1', rect(30, 12, 34, 16)), 'area-1').cue).toBe(true);
+    expect(facts(map, added(map, 'area-1', rect(16, 12, 20, 16), 'corridor'), 'area-1').cue).toBe(
+      false,
+    );
   });
 
   it('says which place a neighbour loses to it, and of a corridor nothing but the places', () => {
@@ -196,8 +258,8 @@ describe('what an outline changes', () => {
   it('T24: tells of the next hide what the next save does with the whole map', () => {
     const number = (max: number) => fc.integer({ min: 0, max });
     const shape = fc
-      .tuple(number(8), number(8), number(8), number(8))
-      .map(([x, y, w, h]) => rect(x, y, x + 2 + w, y + 2 + h));
+      .tuple(number(8), number(8), number(8), number(8), number(9))
+      .map(([x, y, w, h, cut]) => shapeOf(x, y, 2 + w, 2 + h, cut));
     const name = fc.constantFrom('Kite', 'Finch', 'Plum');
     const audience = fc.constantFrom('public' as const, 'public' as const, 'hidden' as const);
     let hides = 0;
@@ -258,8 +320,9 @@ describe('what an outline changes', () => {
         number(44),
         fc.integer({ min: 1, max: 12 }),
         fc.integer({ min: 1, max: 12 }),
+        number(9),
       )
-      .map(([x, y, w, h]) => rect(x - 2, y - 25, x - 2 + w, y - 25 + h));
+      .map(([x, y, w, h, cut]) => shapeOf(x - 2, y - 25, w, h, cut));
     const audience = fc.constantFrom('public', 'public', 'public', 'hidden');
     const rooms = fc.array(
       fc.record({ shape, audience, kind: fc.constantFrom('shop', 'shop', 'room', 'corridor') }),
@@ -274,7 +337,7 @@ describe('what an outline changes', () => {
       }),
       { minLength: 6, maxLength: 14 },
     );
-    let [changed, opened] = [0, 0];
+    let [changed, opened, outside] = [0, 0, 0];
     fc.assert(
       fc.property(
         rooms,
@@ -309,21 +372,21 @@ describe('what an outline changes', () => {
           const before = { ...first, areas: { ...first.areas, features } };
           const after = added(map, 'new', to);
           const said = wayfindingOutlineFacts(before, after, 'new')!;
-          const whole = (one: Map2, shown: string | null) =>
-            wayfindingShops({
-              areas: {
-                ...one.areas,
-                features: one.areas.features.filter(
-                  ({ properties }) => properties.ref === shown || properties.audience === 'public',
-                ),
-              },
-              places: {
-                ...one.places,
-                features: one.places.features.filter(
-                  ({ properties }) => properties.audience === 'public',
-                ),
-              },
-            });
+          const shownAs = (one: Map2, shown: string | null) => ({
+            areas: {
+              ...one.areas,
+              features: one.areas.features.filter(
+                ({ properties }) => properties.ref === shown || properties.audience === 'public',
+              ),
+            },
+            places: {
+              ...one.places,
+              features: one.places.features.filter(
+                ({ properties }) => properties.audience === 'public',
+              ),
+            },
+          });
+          const whole = (one: Map2, shown: string | null) => wayfindingShops(shownAs(one, shown));
           const [was, is] = [whole(before, null), whole(after, 'new')];
           const byRef = ({ placeOf }: typeof was) =>
             new Map([...placeOf].map(([area, place]) => [area.properties.ref, place]));
@@ -333,18 +396,23 @@ describe('what an outline changes', () => {
           opened += Number(said.opens !== null);
           const middles = [...is.areaOf].filter(([, area]) => {
             if (area === null || area === now) return area === now;
-            const [x, y] = wayfindingBoxCentre(area.geometry.coordinates)!;
-            const [[west, south], , [east, north]] = to[0]! as [
-              [number, number],
-              [number, number],
-              [number, number],
-            ];
+            const middle = wayfindingBoxCentre(area.geometry.coordinates)!;
             // On its edge either answer will do.
-            if ([west, east].includes(x) || [south, north].includes(y)) return null;
-            return x > west && x < east && y > south && y < north;
+            if (wayfindingDistanceToEdgeM(middle, to) < 0.02) return false;
+            return wayfindingPointInPolygon(middle, to);
           });
           for (const [place, area] of middles) {
-            expect(said.names).toContainEqual({ place, area });
+            const found = said.names.find((one) => one.place === place);
+            expect(found?.area).toBe(area);
+            const middle = wayfindingBoxCentre(area!.geometry.coordinates)!;
+            if (area !== now || wayfindingDistanceToEdgeM(middle, to) < 0.02) continue;
+            // Its own name stands in it, or outside it where the whole map has another room.
+            expect(found!.on === now).toBe(wayfindingPointInPolygon(middle, to));
+            if (found!.on === now) continue;
+            outside += 1;
+            expect(found!.on).toBe(
+              wayfindingSmallestAreaAt(shownAs(after, 'new'), 'g', middle, WAYFINDING_NOT_A_SHOP),
+            );
           }
           for (const area of map.areas.features) {
             const { ref, kind, audience: who } = area.properties;
@@ -367,5 +435,6 @@ describe('what an outline changes', () => {
     );
     expect(changed).toBeGreaterThan(200);
     expect(opened).toBeGreaterThan(200);
+    expect(outside).toBeGreaterThan(50);
   }, 30_000);
 });

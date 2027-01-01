@@ -40,7 +40,6 @@ export * from './wayfinding-place-edits.ts';
 export {
   newWayfindingArea,
   wayfindingAreaKey,
-  wayfindingOutlineFixed,
   wayfindingRoomFixed,
   wayfindingSameOutline,
 } from './wayfinding-drawing-edits.ts';
@@ -56,6 +55,7 @@ export {
   boundsOf as wayfindingBoundsOf,
   distanceBetweenM as wayfindingDistanceBetweenM,
   METRES_PER_DEGREE as WAYFINDING_METRES_PER_DEGREE,
+  nearestOnSegment as wayfindingNearestOnSegment,
   WAYFINDING_SAME_M,
   type Bounds as WayfindingBounds,
 } from './wayfinding-metres.ts';

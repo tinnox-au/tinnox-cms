@@ -1,7 +1,14 @@
 import type { WayfindingCoordinate } from '@tinnox/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { drawnShape, partsOf, rectangleOf, rectangleRing } from './wayfinding-drawing-geometry.ts';
+import {
+  drawnShape,
+  partsOf,
+  rectangleOf,
+  rectangleRing,
+  wallsLeaving,
+} from './wayfinding-drawing-geometry.ts';
+import { wayfindingSameOutline } from './wayfinding-drawing-edits.ts';
 import { inPolygon, localFrame, roundCoordinate, toMetres } from './wayfinding-metres.ts';
 import { box, type Metres } from './wayfinding-v2.test-support.ts';
 import { at } from './wayfinding.test-support.ts';
@@ -63,6 +70,28 @@ describe('two outlines on one level', () => {
     expect(how(strip(0.05), strip(0.035))).toBe('same');
   });
 
+  it('knows an outline of 3 cm for the same as itself, from any corner and either way round', () => {
+    const metre = 1 / 111_195;
+    const closed = (corners: readonly (readonly [number, number])[]) => [
+      [...corners, corners[0]!].map(([x, y]): [number, number] => [x * metre, y * metre]),
+    ];
+    const strip = [
+      [0, 0],
+      [10, 0],
+      [10, 0.03],
+      [0, 0.03],
+    ] as const;
+    const one = closed(strip);
+    expect(wayfindingSameOutline(one, one)).toBe(true);
+    expect(wayfindingSameOutline(one, closed([...strip.slice(2), ...strip.slice(0, 2)]))).toBe(
+      true,
+    );
+    expect(wayfindingSameOutline(closed(strip.toReversed()), one)).toBe(true);
+    const longer = closed(strip.map(([x, y]) => [x === 10 ? 10.5 : x, y] as const));
+    expect(wayfindingSameOutline(one, longer)).toBe(false);
+    expect(wayfindingSameOutline(one, closed(strip.slice(0, 3)))).toBe(false);
+  });
+
   it('knows what is not of an outline with a hole in it', () => {
     const ring = shape(box(0, 0, 20, 20), box(5, 5, 10, 10));
     expect(how(shape(box(5, 5, 10, 10)), ring)).toBe('apart');
@@ -78,15 +107,57 @@ describe('two outlines on one level', () => {
   ])('knows that one over a hole is not in the outline round it: %s', (_, corners) => {
     const level = shape(box(0, 0, 60, 40), box(35, 10, 38, 14));
     // Every wall of it is near one of the hole, so no wall says so.
-    expect(partsOf(shape(corners), level)).toMatchObject({ alone: true, rest: true, walls: [] });
-    expect(partsOf(level, shape(corners))).toMatchObject({ alone: true, rest: true });
+    expect(wallsLeaving(shape(corners), level)).toEqual([]);
+    // Between two rooms the same is a wall over a wall: they only touch.
+    expect(how(shape(corners), level)).toBe('apart');
   });
 
   it('names the walls that leave the other, by their number', () => {
-    expect(partsOf(shape(box(5, 5, 18, 20)), store).walls).toEqual([0, 1, 2, 3]);
-    expect(partsOf(shape(box(-3, 2, 5, 5)), store).walls).toEqual([0, 2, 3]);
-    expect(partsOf(shape(box(0, 0, 5, 9)), store).walls).toEqual([1, 2, 3]);
-    expect(partsOf(shape(box(0, 0, 5, 5)), store).walls).toEqual([]);
+    expect(wallsLeaving(shape(box(5, 5, 18, 20)), store)).toEqual([0, 1, 2, 3]);
+    expect(wallsLeaving(shape(box(-3, 2, 5, 5)), store)).toEqual([0, 2, 3]);
+    expect(wallsLeaving(shape(box(0, 0, 5, 9)), store)).toEqual([1, 2, 3]);
+    expect(wallsLeaving(shape(box(0, 0, 5, 5)), store)).toBeNull();
+    // A strip 3 cm wide is no ground beside a room, and leaves the floor all the same.
+    expect(wallsLeaving(shape(box(5, 5, 11, 5.03)), store)).toEqual([0, 1, 2]);
+  });
+
+  it('takes what is narrower than two roundings for a wall, never for ground', () => {
+    const strip = shape(box(4, -5, 4.03, 20));
+    for (const room of [store, shape(box(4, 0, 10, 8)), shape(box(4.03, 0, 10, 8))]) {
+      expect(how(strip, room)).toBe('apart');
+      expect(how(room, strip)).toBe('apart');
+    }
+    expect(how(shape(box(4, -5, 4.05, 20)), store)).toBe('cuts');
+  });
+
+  it('judges two halls with a neck between them by each hall', () => {
+    // The first hall from 0 to 4, the second from 10 to 14, joined by a neck 3 cm wide.
+    const halls = shape([
+      [0, 0],
+      [4, 0],
+      [4, 2],
+      [10, 2],
+      [10, 0],
+      [14, 0],
+      [14, 4],
+      [10, 4],
+      [10, 2.03],
+      [4, 2.03],
+      [4, 4],
+      [0, 4],
+    ]);
+    // Over the neck alone.
+    expect(how(shape(box(5, 0, 9, 4)), halls)).toBe('apart');
+    expect(how(shape(box(4, 0, 10, 4)), halls)).toBe('apart');
+    // Over one of the halls, either one, and all of it.
+    expect(how(shape(box(-1, -1, 5, 5)), halls)).toBe('cuts');
+    expect(how(shape(box(9, -1, 15, 5)), halls)).toBe('cuts');
+    expect(how(shape(box(0, 0, 4, 4)), halls)).toBe('inside');
+    expect(how(shape(box(10, 0, 14, 4)), halls)).toBe('inside');
+    expect(how(shape(box(0, 0, 14, 4)), halls)).toBe('around');
+    expect(how(halls, halls)).toBe('same');
+    // In a yard with a pit under the neck: both halls are on its ground.
+    expect(how(halls, shape(box(0, 0, 14, 4), box(4.5, 0.5, 9.5, 3.5)))).toBe('inside');
   });
 });
 
@@ -97,11 +168,13 @@ describe('two outlines on one level', () => {
  * is a set of the cells between them, so what two shapes share is plain counting.
  */
 const LINES = [0, 1, 1.1, 2.4, 4, 4.1, 6];
+/** The same, with stripes that are no ground: 3, 3.5 and 5 cm wide. */
+const THIN = [0, 0.03, 0.3, 0.335, 0.6, 0.65, 0.9];
 const SIZE = LINES.length - 1;
 type Cells = ReadonlySet<number>;
 
 /** The walls round a set of cells, chained into rings: the longest box first, its holes after it. */
-function traced(cells: Cells): Metres[][] | null {
+function traced(cells: Cells, lines: readonly number[]): Metres[][] | null {
   const from = new Map<string, [number, number]>();
   const wall = (a: [number, number], b: [number, number]) => {
     if (from.has(a.join())) return false;
@@ -126,7 +199,7 @@ function traced(cells: Cells): Metres[][] | null {
     let [key] = from.keys();
     for (let next = from.get(key!); next !== undefined; next = from.get(key)) {
       from.delete(key!);
-      ring.push([LINES[next[0]]!, LINES[next[1]]!]);
+      ring.push([lines[next[0]]!, lines[next[1]]!]);
       key = next.join();
     }
     rings.push(ring);
@@ -139,45 +212,48 @@ function traced(cells: Cells): Metres[][] | null {
 }
 
 /** Cells that hang together, grown from one: rectangles, Ls, combs, and rings with holes. */
-const cellSet = fc
-  .oneof(
-    fc
-      .tuple(fc.nat(SIZE * SIZE - 1), fc.array(fc.nat(400), { maxLength: 24 }))
-      .map(([first, picks]): Cells => {
-        const cells = new Set([first]);
-        for (const pick of picks) {
-          const all = [...cells];
-          const cell = all[pick % all.length]!;
-          const [x, y] = [cell % SIZE, Math.floor(cell / SIZE)];
-          const [dx, dy] = [
-            [1, 0],
-            [0, 1],
-            [-1, 0],
-            [0, -1],
-          ][pick % 4]!;
-          const [nx, ny] = [x + dx!, y + dy!];
-          if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) cells.add(ny * SIZE + nx);
-        }
+const cellSetOn = (lines: readonly number[]) =>
+  fc
+    .oneof(
+      fc
+        .tuple(fc.nat(SIZE * SIZE - 1), fc.array(fc.nat(400), { maxLength: 24 }))
+        .map(([first, picks]): Cells => {
+          const cells = new Set([first]);
+          for (const pick of picks) {
+            const all = [...cells];
+            const cell = all[pick % all.length]!;
+            const [x, y] = [cell % SIZE, Math.floor(cell / SIZE)];
+            const [dx, dy] = [
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+              [0, -1],
+            ][pick % 4]!;
+            const [nx, ny] = [x + dx!, y + dy!];
+            if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE) cells.add(ny * SIZE + nx);
+          }
+          return cells;
+        }),
+      fc
+        .tuple(fc.nat(SIZE - 1), fc.nat(SIZE - 1), fc.nat(SIZE - 1), fc.nat(SIZE - 1))
+        .map(([a, b, c, d]): Cells => {
+          const cells = new Set<number>();
+          for (let x = Math.min(a, b); x <= Math.max(a, b); x += 1) {
+            for (let y = Math.min(c, d); y <= Math.max(c, d); y += 1) cells.add(y * SIZE + x);
+          }
+          return cells;
+        }),
+      // A frame with one to four cells cut out of it.
+      fc.array(fc.nat(15), { minLength: 1, maxLength: 4 }).map((out): Cells => {
+        const cells = new Set(Array.from({ length: SIZE * SIZE }, (_, n) => n));
+        for (const n of out) cells.delete((1 + Math.floor(n / 4)) * SIZE + 1 + (n % 4));
         return cells;
       }),
-    fc
-      .tuple(fc.nat(SIZE - 1), fc.nat(SIZE - 1), fc.nat(SIZE - 1), fc.nat(SIZE - 1))
-      .map(([a, b, c, d]): Cells => {
-        const cells = new Set<number>();
-        for (let x = Math.min(a, b); x <= Math.max(a, b); x += 1) {
-          for (let y = Math.min(c, d); y <= Math.max(c, d); y += 1) cells.add(y * SIZE + x);
-        }
-        return cells;
-      }),
-    // A frame with one to four cells cut out of it.
-    fc.array(fc.nat(15), { minLength: 1, maxLength: 4 }).map((out): Cells => {
-      const cells = new Set(Array.from({ length: SIZE * SIZE }, (_, n) => n));
-      for (const n of out) cells.delete((1 + Math.floor(n / 4)) * SIZE + 1 + (n % 4));
-      return cells;
-    }),
-  )
-  .map((cells) => ({ cells, rings: traced(cells) }))
-  .filter((one): one is { cells: Cells; rings: Metres[][] } => one.rings !== null);
+    )
+    .map((cells) => ({ cells, rings: traced(cells, lines) }))
+    .filter((one): one is { cells: Cells; rings: Metres[][] } => one.rings !== null);
+
+const cellSet = cellSetOn(LINES);
 
 /** Two of them: often the second fills a hole of the first, or is it but for its holes. */
 const pairs = fc
@@ -300,6 +376,112 @@ describe('against counting', () => {
       { numRuns: 4_000 },
     );
   });
+});
+
+describe('against the definition, point by point', () => {
+  const STEP = 0.005;
+  /** Further than any point of a cell of the grid is from its middle. */
+  const SLACK = STEP * 0.72;
+  const SAME = 0.02;
+  type Shape = ReturnType<typeof shape>;
+  /** How deep a point is in a shape, and under 0 how far from it. */
+  const depthIn = ({ polygon }: Shape) => {
+    const walls = polygon.flatMap((ring) =>
+      ring.slice(1).map(([bx, by], n) => {
+        const [ax, ay] = ring[n]!;
+        const [dx, dy] = [bx - ax, by - ay];
+        return { ax, ay, dx, dy, by, squared: dx * dx + dy * dy };
+      }),
+    );
+    return (x: number, y: number) => {
+      let [least, inside] = [Infinity, false];
+      for (const { ax, ay, dx, dy, by, squared } of walls) {
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / squared));
+        const [u, v] = [x - ax - t * dx, y - ay - t * dy];
+        least = Math.min(least, u * u + v * v);
+        // The holes lie apart and inside, so all walls count alike.
+        if (ay > y !== by > y && x < (dx * (y - ay)) / dy + ax) inside = !inside;
+      }
+      return inside ? Math.sqrt(least) : -Math.sqrt(least);
+    };
+  };
+  /** Whether some point is more than `a` and `b` in two depths: null where the grid cannot tell. */
+  const asked = (a: number, b: number) => {
+    let answer: boolean | null = false;
+    return {
+      point: (p: number, q: number) => {
+        if (answer === true || p <= a - SLACK || q <= b - SLACK) return;
+        answer = p > a && q > b ? true : null;
+      },
+      answer: () => answer,
+    };
+  };
+  const and = (one: boolean | null, other: boolean | null) =>
+    one === false || other === false ? false : one === null || other === null ? null : true;
+
+  it('says of halls with necks, strips and rooms beside them what each of their points says', () => {
+    const seen = new Map<string, number>();
+    fc.assert(
+      fc.property(
+        cellSetOn(THIN),
+        cellSetOn(THIN),
+        fc.constantFrom(0, 0, 0.4),
+        fc.tuple(fc.integer({ min: -35, max: 35 }), fc.integer({ min: -35, max: 35 })),
+        (a, b, turn, [east, north]) => {
+          const [one, other] = [a, b].map(({ rings }, n) =>
+            shape(
+              ...rings.map((ring) =>
+                ring.map(([x, y]): Metres => {
+                  const [u, v] = n === 0 ? [x, y] : [x + east / 1000, y + north / 1000];
+                  return [
+                    u * Math.cos(turn) - v * Math.sin(turn),
+                    u * Math.sin(turn) + v * Math.cos(turn),
+                  ];
+                }),
+              ),
+            ),
+          ) as [Shape, Shape];
+          const [inOne, inOther] = [depthIn(one), depthIn(other)];
+          const [both, back] = [asked(SAME, 0), asked(0, SAME)];
+          const [alone, leaves] = [asked(SAME, 0), asked(0, SAME)];
+          const [rest, left] = [asked(SAME, 0), asked(0, SAME)];
+          const [east1, north1] = [
+            Math.max(one.east, other.east),
+            Math.max(one.north, other.north),
+          ];
+          for (let x = Math.min(one.west, other.west); x < east1; x += STEP) {
+            for (let y = Math.min(one.south, other.south); y < north1; y += STEP) {
+              const [p, q] = [inOne(x, y), inOther(x, y)];
+              both.point(p, q);
+              back.point(p, q);
+              alone.point(p, -q);
+              leaves.point(p, -q);
+              rest.point(q, -p);
+              left.point(q, -p);
+            }
+          }
+          const truth = {
+            shared: and(both.answer(), back.answer()),
+            alone: and(alone.answer(), leaves.answer()),
+            rest: and(rest.answer(), left.answer()),
+          };
+          const says = partsOf(one, other);
+          for (const part of ['shared', 'alone', 'rest'] as const) {
+            if (truth[part] === null) continue;
+            expect([part, says[part]]).toEqual([part, truth[part]]);
+            const key = `${part} ${String(truth[part])}`;
+            seen.set(key, (seen.get(key) ?? 0) + 1);
+          }
+          if (leaves.answer() !== null) {
+            expect(wallsLeaving(one, other) !== null).toBe(leaves.answer());
+          }
+        },
+      ),
+      { numRuns: 400 },
+    );
+    expect(seen.size).toBe(6);
+    for (const count of seen.values()) expect(count).toBeGreaterThan(20);
+  }, 60_000);
 });
 
 describe('a rectangle', () => {

@@ -37,6 +37,7 @@ import {
   type WayfindingRoomKind,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
+import { wayfindingScreenShops } from '@tinnox/app-render';
 import {
   applyWayfindingPlaceEdits,
   buildWayfindingGraphV2,
@@ -51,7 +52,6 @@ import {
   type WayfindingMapPoint,
   wayfindingOnLevel,
   wayfindingOutlineFacts,
-  wayfindingOutlineFixed,
   wayfindingReachV2,
   wayfindingRectangleOf,
   wayfindingRoomFixed,
@@ -731,6 +731,24 @@ export function withOutline(
   return at === -1 ? [...edits, edit] : edits.with(at, edit);
 }
 
+/**
+ * `edits` put on this version. A room that the draft adds may have been drawn again on a version that
+ * had it, where a save whose answer was lost had made it: where it is missing it is added so, since
+ * a new room has one outline.
+ */
+export const onVersion = (checked: CheckedWayfindingMap, edits: Edits): Edits =>
+  edits.filter(isRoomAdd).reduce((all, { ref }) => {
+    const drawn = all.find((edit) => edit.edit === 'area_outline' && sameRef(edit, ref));
+    return drawn?.edit !== 'area_outline' || areaOf(checked.map.areas, ref) !== undefined
+      ? all
+      : withOutline(
+          checked,
+          all.filter((edit) => edit !== drawn),
+          ref,
+          drawn.to,
+        );
+  }, edits);
+
 /** The areas as the draft draws them, one with a change that waits too. Names are as they were. */
 export function draftAreas(areas: Areas, edits: Edits): Areas {
   const drawn = new Map(
@@ -749,16 +767,6 @@ export function draftAreas(areas: Areas, edits: Edits): Areas {
         : { ...area, geometry: { type: 'Polygon', coordinates: [outline] } };
     }),
   };
-}
-
-/** Why the outline of a room can only be looked at, or null when it can be drawn again. */
-export function outlineFixed(
-  checked: CheckedWayfindingMap,
-  edits: Edits,
-  ref: string,
-): string | null {
-  const room = areaOf(withAdded(checked.map.areas, edits), ref);
-  return room === undefined ? null : wayfindingOutlineFixed(room);
 }
 
 /** What is wrong with the outline that `next` gives a room, each in a sentence. */
@@ -883,19 +891,58 @@ export function outlineNotes(
             : `, not ${quoted([was])}.`;
     notes.push(once(`A tap in ${the(area)} ${did}${opens(is)}${old}`));
   }
-  const its = facts.names.filter(({ area }) => area === room).map(({ place }) => place);
-  if (its.length > 0) {
-    const [names, stand] = its.length === 1 ? ['name', 'stands'] : ['names', 'stand'];
-    notes.push(once(`The ${names} ${quoted(its)} ${stand} in the middle of it.`));
+  const inside = facts.names.filter(({ area, on }) => area === room && on === room);
+  if (inside.length > 0) {
+    const [names, stand] = inside.length === 1 ? ['name', 'stands'] : ['names', 'stand'];
+    const its = quoted(inside.map(({ place }) => place));
+    notes.push(once(`The ${names} ${its} ${stand} in the middle of it.`));
   }
-  for (const { place, area } of facts.names) {
-    if (area !== room)
+  for (const { place, area, on } of facts.names) {
+    if (area !== room) {
       notes.push(
         once(
           `The name ${quoted([place])} stands in it as well: that is the middle of ${the(area)}.`,
         ),
       );
+    } else if (on !== room) {
+      notes.push(
+        once(
+          `The name ${quoted([place])} stands outside it, ${on === null ? '' : `in ${the(on)}, `}halfway between its furthest walls.`,
+        ),
+      );
+    }
   }
+  // The screens in a building have a rule of their own.
+  const metres = wayfindingMapMetres(after);
+  const at = (point: Parameters<typeof metres.pointOf>[0]) => {
+    const { eastM, northM } = metres.pointOf(point);
+    return [Math.round(eastM * 100) / 100, Math.round(northM * 100) / 100] as const;
+  };
+  const onScreen = wayfindingScreenShops(
+    facts.near.areas.map((area) => ({
+      kind: area.properties.kind,
+      rings: area.geometry.coordinates.map((ring) => ring.map(at)),
+      area,
+    })),
+  );
+  for (const [place, phone] of facts.near.areaOf) {
+    // One that is a symbol of its own on the phone is in no room there.
+    if (phone === null) continue;
+    const { kind } = place.properties;
+    const where = onScreen({ kind, at: at(place.geometry.coordinates) })?.area ?? null;
+    if (where === phone || (where !== room && phone !== room)) continue;
+    notes.push(
+      once(
+        `A screen in the building takes ${quoted([place])} ${where === null ? 'for no room' : `for ${the(where)}`}, and a phone for ${the(phone)}.`,
+      ),
+    );
+  }
+  if (facts.cue)
+    notes.push(
+      once(
+        'Directions that start near it, or come to this level near it, may use other words than before.',
+      ),
+    );
   return notes;
 }
 
@@ -1074,8 +1121,11 @@ export function changeLines(
         const [was, is] = [room?.geometry.coordinates, [edit.to]].map((outline) =>
           outline === undefined ? null : outlineSize(map, outline),
         );
+        // Of a free outline the words are only how many corners it has.
+        const how =
+          wayfindingRectangleOf(edit.to) === null ? 'drawn otherwise' : 'in another position';
         return was === is
-          ? { ...line, what: 'Outline', from: null, to: `${is ?? ''}, in another position` }
+          ? { ...line, what: 'Outline', from: null, to: `${is ?? ''}, ${how}` }
           : { ...line, what: 'Outline', from: was ?? null, to: is ?? null };
       }
       const text = (value: string | null) =>

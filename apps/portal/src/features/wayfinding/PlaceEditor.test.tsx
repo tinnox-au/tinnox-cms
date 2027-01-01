@@ -4339,7 +4339,10 @@ describe('drawing a room', () => {
       );
       await press('area-apply', '{Enter}');
       await expect.element(panel(screen)).not.toBeInTheDocument();
-      await expect.poll(focused).toBe('areas-add');
+      // A second press of Enter opens no other one, and what was said of the first stays.
+      await expect.poll(focused).toBe('places-move-refused');
+      await userEvent.type(window.document.activeElement!, '{Enter}', { skipClick: true });
+      expect(panel(screen).query()).toBeNull();
     }
     expect(textOf(screen.getByTestId('places-move-refused'))()).toContain(
       'The room is hidden and has no name.',
@@ -4663,7 +4666,7 @@ describe('drawing a room', () => {
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
     expect(old()).toBe(first);
     await apply(screen);
-    await expect.poll(focused).toBe('area-draw');
+    await expect.poll(focused).toBe('places-move-refused');
     expect(old()).not.toBe(first);
     const changes = textOf(screen.getByTestId('places-changes'));
     await expect
@@ -4700,7 +4703,7 @@ describe('drawing a room', () => {
     await expect.poll(() => outlineOfTrial(screen)).not.toBe(drawn);
   });
 
-  it('lets a phone type a minus, and says that a room is lost until it is applied', async () => {
+  it('lets a phone type a minus, and says that it asks before a room is lost', async () => {
     serve([[DRAFT, floor()]]);
     const screen = await open();
     await begin(screen);
@@ -4710,7 +4713,7 @@ describe('drawing a room', () => {
       }
     }
     expect(panel(screen).element().textContent).toContain(
-      'it is lost when you leave this page or open another version',
+      'you are asked before you leave this page or open another version with it',
     );
   });
 
@@ -4812,6 +4815,29 @@ describe('drawing a room', () => {
     await expect.element(which).toHaveValue('North-west');
     await expect.element(field(screen, 1, 'east')).toHaveValue('-12');
     // In whole centimetres, as a saved position rounds.
+    await expect.element(field(screen, 1, 'north')).toHaveValue('7.99');
+    // Both eastern corners have the same East: half a number stays with the one it was typed of.
+    await which.selectOptions('North-east');
+    await field(screen, 1, 'east').fill('-');
+    await which.selectOptions('South-east');
+    await expect.element(field(screen, 1, 'east')).toHaveValue('-4');
+    await field(screen, 1, 'east').fill('abc');
+    const [x, y] = onScreen(screen, -4, 8);
+    pointer(screen, 'pointerdown', [x, y]);
+    pointer(screen, 'pointerup', [x, y]);
+    await expect.element(which).toHaveValue('North-east');
+    await expect.element(field(screen, 1, 'east')).toHaveValue('-4');
+    // What is typed of two corners is two steps back.
+    await field(screen, 1, 'east').fill('-5');
+    await which.selectOptions('South-west');
+    await field(screen, 1, 'east').fill('-11');
+    await screen.getByTestId('area-back').click();
+    await expect.poll(size(screen)).toContain('7.0 m wide');
+    // A step back leaves no half a number, also of the same corner.
+    await which.selectOptions('North-east');
+    await field(screen, 1, 'east').fill('-6');
+    await field(screen, 1, 'north').fill('-');
+    await screen.getByTestId('area-back').click();
     await expect.element(field(screen, 1, 'north')).toHaveValue('7.99');
   });
 
@@ -4926,6 +4952,97 @@ describe('drawing a room', () => {
     ]);
   });
 
+  it('keeps a number that cannot be read while another one is typed, and waits for it', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await inspect(screen, /Finch/);
+    await screen.getByTestId('area-draw').click();
+    // Key by key, as a comma is typed: "-3" is a number before it.
+    const east = field(screen, 1, 'east');
+    await east.fill('-3');
+    await east.fill('-3,');
+    await east.fill('-3,5');
+    await field(screen, 1, 'north').fill('7');
+    await expect.poll(size(screen)).toContain('6.0 m deep');
+    await expect.element(east).toHaveValue('-3,5');
+    await expect.element(panel(screen)).toMatchTextContent(/Type a number of metres/);
+    await expect.poll(found(screen)).not.toContain('Working out');
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+    await east.fill('-3.5');
+    await expect.element(screen.getByTestId('area-apply')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('area-back').click();
+    await screen.getByTestId('area-back').click();
+    await screen.getByTestId('area-back').click();
+    await screen.getByTestId('area-cancel').click();
+
+    // Of a new rectangle, with the other corner typed after it.
+    await begin(screen);
+    for (const [n, way, text] of [
+      [0, 'east', '2,5'],
+      [0, 'north', '1'],
+      [1, 'east', '9'],
+      [1, 'north', '6'],
+    ] as const) {
+      if (text === '2,5') await field(screen, n, way).fill('2');
+      await field(screen, n, way).fill(text);
+    }
+    await expect.element(field(screen, 0, 'east')).toHaveValue('2,5');
+    await expect
+      .element(screen.getByTestId('area-single'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('area-single').click({ force: true });
+    await expect.element(field(screen, 0, 'east')).toHaveValue('2,5');
+    await screen.getByTestId('area-cancel').click();
+
+    // A click on the first corner waits for it, as "Finish" does.
+    await trace(screen);
+    await clickAt(screen, 0, 1);
+    await clickAt(screen, 4, 1);
+    await clickAt(screen, 4, 8);
+    await field(screen, 1, 'east').fill('2,5');
+    await expect
+      .element(screen.getByTestId('area-finish'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await clickAt(screen, 0, 1);
+    await expect.element(field(screen, 1, 'east')).toHaveValue('2,5');
+    expect(outlineOfTrial(screen)).not.toMatch(/Z$/);
+    await field(screen, 1, 'east').fill('');
+    await clickAt(screen, 0, 1);
+    await expect.poll(() => outlineOfTrial(screen)).toMatch(/Z$/);
+  });
+
+  it('keeps the number fields where they are once a corner is begun', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await trace(screen);
+    const top = () => {
+      const box = field(screen, 1, 'east').element().getBoundingClientRect();
+      return Math.round(box.top - panel(screen).element().getBoundingClientRect().top);
+    };
+    const before = top();
+    await field(screen, 1, 'east').fill('1');
+    await expect.element(screen.getByTestId('area-shape-rectangle')).toBeDisabled();
+    await expect.element(screen.getByTestId('area-shape-traced')).toBeChecked();
+    expect(top()).toBe(before);
+    await screen.getByTestId('area-back').click();
+    await expect.element(screen.getByTestId('area-shape-rectangle')).not.toBeDisabled();
+  });
+
+  it('takes the second click on a wall that is offered for no corner', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await trace(screen);
+    await typeCorner(screen, [-3.1, 7.35]);
+    await expect.element(screen.getByTestId('area-nearby-wall')).toBeVisible();
+    expect(screen.getByTestId('area-nearby').query()).toBeNull();
+    await screen.getByTestId('area-nearby-wall').dblClick();
+    // The corner is offered now, in the same place.
+    await expect.element(screen.getByTestId('area-nearby')).toBeVisible();
+    await expect
+      .element(panel(screen))
+      .toMatchTextContent(/East -4\.0 m, North 7\.3 m|North 7\.4 m/);
+  });
+
   it('ends with the right to change the map, and with an undo of the room it draws again', async () => {
     serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
     const screen = await open();
@@ -4938,34 +5055,499 @@ describe('drawing a room', () => {
     await expect.element(list.getByRole('button').first()).toMatchTextContent(/Unnamed.*New/);
     await screen.getByTestId('area-draw').click();
     await expect.element(panel(screen)).toBeVisible();
-    await screen.getByRole('button', { name: /^Undo adding/ }).click();
+    // With a corner moved it asks first.
+    await field(screen, 1, 'east').fill('11');
+    const undo = screen.getByRole('button', { name: /^Undo adding/ });
+    await undo.click();
+    await expect
+      .element(screen.getByTestId('area-losing'))
+      .toMatchTextContent(/lost if you undo adding the room/);
+    await held();
+    await screen.getByTestId('area-losing-cancel').click();
+    await expect.element(field(screen, 1, 'east')).toHaveValue('11');
+    await undo.click();
+    await held();
+    await screen.getByTestId('area-losing-confirm').click();
     await expect.element(panel(screen)).not.toBeInTheDocument();
+    // Where any undo puts it: its button has gone.
+    await expect.poll(focused).toBe('places-draft');
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
     await begin(screen);
     await screen.asViewer();
     await expect.element(panel(screen)).not.toBeInTheDocument();
   });
 
-  it('says why an outline that is no rectangle is only shown', async () => {
+  it('only shows an outline with a hole, and says why', async () => {
     const map = floor([
-      { ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] },
+      { ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8], hole: [-10, 3, -8, 5] },
       { ref: 'kite', name: 'Kite', box: [-4, 1, 4, 8] },
     ]);
-    map.areas.features[0]!.geometry.coordinates[0]![2] = at(-6, 8);
+    // One that is no rectangle is drawn again like any other.
+    map.areas.features[1]!.geometry.coordinates[0]![2] = at(3, 8);
     serve([[DRAFT, map]]);
     const screen = await open();
     await inspect(screen, /Finch/);
-    await expect
-      .element(screen.getByTestId('area-no-rectangle'))
-      .toMatchTextContent(/no rectangle/);
-    await expect.element(screen.getByTestId('area-draw')).not.toBeInTheDocument();
-    await expect.element(screen.getByTestId('area-change')).toBeVisible();
-    await screen.asViewer();
-    await expect.element(screen.getByTestId('area-no-rectangle')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('area-fixed')).toBeVisible();
+    expect(screen.getByTestId('area-draw').query()).toBeNull();
     const list = screen.getByRole('region', { name: 'Rooms and areas' }).getByRole('list');
     await list.getByRole('button', { name: /Kite/ }).click();
-    await expect.element(screen.getByTestId('area-details')).toMatchTextContent(/Kite/);
-    expect(screen.getByTestId('area-draw').query()).toBeNull();
+    await expect.element(screen.getByTestId('area-fixed')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('area-draw')).toBeVisible();
+    await screen.asViewer();
+    await expect.element(screen.getByTestId('area-draw')).not.toBeInTheDocument();
+  });
+
+  // A building that stands at an angle of 30 degrees, with one shop, Kite, in it. The new shop is
+  // beside it, wall on wall.
+  const KITE = [
+    [-8, -2],
+    [-3.67, 0.5],
+    [-5.67, 3.96],
+    [-10, 1.46],
+  ] as const;
+  const BESIDE = [KITE[1], [-0.21, 2.5], [-2.21, 5.96], KITE[2]] as const;
+  const angled = () => {
+    const map = floor([{ ref: 'kite', name: 'Kite', box: [0, 0, 1, 1] }]);
+    const corners = KITE.map(([east, north]) => at(east, north));
+    map.areas.features[0]!.geometry.coordinates = [[...corners, corners[0]!]];
+    return map;
+  };
+  const trace = async (screen: Screen) => {
+    await begin(screen);
+    await screen.getByTestId('area-shape-traced').click({ force: true });
+  };
+  const typeCorner = async (screen: Screen, [east, north]: readonly [number, number]) => {
+    await field(screen, 1, 'east').fill(String(east));
+    await field(screen, 1, 'north').fill(String(north));
+  };
+  /** Types the corners one by one and finishes. */
+  const typeAll = async (screen: Screen, corners: readonly (readonly [number, number])[]) => {
+    for (const corner of corners) {
+      await typeCorner(screen, corner);
+      await screen.getByTestId('area-add-corner').click();
+    }
+    await screen.getByTestId('area-finish').click();
+  };
+  const savedBeside = async (screen: Screen, exact: readonly number[]) => {
+    await apply(screen);
+    await save(screen);
+    const [kite, mine] = areas().map(({ geometry }) => geometry.coordinates[0]!);
+    expect(mine).toHaveLength(5);
+    for (const [n, [east, north]] of BESIDE.entries()) {
+      expect(Math.abs((mine![n]![0]! - 135) * M.lon - east)).toBeLessThan(0.3);
+      expect(Math.abs((mine![n]![1]! + 30) * M.lat - north)).toBeLessThan(0.3);
+    }
+    for (const n of exact) expect(kite).toContainEqual(mine![n]);
+  };
+
+  it('traces a shop in a building at an angle with the mouse, on the corners of the one beside it', async () => {
+    serve([[DRAFT, angled()]]);
+    const screen = await open();
+    await trace(screen);
+    await expect
+      .element(screen.getByTestId('area-finish'))
+      .toHaveAttribute('aria-disabled', 'true');
+    for (const [n, [east, north]] of BESIDE.entries()) {
+      await clickAt(screen, east + 0.2, north + 0.1);
+      await expect.element(panel(screen)).toMatchTextContent(new RegExp(`Corner ${String(n + 2)}`));
+      if (n === 1 || n === 2) continue;
+      await expect
+        .element(screen.getByTestId('area-nearby'))
+        .toMatchTextContent(/Use the corner of “Kite”, 0\.\d\d m away/);
+      await screen.getByTestId('area-nearby').click();
+      await expect.element(screen.getByTestId('area-nearby')).not.toBeInTheDocument();
+    }
+    // Not closed yet, and no outline to apply.
+    expect(outlineOfTrial(screen)).not.toMatch(/Z$/);
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+    // The second click of a double click closes nothing; one of its own does.
+    const first = (detail: number) => {
+      const [clientX, clientY] = onScreen(screen, BESIDE[0][0], BESIDE[0][1]);
+      const picture = screen.getByTestId('places-picture').element();
+      picture.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX, clientY }));
+    };
+    first(2);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(outlineOfTrial(screen)).not.toMatch(/Z$/);
+    first(1);
+    await expect.poll(() => outlineOfTrial(screen)).toMatch(/Z$/);
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 4 of 4/);
+    await savedBeside(screen, [0, 3]);
+  });
+
+  it('goes on by a click after a corner that was typed, which stays', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await trace(screen);
+    await typeCorner(screen, [-4, 1]);
+    await clickAt(screen, 4, 1);
+    await typeCorner(screen, [4, 8]);
+    await clickAt(screen, -4, 8);
+    await screen.getByTestId('area-finish').click();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 4 of 4/);
+    await expect.poll(() => outlineOfTrial(screen)).toMatch(/^M-4,-1.*4,-8/);
+  });
+
+  it('closes nothing by a click on the first corner while there are only two', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await trace(screen);
+    await clickAt(screen, -4, 1);
+    await clickAt(screen, 4, 1);
+    await clickAt(screen, -4, 1);
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 4/);
+    expect(outlineOfTrial(screen)).not.toMatch(/Z$/);
+  });
+
+  it('traces the same with the keyboard alone, and Enter twice opens and applies nothing', async () => {
+    serve([[DRAFT, angled()]]);
+    const screen = await open();
+    const enter = async (id: string) => {
+      (screen.getByTestId(id).element() as HTMLElement).focus();
+      await userEvent.type(screen.getByTestId(id).element(), '{Enter}', { skipClick: true });
+    };
+    const again = () =>
+      userEvent.type(window.document.activeElement!, '{Enter}', { skipClick: true });
+    await enter('areas-add');
+    const shape = screen.getByTestId('area-shape-rectangle').element() as HTMLElement;
+    shape.focus();
+    await userEvent.type(shape, '{ArrowRight}', { skipClick: true });
+    await expect.element(screen.getByTestId('area-shape-traced')).toBeChecked();
+    for (const [n, corner] of BESIDE.entries()) {
+      await typeCorner(screen, corner);
+      if (n > 0) expect(size(screen)()).toMatch(/Wall: \d\.\d\d m to corner/);
+      await enter('area-add-corner');
+      // The same field, for the next corner, and no corner is added by a second press.
+      await expect.poll(focused).toBe('area-east-1');
+      await again();
+      await expect.element(field(screen, 1, 'east')).toHaveValue('');
+      await expect.element(panel(screen)).toMatchTextContent(new RegExp(`Corner ${String(n + 2)}`));
+    }
+    await enter('area-finish');
+    await expect.poll(focused).toBe('area-drawing');
+    await again();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 4 of 4/);
+    await savedBeside(screen, [0, 3]);
+  });
+
+  it('moves the mark with each tap, also one right after and beside another', async () => {
+    await browserPage.viewport(390, 844);
+    await withTouch(async () => {
+      serve([[DRAFT, floor()]]);
+      const screen = await open();
+      await begin(screen);
+      screen.getByTestId('places-picture').element().scrollIntoView({ block: 'center' });
+      const [x, y] = onScreen(screen, 2, 2);
+      await touch([x, y]);
+      await expect.element(panel(screen)).toMatchTextContent(/You tapped at East 2\.0 m/);
+      // The browser takes these two for a double tap.
+      await touch([x, y]);
+      await touch([x + 12, y]);
+      await expect.element(panel(screen)).toMatchTextContent(/You tapped at East (?!2\.0)/);
+      await expect.element(panel(screen)).toMatchTextContent(/, North 2\.0 m\. Press/);
+    });
+  });
+
+  it('traces the same with a finger, where a double tap reaches no other button', async () => {
+    await browserPage.viewport(390, 844);
+    await withTouch(async () => {
+      serve([[DRAFT, angled()]]);
+      const screen = await open();
+      await trace(screen);
+      const press = async (id: string) => {
+        const element = screen.getByTestId(id).element();
+        element.scrollIntoView({ block: 'center' });
+        const box = element.getBoundingClientRect();
+        const spot = [box.left + box.width / 2, box.top + box.height / 2] as const;
+        await touch(spot);
+        await touch(spot);
+      };
+      const picture = screen.getByTestId('places-picture');
+      const tap = async ([east, north]: readonly [number, number]) => {
+        picture.element().scrollIntoView({ block: 'center' });
+        await touch(onScreen(screen, east, north));
+        await expect.element(screen.getByTestId('area-spot')).toBeVisible();
+      };
+      for (const [n, corner] of BESIDE.entries()) {
+        await tap(corner);
+        await press('area-put');
+        await expect
+          .element(panel(screen))
+          .toMatchTextContent(new RegExp(`Corner ${String(n + 2)}`));
+        if (n === 0 || n === 3) {
+          if (screen.getByTestId('area-nearby').query() !== null) await press('area-nearby');
+        }
+      }
+      // A tap on the first corner only marks it.
+      await tap(BESIDE[0]);
+      expect(outlineOfTrial(screen)).not.toMatch(/Z$/);
+      await press('area-finish');
+      await expect.poll(() => outlineOfTrial(screen)).toMatch(/Z$/);
+      await expect.element(panel(screen)).toMatchTextContent(/Corner 4 of 4/);
+      for (const one of panel(screen).element().querySelectorAll('button, select')) {
+        const { width, height } = one.getBoundingClientRect();
+        expect(Math.min(width, height), one.textContent).toBeGreaterThanOrEqual(44);
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+      await expectAccessible('page wayfinding places, drawing a room on a phone');
+      for (const [id, count] of [
+        ['area-corner-after', 5],
+        ['area-corner-remove', 4],
+      ] as const) {
+        await new Promise((done) => setTimeout(done, 600));
+        await press(id);
+        await new Promise((done) => setTimeout(done, 100));
+        expect(screen.getByTestId('area-corners').getByRole('button').all()).toHaveLength(count);
+      }
+      await savedBeside(screen, []);
+    });
+  });
+
+  const L = [
+    [-4, 1],
+    [6, 1],
+    [6, 4],
+    [0, 4],
+    [0, 8],
+    [-4, 8],
+  ] as const;
+
+  it('adds a corner to an L and takes one out, goes back, and stops at three', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await trace(screen);
+    await typeAll(screen, L);
+    const drawn = outlineOfTrial(screen);
+    const list = screen.getByTestId('area-corners');
+    const take = (n: number) =>
+      list.getByRole('button', { name: new RegExp(`^Corner ${String(n)}\\b`) }).click();
+    await take(3);
+    await expect.element(field(screen, 1, 'east')).toHaveValue('6');
+    expect(size(screen)()).toContain('Walls: 3.00 m to corner 2, 6.00 m to corner 4. 6 corners');
+    // A screen reader hears which corner it is, and how many there are.
+    const told = () => panel(screen).getByRole('status').first();
+    await expect.element(told()).toMatchTextContent(/^Corner 3 of 6\. /);
+    await screen.getByTestId('area-corner-after').click();
+    await expect.element(told()).toMatchTextContent(/^Corner 4 of 7\. /);
+    await expect.element(field(screen, 1, 'east')).toHaveValue('3');
+    await field(screen, 1, 'north').fill('3');
+    await expect.poll(() => outlineOfTrial(screen)).toContain('3,-3');
+    await screen.getByTestId('area-corner-remove').click();
+    await expect.poll(() => outlineOfTrial(screen)).toBe(drawn);
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 3 of 6/);
+    await screen.getByTestId('area-back').click();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 4 of 7/);
+    await screen.getByTestId('area-back').click();
+    await screen.getByTestId('area-back').click();
+    await expect.poll(() => outlineOfTrial(screen)).toBe(drawn);
+    await apply(screen);
+    await expect
+      .poll(textOf(screen.getByTestId('places-changes')))
+      .toContain('New room: 6 corners');
+    // It is drawn again by its corners, and nothing of it has changed until one is moved.
+    await inspect(screen, /Unnamed.*New/);
+    await screen.getByTestId('area-draw').click();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 1 of 6/);
+    for (const left of [5, 4, 3]) {
+      await screen.getByTestId('area-corner-remove').click();
+      await expect
+        .element(panel(screen))
+        .toMatchTextContent(new RegExp(`of ${String(left)}(?!\\d)`));
+    }
+    await expect
+      .element(screen.getByTestId('area-corner-remove'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('area-corner-remove').click({ force: true });
+    await expect.element(panel(screen)).toMatchTextContent(/of 3(?!\d)/);
+  });
+
+  it('T24: takes no bow tie, says which walls meet, and it can be put right', async () => {
+    serve([[DRAFT, floor()]]);
+    const screen = await open();
+    await trace(screen);
+    await typeAll(screen, [
+      [-4, 1],
+      [4, 8],
+      [4, 1],
+      [-4, 8],
+    ]);
+    await expect
+      .poll(found(screen))
+      .toContain('crosses itself: wall 1 (corner 1 to 2) meets wall 3 (corner 3 to 4).');
+    await expect.element(screen.getByTestId('area-apply')).toHaveAttribute('aria-disabled', 'true');
+    await screen
+      .getByTestId('area-corners')
+      .getByRole('button', { name: /^Corner 2/ })
+      .click();
+    await typeCorner(screen, [4, 1]);
+    await screen
+      .getByTestId('area-corners')
+      .getByRole('button', { name: /^Corner 3/ })
+      .click();
+    await typeCorner(screen, [4, 8]);
+    await expect.element(screen.getByTestId('area-apply')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('changes single corners of a rectangle, and one that is a rectangle again changes nothing', async () => {
+    serve([[DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])]]);
+    const screen = await open();
+    await inspect(screen, /Finch/);
+    await screen.getByTestId('area-draw').click();
+    await screen.getByTestId('area-single').click();
+    await expect.poll(focused).toBe('area-drawing');
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 3 of 4/);
+    await field(screen, 1, 'east').fill('-6');
+    await apply(screen);
+    const changes = textOf(screen.getByTestId('places-changes'));
+    await expect.poll(changes).toContain('Outline: 8.0 m wide, 7.0 m deep → 4 corners');
+    await screen.getByTestId('area-draw').click();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 1 of 4/);
+    await screen
+      .getByTestId('area-corners')
+      .getByRole('button', { name: /^Corner 3/ })
+      .click();
+    await field(screen, 1, 'east').fill('-4');
+    await apply(screen);
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('places-move-refused'))
+      .toMatchTextContent(/^The outline is as in the version you opened\.$/);
+    await screen.getByTestId('area-draw').click();
+    await expect.element(screen.getByTestId('area-corner')).toBeVisible();
+    await screen.getByTestId('area-single').click();
+    // The second click of a double click on that button lands on the list: it takes no corner.
+    screen
+      .getByTestId('area-corners')
+      .getByRole('button')
+      .first()
+      .element()
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await new Promise((done) => setTimeout(done, 50));
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 3 of 4/);
+    await screen.getByTestId('area-back').click();
+    await expect.element(screen.getByTestId('area-corner')).toHaveValue('North-east');
+  });
+
+  it('shows an outline of many corners by small marks, lists 50 at a time, and takes the nearest', async () => {
+    const map = floor([{ ref: 'finch', name: 'Finch', box: [0, 0, 1, 1] }]);
+    const corners = Array.from({ length: 120 }, (_, n) => {
+      const turn = (2 * Math.PI * n) / 120;
+      return at(-2 + 7 * Math.cos(turn), 7 * Math.sin(turn));
+    });
+    map.areas.features[0]!.geometry.coordinates = [[...corners, corners[0]!]];
+    serve([[DRAFT, map]]);
+    const screen = await open();
+    await inspect(screen, /Finch/);
+    await screen.getByTestId('area-draw').click();
+    await expect.poll(() => screen.getByTestId('area-handle').all().length).toBe(3);
+    const points = screen.getByTestId('area-points').element().getAttribute('d')!;
+    expect(points.match(/M/g)).toHaveLength(117);
+    const rows = () => screen.getByTestId('area-corners').getByRole('button').all().length;
+    expect(rows()).toBe(50);
+    await expect.element(panel(screen)).toMatchTextContent(/1 to 50 of 120/);
+    // Taken on the picture, the list turns to it.
+    const [x, y] = onScreen(screen, -9, 0);
+    pointer(screen, 'pointerdown', [x, y]);
+    pointer(screen, 'pointerup', [x, y]);
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 61 of 120/);
+    await expect.element(panel(screen)).toMatchTextContent(/51 to 100 of 120/);
+    await expect
+      .element(screen.getByTestId('area-corners').getByRole('button', { pressed: true }))
+      .toMatchTextContent(/^Corner 61/);
+    await expectAccessible('page wayfinding places, drawing a room (light)');
+    // Turned by hand, then another corner, then the one it was turned from.
+    const pages = screen.getByRole('navigation', { name: 'Pages of corners' });
+    await pages.getByRole('button', { name: /Previous/ }).click();
+    await expect.element(panel(screen)).toMatchTextContent(/1 to 50 of 120/);
+    await screen
+      .getByTestId('area-corners')
+      .getByRole('button', { name: /^Corner 1\b/ })
+      .first()
+      .click();
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 1 of 120/);
+    // The page has scrolled.
+    const there = onScreen(screen, -9, 0);
+    pointer(screen, 'pointerdown', there);
+    pointer(screen, 'pointerup', there);
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 61 of 120/);
+    await expect.element(panel(screen)).toMatchTextContent(/51 to 100 of 120/);
+  });
+
+  it('T24: asks before a drawing is lost by Cancel, Escape, another version or a link, by name', async () => {
+    serve([
+      [DRAFT, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])],
+      [PUBLISHED, floor([{ ref: 'finch', name: 'Finch', box: [-12, 1, -4, 8] }])],
+    ]);
+    const screen = await open();
+    const question = screen.getByTestId('area-losing');
+    const answer = async (which: 'confirm' | 'cancel', says: RegExp) => {
+      await expect.element(question).toBeVisible();
+      await expect.element(question).toMatchTextContent(says);
+      await held();
+      await screen.getByTestId(`area-losing-${which}`).click();
+      await expect.element(question).not.toBeVisible();
+    };
+    const escape = (from: Element) =>
+      from.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    // Two corners are soon put again.
+    await trace(screen);
+    await clickAt(screen, -2, 1);
+    await clickAt(screen, 4, 1);
+    await screen.getByTestId('area-cancel').click();
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await expect.element(question).not.toBeVisible();
+
+    await trace(screen);
+    await clickAt(screen, -2, 1);
+    await clickAt(screen, 4, 1);
+    await clickAt(screen, 4, 8);
+    await screen.getByTestId('area-cancel').click();
+    await answer('cancel', /“New room”.*lost if you stop drawing/);
+    await expect.element(panel(screen)).toMatchTextContent(/Corner 4/);
+    // Escape asks as well, also from a button that zooms.
+    const zoom = screen.getByTestId('places-zoom-in').element() as HTMLElement;
+    zoom.focus();
+    escape(zoom);
+    await answer('confirm', /“New room”/);
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await expect.poll(focused).toBe('areas-add');
+
+    // Three corners, one of which is being typed anew.
+    await trace(screen);
+    await typeAll(screen, [
+      [-2, 1],
+      [4, 1],
+      [4, 8],
+    ]);
+    await field(screen, 1, 'east').fill('');
+    escape(document.body);
+    await answer('confirm', /“New room”/);
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+
+    // A room that is there, from the first corner that is changed.
+    await inspect(screen, /Finch/);
+    await screen.getByTestId('area-draw').click();
+    await screen.getByTestId('area-single').click();
+    escape(document.body);
+    await expect.element(panel(screen)).not.toBeInTheDocument();
+    await screen.getByTestId('area-draw').click();
+    await field(screen, 1, 'east').fill('-5');
+    escape(document.body);
+    await answer('cancel', /“Finch”/);
+    await screen.getByTestId('places-start-from').selectOptions(PUBLISHED.id);
+    await answer('cancel', /“Finch”.*lost if you open another version/);
+    await expect.element(field(screen, 1, 'east')).toHaveValue('-5');
+    await screen.getByRole('link', { name: /Map 1/ }).click();
+    const leave = screen.getByTestId('leave-dialog');
+    await expect.element(leave).toMatchTextContent(/The changes to “Finch” are not saved/);
+    await held();
+    await screen.getByTestId('leave-dialog-cancel').click();
+    await expect.element(panel(screen)).toBeVisible();
+    await screen.getByTestId('places-start-from').selectOptions(PUBLISHED.id);
+    await answer('confirm', /“Finch”/);
+    await expect.element(panel(screen)).not.toBeInTheDocument();
   });
 
   it('is readable in dark, and shows a drawing to a scan', async () => {

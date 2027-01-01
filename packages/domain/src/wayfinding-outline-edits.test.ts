@@ -14,10 +14,13 @@ import { rectangleRing } from './wayfinding-drawing-geometry.ts';
 import {
   newWayfindingArea,
   wayfindingAreaKey,
-  wayfindingOutlineFixed,
   wayfindingOverlaps,
 } from './wayfinding-drawing-edits.ts';
-import { applyWayfindingPlaceEdits, wayfindingRoomsAfter } from './wayfinding-place-edits.ts';
+import {
+  applyWayfindingPlaceEdits,
+  wayfindingRoomLeft,
+  wayfindingRoomsAfter,
+} from './wayfinding-place-edits.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 import {
   areaV2,
@@ -219,31 +222,72 @@ describe('the outline of a room', () => {
     expect(accepted([wide, change('area_name', 'kite', 'Plum')]).changes).toHaveLength(1);
   });
 
-  it('is not changed on a room that is another now, twice, or where it is no rectangle', () => {
+  it('is not changed on a room that is another now, twice, or where it has a hole', () => {
     const theirs = site((map) => {
       loose(map, 'kite').geometry.coordinates = [rect(8, 8, 15, 16)];
     });
     expect(codes([wide], theirs)).toEqual([[0, 'area_changed']]);
     expect(codes([wide, wide])).toEqual([[1, 'edited_twice']]);
     expect(codes([plum, { ...wide, ref: plum.ref }])).toEqual([[1, 'edited_twice']]);
-    const leaning = site((map) => {
-      loose(map, 'kite').geometry.coordinates = [
+    const holed = site((map) => {
+      loose(map, 'kite').geometry.coordinates.push(ring(box(10, 10, 12, 12)));
+    });
+    for (const edit of [
+      change('area_outline', 'kite', rect(8, 8, 20, 16), holed),
+      change('area_name', 'kite', 'Plum', holed),
+    ]) {
+      expect(codes([edit], holed)).toEqual([[0, 'area_fixed']]);
+    }
+  });
+
+  it('is counted against what the map can hold, also where no room is added', () => {
+    const wave = (count: number) =>
+      Array.from({ length: count }, (_, n): Metres => {
+        const turn = (2 * Math.PI * n) / count;
+        return [-60 + 4000 * Math.cos(turn), 4000 * Math.sin(turn)];
+      });
+    const full = site((map) => {
+      map.levels.features.find(
+        ({ properties }) => properties.ref === 'ground',
+      )!.geometry.coordinates = [ring(box(-5000, -5000, 5000, 5000))];
+      const count = [map.levels, map.areas].flatMap(({ features }) =>
+        features.flatMap(({ geometry }) => geometry.coordinates.flat()),
+      ).length;
+      const points = [
+        ...map.paths.features.flatMap(({ geometry }) => geometry.coordinates),
+        ...map.connectors.features,
+        ...map.places.features,
+      ].length;
+      map.areas.features.push({
+        ...areaV2('round', 'ground', 'yard', box(0, 0, 1, 1)),
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            ring(wave(100_000 - count - points - map.buildings.features.length * 5 - 20)),
+          ],
+        },
+      });
+    });
+    const left = wayfindingRoomLeft(full.map).coordinates;
+    expect(left).toBeGreaterThan(0);
+    /** Kite with so many corners more, all along its south wall. */
+    const more = (by: number) =>
+      change(
+        'area_outline',
+        'kite',
         ring([
           [8, 8],
-          [16, 9],
+          ...Array.from({ length: by }, (_, n): Metres => [8 + ((n + 1) * 8) / (by + 1), 8]),
+          [16, 8],
           [16, 16],
           [8, 16],
         ]),
-      ];
-    });
-    expect(codes([change('area_outline', 'kite', rect(8, 8, 20, 16), leaning)], leaning)).toEqual([
-      [0, 'area_fixed'],
-    ]);
-    expect(wayfindingOutlineFixed(areaOf(leaning.map, 'kite'))).toMatch(/no rectangle/);
-    expect(wayfindingOutlineFixed(areaOf(base.map, 'kite'))).toBeNull();
-    // Its name can be.
-    expect(codes([change('area_name', 'kite', 'Plum', leaning)], leaning)).toEqual([]);
-  });
+        full,
+      );
+    expect(left).toBeLessThan(60);
+    expect(codes([more(left)], full)).toEqual([]);
+    expect(codes([more(left + 1)], full)).toEqual([[null, 'map_full']]);
+  }, 30_000);
 
   it('leaves places where they are, and a room follows by the outline it had', () => {
     const on = site(({ places }) => {
@@ -306,16 +350,6 @@ describe('an outline that cannot be', () => {
     ['no depth', rect(17, 8, 20, 8), /at least 0\.1 m wide and deep/],
     ['5 cm of width', rect(17, 8, 17.05, 16), /at least 0\.1 m wide and deep/],
     [
-      'a wall that leans',
-      ring([
-        [17, 8],
-        [20, 9],
-        [20, 16],
-        [17, 16],
-      ]),
-      /rectangle/,
-    ],
-    [
       'a bow tie',
       ring([
         [17, 8],
@@ -323,28 +357,223 @@ describe('an outline that cannot be', () => {
         [20, 8],
         [17, 16],
       ]),
-      /rectangle/,
+      / crosses itself: wall 1 \(corner 1 to 2\) meets wall 3 \(corner 3 to 4\)\. Move one/,
     ],
     [
-      'three corners',
+      'a corner beside a wall of its own',
       ring([
         [17, 8],
         [20, 8],
         [20, 16],
+        [18.5, 8.05],
+        [17, 16],
       ]),
-      /rectangle/,
+      / has corner 4 less than 0\.1 m from wall 1 \(corner 1 to 2\)\. Move one of them\.$/,
     ],
-    ['no corner', [], /rectangle/],
-    ['no closing corner', rect(17, 8, 20, 16).slice(0, 4), /rectangle/],
+    [
+      'a wall that runs back on the one before',
+      ring([
+        [17, 8],
+        [20, 8],
+        [18, 8],
+        [18, 16],
+      ]),
+      / has corner 3 less than 0\.1 m from wall 1 /,
+    ],
+    [
+      'one corner twice',
+      ring([
+        [17, 8],
+        [20, 8],
+        [20, 8],
+        [20, 16],
+      ]),
+      / has corners 2 and 3 less than 0\.1 m apart\. Move or remove one of them\.$/,
+    ],
+    [
+      'the last corner on the first',
+      ring([
+        [17, 8],
+        [20, 8],
+        [20, 16],
+        [17.05, 8],
+      ]),
+      / has corners 1 and 4 less than 0\.1 m apart/,
+    ],
+    [
+      'a neck 5 cm wide',
+      ring([
+        [17, 8],
+        [20, 8],
+        [20, 11],
+        [18.55, 11],
+        [18.55, 13],
+        [20, 13],
+        [20, 16],
+        [17, 16],
+        [17, 13],
+        [18.5, 13],
+        [18.5, 11],
+        [17, 11],
+      ]),
+      / has corner 4 less than 0\.1 m from wall 10 \(corner 10 to 11\)|less than 0\.1 m apart/,
+    ],
+    [
+      'two corners',
+      ring([
+        [17, 8],
+        [20, 8],
+      ]),
+      / needs at least 3 corners\.$/,
+    ],
+    ['no corner', [], / needs at least 3 corners\.$/],
+    ['no closing corner', rect(17, 8, 20, 16).slice(0, 4), / not closed\.$/],
   ])('is refused with %s', (_, outline, message) => {
     for (const edit of [add('area-1', outline), change('area_outline', 'kite', outline)]) {
       expect(refusals([edit])).toEqual([[0, 'outline_refused', expect.stringMatching(message)]]);
     }
   });
 
+  it('is not refused for what is too near in the outline that the room had, only for what is new', () => {
+    // A rounded corner, as a drawing program leaves one: its walls are 4 cm long.
+    const curve = Array.from({ length: 9 }, (_, n): Metres => {
+      const turn = (Math.PI / 2) * (n / 8);
+      return [15.8 + 0.2 * Math.sin(turn), 8.2 - 0.2 * Math.cos(turn)];
+    });
+    const fine = [[8, 8], ...curve, [16, 16], [8, 16]] as Metres[];
+    const on = site((map) => {
+      loose(map, 'kite').geometry.coordinates = [ring(fine)];
+    });
+    const drawn = (corners: readonly Metres[]) =>
+      refusals([change('area_outline', 'kite', ring(corners), on)], on).map(([, , it]) => it);
+    // A corner far from the curve is moved, one is put between two, and the ring begins elsewhere.
+    expect(drawn(fine.with(-1, [8, 17]))).toEqual([]);
+    expect(drawn([...fine, [8, 12]])).toEqual([]);
+    // The corners on either side of the curve: two of its own are still as near as they were.
+    expect(drawn(fine.with(0, [7.5, 8]).with(-1, [7.5, 16]))).not.toContainEqual(
+      expect.stringMatching(/less than/),
+    );
+    expect(drawn(fine.with(-2, [16, 17]))).toEqual([]);
+    expect(drawn([...fine.slice(4), ...fine.slice(0, 4)].with(-5, [8, 17]).toReversed())).toEqual(
+      [],
+    );
+    // One of the curve is taken out: what is left of it is no nearer than it was.
+    expect(drawn(fine.toSpliced(4, 1))).toEqual([]);
+    // One of it is moved: that is the member's.
+    expect(drawn(fine.with(4, [fine[4]![0] + 0.01, fine[4]![1]]))).toEqual([
+      'The shop “Kite” has corners 5 and 6 less than 0.1 m apart. Move or remove one of them.',
+    ]);
+    // A new room has no such outline.
+    expect(codes([add('area-1', ring(fine.map(([x, y]): Metres => [x + 9, y])))], on)).toEqual([
+      [0, 'outline_refused'],
+    ]);
+  });
+
+  it('keeps a neck that the room had, and refuses a new corner beside a wall that it had', () => {
+    // The fifth corner is 5 cm from the middle of the first wall.
+    const neck: Metres[] = [
+      [8, 8],
+      [16, 8],
+      [16, 16],
+      [13, 16],
+      [12, 8.05],
+      [8, 16],
+    ];
+    const on = site((map) => {
+      loose(map, 'kite').geometry.coordinates = [ring(neck)];
+    });
+    const drawn = (corners: readonly Metres[]) =>
+      refusals([change('area_outline', 'kite', ring(corners), on)], on).map(([, , it]) => it);
+    expect(drawn(neck.with(2, [16, 15]))).toEqual([]);
+    expect(drawn(neck.toSpliced(5, 0, [10, 8.05]))).toEqual([
+      'The shop “Kite” has corner 6 less than 0.1 m from wall 1 (corner 1 to 2). Move one of them.',
+    ]);
+  });
+
+  it.each([0, 30, 45])(
+    'holds a small step in a saved wall against nobody who moves the corner beside it, at %i degrees',
+    (degrees) => {
+      const turn = (degrees * Math.PI) / 180;
+      const turned = (corners: readonly Metres[]) =>
+        ring(
+          corners.map(([x, y]): Metres => [
+            20 + x * Math.cos(turn) - y * Math.sin(turn),
+            10 + x * Math.sin(turn) + y * Math.cos(turn),
+          ]),
+        );
+      // 5 cm, halfway along its first side.
+      const step: Metres[] = [
+        [0, 0],
+        [5, 0],
+        [5, 0.05],
+        [10, 0.05],
+        [10, 6],
+        [0, 6],
+      ];
+      const on = site((map) => {
+        loose(map, 'kite').geometry.coordinates = [turned(step)];
+      });
+      const near = (corners: readonly Metres[]) =>
+        refusals([change('area_outline', 'kite', turned(corners), on)], on)
+          .map(([, , message]) => message)
+          .filter((message) => String(message).includes('less than'));
+      const moved = (n: number, to: Metres) => near(step.toSpliced(n, 1, to));
+      expect(moved(3, [9, 0.05])).toEqual([]);
+      expect(moved(3, [10, 0.55])).toEqual([]);
+      expect(moved(3, [10, -0.45])).toEqual([]);
+      expect(moved(0, [1, 0.5])).toEqual([]);
+      // The step itself made smaller is the member's.
+      expect(moved(2, [5.01, 0.03])).toHaveLength(1);
+    },
+  );
+
+  it('is refused when a wall that a removed corner joins runs too near another corner', () => {
+    const dented: Metres[] = [
+      [8, 8],
+      [12, 7],
+      [16, 8],
+      [16, 16],
+      [12, 8.05],
+      [8, 16],
+    ];
+    const on = site((map) => {
+      loose(map, 'kite').geometry.coordinates = [ring(dented)];
+    });
+    const joined = change('area_outline', 'kite', ring(dented.toSpliced(1, 1)), on);
+    expect(refusals([joined], on).map(([, , message]) => message)).toEqual([
+      'The shop “Kite” has corner 4 less than 0.1 m from wall 1 (corner 1 to 2). Move one of them.',
+    ]);
+  });
+
   it('is said once to be wrong, not again for what else the draft says of the room', () => {
     const flat = add('area-flat', rect(16, 8, 16, 16));
     expect(codes([flat, ofNew('area_name', 'Flat', flat)])).toEqual([[0, 'outline_refused']]);
+  });
+
+  it('names the walls of a free outline by their corners, and counts them when they are many', () => {
+    const said = (corners: readonly Metres[]) =>
+      refusals([add('area-1', ring(corners))]).map(([, , message]) => message);
+    expect(
+      said([
+        [30, 17],
+        [46, 18],
+        [40, 24],
+      ]),
+    ).toEqual([
+      'A new shop would leave Ground Floor: its wall 1 (corner 1 to 2) and wall 2 (corner 2 to 3) do. Keep all of it inside.',
+    ]);
+    expect(
+      said([
+        [46, 17],
+        [48, 17],
+        [49, 19],
+        [48, 21],
+        [46, 21],
+        [46, 19],
+      ]),
+    ).toEqual([
+      'A new shop would leave Ground Floor: its wall 1 (corner 1 to 2), wall 2 (corner 2 to 3), wall 3 (corner 3 to 4), wall 4 (corner 4 to 5) and 2 more do. Keep all of it inside.',
+    ]);
   });
 
   it('takes a side of 0.1 m, however it was rounded', () => {
@@ -435,6 +664,42 @@ describe('two outlines on one level', () => {
     expect(codes([add('area-1', rect(-1, 7, 17, 17))])).toEqual([]);
   });
 
+  it('may stand wall to wall in a building at an angle, and an L round another room', () => {
+    const turned = (corners: readonly Metres[], turn = 0.4): Metres[] =>
+      corners.map(([x, y]) => [
+        22 + x * Math.cos(turn) - y * Math.sin(turn),
+        9 + x * Math.sin(turn) + y * Math.cos(turn),
+      ]);
+    const one = add('area-1', ring(turned(box(0, 0, 5, 4))));
+    const beside = add('area-2', ring(turned(box(5, 0, 9, 4))));
+    expect(codes([one, beside])).toEqual([]);
+    const over = add('area-2', ring(turned(box(4.9, 0, 9, 4))));
+    expect(codes([one, over])).toEqual([[1, 'areas_cross']]);
+    const round = add(
+      'area-3',
+      ring(
+        turned([
+          [-2, -2],
+          [9, -2],
+          [9, 0],
+          [0, 0],
+          [0, 4],
+          [-2, 4],
+        ]),
+      ),
+    );
+    expect(codes([one, beside, round])).toEqual([]);
+  });
+
+  it('may cross what came in as a room only 3 cm wide', () => {
+    const on = site((map) => {
+      map.areas.features.push(areaV2('wall', 'g', 'room', box(20, 6, 20.03, 24)));
+    });
+    for (const outline of [rect(16, 8, 24, 16), rect(20.03, 8, 24, 16), rect(16, 8, 20, 16)]) {
+      expect(codes([add('area-1', outline)], on)).toEqual([]);
+    }
+  });
+
   it('may cross where one of them is shared ground', () => {
     // The lobby is (-2,-5) to (45,5).
     expect(codes([add('area-1', rect(3, 3, 7, 7))])).toEqual([]);
@@ -481,7 +746,35 @@ describe('two outlines on one level', () => {
     const number = fc.integer({ min: 0, max: 8 }).map((n) => n * 4);
     const outline = fc
       .tuple(number, number, fc.integer({ min: 1, max: 4 }), fc.integer({ min: 1, max: 3 }))
-      .map(([x, y, w, h]) => rect(x, y - 24, x + w * 4, y - 24 + h * 4));
+      .chain(([x, y, w, h]) => {
+        const [west, south, east, north] = [x, y - 24, x + w * 4, y - 24 + h * 4];
+        const ring = (corners: readonly (readonly [number, number])[]) =>
+          [...corners, corners[0]!].map(([e, n]) => at(e, n));
+        // A box, one that stands on its corner, an L, and a bow tie, which is always refused.
+        return fc.constantFrom(
+          rect(west, south, east, north),
+          ring([
+            [x + w * 2, south],
+            [east, y - 24 + h * 2],
+            [x + w * 2, north],
+            [west, y - 24 + h * 2],
+          ]),
+          ring([
+            [west, south],
+            [east, south],
+            [east, south + 1],
+            [west + 1, south + 1],
+            [west + 1, north],
+            [west, north],
+          ]),
+          ring([
+            [west, south],
+            [east, north],
+            [east, south],
+            [west, north],
+          ]),
+        );
+      });
     const draft = fc
       .record({
         kite: fc.option(outline),

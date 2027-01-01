@@ -476,8 +476,8 @@ export function applyWayfindingPlaceEdits(
       ? places
       : places.filter(({ properties }) => !removed.has(wayfindingRefKey(properties.ref)));
   const edited = { ...map, places: { ...map.places, features: kept } };
-  const adds = map.areas.features.length > base.map.areas.features.length;
-  const full = adds ? wayfindingFullMap(edited) : null;
+  // A new room, or an outline that gained corners.
+  const full = map.areas === base.map.areas ? null : wayfindingFullMap(edited);
   if (full !== null) {
     // The checker would say the same of the whole document, in the words of the format.
     refusals.push({ index: null, ref: null, code: 'map_full', message: full });

@@ -15,9 +15,18 @@ import {
   drawnShape,
   partsOf,
   rectangleOf,
+  wallsLeaving,
   type DrawnShape,
 } from './wayfinding-drawing-geometry.ts';
-import { distanceBetweenM, item, localFrame, roundCoordinate } from './wayfinding-metres.ts';
+import {
+  coordinateKey,
+  distanceBetweenM,
+  item,
+  localFrame,
+  nearestOnSegment,
+  roundCoordinate,
+  WAYFINDING_SAME_M,
+} from './wayfinding-metres.ts';
 import type { WayfindingPlaceEditRefusal } from './wayfinding-place-edits.ts';
 import {
   wayfindingRoomsFollowing,
@@ -49,16 +58,19 @@ export const WAYFINDING_ROOM_SIDE_M = 0.1;
 const ROUNDED_M = 0.012;
 
 /**
- * Whether a closed ring is one plain outline: at least three corners, none of them twice, and no
- * wall that crosses, touches or doubles back on another. Exact, in the map's own decimals.
+ * Two walls of a closed ring that cross, touch or double back on one another, by their number (0
+ * ends at the second corner), the same one twice where it has no length; null for one plain outline.
+ * Exact, in the map's own decimals.
  */
-export function isPlainRing(ring: DeepReadonly<WayfindingCoordinate[]>): boolean {
+export function wallsMeeting(
+  ring: DeepReadonly<WayfindingCoordinate[]>,
+): readonly [number, number] | null {
   const points = ring.slice(0, -1).map(([lon, lat]) => ({
     x: Math.round(lon * 1e7),
     y: Math.round(lat * 1e7),
   }));
   type Point = (typeof points)[number];
-  if (points.length < 3) return false;
+  if (points.length < 3) return [0, 0];
   /** On which side of the line from `a` to `b` the point `c` is; 0 on it. */
   const side = (a: Point, b: Point, c: Point) =>
     Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
@@ -83,11 +95,11 @@ export function isPlainRing(ring: DeepReadonly<WayfindingCoordinate[]>): boolean
   });
   // From west to east: a wall is measured only against those that start before it ends.
   walls.sort((a, b) => a.west - b.west);
-  return walls.every((one, at) => {
-    if (one.from.x === one.to.x && one.from.y === one.to.y) return false;
+  for (const [at, one] of walls.entries()) {
+    if (one.from.x === one.to.x && one.from.y === one.to.y) return [one.n, one.n];
     for (let next = at + 1; next < walls.length; next += 1) {
       const other = item(walls, next);
-      if (other.west > one.east) return true;
+      if (other.west > one.east) break;
       const [first, second] =
         (one.n + 1) % walls.length === other.n
           ? [one, other]
@@ -100,10 +112,10 @@ export function isPlainRing(ring: DeepReadonly<WayfindingCoordinate[]>): boolean
           ? meet(one.from, one.to, other.from, other.to)
           : side(first.from, first.to, second.to) === 0 &&
             (within(first.from, first.to, second.to) || within(second.from, second.to, first.from));
-      if (bad) return false;
+      if (bad) return one.n < other.n ? [one.n, other.n] : [other.n, one.n];
     }
-    return true;
-  });
+  }
+  return null;
 }
 
 /** Why the editor may not change an area, in a sentence, or null when it may. */
@@ -114,17 +126,10 @@ export function wayfindingRoomFixed({ properties, geometry }: Area): string | nu
   if (geometry.coordinates.length > 1) {
     return 'It has a hole in it, so it cannot be changed here.';
   }
-  return isPlainRing(item(geometry.coordinates, 0))
+  return wallsMeeting(item(geometry.coordinates, 0)) === null
     ? null
     : 'Its outline crosses or touches itself, so it cannot be changed here.';
 }
-
-/** Why the outline of an area may not be drawn again, in a sentence, or null when it may. */
-export const wayfindingOutlineFixed = (area: Area): string | null =>
-  wayfindingRoomFixed(area) ??
-  (rectangleOf(item(area.geometry.coordinates, 0)) === null
-    ? 'It is no rectangle with its walls to the north, east, south and west, so its outline cannot be changed here.'
-    : null);
 
 /** All of an area, to tell whether it is still the one an edit was made on. */
 export const wayfindingAreaKey = ({
@@ -143,19 +148,92 @@ export const newWayfindingArea = ({ ref, to }: WayfindingAreaAdd): Area => ({
 const rounded = (ring: DeepReadonly<WayfindingCoordinate[]>): WayfindingCoordinate[] =>
   ring.map(([lon, lat]) => [roundCoordinate(lon), roundCoordinate(lat)]);
 
-/** What is wrong with an outline by itself, wherever it lies; null for one that may be drawn. */
-function outlineFault(ring: DeepReadonly<WayfindingCoordinate[]>): string | null {
-  const [lons, lats] = [ring.map(([lon]) => lon), ring.map(([, lat]) => lat)];
-  const [south, west] = [Math.min(...lats), Math.min(...lons)];
-  const short = [[Math.max(...lons), south] as const, [west, Math.max(...lats)] as const].some(
-    (to) => distanceBetweenM([west, south], to) < WAYFINDING_ROOM_SIDE_M - ROUNDED_M,
-  );
-  if (ring.length === 5 && short) {
-    return `has to be at least ${String(WAYFINDING_ROOM_SIDE_M)} m wide and deep. Put its two corners further apart.`;
+/** A wall by its number and its corners, which count from 1. */
+function wallCalled(wall: number, count: number): string {
+  return `wall ${String(wall + 1)} (corner ${String(wall + 1)} to ${String(((wall + 1) % count) + 1)})`;
+}
+
+/**
+ * The corner that is nearest to a wall it is no end of, if that is too near, or null. So no wall is
+ * that short, no part that narrow, and no corner there twice. What `saved`, the outline that the
+ * room had, holds already is not counted: a corner of it beside a wall of it, or two corners of it.
+ * None of them was put there by the member.
+ */
+function cornerTooNear(
+  ring: DeepReadonly<WayfindingCoordinate[]>,
+  saved: DeepReadonly<WayfindingCoordinate[]>,
+): readonly [corner: number, wall: number] | null {
+  const [lon, lat] = item(ring, 0);
+  const { walls } = drawnShape(localFrame({ lon, lat }), [ring]);
+  const [keys, its] = [ring.map(coordinateKey), saved.map(coordinateKey)];
+  const corners = new Set(its);
+  const joined = new Set(its.slice(1).flatMap((to, n) => [`${its[n]} ${to}`, `${to} ${its[n]}`]));
+  let least = WAYFINDING_ROOM_SIDE_M - ROUNDED_M;
+  let nearest: readonly [number, number] | null = null;
+  for (const [wall, { from, to, west, south, east, north }] of walls.entries()) {
+    const old = joined.has(`${item(keys, wall)} ${item(keys, wall + 1)}`);
+    for (const [corner, { from: at }] of walls.entries()) {
+      if (
+        at.x < west - least ||
+        at.x > east + least ||
+        at.y < south - least ||
+        at.y > north + least ||
+        corner === wall ||
+        corner === (wall + 1) % walls.length
+      ) {
+        continue;
+      }
+      const { distance } = nearestOnSegment(at, from, to);
+      if (distance >= least) continue;
+      // Or as near to an end of it that was there: beside a small step the nearest place on a wall is
+      // a hair from its end.
+      const had =
+        old ||
+        [from, to].some(
+          (end, n) =>
+            corners.has(item(keys, wall + n)) &&
+            Math.hypot(at.x - end.x, at.y - end.y) - distance < ROUNDED_M,
+        );
+      if (!had || !corners.has(item(keys, corner))) [least, nearest] = [distance, [corner, wall]];
+    }
   }
-  return rectangleOf(ring) === null
-    ? 'has to be a rectangle with its walls to the north, east, south and west.'
-    : null;
+  return nearest;
+}
+
+/**
+ * What is wrong with an outline by itself, wherever it lies; null for one that may be drawn.
+ * `saved` is the outline that the room has in the version, which may hold what is too near.
+ */
+function outlineFault(
+  ring: DeepReadonly<WayfindingCoordinate[]>,
+  saved: DeepReadonly<WayfindingCoordinate[]> = [],
+): string | null {
+  const count = ring.length - 1;
+  const [first, last] = [ring[0], ring[count]];
+  if (first === undefined || last === undefined || count < 3) return 'needs at least 3 corners.';
+  if (coordinateKey(first) !== coordinateKey(last)) return 'has an outline that is not closed.';
+  const near = cornerTooNear(ring, saved);
+  const side = `${String(WAYFINDING_ROOM_SIDE_M)} m`;
+  if (near !== null) {
+    const [lons, lats] = [ring.map(([lon]) => lon), ring.map(([, lat]) => lat)];
+    const [west, south] = [Math.min(...lons), Math.min(...lats)];
+    const short = [[Math.max(...lons), south] as const, [west, Math.max(...lats)] as const].some(
+      (to) => distanceBetweenM([west, south], to) < WAYFINDING_ROOM_SIDE_M - ROUNDED_M,
+    );
+    if (short) return `has to be at least ${side} wide and deep. Put its corners further apart.`;
+    const [corner, wall] = near;
+    const away = (one: number) => distanceBetweenM(item(ring, one), item(ring, corner));
+    const next = (wall + 1) % count;
+    const end = away(next) < away(wall) ? next : wall;
+    return away(end) >= WAYFINDING_ROOM_SIDE_M - ROUNDED_M
+      ? `has corner ${String(corner + 1)} less than ${side} from ${wallCalled(wall, count)}. Move one of them.`
+      : `has corners ${[corner + 1, end + 1].sort((a, b) => a - b).join(' and ')} less than ${side} apart. Move or remove one of them.`;
+  }
+  const meeting = wallsMeeting(ring);
+  return (
+    meeting &&
+    `crosses itself: ${wallCalled(meeting[0], count)} meets ${wallCalled(meeting[1], count)}. Move one of these corners.`
+  );
 }
 
 /** What the edits of a draft made of a room. */
@@ -269,7 +347,7 @@ export function withRoomEdits(
       continue;
     }
     const outline = edit.edit === 'area_outline' ? rounded(edit.to) : null;
-    const fixed = outline === null ? wayfindingRoomFixed(room) : wayfindingOutlineFixed(room);
+    const fixed = wayfindingRoomFixed(room);
     const its = taken.get(n) ?? [];
     if (fixed !== null) {
       refuse(index, 'area_fixed', `Undo your change of ${called(room)}. ${fixed}`);
@@ -296,7 +374,7 @@ export function withRoomEdits(
     } else {
       const area = item(areas, n);
       if (outline !== null) {
-        const fault = outlineFault(outline);
+        const fault = outlineFault(outline, item(room.geometry.coordinates, 0));
         if (fault !== null) {
           const word = `The ${room.properties.kind}${room.properties.name === null ? ' with no name' : ` “${room.properties.name}”`}`;
           refuse(index, 'outline_refused', `${word} ${fault}`);
@@ -448,6 +526,21 @@ export function wayfindingSameOutline(
   one: DeepReadonly<WayfindingCoordinate[][]>,
   other: DeepReadonly<WayfindingCoordinate[][]>,
 ): boolean {
+  // By their corners first: a strip thinner than two roundings has no ground to compare.
+  const [mine, its] = [item(one, 0).slice(1), item(other, 0).slice(1)];
+  const count = mine.length;
+  const turns = (from: number, way: number) =>
+    mine.every(
+      (corner, n) =>
+        distanceBetweenM(corner, item(its, (from + n * way) % count)) <= WAYFINDING_SAME_M,
+    );
+  if (
+    one.length + other.length === 2 &&
+    count === its.length &&
+    its.some((_, from) => turns(from, 1) || turns(from, count - 1))
+  ) {
+    return true;
+  }
   const [lon, lat] = item(item(one, 0), 0);
   const frame = localFrame({ lon, lat });
   const { shared, alone, rest } = partsOf(drawnShape(frame, one), drawnShape(frame, other));
@@ -491,10 +584,9 @@ function outlineRefusals(
     );
     if (level === undefined) throw new Error('unreachable: a room is on a level');
     const on = level.properties.name;
-    const { alone, walls } = partsOf(shape(area), shape(level));
-    if (alone) {
-      const out = new Set(walls.map((wall) => wallName(area, wall)));
-      const names = WALLS.filter((name) => out.has(name));
+    const walls = wallsLeaving(shape(area), shape(level));
+    if (walls !== null) {
+      const names = wallNames(area, walls);
       refusals.push({
         index,
         ref: null,
@@ -502,7 +594,7 @@ function outlineRefusals(
         message:
           names.length === 0
             ? `A part that is cut out of ${on} would be inside ${called(n)}. Leave it outside.`
-            : `${first(called(n))} would leave ${on}: its ${listed(names)} ${names.length === 1 ? 'wall does' : 'walls do'}. Keep all of it inside.`,
+            : `${first(called(n))} would leave ${on}: its ${listed(names)} ${walls.length === 1 ? 'does' : 'do'}. Keep all of it inside.`,
       });
     }
     for (const { area: other, how, refused } of overlaps(area)) {
@@ -528,15 +620,30 @@ function outlineRefusals(
   return refusals;
 }
 
-/** The side of a rectangle that one of its walls is on, whatever corner its ring begins at. */
-function wallName({ geometry }: Area, wall: number): (typeof WALLS)[number] {
+/** How many walls are named before the rest are counted. */
+const LISTED_WALLS = 4;
+
+/** What these walls are called: by the side of a rectangle that they are on, else by their number. */
+function wallNames({ geometry }: Area, walls: readonly number[]): readonly string[] {
   const ring = item(geometry.coordinates, 0);
   const box = rectangleOf(ring);
-  const [a, b] = [item(ring, wall), item(ring, wall + 1)];
-  if (box === null) throw new Error('unreachable: a drawn outline is a rectangle');
-  const flat = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]);
-  const beyond = flat
-    ? (a[1] + b[1]) / 2 > (box.south + box.north) / 2
-    : (a[0] + b[0]) / 2 > (box.west + box.east) / 2;
-  return flat ? (beyond ? 'north' : 'south') : beyond ? 'east' : 'west';
+  if (box === null) {
+    const named = walls.slice(0, LISTED_WALLS).map((wall) => wallCalled(wall, ring.length - 1));
+    const more = walls.length - named.length;
+    return more > 0 ? [...named, `${String(more)} more`] : named;
+  }
+  const out = new Set(
+    walls.map((wall) => {
+      const [a, b] = [item(ring, wall), item(ring, wall + 1)];
+      if (Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1])) {
+        return (a[1] + b[1]) / 2 > (box.south + box.north) / 2 ? 'north' : 'south';
+      }
+      return (a[0] + b[0]) / 2 > (box.west + box.east) / 2 ? 'east' : 'west';
+    }),
+  );
+  const names = WALLS.filter((name) => out.has(name));
+  const [last] = names.slice(-1);
+  return last === undefined
+    ? []
+    : [...names.slice(0, -1), `${last} ${names.length === 1 ? 'wall' : 'walls'}`];
 }

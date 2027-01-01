@@ -22,6 +22,8 @@ export {
 // The touch kiosk (CMS-118): its drawing, and whether a map item's box can take a session.
 export { renderWayfindingKiosk, type WayfindingKioskDrawing } from './wayfinding-kiosk.ts';
 export { wayfindingKioskFits } from './wayfinding-kiosk-layout.ts';
+// Whose name a place's is on a screen, for the map editor to say before a wall moves (CMS-216).
+export { wayfindingScreenShops } from './wayfinding-shapes.ts';
 export {
   EMERGENCY_COLOURS,
   renderEmergency,

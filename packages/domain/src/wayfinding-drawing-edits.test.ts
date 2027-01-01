@@ -11,7 +11,11 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
 import type { CheckedWayfindingMap } from './wayfinding-checked.ts';
-import { isPlainRing, wayfindingAreaKey, wayfindingRoomFixed } from './wayfinding-drawing-edits.ts';
+import {
+  wallsMeeting,
+  wayfindingAreaKey,
+  wayfindingRoomFixed,
+} from './wayfinding-drawing-edits.ts';
 import { applyWayfindingPlaceEdits, wayfindingRoomsAfter } from './wayfinding-place-edits.ts';
 import { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 import {
@@ -343,7 +347,9 @@ describe('a room that also follows its place', () => {
   });
 });
 
-describe('isPlainRing', () => {
+const isPlainRing = (ring: WayfindingCoordinate[]) => wallsMeeting(ring) === null;
+
+describe('a plain ring', () => {
   const ring = (...corners: (readonly [number, number])[]): WayfindingCoordinate[] =>
     [...corners, corners[0]!].map(([x, y]) => [135 + x / 1e5, -30 + y / 1e5]);
 

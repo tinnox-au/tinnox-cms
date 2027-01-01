@@ -3663,6 +3663,43 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
     expect(setOff(upstairs(bigShop(round)), 'east')).toEqual([TO_EAST, true]);
   });
 
+  it('T24: sets off by another thing, or by none, once the outline of a shop is drawn again', () => {
+    // What the map editor does to a room: nothing else of the map changes (CMS-216, step 7).
+    const beside = bigShop(box(-30, 1, 44, 12));
+    const again = (outline: Metres[], more = {}) =>
+      setOff(
+        upstairs({
+          ...beside,
+          areas: [areaV2('big-room', 'b', 'shop', outline, { name: 'Big Shop', ...more })],
+        }),
+        'east',
+      );
+    expect(again(box(-30, 1, 44, 12))).toEqual(LEFT_OF_IT);
+    // A free outline at an angle to the corridor, still on one side of it.
+    expect(
+      again([
+        [-30, 2],
+        [40, 1],
+        [41, 9],
+        [-29, 12],
+      ]),
+    ).toEqual(LEFT_OF_IT);
+    // Led round the end of the corridor: the shop is on both sides, and no longer named.
+    const round: Metres[] = [
+      [-30, 1],
+      [42, 1],
+      [42, -10],
+      [44, -10],
+      [44, 12],
+      [-30, 12],
+    ];
+    expect(again(round)).toEqual([TO_EAST, true]);
+    // Of a hidden room the public is told nothing, not by a name that goes missing either.
+    expect(again(round, { audience: 'hidden' })).toEqual(
+      setOff(upstairs({ ...beside, areas: [] }), 'east'),
+    );
+  });
+
   it('says nothing by a shop on both sides of the path', () => {
     const bridge: Metres[] = [
       [-5, 1],

@@ -8,14 +8,27 @@ import {
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   bothPut,
+  canFinish,
   CORNER_NAMES,
-  cornerNearby,
+  cornerAfter,
+  fieldOf,
+  finished,
   handlesOf,
   isPut,
+  nearbyOf,
+  newDrawing,
   oneBack,
   outlineOf,
+  putNext,
+  singleCorners,
+  spokenOf,
+  tracing,
+  wallsBeside,
   withCorner,
+  withoutCorner,
+  withUnread,
   type AreaDrawing,
+  type Corner,
 } from '../../lib/areaDrawing.ts';
 import { formatStepperValue, parseStepperValue } from '../../lib/stepper.ts';
 import { outlineChecker } from '../../lib/wayfindingDrawing.ts';
@@ -27,7 +40,17 @@ import {
   type OpenedVersion,
   type OutlineCheck,
 } from '../../lib/wayfindingPlaces.ts';
-import { Banner, Button, Field, FieldGroup, Select, Stepper } from '../../ui/index.ts';
+import {
+  Banner,
+  Button,
+  Field,
+  FieldGroup,
+  Segmented,
+  Select,
+  Stepper,
+  type SegmentedOption,
+} from '../../ui/index.ts';
+import { CornerList } from './CornerList.tsx';
 
 type Edits = readonly WayfindingDrawingEdit[];
 
@@ -49,6 +72,34 @@ const metresOf = (value: number) => value.toFixed(1);
 const said = ({ eastM, northM }: WayfindingMapPoint) =>
   `East ${metresOf(eastM)} m, North ${metresOf(northM)} m`;
 
+const SHAPES: readonly SegmentedOption<'rectangle' | 'traced'>[] = [
+  { value: 'rectangle', label: 'Rectangle' },
+  { value: 'traced', label: 'Free outline' },
+];
+
+/** What to do next, in a sentence. */
+function nextStep(drawing: AreaDrawing): string {
+  const { shape, active, corners } = drawing;
+  if (drawing.spot !== null) {
+    return `You tapped at ${said(drawing.spot)}. Press “Put corner here”, or tap again.`;
+  }
+  // With the corner first: a screen reader hears that one came or went.
+  if (shape === 'free')
+    return `Corner ${String(active + 1)} of ${String(corners.length)}. Drag a corner, click where the chosen one goes instead, or type its numbers.`;
+  if (shape === 'rectangle') {
+    return bothPut(drawing) !== null
+      ? 'Drag a corner, click where it goes instead, or type its numbers.'
+      : active === 0
+        ? 'Click on the picture where one corner is. With a finger, tap there, then press “Put corner here”. Or type both corners.'
+        : 'Now the opposite corner.';
+  }
+  if (canFinish(drawing))
+    return 'Go on with the next corner. After the last one press “Finish”, or click on the first corner.';
+  return corners.length > 1 || isPut(corners[0])
+    ? 'Now the next corner, going round the room.'
+    : 'Click on the picture where the first corner is. With a finger, tap there, then press “Put corner here”. Or type it, then press “Add corner”.';
+}
+
 /** What was found of the outline that is drawn now. */
 interface Judged extends OutlineCheck {
   readonly of: Edits;
@@ -59,10 +110,12 @@ interface Judged extends OutlineCheck {
 /**
  * The panel of the tool that draws a room or draws it again (docs/wayfinding-map-drawing-design.md,
  * "Rooms and shops"): both corners in metres, what is wrong with the outline and what it changes,
- * before the draft takes it. The picture above it puts the same corners by a click or a drag.
+ * before the draft takes it. Of a free outline every corner, one at a time. The picture above it puts
+ * the same corners by a click or a drag.
  *
  * "Put corner here" is the first thing under the picture and stays where it is: a second tap on it
- * is on the button itself, which then does nothing, and never on "Apply".
+ * is on the button itself, which then does nothing. "Finish" stands beside it, so that a second tap
+ * on that one, which has gone, is on no button, and never on "Apply".
  */
 export function OutlinePanel({
   drawing,
@@ -94,7 +147,7 @@ export function OutlinePanel({
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const { checked } = opened.check;
-  const { ref, level, kind, isNew, corners, active, spot, past } = drawing;
+  const { ref, level, kind, isNew, shape, corners, active, spot, past, takes } = drawing;
 
   useEffect(() => {
     // The picture stays where it is: that is where the corners go.
@@ -103,7 +156,9 @@ export function OutlinePanel({
 
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     const { target } = event;
-    const ours = target === document.body || panel.current?.contains(target as Node) === true;
+    // The picture is around the panel, with the buttons that zoom it.
+    const picture = panel.current?.closest('.tx-places-picture');
+    const ours = target === document.body || picture?.contains(target as Node) === true;
     if (event.key !== 'Escape' || !ours) return;
     // A window with a question closes alone.
     if (document.querySelector('dialog[open]') === null) onCancel();
@@ -117,12 +172,12 @@ export function OutlinePanel({
   }, []);
 
   const next = useMemo(() => {
-    const outline = outlineOf({ corners }, metres);
+    const outline = outlineOf({ shape, corners }, metres);
     if (outline === null) return null;
     return isNew
       ? [...edits, newRoomEdit(ref, level, kind, outline)]
       : withOutline(checked, edits, ref, outline);
-  }, [checked, edits, metres, ref, level, kind, isNew, corners]);
+  }, [checked, edits, metres, ref, level, kind, isNew, shape, corners]);
 
   const [judged, setJudged] = useState<Judged | null>(null);
   const [checker] = useState(outlineChecker);
@@ -160,32 +215,44 @@ export function OutlinePanel({
     readonly text: string;
     readonly at: number | null;
   } | null>(null);
+  const keyOf = (n: number, axis: string) => `${String(takes)}:${String(n)}:${axis}`;
   const typed = (key: string, value: number | null) =>
     typing?.key === key && typing.at === value ? typing.text : null;
   const shown = held === null ? drawing : withCorner(drawing, active, held);
-  /** A field shows what cannot be read as a number. */
-  const unread = ([0, 1] as const).some((n) =>
-    AXES.some(({ axis }) => {
-      const text = typed(`${String(n)}:${axis}`, shown.corners[n][axis]) ?? '';
-      return text.trim() !== '' && parseStepperValue(text) === null;
-    }),
-  );
+  const unread = shown.unread.size > 0;
   const both = bothPut(shown);
-  const corner = shown.corners[active];
+  const corner = shown.corners[spokenOf(shown)];
   const nearby = useMemo(
-    () => cornerNearby(drawing, checked.map, areas, metres),
+    () => nearbyOf(drawing, checked.map, areas, metres),
     [drawing, checked, areas, metres],
   );
-  const atCorner = isPut(corners[active]) ? nearby : null;
+  const offers = (['corner', 'wall'] as const).flatMap((what) => {
+    const found = nearby[what];
+    return found === null || found.awayM <= WAYFINDING_SAME_M ? [] : [{ what, ...found }];
+  });
   const named = handlesOf(drawing).find(({ isActive }) => isActive)?.name ?? 'North-east';
+  /** Another way to go on: half a number that was typed goes with the corner it was of. */
+  const go = (to: AreaDrawing) => {
+    setTyping(null);
+    onChange(to);
+  };
+  /** The same by a button that goes with it. */
+  const goOn = (to: AreaDrawing) => {
+    if (locked) return;
+    go(to);
+    panel.current?.focus({ preventScroll: true });
+  };
 
-  const group = (n: 0 | 1, legend: string) => (
-    <FieldGroup key={n} legend={legend}>
+  const group = (n: number, legend: string, slot: 0 | 1) => (
+    <FieldGroup key={slot} legend={legend}>
       <div className="tx-places__pair">
         {AXES.map(({ axis, label, way }) => {
-          const key = `${String(n)}:${axis}`;
-          const value = shown.corners[n][axis];
-          const text = typed(key, value) ?? (value === null ? '' : formatStepperValue(value, 0.01));
+          const key = keyOf(n, axis);
+          const value = shown.corners[n]?.[axis] ?? null;
+          const text =
+            shown.unread.get(fieldOf(n, axis)) ??
+            typed(key, value) ??
+            (value === null ? '' : formatStepperValue(value, 0.01));
           const wrong =
             text.trim() !== '' && parseStepperValue(text) === null && !HALF_TYPED.test(text.trim());
           return (
@@ -207,19 +274,19 @@ export function OutlinePanel({
                   buttonSteps={5}
                   stepLabel={`metres ${way}, ${legend.toLowerCase()}`}
                   disabled={locked}
-                  data-testid={`area-${way}-${String(n)}`}
+                  data-testid={`area-${way}-${String(slot)}`}
                   onChange={(to) => {
                     const number = to.trim() === '' ? null : parseStepperValue(to);
                     if (number === null && to.trim() !== '') {
-                      setTyping({ key, text: to, at: value });
+                      onChange(withUnread(drawing, n, axis, to, key));
                       return;
                     }
                     setTyping({ key, text: to, at: number });
                     onChange(withCorner(drawing, n, { [axis]: number }, key));
                   }}
                   onBlur={() => {
-                    // What cannot be read stays, and "Apply" waits for it.
-                    if (!unread) setTyping(null);
+                    // What cannot be read stays with the drawing, and "Apply" waits for it.
+                    setTyping(null);
                   }}
                 />
               )}
@@ -229,6 +296,10 @@ export function OutlinePanel({
       </div>
     </FieldGroup>
   );
+  const walls = wallsBeside(shown).map(
+    ({ to, metres: long }) => `${long.toFixed(2)} m to corner ${String(to)}`,
+  );
+  const count = `${String(corners.length)} corners`;
 
   return (
     <div
@@ -244,7 +315,7 @@ export function OutlinePanel({
           <Button
             aria-disabled={locked || spot === null || undefined}
             onClick={() => {
-              if (spot !== null) onChange(withCorner(drawing, active, spot));
+              if (spot !== null) onChange(putNext(drawing, spot));
             }}
             data-testid="area-put"
           >
@@ -255,13 +326,23 @@ export function OutlinePanel({
           variant="ghost"
           aria-disabled={locked || past.length === 0 || undefined}
           onClick={() => {
-            setTyping(null);
-            onChange(oneBack(drawing));
+            go(oneBack(drawing));
           }}
           data-testid="area-back"
         >
           Back one point
         </Button>
+        {shape === 'traced' && (
+          <Button
+            aria-disabled={locked || !canFinish(drawing) || undefined}
+            onClick={() => {
+              if (canFinish(drawing)) goOn(finished(drawing));
+            }}
+            data-testid="area-finish"
+          >
+            Finish
+          </Button>
+        )}
       </div>
       <p data-testid="area-size">
         {isPut(corner) ? `${said(corner)}. ` : ''}
@@ -271,45 +352,62 @@ export function OutlinePanel({
             {metresOf(Math.abs(both[0].northM - both[1].northM))} m deep
           </strong>
         )}
+        {walls.length > 0 && `${walls.length === 1 ? 'Wall' : 'Walls'}: ${walls.join(', ')}. `}
+        {shape === 'free' && <strong>{count}</strong>}
       </p>
-      <p role="status">
-        {spot !== null
-          ? `You tapped at ${said(spot)}. Press “Put corner here”, or tap again.`
-          : both !== null
-            ? 'Drag a corner, click where it goes instead, or type its numbers.'
-            : active === 0
-              ? 'Click on the picture where one corner is. With a finger, tap there, then press “Put corner here”. Or type both corners.'
-              : 'Now the opposite corner.'}
-      </p>
-      {isNew ? (
+      <p role="status">{nextStep(shown)}</p>
+      {isNew && (
+        // It stays once a corner is begun: the number fields below would move under a finger.
+        <FieldGroup legend="Shape">
+          <Segmented
+            label="Shape"
+            options={SHAPES}
+            value={shape === 'rectangle' ? 'rectangle' : 'traced'}
+            disabled={locked || past.length > 0}
+            testId="area-shape"
+            onChange={(to) => {
+              const { corners: none } = newDrawing(level);
+              go(
+                to === 'traced'
+                  ? tracing(drawing)
+                  : { ...drawing, shape: 'rectangle', corners: none, active: 0 },
+              );
+            }}
+          />
+        </FieldGroup>
+      )}
+      {isNew && (
+        <Field label="Kind">
+          {(control) => (
+            <Select
+              {...control}
+              width="md"
+              value={kind}
+              disabled={locked}
+              data-testid="area-kind"
+              onChange={(event) => {
+                onChange({
+                  ...drawing,
+                  kind: WayfindingRoomKindSchema.parse(event.target.value),
+                });
+              }}
+            >
+              {WayfindingRoomKindSchema.options.map((one) => (
+                <option key={one} value={one}>
+                  {AREA_KIND_LABELS[one]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      {shape === 'rectangle' && isNew && (
         <>
-          <Field label="Kind">
-            {(control) => (
-              <Select
-                {...control}
-                width="md"
-                value={kind}
-                disabled={locked}
-                data-testid="area-kind"
-                onChange={(event) => {
-                  onChange({
-                    ...drawing,
-                    kind: WayfindingRoomKindSchema.parse(event.target.value),
-                  });
-                }}
-              >
-                {WayfindingRoomKindSchema.options.map((one) => (
-                  <option key={one} value={one}>
-                    {AREA_KIND_LABELS[one]}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {group(0, 'First corner')}
-          {group(1, 'Opposite corner')}
+          {group(0, 'First corner', 0)}
+          {group(1, 'Opposite corner', 1)}
         </>
-      ) : (
+      )}
+      {shape === 'rectangle' && !isNew && (
         <>
           <Field
             label="Corner to move"
@@ -333,27 +431,100 @@ export function OutlinePanel({
               </Select>
             )}
           </Field>
-          {group(1, `${named} corner`)}
+          {group(1, `${named} corner`, 1)}
         </>
+      )}
+      {shape === 'traced' && (
+        <>
+          {group(active, `Corner ${String(active + 1)}`, 1)}
+          <div>
+            <Button
+              size="sm"
+              aria-disabled={locked || unread || !isPut(corners[active]) || undefined}
+              onClick={() => {
+                if (locked || unread || !isPut(corners[active])) return;
+                go(withCorner(drawing, active, {}));
+                // For the next one, in the same two fields.
+                panel.current?.querySelector<HTMLElement>('.tx-stepper input')?.focus();
+              }}
+              data-testid="area-add-corner"
+            >
+              Add corner
+            </Button>
+          </div>
+        </>
+      )}
+      {shape === 'free' && (
+        <>
+          {group(active, `Corner ${String(active + 1)} of ${String(corners.length)}`, 1)}
+          <div className="tx-places-adding__actions">
+            <Button
+              size="sm"
+              aria-disabled={locked || undefined}
+              onClick={({ detail }) => {
+                // A double tap is one tap: two corners would come, or go.
+                if (!locked && detail < 2) go(cornerAfter(drawing));
+              }}
+              data-testid="area-corner-after"
+            >
+              Add a corner after this one
+            </Button>
+            <Button
+              size="sm"
+              aria-disabled={locked || corners.length <= 3 || undefined}
+              onClick={({ detail }) => {
+                if (!locked && detail < 2) go(withoutCorner(drawing));
+              }}
+              data-testid="area-corner-remove"
+            >
+              Remove this corner
+            </Button>
+          </div>
+          <CornerList
+            corners={shown.corners}
+            active={active}
+            said={(one: Corner) => (isPut(one) ? said(one) : 'Its numbers are being typed')}
+            onTake={(n) => {
+              const to = handlesOf(drawing)[n];
+              if (!locked && to !== undefined) go(to.taken);
+            }}
+          />
+        </>
+      )}
+      {both !== null && shape === 'rectangle' && (
+        <div>
+          <Button
+            size="sm"
+            aria-disabled={locked || unread || undefined}
+            onClick={() => {
+              goOn(singleCorners(drawing));
+            }}
+            data-testid="area-single"
+          >
+            Change single corners
+          </Button>
+        </div>
       )}
       <p className="tx-small tx-muted">
         Metres from the centre of the map, which is the small cross on the picture. A minus sign
         means west or south.
       </p>
-      {atCorner !== null && atCorner.awayM > WAYFINDING_SAME_M && (
-        <div>
-          <Button
-            size="sm"
-            aria-disabled={locked || undefined}
-            onClick={() => {
-              onChange(withCorner(drawing, active, atCorner.at));
-              // The button goes with its corner.
-              panel.current?.focus({ preventScroll: true });
-            }}
-            data-testid="area-nearby"
-          >
-            {`Use the corner of ${atCorner.of}, ${atCorner.awayM.toFixed(2)} m away`}
-          </Button>
+      {offers.length > 0 && (
+        <div className="tx-places-adding__actions">
+          {offers.map(({ what, at, of, awayM }) => (
+            <Button
+              key={what}
+              size="sm"
+              aria-disabled={locked || undefined}
+              onClick={({ detail }) => {
+                // The second click of a double click may be on another offer.
+                if (detail < 2) goOn(withCorner(drawing, spokenOf(drawing), at));
+              }}
+              data-testid={what === 'corner' ? 'area-nearby' : 'area-nearby-wall'}
+            >
+              {`${what === 'corner' ? 'Use the corner of' : 'Put it on the wall of'} ${of}, ${awayM.toFixed(2)} m away`}
+            </Button>
+          ))}
         </div>
       )}
       <div className="tx-places__fields" role="status" data-testid="area-found">
@@ -395,8 +566,8 @@ export function OutlinePanel({
         </p>
       )}
       <p className="tx-small tx-muted">
-        You can save once you apply or cancel this. Until you apply it, it is not in the draft: it
-        is lost when you leave this page or open another version.
+        You can save once you apply or cancel this. Until you apply it, it is not in the draft: you
+        are asked before you leave this page or open another version with it.
       </p>
       <div className="tx-places-adding__actions">
         <Button

@@ -37,6 +37,7 @@ import {
   checkDraft as checkHere,
   checkOutline,
   draftAreas,
+  editKey,
   editedRows,
   findPlaces,
   newPlaceEdit,
@@ -44,7 +45,7 @@ import {
   newRoomEdit,
   openVersion,
   onFoundSave,
-  outlineFixed,
+  onVersion,
   outlineNotes,
   pendingEdits,
   placeRows,
@@ -90,6 +91,12 @@ const outline = ([west, south, east, north]: readonly [number, number, number, n
   const lat = (y: number) => saved(-30 + y / 111_195);
   return wayfindingRectangleRing([lon(west), lat(south)], [lon(east), lat(north)]);
 };
+/** A free outline through these corners, in metres. */
+const traced = (...corners: readonly (readonly [number, number])[]) =>
+  [...corners, corners[0]!].map(([east, north]): [number, number] => [
+    Number((135 + east / 96_300).toFixed(7)),
+    Number((-30 + north / 111_195).toFixed(7)),
+  ]);
 const drawn = (at: Parameters<typeof outline>[0], ref = 'area-1') =>
   newRoomEdit(ref, 'ground', 'shop', outline(at));
 
@@ -2753,8 +2760,17 @@ describe('a room that the draft changes itself', () => {
     );
     const store = yard({ name: 'Store 7', audience: 'hidden' }, 'public');
     const shapes = {
-      new: [outline([4, 2, 12, 10]), outline([4, 2, 14, 10]), outline([4, 2, 12, 12])],
-      room: [outline([23, -5, 33, 1]), outline([20, -5, 36, 2]), outline([31, -5, 36, 2])],
+      new: [
+        outline([4, 2, 12, 10]),
+        // An L, and a room at an angle round the place.
+        traced([4, 2], [14, 2], [14, 5], [7, 5], [7, 10], [4, 10]),
+        outline([4, 2, 12, 12]),
+      ],
+      room: [
+        outline([23, -5, 33, 1]),
+        traced([20, -6], [35, -4], [34.2, 2], [19.2, 0]),
+        outline([31, -5, 36, 2]),
+      ],
     };
     const versions = [
       shop,
@@ -3378,6 +3394,96 @@ describe('a room that the draft changes itself', () => {
       expect(pendingEdits(shop.check.checked, kept)).toEqual(mine);
     });
 
+    it('has one outline, also after a late save, a resize on its version and an older version', () => {
+      const mine = of(shop, [plum], { name: 'Plum' });
+      // Saved after all, and given another name by somebody: the draft keeps all it says of it.
+      const late = after(shop, mine);
+      const theirs = after(late, of(late, [], { name: 'Pear' }, plum.ref));
+      const kept = onVersion(theirs.check.checked, onFoundSave(theirs.check.checked, mine));
+      expect(kept).toEqual(mine);
+      const larger = outline([4, 2, 14, 10]);
+      const both = withOutline(theirs.check.checked, kept, plum.ref, larger);
+      expect(both.map(({ edit }) => edit)).toEqual(['area_add', 'area_name', 'area_outline']);
+      const older = onVersion(shop.check.checked, both);
+      expect(older.map(({ edit }) => edit)).toEqual(['area_add', 'area_name']);
+      expect(refusals(shop, older)).toEqual([]);
+      expect(area(shop, older, plum.ref)).toMatchObject({
+        geometry: { coordinates: [larger] },
+        properties: { name: 'Plum', audience: 'hidden' },
+      });
+      // Nothing else of a draft is touched.
+      const other = [...resized, see('hidden')];
+      expect(onVersion(shop.check.checked, other)).toBe(other);
+    });
+
+    it('has one outline whatever the order of saves, versions, resizes and undos', () => {
+      const sides = [9, 10, 12, 14];
+      const step = fc.oneof(
+        fc.record({ does: fc.constant('resize' as const), to: fc.constantFrom(...sides) }),
+        fc.record({ does: fc.constant('open' as const), to: fc.nat(9) }),
+        fc.record({ does: fc.constant('save' as const), to: fc.boolean() }),
+        fc.record({ does: fc.constant('again' as const), to: fc.constant(0) }),
+        fc.record({ does: fc.constant('name' as const), to: fc.constantFrom('Plum', 'Pear') }),
+        fc.record({ does: fc.constant('undo' as const), to: fc.nat(3) }),
+      );
+      let twice = 0;
+      fc.assert(
+        fc.property(fc.boolean(), fc.array(step, { maxLength: 12 }), (late, its) => {
+          // Half of them begin with a save whose answer was lost and a resize on its version.
+          const steps = [
+            ...(late
+              ? ([
+                  { does: 'save', to: false },
+                  { does: 'open', to: 1 },
+                  { does: 'resize', to: 9 },
+                ] as const)
+              : []),
+            ...its,
+          ];
+          const versions = [shop];
+          let on = shop;
+          let edits: Draft = [plum];
+          for (const { does, to } of steps) {
+            const { checked } = on.check;
+            if (does === 'resize') {
+              edits = withOutline(checked, edits, plum.ref, outline([4, 2, Number(to), 10]));
+            }
+            if (does === 'name') {
+              if (roomValues(checked, edits, plum.ref) !== null) {
+                edits = of(on, edits, { name: String(to) });
+              }
+            }
+            if (does === 'again') edits = withRoomAgain(checked, edits, plum.ref);
+            if (does === 'undo') {
+              const line = lines(on, edits).length === 0 ? undefined : edits[Number(to)];
+              if (line !== undefined) edits = withoutEdits(edits, new Set([editKey(line)]));
+            }
+            if (does === 'save' && checkDraft(on, edits, NO_USES).ok) {
+              // The answer is lost: the draft stays, and the version is there.
+              versions.push(after(on, edits));
+              if (to === true) {
+                on = versions.at(-1)!;
+                edits = onVersion(on.check.checked, onFoundSave(on.check.checked, edits));
+              }
+            }
+            if (does === 'open') {
+              on = versions[Number(to) % versions.length]!;
+              const given = edits;
+              edits = onVersion(on.check.checked, edits);
+              twice += Number(given !== edits);
+            }
+            expect(refusals(on, edits)).not.toContain('edited_twice');
+            const drawn = draftAreas(on.check.checked.map.areas, edits).features.filter(
+              ({ properties }) => properties.ref === plum.ref,
+            );
+            expect(drawn.length).toBeLessThanOrEqual(1);
+          }
+        }),
+        { numRuns: 150 },
+      );
+      expect(twice).toBeGreaterThan(5);
+    }, 30_000);
+
     it('is drawn as the draft has it, and says at once what is wrong with it', () => {
       const { checked } = shop.check;
       const { areas } = checked.map;
@@ -3385,10 +3491,6 @@ describe('a room that the draft changes itself', () => {
       expect(
         draftAreas(areas, [...resized, plum]).features.map(({ geometry }) => geometry.coordinates),
       ).toEqual([[wide], [expect.any(Array)]]);
-      expect([outlineFixed(checked, [plum], plum.ref), outlineFixed(checked, [], 'room')]).toEqual([
-        null,
-        null,
-      ]);
       const fine = checkOutline(checked, [plum], plum.ref);
       expect([fine.refusals, fine.left.features]).toEqual([[], 19_992]);
       const kite = drawn([8, 4, 20, 8], 'area-kite');
@@ -3409,6 +3511,32 @@ describe('a room that the draft changes itself', () => {
       ]);
     });
 
+    it('says that a room moved only of a rectangle of the same size, and else that it is drawn otherwise', () => {
+      const said = (on: OpenedVersion, ring: ReturnType<typeof outline>) => {
+        const { checked } = on.check;
+        const edits = withOutline(checked, [], 'room', ring);
+        return changeLines(checked.map, placeRows(checked.map), edits).map(({ to }) => to);
+      };
+      const box = (on: OpenedVersion, ring: ReturnType<typeof outline>) =>
+        after(on, withOutline(on.check.checked, [], 'room', ring));
+      const seven = box(shop, outline([20, -5, 30, 2]));
+      expect(said(seven, outline([21, -5, 31, 2]))).toEqual([
+        '10.0 m wide, 7.0 m deep, in another position',
+      ]);
+      const corners = [
+        [20, -5],
+        [30, -5],
+        [30, 0],
+        [26, 0],
+        [26, 2],
+        [20, 2],
+      ] as const;
+      const ell = box(shop, traced(...corners));
+      expect(said(ell, traced(corners[0], [31, -5], ...corners.slice(2)))).toEqual([
+        '6 corners, drawn otherwise',
+      ]);
+    });
+
     it('T24: says what it does to places, taps, names and the next hide', () => {
       const notes = (edits: Draft, next: Draft, ref: string) => {
         const here = outlineNotes(shop, edits, next, ref);
@@ -3426,12 +3554,14 @@ describe('a room that the draft changes itself', () => {
         'Places that would then stand in it: “Front gate”.',
         'Once this is saved and visitors see the room, hiding one of these places would hide the room with it: “Front gate”.',
         'Once visitors see it, a tap in it on a phone opens nothing.',
+        'Once visitors see it, directions that start near it, or come to this level near it, may use other words than before.',
       ]);
       const away = withOutline(shop.check.checked, [], 'room', outline([29, -5, 36, 2]));
       expect(notes([], away, 'room')).toEqual([
         'Places that would no longer stand in it: “Collection”. They stay where they are.',
         // It is at its door still, and a symbol of its own on the phone.
         'A tap in it on a phone opens nothing.',
+        'Directions that start near it, or come to this level near it, may use other words than before.',
       ]);
       // The rest of the draft is no change of this outline: the room beside it has another name.
       const beside = of(shop, [], { name: 'Kite' }, 'room');
@@ -3468,7 +3598,17 @@ describe('a room that the draft changes itself', () => {
         'A tap in the room “Cafe” still opens “Collection”.',
         'The name “Till” stands in the middle of it.',
         'The name “Collection” stands in it as well: that is the middle of the room “Cafe”.',
+        'Directions that start near it, or come to this level near it, may use other words than before.',
       ]);
+      // An L round the cafe: its name stands in the corner it leaves open, in the cafe.
+      const ell = traced([19, -12], [37, -12], [37, -9], [20, -9], [20, 6], [19, 6]);
+      expect(
+        outlineNotes(seen, [], withOutline(seen.check.checked, [], store.ref, ell), store.ref),
+      ).toContainEqual(
+        expect.stringMatching(
+          /^The name “Till” stands outside it, in the room “Cafe”, halfway between its furthest walls\.$/,
+        ),
+      );
       // Two places of one name: told apart where the map does, and never "this, not this".
       const twins = (codes: readonly [string, string] | null) =>
         yard({ name: 'Cafe', audience: 'public' }, 'public', ({ places }) => {
@@ -3515,6 +3655,22 @@ describe('a room that the draft changes itself', () => {
       });
       expect(outlineNotes(start, [], resized, 'room')).toContain(
         'A tap in it on a phone chooses “Collection” only as the start of a way.',
+      );
+      // At the door of the store it is the store's for a phone, and no room's for a screen.
+      const door = withOutline(start.check.checked, [], 'room', outline([29, -5, 38, 2]));
+      expect(outlineNotes(start, [], door, 'room')).toContain(
+        'A screen in the building takes “Collection” for no room, and a phone for the room “Store”.',
+      );
+      // Nothing of a place that is neither its own before nor after: another room beside it is drawn.
+      const other = of(
+        start,
+        withOutline(start.check.checked, [], 'room', outline([29, -5, 38, 2])),
+        { audience: 'public' },
+        'room',
+      );
+      const near = drawn([18, 3, 27, 8], 'area-near');
+      expect(outlineNotes(start, other, [...other, near], near.ref).join(' ')).not.toMatch(
+        /A screen in the building/i,
       );
       // No visitor taps on a level that none sees.
       const map = structuredClone(shop.check.checked.map) as unknown as Loose;
