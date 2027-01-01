@@ -63,7 +63,6 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
-| CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | proposed | - | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | proposed | - | 1 Jan |
 | CMS-305 | Playlist library: files move down when the note about apps appears with a folder or tag filter on | proposed | - | 1 Jan |
 
@@ -114,6 +113,7 @@ None.
 | CMS-306 | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | Michael 1 Jan | - | 1 Jan |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | Michael 1 Jan | - | 1 Jan |
 | CMS-299 | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | Michael 1 Jan | - | 1 Jan |
+| CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
