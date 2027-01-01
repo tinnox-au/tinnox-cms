@@ -11,14 +11,17 @@
 // refuses one marked bad or below the floor.
 //
 // A copy of the repair target that cannot be read or checked is kept while the read may pass. Once
-// the target has failed REPAIR_FAILURES_BEFORE_NEXT times and the last time was for that, it is
-// fetched with leave to replace a copy that cannot be read (CMS-319; stage.ts, UNREADABLE): the new
-// copy is staged and passes the whole check first, so while the host fails the old one stays. Only
-// then may the release last demoted be tried, and only for a cause that no answer of the host ends:
-// the copy is one that is never replaced, or the device itself refused the new one each time (a
+// the target has failed REPAIR_FAILURES_BEFORE_NEXT times and the last time was for that, and no
+// confirmed release came either, it is fetched with leave to replace a copy that cannot be read
+// (CMS-319; stage.ts, UNREADABLE): the new copy is staged and passes the whole check first, so while
+// the host fails the old one stays. A confirmed release comes before that, as one may be whole on the
+// disk, where it needs neither the host nor the wait; the device then goes on with that older one.
+// Only then may the release last demoted be tried, and only for a cause that no answer of the host
+// ends: the copy is one that is never replaced, or the device itself refused the new one each time (a
 // write, a rename, the space). That release may be one that never works, which then holds the screen
 // for good, and repair mode would not run again to fetch the target. So a host that fails, which
-// passes, never leads to it: the device waits.
+// passes, never leads to it: the device waits. (A card that changes bytes as they are written looks
+// like such a host, as the download then fails its hash.)
 //
 // Moving on costs nothing here: no trial is failed and no release is marked bad, and the whole
 // list is read again later. So a candidate gives way to the next (candidateEndOf) when
@@ -352,49 +355,65 @@ export function startRepair(parts: RepairParts): RunningRepair {
     }
   };
 
+  /**
+   * One candidate to its end: with the probe for a newer key set where its key was the reason, and
+   * with its request written once it is staged.
+   */
+  const tryCandidate = async (
+    target: ReleaseKey,
+    fileBase: string,
+    replaceUnreadable = false,
+  ): Promise<CandidateEnd> => {
+    let end = await fetchCandidate(target, fileBase, replaceUnreadable);
+    if (end.kind === 'next' && end.why === 'rejected_key') {
+      // Once per try, and each probe stops at KEYSET_PROBE_MAX sets: bounded.
+      const probe = await probeKeySets(
+        { ...config(fileBase), clock },
+        stopSignal.signal,
+        (version) => record('update_keyset_installed', { version }),
+      );
+      record('update_repair_keyset_probe', {
+        sequence: target.sequence,
+        version: probe.version,
+        accepted: probe.accepted,
+        ended: probe.ended,
+      });
+      if (probe.accepted > 0) end = await fetchCandidate(target, fileBase, replaceUnreadable);
+    }
+    if (end.kind === 'staged') {
+      await write(settings.updateDir, { release: end.target, baseline: REPAIR_BASELINE });
+      record('update_repair_requested', { sequence: end.target.sequence });
+    } else if (end.kind === 'next') {
+      record('update_repair_next', { sequence: target.sequence, outcome: end.why });
+    }
+    return end;
+  };
+
   /** One pass over the candidates: true once the request is written, false when none is left. */
   const pass = async (
     candidates: readonly RepairCandidate[],
     fileBase: string,
   ): Promise<boolean> => {
-    let targetHeld = false;
-    for (const { key: target, role } of candidates) {
-      if (stopSignal.signal.aborted) return false;
-      if (role === 'demoted' && !targetHeld) continue;
+    let target: ReleaseKey | null = null;
+    let demoted: ReleaseKey | null = null;
+    for (const { key, role } of candidates) {
       // The release this process runs is not fetched again (the downloader has nothing to do).
-      if (sameKey(target, settings.release)) continue;
-      let end = await fetchCandidate(target, fileBase);
-      if (end.kind === 'next' && end.why === 'rejected_key') {
-        // Once per candidate, and each probe stops at KEYSET_PROBE_MAX sets: bounded.
-        const probe = await probeKeySets(
-          { ...config(fileBase), clock },
-          stopSignal.signal,
-          (version) => record('update_keyset_installed', { version }),
-        );
-        record('update_repair_keyset_probe', {
-          sequence: target.sequence,
-          version: probe.version,
-          accepted: probe.accepted,
-          ended: probe.ended,
-        });
-        if (probe.accepted > 0) end = await fetchCandidate(target, fileBase);
+      if (sameKey(key, settings.release)) continue;
+      if (role === 'demoted') {
+        demoted = key;
+        continue;
       }
-      if (role === 'target' && end.kind === 'next' && end.why === 'unreadable') {
-        record('update_repair_replacing', { sequence: target.sequence });
-        end = await fetchCandidate(target, fileBase, true);
-      }
-      if (end.kind === 'stopped') return false;
-      if (end.kind === 'staged') {
-        await write(settings.updateDir, { release: end.target, baseline: REPAIR_BASELINE });
-        record('update_repair_requested', { sequence: end.target.sequence });
-        return true;
-      }
-      record('update_repair_next', { sequence: target.sequence, outcome: end.why });
-      if (role === 'target' && (end.why === 'unreadable' || end.why === 'not_replaced')) {
-        targetHeld = true;
-      }
+      const end = await tryCandidate(key, fileBase);
+      if (end.kind !== 'next') return end.kind === 'staged';
+      if (role === 'target' && end.why === 'unreadable') target = key;
     }
-    return false;
+    if (target === null) return false;
+    // No confirmed release came either: the target once more, over its copy (CMS-319).
+    record('update_repair_replacing', { sequence: target.sequence });
+    const end = await tryCandidate(target, fileBase, true);
+    if (end.kind !== 'next') return end.kind === 'staged';
+    if (demoted === null || (end.why !== 'unreadable' && end.why !== 'not_replaced')) return false;
+    return (await tryCandidate(demoted, fileBase)).kind === 'staged';
   };
 
   const run = async (): Promise<boolean> => {

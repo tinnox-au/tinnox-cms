@@ -197,7 +197,10 @@ export interface DownloadConfig {
    * confirmed before is judged on the recorded level only, as the launcher judges the request.
    */
   readonly repairMode?: boolean;
-  /** Repair mode's too, for a copy it gave up as unreadable: see InstallDeps of stage.ts. */
+  /**
+   * For a copy that repair mode gave up as unreadable: see InstallDeps of stage.ts. Nothing without
+   * `repairMode`: an ordinary install keeps such a copy.
+   */
   readonly replaceUnreadable?: boolean;
 }
 
@@ -899,7 +902,7 @@ async function attempt(
           running: deps.running.key,
           keepFreeBytes: deps.keepFreeBytes,
           ...(deps.syncEveryBytes === undefined ? {} : { syncEveryBytes: deps.syncEveryBytes }),
-          ...(deps.replaceUnreadable === true ? { replaceUnreadable: true } : {}),
+          replaceUnreadable: deps.repairMode === true && deps.replaceUnreadable === true,
         },
         release,
         // Only the first try of this attempt: a second one comes after files were removed.

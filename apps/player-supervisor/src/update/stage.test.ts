@@ -974,12 +974,25 @@ describe('installRelease over a copy that cannot be read, in repair mode', () =>
     expect(await names(dev)).toEqual([dev.old.id, dev.next.id].sort());
   });
 
-  it('the new copy cannot take the name that the old one gave up: the downloads stay, and a later attempt needs no host', async () => {
+  it('the new copy cannot take the name that the old one gave up: the old one has it again, and a later attempt needs no host', async () => {
+    const dev = await unreadable(inPlace);
+    const before = await inode(dev);
+    const fs = failing((op, path) => op === 'rename' && path.includes(STAGING_PREFIX));
+    await expect(replacing(dev, sourceOf(dev.next), fs)).rejects.toMatchObject({ code: 'EIO' });
+    expect(await inode(dev)).toBe(before);
+    expect((await names(dev)).filter((name) => name.startsWith(TRASH_PREFIX))).toEqual([]);
+    const log: SourceLog = { requests: [] };
+    expect(await replacing(dev, sourceOf(dev.next, { log }))).toMatchObject({ kind: 'staged' });
+    expect(log.requests).toEqual([]);
+    expect(await isWhole(dev)).toBe(true);
+  });
+
+  it('nor can the old one have it back: the error is that of the new one, the downloads stay, and a later attempt needs no host', async () => {
     const dev = await unreadable(inPlace);
     const before = await inode(dev);
     const fs = failing((op, _path, to) => op === 'rename' && to === finalDir(dev));
     await expect(replacing(dev, sourceOf(dev.next), fs)).rejects.toMatchObject({ code: 'EIO' });
-    // The one state with the name free: the old copy is in the trash, and not deleted.
+    // The one state with the name free, as after a power cut there: the old copy is in the trash.
     const [trash] = (await names(dev)).filter((name) => name.startsWith(TRASH_PREFIX));
     expect((await lstat(join(dev.paths.releasesDir, trash!))).ino).toBe(before);
     expect(await names(dev)).not.toContain(dev.next.id);
@@ -1642,6 +1655,51 @@ describe('stageRelease, D2 to D7', () => {
     });
     expect(await readdir(dev.paths.releasesDir)).toEqual([dev.old.id]);
     expect(await readdir(dir)).not.toContain(page.sha256);
+  });
+
+  it('a downloaded file that gives a read error is deleted, and fetched again by the next attempt', async () => {
+    if (process.getuid?.() === 0) return;
+    const dev = await device();
+    const bad = bigFile(dev);
+    // Its blocks read while it is downloaded, and not when the staged tree is checked.
+    const card: FileOps = {
+      ...realFileOps,
+      chmod: (path, mode) => realFileOps.chmod(path, path.endsWith(bad.sha256) ? 0o000 : mode),
+    };
+    const failed = await install(dev, sourceOf(dev.next), card);
+    expect(failed).toMatchObject({
+      kind: 'stage_failed',
+      result: { ok: false, reason: 'io', card: true },
+    });
+    const at = failed.kind === 'stage_failed' ? (failed.result.file ?? -1) : -1;
+    expect(dev.next.release.manifest.files[at]?.sha256).toBe(bad.sha256);
+    const left = await readdir(downloadDirOf(dev.paths, dev.next.release.manifestHash));
+    expect(left).not.toContain(bad.sha256);
+    expect(left.length).toBeGreaterThan(0);
+    const log: SourceLog = { requests: [] };
+    expect(await install(dev, sourceOf(dev.next, { log }))).toEqual({
+      kind: 'staged',
+      already: false,
+    });
+    expect(log.requests.map((one) => one.sha256)).toEqual([bad.sha256]);
+  });
+
+  it('a staging tree of an earlier stage that cannot be listed stops no install, and stays for the launcher', async () => {
+    const dev = await device();
+    const left = `${STAGING_PREFIX}left`;
+    await mkdir(join(dev.paths.releasesDir, left));
+    const blind: FileOps = {
+      ...realFileOps,
+      readdir: async (path) => {
+        if (path.endsWith(left)) throw Object.assign(new Error('io'), { code: 'EIO' });
+        return realFileOps.readdir(path);
+      },
+    };
+    expect(await install(dev, sourceOf(dev.next), blind)).toEqual({
+      kind: 'staged',
+      already: false,
+    });
+    expect(await names(dev)).toEqual([dev.old.id, dev.next.id, left].sort());
   });
 
   // What the decide step saw may have changed by D7, the step that nothing can undo.

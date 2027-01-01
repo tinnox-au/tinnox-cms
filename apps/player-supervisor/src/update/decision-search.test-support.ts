@@ -1012,8 +1012,9 @@ export class DeviceModel {
    * is refused, cannot be read, or rests. In repair mode the first of the list that the decide step
    * takes and the disk lets it install; a later one is tried only when the file host does not
    * serve the ones before it, which is no healthy step. One that cannot be read gives way with no
-   * fault of the host, and only where that one is the repair target is a demoted release that no
-   * mark confirms tried.
+   * fault of the host. Where that one is the repair target, it comes once more behind the confirmed
+   * ones, as its copy is then replaced (CMS-319); and only where nothing may replace it is a demoted
+   * release that no mark confirms tried.
    */
   #wanted(
     state: DeviceState,
@@ -1042,21 +1043,31 @@ export class DeviceModel {
     if (!this.repairs.has(name)) this.repairs.set(name, { selection, marks });
     const wanted: Array<{ release: SearchRelease; kind: StepKind }> = [];
     const { demotedRepaired, unreadableKept } = this.#planted;
+    const replaces = this.world.cardRefuses !== true && unreadableKept !== true;
     let opens = demotedRepaired === 'always';
-    for (const { key, role } of repairOrder(selection, marks)) {
+    const order = repairOrder(selection, marks);
+    const list = [
+      ...order.filter(({ role }) => role !== 'demoted'),
+      // The target once more, over its copy: after the confirmed releases, before the demoted one.
+      ...order.filter(({ role }) => role === 'target').map(({ key }) => ({ key, role: 'over' })),
+      ...order.filter(({ role }) => role === 'demoted'),
+    ];
+    for (const { key, role } of list) {
       if (role === 'demoted' && (!opens || demotedRepaired === 'never')) continue;
       const release = this.release(releaseId(key));
       const directory = state.directories[release.id];
       if (!this.#supervisorTakes(state, child, release)) continue;
-      const replaces =
-        role === 'target' && this.world.cardRefuses !== true && unreadableKept !== true;
       if (
         role === 'target' &&
         keptAsItIs(directory, replaces && demotedRepaired !== 'unreadable')
       ) {
         opens = true;
       }
-      if (keptAsItIs(directory, replaces)) continue;
+      if (
+        role === 'over' ? directory !== 'unreadable' || !replaces : keptAsItIs(directory, false)
+      ) {
+        continue;
+      }
       wanted.push({ release, kind: wanted.length === 0 ? 'healthy' : 'fault' });
       // One that is whole on the disk asks nothing of the file host: no other comes after it.
       if (directory === 'whole') break;

@@ -52,7 +52,10 @@
 // (UNREADABLE), after the failures that make repair mode give it up (repair.ts, CMS-319). That is no
 // proof, as the read may pass later, so nobody else asks for it (InstallDeps, replaceUnreadable): an
 // ordinary install waits, and the next release has another name, but repair mode has no other name
-// to go to. Nothing that starts is lost: the copy that takes the name is the same release, whole.
+// to go to. The copy that takes the name is the same release, whole. What can be lost is a read that
+// would have passed later: a power cut between the two renames of D7 leaves the name empty and the
+// old copy in the trash, which the launcher deletes at its start, and repair mode fetches the release
+// again (design section 13.2).
 //
 // Superseded releases (design section 2): before the space is counted, every release directory
 // that is not the target, not the running release, and not named by either generation of the
@@ -769,16 +772,21 @@ export type StageResult =
         TreeRefusal | 'missing_download' | 'target_exists' | 'wrong_release' | 'cross_device';
       readonly file?: number;
       /**
-       * D6 found a downloaded file damaged (its size or hash) after D1 had checked it: the card
-       * changed it, not the host (design 5.2). The file was deleted, to be fetched again.
+       * D6 found a downloaded file damaged (its size or hash, or a read error) after D1 had checked
+       * it: the card did that, not the host (design 5.2). The file was deleted, to be fetched again.
        */
       readonly card?: true;
     };
 
-/** Removes `.staging-*` trees an earlier stage left (a supervisor that stopped in D2 to D6). */
+/**
+ * Removes `.staging-*` trees an earlier stage left (a supervisor that stopped in D2 to D6). One that
+ * cannot be removed stays, for the launcher to delete at its start: thrown, its error would stop
+ * every install for as long as it lasts.
+ */
 export async function removeStaging(fs: FileOps, paths: UpdatePaths): Promise<void> {
   for (const name of await fs.readdir(paths.releasesDir)) {
-    if (name.startsWith(STAGING_PREFIX)) await removeTree(fs, join(paths.releasesDir, name));
+    if (!name.startsWith(STAGING_PREFIX)) continue;
+    await removeTree(fs, join(paths.releasesDir, name)).catch(() => undefined);
   }
 }
 
@@ -796,10 +804,14 @@ function directoriesOf(files: readonly ReleaseFile[]): string[] {
   );
 }
 
-/** The check's reasons that mean one downloaded file is wrong: it is deleted and fetched again. */
+/**
+ * The check's reasons that mean one downloaded file is wrong: it is deleted and fetched again. A read
+ * error too: kept, a file at its right size would fail every later attempt.
+ */
 const FILE_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
   'size_mismatch',
   'hash_mismatch',
+  'io',
 ]);
 
 /**
@@ -895,7 +907,13 @@ export async function stageRelease(
     await removeTree(fs, staging);
     return { ok: false, reason: 'target_exists' };
   }
-  await fs.rename(staging, target);
+  try {
+    await fs.rename(staging, target);
+  } catch (error) {
+    // The old copy takes its name back: its read may pass later, and the launcher empties the trash.
+    if (trash !== null) await fs.rename(trash, target).catch(() => undefined);
+    throw error;
+  }
   await fs.syncDirectory(paths.releasesDir);
   // The release is installed by now: what cannot be deleted, the launcher deletes at its start.
   if (trash !== null) await removeTree(fs, trash).catch(() => undefined);
