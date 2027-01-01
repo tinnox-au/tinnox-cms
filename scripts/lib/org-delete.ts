@@ -850,7 +850,10 @@ const holdsPublications = (run: Run): Promise<boolean | 'already done'> =>
     audit: unaudited('nothing_changed'),
   }));
 
-/** As the last VACUUM counted them. ANALYZE also counts the markers VACUUM leaves of a few rows. */
+/**
+ * As the last VACUUM counted them: what it could not clear. ANALYZE would add the markers VACUUM
+ * leaves on purpose, with their index entries, when they stand on under 2% of a table's pages.
+ */
 async function leftPlays(run: Run): Promise<number> {
   const dead = await inStep(run, async (tx) => ({
     value: first(
