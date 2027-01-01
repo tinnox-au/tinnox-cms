@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 310
+next_id: 311
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -66,6 +66,7 @@ None.
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
 | CMS-308 | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | proposed | - | 1 Jan |
 | CMS-309 | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | proposed | - | 1 Jan |
+| CMS-310 | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1933,3 +1934,6 @@ from: CMS-305
 
 **Notes**
 - 1 Jan: Seen on PR 517: a job failed on a lost connection while it installed packages, before any test. Cause: setup-node in the secret scan jobs keeps a cache by default but installs nothing. Likely fix: package-manager-cache: false in the jobs without npm ci (ci.yml, secret-scan.yml).
+
+### CMS-310
+from: CMS-304
