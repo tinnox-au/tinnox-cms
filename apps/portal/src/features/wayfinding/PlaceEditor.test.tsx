@@ -3732,7 +3732,7 @@ describe('changing a room', () => {
     await expect.element(from).toBeEnabled();
     expect(changes(screen)()).toContain('Hidden → Visitors');
     expect(changes(screen)()).not.toContain('Room name');
-  });
+  }, 30_000); // Two 600 ms waits, browser clicks and draft checks add up on a busy machine.
 
   it('T24: asks again about a room on an older version once a lost save was found', async () => {
     const first = yardWith(hidden, 'hidden');

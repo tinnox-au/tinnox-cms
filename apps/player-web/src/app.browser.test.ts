@@ -1012,10 +1012,14 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
       Response.json({ maps: [{ assetId, kept: true, paths: ['short'], connectors: [] }] }),
     );
     const stage = document.getElementById('stage')!;
-    await vi.waitFor(() => expect(stage.textContent).toContain('Some paths are closed for now.'), {
+    // Only the layer on the screen: the one still hidden can hold the line before its rows.
+    const shown = () =>
+      stage.querySelector('[data-testid="active-layer"]')?.textContent ?? 'nothing shown';
+    await vi.waitFor(() => expect(shown()).toContain('Some paths are closed for now.'), {
       timeout: 8_000,
     });
-    expect(stage.textContent).toContain('2 min');
+    // At once: the line never stands beside the time of the old way.
+    expect(shown()).toContain('2 min');
     expect(p.asked()).toHaveLength(1);
     // The device's clock is set a day on: the answer is as old as it was.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });

@@ -316,13 +316,23 @@ describe('Playlist preview', () => {
   it('freezes a live clock with the playlist and advances after the app has had its turn', async () => {
     const screen = await show([clock, web]);
     const view = screen.getByTestId('app-preview').element();
-    await expect.poll(() => document.querySelector('dialog .tx-spinner')).toBeNull();
-    await screen.getByRole('button', { name: 'Pause' }).click();
+    // The first fit takes a frame or more. Polling advances the fake clock, so stay below
+    // the 15 s load failure that would also dismiss the spinner.
+    await expect
+      .poll(() => document.querySelector('dialog .tx-spinner'), { timeout: 5_000 })
+      .toBeNull();
+    // A provider click can advance the clock while the press is in flight.
+    const press = (name: 'Pause' | 'Play') => {
+      const button = screen.getByRole('button', { name }).element();
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing playback control');
+      flushSync(() => button.click());
+    };
+    press('Pause');
     const shown = view.textContent;
     advance(60_000);
     expect(view.textContent).toBe(shown);
     expect(text()).toContain('Item 1 of 2');
-    await screen.getByRole('button', { name: 'Play' }).click();
+    press('Play');
     advance(5_000);
     expect(text()).toContain('Item 2 of 2');
     expect(view.childElementCount).toBe(0);

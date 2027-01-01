@@ -91,7 +91,11 @@ const tooltips = () =>
   );
 
 /** The height each summary line is drawn at; 0 for a line that is not drawn. */
-const drawn = () => summaries().map(({ line }) => box(line).height);
+function drawn(): number[] {
+  const lines = summaries();
+  if (lines.length === 0) throw new Error('No summary lines');
+  return lines.map(({ line }) => box(line).height);
+}
 
 let before = '';
 // The frame's own size, read when the file loads (see expectPhoneWidth in a11y.test-support.ts).
@@ -135,21 +139,34 @@ describe("a list's summary line on a phone", () => {
       // A cut fact's tooltip holds the fact alone, not the dot drawn after it.
       expect(tooltips()).toEqual(facts.split(' · '));
 
-      for (const width of PHONE_WIDTHS) {
-        await setPageWidth(width);
-        const at = `at ${String(width)} px`;
-        // Polled: the table measures which columns fit after a resize.
-        await expect
-          .poll(() => Math.min(...drawn()), { message: `the summary line is drawn ${at}` })
-          .toBeGreaterThan(0);
-        // The column that comes back at a wider width takes its room from the facts.
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        expect(cutOff(), `how far a fact is cut ${at}`).toBeLessThanOrEqual(0);
+      // The first width is fitted on render. At each wider phone width the line may already
+      // show, but the table tries to bring a column back (writes data-drop) on a later frame.
+      let fittedAt = window.innerWidth;
+      const observer = new MutationObserver(() => {
+        fittedAt = window.innerWidth;
+      });
+      observer.observe(summaries()[0]!.cell.closest('table')!, { attributeFilter: ['data-drop'] });
+      try {
+        for (const width of PHONE_WIDTHS) {
+          await setPageWidth(width);
+          const at = `at ${String(width)} px`;
+          await expect.poll(() => fittedAt, { timeout: 5_000 }).toBe(width);
+          await expect
+            .poll(() => Math.min(...drawn()), { message: `the summary line is drawn ${at}` })
+            .toBeGreaterThan(0);
+          expect(cutOff(), `how far a fact is cut ${at}`).toBeLessThanOrEqual(0);
+        }
+      } finally {
+        observer.disconnect();
       }
 
       await setPageWidth(1280);
+      // The line disappears once the table has fitted its columns after ResizeObserver fires.
       await expect
-        .poll(() => Math.max(...drawn()), { message: 'the summary line at 1280 px' })
+        .poll(() => Math.max(...drawn()), {
+          message: 'the summary line at 1280 px',
+          timeout: 5_000,
+        })
         .toBe(0);
     });
   }
