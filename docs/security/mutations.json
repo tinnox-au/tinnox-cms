@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-30",
-      "digest": "1a7851593ec1b88070c548c57dc61cdd1296d7e0072857505fb81eb5b2faaeca"
+      "failedOn": "2027-01-02",
+      "digest": "a3bb894cbb449b512615566cef10163bc790efc75a10b24769616c343b855b5e"
     },
     {
       "id": "screen-existence-in-a-header",
@@ -926,7 +926,9 @@
           "file": "tests/integration/cross-org.test.ts",
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
-      ]
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "986116d61a56d722c0f20de5d1abbd122bf6f6d258d94156d9d973717e038203"
     },
     {
       "id": "member-isolation-off",
@@ -1477,8 +1479,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-30",
-      "digest": "207c22daa99c1ccf9c8fbc9c6b39bd6c543f7da9c4113728178cd0a255bcd473"
+      "failedOn": "2027-01-02",
+      "digest": "ec2397795fccb53b9ae46e8a4de4a5df6084ddb3e17bdf73374a2f80f200303b"
     },
     {
       "id": "runtime-role-truncates-media",

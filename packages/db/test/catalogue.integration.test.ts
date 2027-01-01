@@ -689,9 +689,9 @@ async function secAnswers(
       FOREACH call IN ARRAY ARRAY[${calls.map((call) => pg.escapeLiteral(call)).join(', ')}]::text[] LOOP
         BEGIN
           EXECUTE 'SELECT coalesce(jsonb_agg(to_jsonb(t)), ''[]'')::text FROM ' || call || ' AS t' INTO answer;
-          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'undo';
+          RAISE EXCEPTION USING ERRCODE = 'ZZ001', MESSAGE = 'undo';
         EXCEPTION
-          WHEN raise_exception THEN answers := answers || answer;
+          WHEN SQLSTATE 'ZZ001' THEN answers := answers || answer;
           WHEN OTHERS THEN answers := answers || (SQLSTATE || ' ' || SQLERRM);
         END;
       END LOOP;
@@ -752,7 +752,8 @@ const SEC_ARGUMENTS: Readonly<Record<string, string>> = {
  * licence-grant-paid.integration.test.ts holds its organisation).
  */
 async function secInsideProblems(db: pg.Client): Promise<string[]> {
-  const ids = (org: TestOrg): string[] => Object.values(org).filter((value) => UUID.test(value));
+  const ids = (org: TestOrg): string[] =>
+    Object.values({ ...org }).filter((value) => UUID.test(value));
   const problems: string[] = [];
   for (const { name, short, types } of await secCalls(db)) {
     if (SEC_FUNCTIONS[name]?.crossOrg !== false) continue;
