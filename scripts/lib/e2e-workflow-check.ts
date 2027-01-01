@@ -27,9 +27,9 @@
 //     the API's log, the sign-in states and the one-time-code steps (SEC-4 of the group D review).
 // GitHub's own behaviour (how a skipped or filtered required check reports, how a matrix job is
 // named, that an `always()` job runs after a cancellation, what needs.*.result holds) is
-// unverified pending runtime (D14). The separate check:workflows runs pinned actionlint on
-// expressions, keys and cron schedules (CI-5). Neither check reads the shell in workflows,
-// including the last step here, which an edit could make pass whatever the parts did.
+// unverified pending runtime (D14). check:workflows runs pinned actionlint with ShellCheck
+// on supported shell steps (CI-5). Neither check proves the last step fails for a failed part.
+// check:shell leaves the image recipe unchecked until the overlapping CMS-164 changes land.
 // See RES-51 in docs/security/controls.json.
 import { PARTS_DIR } from './e2e-parts.ts';
 import {

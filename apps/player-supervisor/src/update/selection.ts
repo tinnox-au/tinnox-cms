@@ -849,6 +849,11 @@ const highestFirst = (installed: Iterable<ReleaseId>, floor: number): ReleaseId[
     .filter((name) => (sequenceOfId(name) ?? 0) >= floor)
     .sort((a, b) => (sequenceOfId(b) ?? 0) - (sequenceOfId(a) ?? 0));
 
+const keyOf = ({ sequence, manifestHash }: ManifestFacts): ReleaseKey => ({
+  sequence,
+  manifestHash,
+});
+
 /** The manifest of an installed release that passes its check and is the one its name says. */
 function checkedByName(draft: Draft, name: ReleaseId): ManifestFacts | null {
   const facts = draft.facts(name);
@@ -859,24 +864,15 @@ function checkedByName(draft: Draft, name: ReleaseId): ManifestFacts | null {
 }
 
 /**
- * The start for marks that hold a state level the factory release cannot read and name no
- * confirmed release that is not bad. The marks were lost once: the start below that followed was
- * cut between its two writes, or the selection was lost again, or the one release confirmed since
- * was marked bad. The factory release would run in repair mode with nothing to fetch, so the start
- * below is done again, by what the marks do hold: the highest installed release that passes, is
- * not bad, is not below the floor and reads the level runs as the current one, not as a trial,
- * which would have nothing to go back to.
- *
- * When none passes, the selection is not written: a start that finds one again looks here again,
- * where a selection that names nothing would end the search for good.
+ * The manifest of the first of `names` that passes its check, is not bad and reads the level. It
+ * and those before it are taken off the list.
  */
-function startInstalled(draft: Draft, installed: Iterable<ReleaseId>): StartPlan {
-  const floor = Math.max(draft.marks.floor, draft.input.keysetFloor ?? 0);
-  for (const name of highestFirst(installed, floor)) {
+function nextThatRuns(draft: Draft, names: ReleaseId[]): ManifestFacts | null {
+  for (let name = names.shift(); name !== undefined; name = names.shift()) {
     const manifest = checkedByName(draft, name);
     if (manifest === null) continue;
-    const { sequence, manifestHash } = manifest;
-    if (isBad(draft.marks, { sequence, manifestHash })) {
+    const { sequence } = manifest;
+    if (isBad(draft.marks, keyOf(manifest))) {
       draft.log('release_bad_skipped', { sequence });
       continue;
     }
@@ -884,13 +880,43 @@ function startInstalled(draft: Draft, installed: Iterable<ReleaseId>): StartPlan
       draft.log('release_level_skipped', { sequence, count: draft.sel.level ?? 0 });
       continue;
     }
-    draft.set('current', { sequence, manifestHash });
-    draft.raiseLevel(manifest.state.writes);
-    draft.log('started', { sequence, reason: 'marks_lost' });
-    return { release: name, repair: false, judge: NO_JUDGE };
+    return manifest;
   }
-  draft.writeSelection = false;
-  return startFactory(draft, NO_JUDGE);
+  return null;
+}
+
+/**
+ * The start for marks that hold a state level the factory release cannot read and name no
+ * confirmed release that is not bad. The marks were lost once: the start below that followed was
+ * cut between its two writes, or the selection was lost again, or the one release confirmed since
+ * was marked bad. The factory release would run in repair mode with nothing to fetch, so the start
+ * below is done again, by what the marks do hold: the highest installed release that passes, is
+ * not bad, is not below the floor and reads the level runs as the current one, not as a trial,
+ * which would have nothing to go back to. The next one that passes the same checks is named as the
+ * previous one: a release nobody tried may never work, and its demotion is held when nothing but
+ * repair mode comes after it.
+ *
+ * When none passes, the selection is not written: a start that finds one again looks here again,
+ * where a selection that names nothing would end the search for good.
+ */
+function startInstalled(draft: Draft, installed: Iterable<ReleaseId>): StartPlan {
+  const names = highestFirst(installed, Math.max(draft.marks.floor, draft.input.keysetFloor ?? 0));
+  const current = nextThatRuns(draft, names);
+  if (current === null) {
+    draft.writeSelection = false;
+    return startFactory(draft, NO_JUDGE);
+  }
+  return startUntried(draft, current, names);
+}
+
+/** Starts an installed release that no trial confirmed as the current one, the next one behind it. */
+function startUntried(draft: Draft, current: ManifestFacts, names: ReleaseId[]): StartPlan {
+  draft.raiseLevel(current.state.writes);
+  const behind = nextThatRuns(draft, names);
+  draft.set('current', keyOf(current));
+  draft.set('previous', behind === null ? null : keyOf(behind));
+  draft.log('started', { sequence: current.sequence, reason: 'marks_lost' });
+  return { release: releaseId(current), repair: false, judge: NO_JUDGE };
 }
 
 /**
@@ -944,17 +970,16 @@ function onLostSelection(input: DecideInput): Decision {
   }
 
   draft.log('marks_lost');
-  for (const name of highestFirst(installed, input.keysetFloor ?? 0)) {
+  const names = highestFirst(installed, input.keysetFloor ?? 0);
+  for (let name = names.shift(); name !== undefined; name = names.shift()) {
     const manifest = checkedByName(draft, name);
     if (manifest === null) continue;
-    const release = { sequence: manifest.sequence, manifestHash: manifest.manifestHash };
+    const release = keyOf(manifest);
     draft.raiseLevel(manifest.state.writes);
     if (cannotRead(factoryManifest(draft.facts(FACTORY)), manifest.state.writes)) {
       // A rollback would leave the factory release on state it cannot read, in repair mode with
       // nothing to fetch: the release runs as the current one instead.
-      draft.set('current', release);
-      draft.log('started', { sequence: release.sequence, reason: 'marks_lost' });
-      return draft.decision(startAction({ release: name, repair: false, judge: NO_JUDGE }));
+      return draft.decision(startAction(startUntried(draft, manifest, names)));
     }
     // The factory release's plan, for a selection that cannot be written: no trial then.
     const fallback = startAction(startFactory(new Draft(input, EMPTY_SELECTION), NO_JUDGE));

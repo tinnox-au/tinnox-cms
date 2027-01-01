@@ -2,11 +2,7 @@
 // .yaml under .github/workflows. It needs a .git entry to find the root and load its config.
 import { spawnSync } from 'node:child_process';
 import { repoRoot } from './lib/env.ts';
-import { checkedWorkflows } from './lib/workflow-lint.ts';
-
-// The multi-platform index of the release tag.
-const IMAGE =
-  'docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667';
+import { ACTIONLINT_IMAGE, checkedWorkflows } from './lib/workflow-lint.ts';
 
 const result = spawnSync(
   'docker',
@@ -24,9 +20,8 @@ const result = spawnSync(
     '/repo/.git:ro',
     '--workdir',
     '/repo',
-    IMAGE,
+    ACTIONLINT_IMAGE,
     '-verbose',
-    '-shellcheck=',
     '-pyflakes=',
   ],
   { encoding: 'utf8' },
@@ -42,11 +37,11 @@ if (checked === 0) {
   process.stderr.write(result.stdout);
   console.error(
     result.status === 0
-      ? 'check:workflows failed. No complete scan found in the actionlint log.'
+      ? 'check:workflows failed. No complete scan with ShellCheck found in the actionlint log.'
       : `check:workflows failed. Docker or actionlint exited with ${result.status ?? result.signal}.`,
   );
   process.exit(1);
 }
 console.log(
-  `check:workflows passed: actionlint checked ${checked} workflow file${checked === 1 ? '' : 's'}.`,
+  `check:workflows passed: actionlint with ShellCheck checked ${checked} workflow file${checked === 1 ? '' : 's'}.`,
 );

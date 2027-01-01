@@ -962,10 +962,10 @@ carries that text, or the page names a link Cognito does not show yet.
     files of its `data-fetcher/` folder with the server's copies (`firewall.nft`,
     `addresses.sh`, `loaded-rules.sh` and the four unit files), and refuses if one differs,
     also in a comment only. By then it has removed the data fetcher; the API and the rest stay
-    on the old release, and there is no weather. Its message names the remedy: run
-    `data-fetcher/install.sh` from that release's directory on the server (step 2), then
-    release again. `install.sh` ends by running the two-minute job once, which starts a data
-    fetcher whose unit is enabled and that is not running.
+    on the old release, and there is no weather. As the message says, run this release's
+    `data-fetcher/install.sh` on the server (step 2), then release again. The installer runs
+    the two-minute job once to start a stopped fetcher if its unit is enabled. CMS-322 changes
+    `addresses.sh`, so repeat step 2 before deploying that release with weather on.
   - **To go back to a release from before the data fetcher had a unit of the server** (before
     pull request 392), first switch weather off with the release that is running now
     (`WEATHER_APP_ENABLED=false`, release), and only then release the older commit. The older
