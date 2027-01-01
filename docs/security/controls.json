@@ -633,7 +633,10 @@
     {
       "id": "B28.8",
       "title": "Maps on screens, what the device remembers of it: the supervisor keeps the server's last answer about closures in its memory only, one of at most 1.5 MB, for the registration the device has now and behind the refusals of its other addresses; it is gone after a revocation, a reset, a new pairing or a restart of the supervisor, comes back with its true age, and is never replaced by an older one; the page judges it as an answer of the server, uses it for the map versions it names that the server has not answered for since, and never as proof that the screen knows what is closed",
-      "threats": ["T8", "T9"],
+      "threats": [
+        "T8",
+        "T9"
+      ],
       "proof": "test"
     },
     {
@@ -1548,7 +1551,7 @@
       "findings": [
         "RES-05"
       ],
-      "reason": "The forms of OrgId and brand forgery that NO_ORG_ID_FORGERY and the other brand-cast rules do not see (a cast to never, an alias, a named or derived type, a constructor's type arguments, an overload, a generic helper's as T), listed in AGENTS.md section 2 for review. A typed lint rule that compares the brand of a cast's result with its operand's would hold them; it is not given a step (CHK-2 of the group B review).",
+      "reason": "The forms of OrgId and brand forgery that NO_ORG_ID_FORGERY and the other brand-cast rules do not see: a cast to an alias, a named type that contains one or a derived type, a constructor's type arguments, an overload, a generic helper's as T, a named row type given to query, and a string put in an OrgId array or field by a wider alias; each of these with never in the place of the brand, and never in a predicate or assertion signature, in a call's type arguments (query<{ id: never }>) or in a type the checker works out to it (string & number). AGENTS.md section 2 lists them for review. A plain cast to never is seen everywhere but in test files. A typed lint rule that compares the brand of a cast's result with its operand's would hold them; it is not given a step (CHK-2 of the group B review).",
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
@@ -1577,23 +1580,6 @@
         "file": "packages/db/test/sec.integration.test.ts",
         "title": "MEDIA_PROCESSING_JOBS_CAP is the cap sec.media_processing_jobs applies (SCX-02, RES-06)"
       }
-    },
-    {
-      "findings": [
-        "RES-07"
-      ],
-      "reason": "Nothing stops a second enterOrg in one changePreOrg transaction, which would move the transaction and the handle the first call returned to another organisation (SEC-8 of the group B review). Every caller calls it once today; not given a step.",
-      "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
-      "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/tx.ts:322",
-      "controls": [
-        "B4"
-      ],
-      "threats": [
-        "T2"
-      ],
-      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1716,7 +1702,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; reworded on 2026-12-27 for the seventh list, PAID_LICENCE_FILES, which Michael decided that day with \"Take all nine\" (docs/licence-stripe-design.md section 13)",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1782",
+      "source": "eslint.config.js:1803",
       "controls": [
         "B16"
       ],
@@ -1733,7 +1719,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:3104",
+      "source": "eslint.config.js:3125",
       "controls": [
         "B4"
       ],
@@ -1750,7 +1736,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1295",
+      "source": "eslint.config.js:1316",
       "controls": [
         "B3"
       ],
@@ -1784,7 +1770,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:801",
+      "source": "eslint.config.js:822",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1795,7 +1781,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:833",
+      "source": "eslint.config.js:854",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1806,7 +1792,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1171",
+      "source": "eslint.config.js:1192",
       "controls": [
         "B4",
         "B16"
@@ -1825,7 +1811,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1179",
+      "source": "eslint.config.js:1200",
       "controls": [
         "B4"
       ],
@@ -1842,7 +1828,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1176",
+      "source": "eslint.config.js:1197",
       "controls": [
         "B4"
       ],
@@ -1859,7 +1845,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1229",
+      "source": "eslint.config.js:1250",
       "controls": [
         "B4"
       ],
@@ -1876,7 +1862,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1108",
+      "source": "eslint.config.js:1129",
       "controls": [
         "B11"
       ],
@@ -1893,7 +1879,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1130",
+      "source": "eslint.config.js:1151",
       "threats": [
         "T4"
       ],
@@ -1907,7 +1893,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1042",
+      "source": "eslint.config.js:1063",
       "controls": [
         "B4"
       ],
@@ -1957,7 +1943,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/test/catalogue.integration.test.ts:836",
+      "source": "packages/db/test/catalogue.integration.test.ts:1088",
       "guard": {
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "fails closed: a body it may have misread is a problem, not fewer guards (U-9, RES-31)"
@@ -2226,7 +2212,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2983",
+      "source": "eslint.config.js:3004",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2454,7 +2440,7 @@
       "findings": [
         "RES-67"
       ],
-      "reason": "The forms of ChangedFields forgery that neither types nor lint see: as never, a value typed any, a spread of a patch with a field written beside it, and the derived-type forms of CHK-2.",
+      "reason": "The forms of ChangedFields forgery that neither types nor lint see: as never in a test file or behind another name, a value typed any, a spread of a patch with a field written beside it, and the derived-type forms of CHK-2.",
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
@@ -2502,7 +2488,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1603",
+      "source": "eslint.config.js:1624",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2530,7 +2516,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1569",
+      "source": "eslint.config.js:1590",
       "controls": [
         "B16"
       ],
@@ -2544,7 +2530,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1496",
+      "source": "eslint.config.js:1517",
       "reviewBy": "2027-02-24"
     },
     {
@@ -3010,7 +2996,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which adds his words of 2026-12-18 on the same review); and Michael, 2026-12-18 chat, \"Approve all\" (shared decision 16, which names the copy alerts); and Michael, 2026-12-29 chat, asked \"Do you approve the new wording of the security note about mail, RES-114?\": \"Yes, approve it\" (this text, with its second condition)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:686",
+      "source": "docs/linux-player-update-design.md:698",
       "controls": [
         "B26.8",
         "B26.9"
@@ -3030,7 +3016,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:685",
+      "source": "docs/linux-player-update-design.md:697",
       "threats": [
         "T18"
       ],
@@ -3044,7 +3030,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:685",
+      "source": "docs/linux-player-update-design.md:697",
       "threats": [
         "T18"
       ],
@@ -3072,7 +3058,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:683",
+      "source": "docs/linux-player-update-design.md:695",
       "threats": [
         "T18"
       ],
@@ -3221,7 +3207,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-11 chat, answering the CMS-82 options memo: \"Accept all (Recommended)\"; DEC-47",
       "acceptedOn": "2026-12-11",
-      "source": "docs/linux-player-update-design.md:977",
+      "source": "docs/linux-player-update-design.md:989",
       "controls": [],
       "threats": [
         "T18"
@@ -3432,7 +3418,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
       "acceptedOn": "2026-12-18",
-      "source": "docs/linux-player-update-design.md:1170",
+      "source": "docs/linux-player-update-design.md:1182",
       "controls": [
         "B19.11"
       ],
@@ -3869,7 +3855,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-29 chat, told that an AWS administrator can still use the key, disable it or change its policy, and that every backup depends on this one key until Melbourne copies exist, and asked \"Do you accept the data key's limits as a recorded residual?\": \"Accept and record\"",
       "acceptedOn": "2026-12-29",
-      "source": "infra/aws/README.md:1370",
+      "source": "infra/aws/README.md:1398",
       "controls": [
         "B13"
       ],
@@ -4167,6 +4153,23 @@
       "source": "docs/linux-player-update-design.md:427",
       "controls": [
         "B19.2"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-04-01"
+    },
+    {
+      "findings": [
+        "RES-183"
+      ],
+      "reason": "A Linux device does not fetch a release again while the copy it holds of it is one of three kinds (docs/linux-player-update-design.md 5.1 step 3 and 13.2, board card CMS-312): a copy with any file that never reads again, its release.json or one that it lists; a copy with a key id in its release.json changed into another valid one; and something that is not a directory in the place of the release's directory. Where the factory release can read the stored state, as with today's levels, it asks the channel, and the device recovers when the next release is published. Where it cannot, and every release that repair mode may fetch is held in such a copy or is not on the file host, the screen shows the holding page until a visit; a new release, a moved channel, a new key set and a restart do not help. The one way out without a visit is an older confirmed release that is on the file host and not on the disk. (Where repair mode goes on from such a copy to the release last demoted, RES-182 applies; a changed key id or something in the place of the directory is its third case until a visit.) A copy whose release.json is gone, empty, cut short or changed in a signature (with its key in the key set held) is none of the three: repair mode fetches that release again and does not go on to the demoted one for it. One exception, not practical: a copy with a listed file that never reads gives way once its key is revoked and the release is signed again. It covers two stuck states with a whole release on the disk, both after a directory that never reads again and with a factory release that cannot read the stored state: release 12 fails its trial while release 11 cannot be read, and repair mode tries only 11; and after lost files release 11 was fetched again and not tried yet while release 12 cannot be read any more, and nothing names 11. What bounds it: it takes a lasting fault of the card in every release repair mode may still fetch, and a factory release that cannot read the stored state; no unsigned release and none marked bad runs because of it. Held by tests: repair.test.ts (\"repair mode: every release it may fetch is held in a damaged copy\"), trial.process.test.ts (\"the holding page stays, with a later release offered and after a restart\", \"the same damage with state the factory release reads\") and, for the two stuck states by name, decision-search.test.ts (\"a directory that stays unreadable\"). Planned remedy, not built: board card CMS-319, in repair mode a release folder that stays unreadable is moved aside and fetched again. How often a card fails in these ways is not verified.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2027-01-01 chat, asked \"Accept what stays unrepaired in PR 523 as one residual (RES-183)? It covers any file of a held copy that never reads again, a key id changed into another valid-looking one, and a file where the release's folder should be. If the factory release can read the stored state, as with today's levels, the device recovers when you publish the next release. If it cannot, the screen shows the holding page until a visit. One exception, not practical: for an unreadable program file, revoking the key and signing again does repair it.\", the first of three decisions: \"yes to all three\". Asked then whether the two stuck states belong in it or are recorded separately: \"okay, keep the two stuck states in RES-183\"",
+      "acceptedOn": "2027-01-01",
+      "source": "docs/linux-player-update-design.md:439",
+      "controls": [
+        "B19.1"
       ],
       "threats": [
         "T18"

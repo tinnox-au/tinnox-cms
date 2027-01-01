@@ -8,7 +8,7 @@
  * The lint rule tinnox/sql-fragments (scripts/eslint-rules/sql-fragments.ts) holds the other
  * half: the text given to `query()` may interpolate only an UPPER_CASE module constant or a
  * `SqlFragment`. A cast to `SqlFragment` is refused outside this file (NO_BRAND_CAST in
- * eslint.config.js); `as never` and a value typed `any` are not seen and are left to review.
+ * eslint.config.js); a test's `as never` and a value typed `any` are not seen and are left to review.
  */
 declare const sqlFragmentBrand: unique symbol;
 

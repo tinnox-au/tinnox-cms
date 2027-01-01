@@ -16,6 +16,10 @@
 #      and has the new API judge all of its settings as its own start does, so that a wrong one
 #      ends the release with the running API and data fetcher as they were (see
 #      check_api_settings);
+#      and asks the migration runner whether it would refuse this database before its first
+#      file, such as one with a migration this commit lacks, with the same ending (a commit from
+#      before CMS-325 runs its own script, which has no such check); it applies nothing, so a
+#      migration that fails only when applied still fails in step 3 (see check_migrations);
 #      and removes the data fetcher if there is one (CMS-3): every release makes it anew or
 #      leaves none, so none runs unproved while a release is under way or after one that
 #      failed; and, where weather is switched on, checks that the rules loaded in the
@@ -25,7 +29,8 @@
 #      check_data_fetcher_firewall, write_data_fetcher_settings and prepare_data_fetcher).
 #      Everything about weather that can be refused is refused here, before anything stops;
 #   3. stops the API, runs the migrations with the migrator's connection string, which
-#      only that one container is given, and starts everything again;
+#      only the migration container is given (here and for the check in step 2), and starts
+#      everything again;
 #   4. waits until the API's dependencies answer (/readyz);
 #   5. requires that the media worker can confine its parsers: one that cannot refuses every
 #      upload and looks healthy (see check_media_worker);
@@ -43,7 +48,9 @@
 #
 # If a migration fails the API stays stopped: the schema is then between two releases,
 # and neither the old code nor the new one is known to be right for it. The portal and
-# the player still load; every request to the API fails until a release succeeds.
+# the player still load; every request to the API fails until a release succeeds. A TERM or HUP
+# from the stop of the API until the new one answers ends the release after the command that is
+# running, with the API as that command left it: the log says whether one runs.
 # If step 5 fails the new release is live and recorded as the current one; the worker then
 # refuses uploads, unless the server was only too busy for its self-test.
 # If step 6 fails the new release is live too, and there is no data fetcher until a release
@@ -105,9 +112,15 @@ fail() {
 cleanup_file=''
 
 # What is said about the API on failure comes from its real state, not from how far the
-# script got. The last lines must not be lost, so the script waits for tee before it ends.
+# script got. The last lines must not be lost, so the script waits for tee before it ends, and a
+# second TERM or HUP is ignored from here on.
+#
+# One line can still be wrong: a TERM to every process of the release during `docker stop` ends our
+# command and not Docker's stop, so "an API container is running" can be true for up to 20 seconds
+# only.
 finish() {
   local status=$?
+  trap '' TERM HUP
   if [ -n "$cleanup_file" ]; then
     rm -f "$cleanup_file" || true
   fi
@@ -487,13 +500,17 @@ stop_api() {
   log 'stopped the API'
 }
 
+# Starts the release image's migration runner: $1 is what to say if it fails, the rest are its
+# arguments. The caller defers TERM and HUP.
+#
 # The migrator's connection string goes to this one container as a file in /run (memory).
-# We remove it when the migrations end, or in the EXIT trap on failure. After SIGKILL,
+# We remove it when the runner ends, or in the EXIT trap on failure. After SIGKILL,
 # the next release to reach this step or a server restart removes it. We keep the string out
 # of arguments and the environment because Docker stores the environment in plain text on
 # the data disk, which the nightly snapshots copy.
-run_migrations() {
-  local file="$RUN_DIR/tinnox-migrator-url" status=0
+run_migrator() {
+  local file="$RUN_DIR/tinnox-migrator-url" status=0 why=$1
+  shift
   cleanup_file=$file
   rm -f "$file"
   (
@@ -506,22 +523,35 @@ run_migrations() {
   }
   chown 10002:10002 "$file"
   chmod 0400 "$file"
-  log 'running the migrations'
   # --mount refuses a missing file. --volume would create a directory in its place.
-  # Bash defers caught signals until Docker returns, keeping the file through container
-  # start. Exit with a failure so finish also reports whether the API is running.
-  trap 'exit 143' TERM HUP
   docker run --rm --name tinnox-cms-migrate \
     --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
     --pids-limit 128 --memory 512m \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
     --mount "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" \
     --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
-    "$RELEASE_IMAGE" || status=$?
-  trap - TERM HUP
+    "$RELEASE_IMAGE" "$@" || status=$?
   rm -f "$file"
   cleanup_file=''
-  [ "$status" -eq 0 ] || fail "the migrations failed (exit $status)"
+  [ "$status" -eq 0 ] || fail "$why (exit $status)"
+}
+
+# Would the migration runner refuse this database before it applies anything? It is asked while
+# the API still runs: its login and role, the recorded history against this release's files (one
+# missing, one changed, one numbered too low) and, with nothing pending, the schema invariants
+# (checkMigrations, packages/db/src/migrate.ts). It changes nothing and tries no pending file, so
+# passing does not say that a pending migration will apply. It ends by itself within two minutes.
+check_migrations() {
+  log 'checking the migrations against the database, before the API stops'
+  # As in write_data_fetcher_settings: the container needs its file until Docker returns.
+  trap 'exit 143' TERM HUP
+  run_migrator 'the migration runner refuses this database: see the lines above. Nothing was stopped' --check
+  trap - TERM HUP
+}
+
+run_migrations() {
+  log 'running the migrations'
+  run_migrator 'the migrations failed'
 }
 
 wait_until_ready() {
@@ -729,10 +759,16 @@ check_manifest_v9_switch
 check_licence_holds_switch
 check_weather_switch
 check_api_settings
+check_migrations
 remove_data_fetcher
 check_data_fetcher_firewall
 write_data_fetcher_settings
 prepare_data_fetcher
+
+# From here until the new API answers there may be no API. Bash waits for the command that is
+# running before it handles a stop, and ends with a status that makes finish say so and report
+# the API as that command left it. Without the trap the log would end with no word of either.
+trap 'exit 143' TERM HUP
 stop_api
 run_migrations
 
@@ -741,6 +777,7 @@ docker compose --project-name "$PROJECT" --file "$here/compose.yml" \
 log 'started the containers'
 
 wait_until_ready
+trap - TERM HUP
 printf '%s %s\n' "$TINNOX_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$RELEASES_DIR/current"
 tidy
 check_media_worker

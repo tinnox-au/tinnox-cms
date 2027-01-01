@@ -1,5 +1,6 @@
 // Staging on the real disk (stage.ts): the decide step's part, the space, D1 with its resume rule,
 // D2 to D7, and what each failure leaves. What a power cut leaves is stage.crash.test.ts.
+import { rmSync, truncateSync, writeFileSync } from 'node:fs';
 import {
   appendFile,
   chmod,
@@ -12,11 +13,11 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { keptAsItIs, type Directory } from './decision-search.test-support.ts';
 import { realFileOps, type EntryInfo, type FileOps } from './fs-ops.ts';
-import { readRoots, verifyKeySet } from './keyset.ts';
+import { readRoots, verifyKeySet, type KeyRecord } from './keyset.ts';
 import {
   keySetBody,
   makeKey,
@@ -34,8 +35,9 @@ import {
 } from './release.ts';
 import { writeSelection } from './selection-files.ts';
 import { EMPTY_SELECTION } from './selection.ts';
-import { checkReleaseTree } from './tree-check.ts';
+import { checkReleaseTree, type TreeRefusal } from './tree-check.ts';
 import {
+  BYTES_REFUSED,
   checkSpace,
   downloadDirOf,
   fetchFile,
@@ -55,15 +57,21 @@ import {
   type VerifiedReleaseFile,
 } from './stage.ts';
 import {
+  CARD_DAMAGE,
+  changeReleaseFile,
   cleanup,
   makeDevice,
   nextFiles,
   patterned,
+  replaceReleaseFile,
   signedRelease,
   sourceOf,
+  withByteChanged,
   type Device,
   type SourceLog,
   type TestRelease,
+  withKeyIdChanged,
+  withSignatureChanged,
 } from './stage.test-support.ts';
 
 const devices: Device[] = [];
@@ -297,21 +305,22 @@ describe('installRelease', () => {
   });
 });
 
+/** An install of `release` over what the device holds, under the key set of `context`. */
+const again = (
+  dev: Device,
+  release: VerifiedReleaseFile,
+  context: ReleaseContext,
+  fs: FileOps = realFileOps,
+) => ({
+  with: (source: FileSource, running = dev.old.key) =>
+    installRelease({ fs, paths: dev.paths, context, source, running, keepFreeBytes: 0 }, release),
+});
+const heldBytes = (dev: Device) => readFile(join(finalDir(dev), 'release.json'));
+const names = async (dev: Device) => (await readdir(dev.paths.releasesDir)).sort();
+
 // CMS-298: repair mode could never put the release signed again in the place of the copy whose key
 // was revoked, and had nothing else to start.
 describe('installRelease over a copy whose key is revoked', () => {
-  const again = (
-    dev: Device,
-    release: VerifiedReleaseFile,
-    context: ReleaseContext,
-    fs: FileOps = realFileOps,
-  ) => ({
-    with: (source: FileSource, running = dev.old.key) =>
-      installRelease({ fs, paths: dev.paths, context, source, running, keepFreeBytes: 0 }, release),
-  });
-  const heldBytes = (dev: Device) => readFile(join(finalDir(dev), 'release.json'));
-  const names = async (dev: Device) => (await readdir(dev.paths.releasesDir)).sort();
-
   it('the same release signed again takes its place', async () => {
     const dev = await device();
     await install(dev, sourceOf(dev.next));
@@ -427,6 +436,364 @@ describe('installRelease over a copy whose key is revoked', () => {
   });
 });
 
+// CMS-312: a copy whose release.json the card damaged never started again and never gave way, so the
+// release could not be installed on that device.
+describe('installRelease over a copy whose release.json is damaged', () => {
+  /** A device that holds release 13 with `damage` done to its release.json. */
+  async function holding(damage: (file: string, whole: Buffer) => Promise<void>): Promise<Device> {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    await damage(join(finalDir(dev), 'release.json'), Buffer.from(dev.next.release.bytes));
+    return dev;
+  }
+  const withBytes = (of: (whole: Buffer) => Buffer | null) =>
+    holding((file, whole) => replaceReleaseFile(dirname(file), of(whole)));
+  const inspect = (dev: Device, context = dev.context, key = dev.next.key) =>
+    inspectTarget(realFileOps, dev.paths, key, context);
+
+  const GIVES_WAY: [string, TreeRefusal, () => Promise<Device>][] = [
+    ...Object.entries(CARD_DAMAGE).map(
+      ([name, { reason, of }]): [string, TreeRefusal, () => Promise<Device>] => [
+        name,
+        reason,
+        () => withBytes(of),
+      ],
+    ),
+    [
+      'a directory in its place',
+      'not_regular',
+      () =>
+        holding(async (file) => {
+          await rm(file);
+          await mkdir(file);
+        }),
+    ],
+    [
+      'a link in its place, to the whole file',
+      'not_regular',
+      () =>
+        holding(async (file, whole) => {
+          const beside = join(dirname(dirname(file)), 'release.json.whole');
+          await writeFile(beside, whole);
+          await rm(file);
+          await symlink(beside, file);
+        }),
+    ],
+  ];
+
+  it.each(GIVES_WAY)(
+    '%s: refused under every key set, and the same release takes its place once verified',
+    async (_name, reason, held) => {
+      const dev = await held();
+      // The bytes alone decide: each key set a device can come to hold refuses them alike.
+      const sets = [
+        dev.context,
+        ...(['retired', 'revoked', null] as const).map((s) => rotated(dev, s).context),
+      ];
+      for (const context of sets) {
+        expect(
+          await checkReleaseTree(finalDir(dev), { ...context, purpose: 'start' }),
+        ).toMatchObject({ ok: false, reason, signed: false });
+        expect(await inspect(dev, context)).toEqual({ kind: 'gives_way' });
+      }
+      // The held copy stays until the new one is whole: each file is asked for with it there.
+      const before = (await lstat(finalDir(dev))).ino;
+      const there: boolean[] = [];
+      const from = sourceOf(dev.next);
+      const source: FileSource = async function* serve(file, offset) {
+        there.push((await lstat(finalDir(dev))).ino === before);
+        yield* from(file, offset);
+      };
+      expect(await install(dev, source)).toEqual({ kind: 'staged', already: false });
+      expect(there.length).toBeGreaterThan(0);
+      expect(there).not.toContain(false);
+      expect(await inspect(dev)).toMatchObject({ kind: 'whole' });
+      expect((await names(dev)).filter((name) => name.startsWith('.'))).toEqual([]);
+    },
+  );
+
+  it('a changed signature, every single bit of it: gives way, and the same release takes its place once verified', async () => {
+    const dev = await withBytes((whole) => whole);
+    const whole = Buffer.from(dev.next.release.bytes);
+    const from = whole.indexOf('"sig":"') + 7;
+    const reasons = new Set<string>();
+    // 64 bytes in base64: 88 characters, 8 bits each.
+    expect(whole.indexOf('"', from) - from).toBe(88);
+    for (let bit = from * 8; bit < (from + 88) * 8; bit++) {
+      const changed = Buffer.from(whole);
+      changed[bit >> 3] = (changed[bit >> 3] ?? 0) ^ (1 << (bit & 7));
+      await replaceReleaseFile(finalDir(dev), changed);
+      const tree = await checkReleaseTree(finalDir(dev), dev.trust.context('start'));
+      reasons.add(tree.ok ? 'passes' : tree.reason);
+      expect(await inspect(dev), `bit ${String(bit - from * 8)}`).toEqual({ kind: 'gives_way' });
+    }
+    // Some changes break the envelope; the others leave one that reads and that no key verifies.
+    expect([...reasons].sort()).toEqual(['envelope', 'framing', 'signature']);
+
+    await replaceReleaseFile(finalDir(dev), withSignatureChanged(whole));
+    // No new copy that verifies, no change.
+    const held = await heldBytes(dev);
+    expect(await install(dev, stoppingAfter(dev, 10))).toMatchObject({ reason: 'incomplete' });
+    expect((await heldBytes(dev)).equals(held)).toBe(true);
+    expect(await install(dev, sourceOf(dev.next))).toEqual({ kind: 'staged', already: false });
+    expect((await heldBytes(dev)).equals(whole)).toBe(true);
+    expect((await names(dev)).filter((name) => name.startsWith('.'))).toEqual([]);
+  }, 30_000);
+
+  it('a changed key id: kept, as it looks like a copy under a key the key set held does not list', async () => {
+    const dev = await withBytes(withKeyIdChanged);
+    const held = await heldBytes(dev);
+    expect(await checkReleaseTree(finalDir(dev), dev.trust.context('start'))).toMatchObject({
+      reason: 'signature',
+    });
+    expect(await inspect(dev)).toEqual({ kind: 'kept' });
+    const log: SourceLog = { requests: [] };
+    expect(await install(dev, sourceOf(dev.next, { log }))).toEqual({ kind: 'unreadable' });
+    expect(log.requests).toEqual([]);
+    expect((await heldBytes(dev)).equals(held)).toBe(true);
+  });
+
+  // The record of the copy's own key in the key set held: what it makes of the whole copy, and of one
+  // whose signature changed. Only a key whose signature could be checked makes the second final.
+  const OTHER = 'https://other.example.test';
+  it.each<[string, Partial<KeyRecord> | null, TargetCheck['kind'], TargetCheck['kind']]>([
+    ['active', {}, 'whole', 'gives_way'],
+    ['retired', { status: 'retired' }, 'whole', 'gives_way'],
+    ['revoked', { status: 'revoked' }, 'gives_way', 'gives_way'],
+    ['out of its range', { sequences: { from: 1, to: 12 } }, 'kept', 'gives_way'],
+    ['for another environment', { environments: [OTHER] }, 'kept', 'gives_way'],
+    ['for another product', { products: ['another-product'] }, 'kept', 'gives_way'],
+    ['of an unknown algorithm', { algorithm: 'ed448', publicKey: null }, 'kept', 'kept'],
+    ['not listed', null, 'kept', 'kept'],
+  ])('its key %s: the whole copy and a changed signature', async (_name, limits, good, changed) => {
+    const dev = await withBytes((whole) => whole);
+    const keys = new Map(
+      limits === null
+        ? []
+        : [...dev.context.keySet.keys].map(([id, key]) => [id, { ...key, ...limits }] as const),
+    );
+    const context = { ...dev.context, keySet: { ...dev.context.keySet, keys } };
+    expect((await inspect(dev, context)).kind).toBe(good);
+    await changeReleaseFile(finalDir(dev), withSignatureChanged);
+    expect((await inspect(dev, context)).kind).toBe(changed);
+  });
+
+  it('a changed signature beside a good one under a key the key set held does not list: kept, and whole under the set that lists it', async () => {
+    const dev = await withBytes((whole) => whole);
+    const { context, second } = rotated(dev, 'retired');
+    const line2 = Buffer.from(dev.next.release.bytes).toString('utf8').split('\n')[1] ?? '';
+    const both = signRelease(line2, [dev.trust.releaseKey, second]);
+    await replaceReleaseFile(finalDir(dev), withSignatureChanged(both));
+    expect(await checkReleaseTree(finalDir(dev), dev.trust.context('start'))).toMatchObject({
+      reason: 'signature',
+    });
+    expect(await inspect(dev)).toEqual({ kind: 'kept' });
+    expect(await install(dev, sourceOf(dev.next))).toEqual({ kind: 'unreadable' });
+    expect(await inspect(dev, context)).toMatchObject({ kind: 'whole' });
+  });
+
+  // The release.json is read before a signature verifies, and each file it lists after.
+  it.each([
+    ['release.json', false],
+    ['supervisor/main.js', true],
+  ])(
+    'a %s that cannot be read now: kept, and whole again when the read passes',
+    async (name, signed) => {
+      if (process.getuid?.() === 0) return;
+      const dev = await withBytes((whole) => whole);
+      await chmod(join(finalDir(dev), name), 0o000);
+      expect(await checkReleaseTree(finalDir(dev), dev.trust.context('start'))).toMatchObject({
+        reason: 'io',
+        signed,
+      });
+      expect(await inspect(dev)).toEqual({ kind: 'kept' });
+      expect(await install(dev, sourceOf(dev.next))).toEqual({ kind: 'unreadable' });
+      await chmod(join(finalDir(dev), name), 0o444);
+      expect(await inspect(dev)).toMatchObject({ kind: 'whole' });
+    },
+  );
+
+  it('an envelope with no signature: gives way, as there is none that a key set could verify', async () => {
+    const line2 = (whole: Buffer) => whole.toString('utf8').split('\n')[1] ?? '';
+    const dev = await withBytes((whole) => signRelease(line2(whole), []));
+    for (const context of [dev.context, rotated(dev, null).context]) {
+      expect(await checkReleaseTree(finalDir(dev), { ...context, purpose: 'start' })).toMatchObject(
+        { reason: 'signature' },
+      );
+      expect(await inspect(dev, context)).toEqual({ kind: 'gives_way' });
+    }
+    expect(await install(dev, sourceOf(dev.next))).toEqual({ kind: 'staged', already: false });
+    expect(await inspect(dev)).toMatchObject({ kind: 'whole' });
+  });
+
+  /** The device's context with `limits` on each key of its key set. */
+  function narrowedOn(dev: Device, limits: Partial<KeyRecord>): ReleaseContext {
+    const keys = [...dev.context.keySet.keys].map(
+      ([id, key]) => [id, { ...key, ...limits }] as const,
+    );
+    return { ...dev.context, keySet: { ...dev.context.keySet, keys: new Map(keys) } };
+  }
+
+  it('a whole copy that the image or the limits of its key refuse: kept', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const narrowed = (limits: Partial<KeyRecord>) => narrowedOn(dev, limits);
+    const refusals: [TreeRefusal, ReleaseContext][] = [
+      ['wrong_product', { ...dev.context, product: 'another-product' }],
+      ['wrong_environment', { ...dev.context, environment: 'https://other.example.test' }],
+      ['requires_unmet', { ...dev.context, nodeVersion: '1.0.0' }],
+      ['key_product', narrowed({ products: ['another-product'] })],
+      ['key_environment', narrowed({ environments: ['https://other.example.test'] })],
+      ['out_of_range', narrowed({ sequences: { from: 1, to: 12 } })],
+    ];
+    for (const [reason, context] of refusals) {
+      expect(await checkReleaseTree(finalDir(dev), { ...context, purpose: 'start' })).toMatchObject(
+        { reason, signed: true },
+      );
+      expect(await inspect(dev, context)).toEqual({ kind: 'kept' });
+    }
+    // Also with a manifest line that is not this name's: a signature verified, so what the image or
+    // the key refuses is asked first, and the line is not.
+    await replaceReleaseFile(finalDir(dev), dev.old.release.bytes);
+    const other = { ...dev.context, product: 'another-product' };
+    expect(await checkReleaseTree(finalDir(dev), { ...other, purpose: 'start' })).toMatchObject({
+      reason: 'wrong_product',
+      signed: true,
+    });
+    expect(await inspect(dev, other)).toEqual({ kind: 'kept' });
+  });
+
+  /**
+   * inspectTarget with `change` done to the release.json between the check's read and the second one:
+   * the check asks the key set for a key in between.
+   */
+  async function changedBetweenReads(
+    dev: Device,
+    change: (file: string) => void,
+    held: ReleaseContext = dev.context,
+  ) {
+    const file = join(finalDir(dev), 'release.json');
+    await chmod(file, 0o644);
+    let asked = 0;
+    class Changing extends Map<string, KeyRecord> {
+      override get(id: string): KeyRecord | undefined {
+        asked += 1;
+        if (asked === 1) change(file);
+        return super.get(id);
+      }
+    }
+    const { keySet } = held;
+    const context = { ...held, keySet: { ...keySet, keys: new Changing(keySet.keys) } };
+    const found = await inspect(dev, context);
+    expect(asked).toBeGreaterThan(0);
+    return found;
+  }
+
+  it.each([
+    ['is gone', (file: string) => rmSync(file)],
+    ['does not frame', (file: string) => truncateSync(file, 100)],
+  ])('a manifest line that changed, when the second read of it %s: kept', async (_name, change) => {
+    const dev = await withBytes((whole) => withByteChanged(whole, whole.length - 20));
+    expect(await inspect(dev)).toEqual({ kind: 'gives_way' });
+    expect(await changedBetweenReads(dev, change)).toEqual({ kind: 'kept' });
+  });
+
+  it('a changed signature in the first read and the good one in the second: kept, and whole at the next check', async () => {
+    const dev = await withBytes(withSignatureChanged);
+    expect(await inspect(dev)).toEqual({ kind: 'gives_way' });
+    const good = (file: string) => writeFileSync(file, dev.next.release.bytes);
+    expect(await changedBetweenReads(dev, good)).toEqual({ kind: 'kept' });
+    expect(await inspect(dev)).toMatchObject({ kind: 'whole' });
+  });
+
+  it.each<[string, TreeRefusal, (dev: Device) => ReleaseContext]>([
+    [
+      'the range of its key refuses',
+      'out_of_range',
+      (dev) => narrowedOn(dev, { sequences: { from: 1, to: 12 } }),
+    ],
+    [
+      'this image refuses for its product',
+      'wrong_product',
+      (dev) => ({ ...dev.context, product: 'another-product' }),
+    ],
+  ])(
+    'a changed signature in the first read, and in the second the good one, which %s: kept',
+    async (_name, reason, contextOf) => {
+      const dev = await withBytes(withSignatureChanged);
+      const context = contextOf(dev);
+      expect(await inspect(dev, context)).toEqual({ kind: 'gives_way' });
+      const good = (file: string) => writeFileSync(file, dev.next.release.bytes);
+      expect(await changedBetweenReads(dev, good, context)).toEqual({ kind: 'kept' });
+      expect(await checkReleaseTree(finalDir(dev), { ...context, purpose: 'start' })).toMatchObject(
+        { reason, signed: true },
+      );
+      expect(await inspect(dev, context)).toEqual({ kind: 'kept' });
+    },
+  );
+
+  /** A key with the directory name of release 13 and another manifest hash. */
+  const twinOf = (dev: Device) => ({
+    sequence: dev.next.key.sequence,
+    manifestHash: dev.next.key.manifestHash.slice(0, 12).padEnd(64, '0'),
+  });
+
+  it('another manifest that passes under this name: kept', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const twin = { ...dev.next.release, manifestHash: twinOf(dev).manifestHash };
+    expect(await inspect(dev, dev.context, twinOf(dev))).toEqual({ kind: 'kept' });
+    expect(await again(dev, twin, dev.context).with(sourceOf(dev.next))).toEqual({
+      kind: 'unreadable',
+    });
+    expect(await inspect(dev)).toMatchObject({ kind: 'whole' });
+  });
+
+  it('a hash the server made up never costs a device that lost its key set the good copy', async () => {
+    // Held: release 13 under a key that only the lost key set lists. The server names a release with
+    // the same directory name and another hash. The name decides, so nothing is even fetched.
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const { context, second } = rotated(dev, 'revoked');
+    const resigned = signedAgain(dev, second, context);
+    await again(dev, resigned, context).with(sourceOf(dev.next));
+    const twin = { ...dev.next.release, manifestHash: twinOf(dev).manifestHash };
+    expect(await inspect(dev, dev.context, twinOf(dev))).toEqual({ kind: 'kept' });
+    const log: SourceLog = { requests: [] };
+    expect(await again(dev, twin, dev.context).with(sourceOf(dev.next, { log }))).toEqual({
+      kind: 'unreadable',
+    });
+    expect(log.requests).toEqual([]);
+    expect(await inspect(dev, context)).toMatchObject({ kind: 'whole' });
+    expect((await heldBytes(dev)).equals(Buffer.from(resigned.bytes))).toBe(true);
+    expect(await names(dev)).toEqual([dev.old.id, dev.next.id].sort());
+  });
+
+  it('no new copy that verifies, no change: wrong files, a download cut off, a key set that refuses it', async () => {
+    const dev = await withBytes((whole) => whole.subarray(0, -100));
+    const held = await heldBytes(dev);
+    const wrong = sourceOf(dev.next, { bytes: (file) => patterned(file.bytes, 99) });
+    expect(await install(dev, wrong)).toMatchObject({ reason: 'hash_mismatch' });
+    expect(await install(dev, stoppingAfter(dev, 10))).toMatchObject({ reason: 'incomplete' });
+    const refusing = rotated(dev, null).context;
+    expect(await again(dev, dev.next.release, refusing).with(sourceOf(dev.next))).toMatchObject({
+      kind: 'stage_failed',
+      result: { reason: 'signature' },
+    });
+    expect((await heldBytes(dev)).equals(held)).toBe(true);
+    expect(await names(dev)).toEqual([dev.old.id, dev.next.id].sort());
+  });
+
+  it('never the release that runs', async () => {
+    const dev = await withBytes(() => null);
+    await expect(
+      again(dev, dev.next.release, dev.context).with(sourceOf(dev.next), dev.next.key),
+    ).rejects.toThrow('never installed over');
+    expect(await names(dev)).toEqual([dev.old.id, dev.next.id].sort());
+    expect(await readdir(finalDir(dev))).not.toContain('release.json');
+  });
+});
+
 describe('installRelease, superseded releases', () => {
   const release14 = (dev: Device): TestRelease =>
     signedRelease(dev.trust, 14, { ...nextFiles(), 'bundle/index.html': '<title>14</title>' });
@@ -498,7 +865,7 @@ describe('inspectTarget', () => {
     await install(dev, sourceOf(dev.next));
     expect(await inspect(dev)).toEqual({ kind: 'whole', manifest: dev.next.release.manifest });
     // A key set that revokes the key that signed it, and one that does not list it.
-    expect(await inspect(dev, rotated(dev, 'revoked').context)).toEqual({ kind: 'key_refused' });
+    expect(await inspect(dev, rotated(dev, 'revoked').context)).toEqual({ kind: 'gives_way' });
     expect(await inspect(dev, rotated(dev, null).context)).toEqual({ kind: 'kept' });
     expect(await inspect(dev, rotated(dev, 'retired').context)).toMatchObject({ kind: 'whole' });
     // This image's product: the device's matter.
@@ -539,7 +906,7 @@ describe('each release directory the search of the decisions knows', () => {
     absent: ['absent', { kind: 'staged', already: false }],
     whole: ['whole', { kind: 'staged', already: true }],
     damaged: ['damaged', { kind: 'staged', already: false }],
-    revoked: ['key_refused', { kind: 'staged', already: false }],
+    revoked: ['gives_way', { kind: 'staged', already: false }],
     unreadable: ['kept', { kind: 'unreadable' }],
   };
 
@@ -632,6 +999,20 @@ describe('prepareTarget, the decide step', () => {
 
   it('gives a held copy up for a revoked key and for no other refusal', () => {
     expect([...KEY_REFUSED]).toEqual(['key_revoked']);
+  });
+
+  it('gives a held copy up for these refusals of its bytes and for no other', () => {
+    // Every refusal of reading and framing the file, which no key set has a part in, but `io`. A new
+    // one needs that shown, and its case in CARD_DAMAGE. Never `signature`, in which the key set has a part (neverPasses).
+    expect([...BYTES_REFUSED].sort()).toEqual([
+      'duplicate_key_id',
+      'envelope',
+      'framing',
+      'missing',
+      'not_regular',
+      'too_large',
+      'too_many_signatures',
+    ]);
   });
 
   it('keeps a target it cannot read', async () => {
@@ -978,15 +1359,71 @@ describe('stageRelease, D2 to D7', () => {
     expect(await readdir(dir)).not.toContain(page.sha256);
   });
 
-  it('refuses a release whose final name was taken since the decide step', async () => {
-    const dev = await device();
-    await downloaded(dev);
-    await mkdir(finalDir(dev));
-    expect(await stageRelease(realFileOps, dev.paths, dev.next.release, dev.context)).toEqual({
-      ok: false,
-      reason: 'target_exists',
+  // What the decide step saw may have changed by D7, the step that nothing can undo.
+  describe('refuses a release whose final name was taken since the decide step, and leaves there', () => {
+    /** Stages release 13 with `dev` as it is, and expects what holds its name to stay untouched. */
+    async function refused(dev: Device, fs: FileOps = realFileOps): Promise<void> {
+      await downloaded(dev);
+      const before = await lstat(finalDir(dev));
+      const file = await lstat(join(finalDir(dev), 'release.json'));
+      expect((await inspectTarget(fs, dev.paths, dev.next.key, dev.context)).kind).not.toBe(
+        'gives_way',
+      );
+      expect(await stageRelease(fs, dev.paths, dev.next.release, dev.context)).toEqual({
+        ok: false,
+        reason: 'target_exists',
+      });
+      expect(await names(dev)).toEqual([dev.old.id, dev.next.id].sort());
+      expect((await lstat(finalDir(dev))).ino).toBe(before.ino);
+      expect(await lstat(join(finalDir(dev), 'release.json'))).toMatchObject({
+        ino: file.ino,
+        size: file.size,
+        mtimeMs: file.mtimeMs,
+      });
+    }
+    const wholeUnder = async (dev: Device, context: ReleaseContext) =>
+      (await inspectTarget(realFileOps, dev.paths, dev.next.key, context)).kind;
+
+    it('a whole copy', async () => {
+      const dev = await device();
+      await install(dev, sourceOf(dev.next));
+      await refused(dev);
+      expect(await wholeUnder(dev, dev.context)).toBe('whole');
     });
-    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
+
+    it('a whole copy whose key the key set held does not list', async () => {
+      const dev = await device();
+      const { context, second } = rotated(dev, 'retired');
+      const resigned = signedAgain(dev, second, context);
+      await again(dev, resigned, context).with(sourceOf(dev.next));
+      await refused(dev);
+      expect((await heldBytes(dev)).equals(Buffer.from(resigned.bytes))).toBe(true);
+      expect(await wholeUnder(dev, context)).toBe('whole');
+    });
+
+    it('a copy whose release.json cannot be read now', async () => {
+      if (process.getuid?.() === 0) return;
+      const dev = await device();
+      await install(dev, sourceOf(dev.next));
+      const file = join(finalDir(dev), 'release.json');
+      await chmod(file, 0o000);
+      await refused(dev);
+      await chmod(file, 0o444);
+      expect(await wholeUnder(dev, dev.context)).toBe('whole');
+    });
+
+    it('a directory that gives a read error now', async () => {
+      const dev = await device();
+      await install(dev, sourceOf(dev.next));
+      await refused(dev, {
+        ...realFileOps,
+        lstat: async (path) => {
+          if (path === finalDir(dev)) throw Object.assign(new Error('io'), { code: 'EIO' });
+          return realFileOps.lstat(path);
+        },
+      });
+      expect(await wholeUnder(dev, dev.context)).toBe('whole');
+    });
   });
 
   it('says cross_device when the kernel refuses the links between two mounts (EXDEV)', async () => {

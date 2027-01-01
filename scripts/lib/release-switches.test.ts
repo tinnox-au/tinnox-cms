@@ -226,7 +226,7 @@ const SETTINGS = [
   `SESSION_SECRET=${MARK.repeat(12)}`,
   `SMTP_HOST=smtp.${MARK}.example`,
 ];
-/** The limits of the two containers a release runs once: this check's and the migrations'. */
+/** The limits of the containers a release runs once: this check's and the migration runner's. */
 const LIMITS =
   '--read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 128 --memory 512m --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m';
 
@@ -271,7 +271,7 @@ docker() {
     rm*) : >"$SETTINGS_DIR/removed" ;;
   esac
 }
-${[...steps.split('\n'), 'container_of'].map(functionOf).join('')}${steps}
+${[...steps.split('\n').filter((line) => /^[a-z0-9_]+$/.test(line)), 'container_of', 'run_migrator'].map(functionOf).join('')}${steps}
 `;
     const run = spawnSync('bash', ['-c', script], {
       encoding: 'utf8',
@@ -343,6 +343,7 @@ describe('the new API judges all of its settings before anything stops', () => {
     );
     expect(run.calls.map((call) => call.split(' ')[0])).toEqual([
       'run',
+      'run',
       'systemctl',
       'systemctl',
       'ps',
@@ -353,6 +354,7 @@ describe('the new API judges all of its settings before anything stops', () => {
       'run',
     ]);
     expect(run.calls[0]).toMatch(/ --check-settings$/);
+    expect(run.calls[1]).toMatch(/ registry\/tinnox-cms\/release:abc --check$/);
     expect(run.calls.at(-1)).toMatch(/ registry\/tinnox-cms\/release:abc$/);
   });
 
@@ -537,9 +539,10 @@ describe('the release fails when the media worker would refuse every upload', ()
   // The data fetcher's two steps (CMS-3) come after it: they too run on a release that is live,
   // and a worker that refuses every upload is the graver fault, so it is found first.
   it('is checked after the release is recorded and tidied: the release is live by then', () => {
-    const steps = RELEASE.trimEnd().split('\n').slice(-7);
+    const steps = RELEASE.trimEnd().split('\n').slice(-8);
     expect(steps).toEqual([
       'wait_until_ready',
+      'trap - TERM HUP',
       expect.stringMatching(/>"\$RELEASES_DIR\/current"$/),
       'tidy',
       'check_media_worker',
