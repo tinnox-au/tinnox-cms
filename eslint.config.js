@@ -750,7 +750,7 @@ const NO_BRAND_CAST = [
 // A value of type `never` is accepted wherever any type is asked for, so `id as never` passes as an
 // OrgId, an OrgTx or any other brand above without naming it, and so do `ids as never[]` and
 // `body as { org: never }`. Refused at any depth of the asserted type, outside test files, which
-// cast fakes with it every day; no product code ever did. It stands beside NO_NON_NULL in every
+// cast fakes with it every day; no product code does. It stands beside NO_NON_NULL in every
 // list, which has the same reach.
 // Not seen, and left to review (RES-05): `never` behind a name (`type N = never`, then `as N`) or
 // worked out by the checker (`as string & number`, `as Extract<string, number>`); a generic
