@@ -2,7 +2,9 @@
 // code in it has passed CI. The status board (STATUS.md) is changed by one-commit pushes to
 // main that CI's path filter skips, so the newest commit on main often has no CI run; what
 // must be green is the newest commit that changed anything else, and the deployed tree must
-// equal that commit's tree apart from STATUS.md.
+// equal that commit's tree apart from STATUS.md. Player release asks the same, and so does the
+// device image release (.github/workflows/player-image.yml, CMS-294), which runs on a tag of a
+// commit of main.
 //
 // The decision is pure, over the commits and the CI runs the wrapper (scripts/deploy-guard.ts)
 // reads from git and from GitHub's API, so scripts/lib/deploy-guard.test.ts holds it without
@@ -15,9 +17,11 @@ export const BOARD_FILE = 'STATUS.md';
 export const CI_WORKFLOW_PATH = '.github/workflows/ci.yml';
 /** The events of ci.yml that run on main itself. A pull_request run tests another commit. */
 export const CI_EVENTS: readonly string[] = ['push', 'workflow_dispatch'];
-/** The branch every run must be on, and the only ref Deploy may release. */
+/** The branch every run must be on, and the only ref Deploy and Player release may release. */
 export const MAIN_BRANCH = 'main';
 export const MAIN_REF = `refs/heads/${MAIN_BRANCH}`;
+/** What every ref the device image release may release starts with; a branch's never does. */
+export const IMAGE_TAG_REF = 'refs/tags/player-image-v';
 /**
  * The jobs of ci.yml, by their `name:` (the check names): each must have succeeded. The test
  * fails when ci.yml no longer has a job of one of these names, or has one that is not here, but
@@ -125,8 +129,14 @@ export function runProblems(run: CiRun): string[] {
 export interface GuardInput {
   /** owner/name, from GITHUB_REPOSITORY. */
   readonly repository: string;
-  /** The ref Deploy was started on, from GITHUB_REF. */
+  /** The ref the release was started on, from GITHUB_REF. */
   readonly ref: string;
+  /**
+   * Given by the device image release only, which releases a player-image-v* tag and nothing
+   * else: the commit the tag names on GitHub now, an annotated tag followed to its commit.
+   * Without it, main is the only ref released.
+   */
+  readonly tagCommit?: string;
   /** The commit being released, from GITHUB_SHA. */
   readonly deployedSha: string;
   /**
@@ -147,15 +157,27 @@ export type GuardResult =
   | { readonly ok: false; readonly lines: readonly string[] };
 
 /**
- * Release only if: Deploy runs on main, the deployed commit is on main, the code commit's tree
- * equals the deployed tree apart from the board, at least one run of ci.yml on main counts for
- * a commit with that code, and every counted run is finished and green in every required job.
+ * Release only if: the release runs on main (the device image's: on its tag, which names the
+ * deployed commit), the deployed commit is on main, the code commit's tree equals the
+ * deployed tree apart from the board, at least one run of ci.yml on main counts for a commit
+ * with that code, and every counted run is finished and green in every required job.
  */
 export function decide(input: GuardInput): GuardResult {
   const refuse = (...lines: string[]): GuardResult => ({ ok: false, lines });
   const deployed = short(input.deployedSha);
-  if (input.ref !== MAIN_REF)
-    return refuse(`Deploy was started on ${input.ref}; it releases ${MAIN_REF} only`);
+  if (input.tagCommit === undefined) {
+    if (input.ref !== MAIN_REF)
+      return refuse(`Deploy was started on ${input.ref}; it releases ${MAIN_REF} only`);
+  } else {
+    if (!input.ref.startsWith(IMAGE_TAG_REF))
+      return refuse(
+        `the image release was started on ${input.ref}; it releases ${IMAGE_TAG_REF}* only`,
+      );
+    if (input.tagCommit !== input.deployedSha)
+      return refuse(
+        `${input.ref} names ${short(input.tagCommit)}, not the commit being released, ${deployed}`,
+      );
+  }
   if (input.compareWithMain !== 'identical' && input.compareWithMain !== 'ahead')
     return refuse(
       `${deployed} is not on ${MAIN_BRANCH} now (compare: ${input.compareWithMain}); was ${MAIN_BRANCH} force-pushed?`,
@@ -193,7 +215,7 @@ export function decide(input: GuardInput): GuardResult {
   if (counted === 0)
     return refuse(
       ...lines,
-      `no run of ${CI_WORKFLOW_PATH} on ${MAIN_BRANCH} (push or workflow_dispatch) for ${codeSha} or a board-only commit after it; run CI on ${MAIN_BRANCH} (Actions, CI, Run workflow) and start Deploy again`,
+      `no run of ${CI_WORKFLOW_PATH} on ${MAIN_BRANCH} (push or workflow_dispatch) for ${codeSha} or a board-only commit after it; run CI on ${MAIN_BRANCH} (Actions, CI, Run workflow) and start the release again`,
     );
   if (problems.length > 0)
     return refuse(...lines, ...problems, `CI for ${codeSha} is not green; refusing to release`);

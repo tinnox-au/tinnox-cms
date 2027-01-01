@@ -174,6 +174,85 @@ describe('deploy guard (CMS-66)', () => {
     },
   );
 
+  // The image release (CMS-294) alone names the tag's commit; Deploy and Player release never do.
+  describe('the device image release, on a tag', () => {
+    const IMAGE_TAG = 'refs/tags/player-image-v0.1.0';
+    const TAG_OBJECT = 'e'.repeat(40);
+    const tagged = (over: Partial<GuardInput> = {}): GuardInput =>
+      input({ ref: IMAGE_TAG, tagCommit: CODE, compareWithMain: 'ahead', ...over });
+    const red = green(CODE, {
+      conclusion: 'failure',
+      jobs: green(CODE).jobs.map((j, i) => (i === 1 ? { ...j, conclusion: 'failure' } : j)),
+    });
+    const running = green(CODE, { status: 'in_progress', conclusion: null });
+
+    it('releases a tag on a main commit whose CI is green', () => {
+      const result = decide(tagged());
+      expect(result.ok && result.codeSha).toBe(CODE);
+    });
+
+    it('releases a tag on a board-only commit on top of a green code commit', () => {
+      const result = decide(
+        tagged({
+          deployedSha: BOARD2,
+          tagCommit: BOARD2,
+          chain: boardOnTop,
+          treeDiff: ['STATUS.md'],
+        }),
+      );
+      expect(result.ok && result.codeSha).toBe(CODE);
+    });
+
+    it.each<[string, Partial<GuardInput>, string]>([
+      ['a tag on a main commit whose CI is red', { runs: { [CODE]: [red] } }, 'ended as failure'],
+      [
+        'a tag on a main commit whose CI is not finished',
+        { runs: { [CODE]: [running] } },
+        'is in_progress',
+      ],
+      ['a tag on a main commit with no CI run', { runs: {} }, 'no run of'],
+      [
+        'a tag on a commit that is not on main, its CI green',
+        { compareWithMain: 'diverged' },
+        'is not on main now',
+      ],
+      ['a tag of another name', { ref: 'refs/tags/v0.1.0' }, 'releases refs/tags/player-image-v*'],
+      [
+        'a branch named like the tag',
+        { ref: 'refs/heads/player-image-v0.1.0' },
+        'releases refs/tags/player-image-v*',
+      ],
+      [
+        'a branch whose name holds the whole tag ref',
+        { ref: `refs/heads/${IMAGE_TAG}` },
+        'releases refs/tags/player-image-v*',
+      ],
+      ['main itself', { ref: 'refs/heads/main' }, 'releases refs/tags/player-image-v*'],
+      [
+        'a tag that names another commit now',
+        { tagCommit: BOARD1 },
+        'not the commit being released',
+      ],
+    ])('refuses %s', (_label, over, reason) => {
+      expect(refusal(decide(tagged(over)))).toContain(reason);
+    });
+
+    it("judges an annotated tag by its commit, and refuses the tag object's id in its place", () => {
+      expect(decide(tagged({ deployedSha: CODE, tagCommit: CODE })).ok).toBe(true);
+      // Everything read for the object's id looks right, so only the comparison can refuse.
+      const asObject = tagged({
+        deployedSha: TAG_OBJECT,
+        chain: [{ sha: TAG_OBJECT, files: ['apps/api/src/server.ts'] }],
+        runs: { [TAG_OBJECT]: [green(TAG_OBJECT)] },
+      });
+      expect(refusal(decide(asObject))).toContain('not the commit being released');
+    });
+
+    it('refuses the tag to a release that does not ask for it (Deploy, Player release)', () => {
+      expect(refusal(decide(input({ ref: IMAGE_TAG })))).toContain('releases refs/heads/main only');
+    });
+  });
+
   it.each(['diverged', 'behind'])('refuses a commit no longer on main (compare %s)', (status) => {
     expect(refusal(decide(input({ compareWithMain: status })))).toContain('force-pushed');
   });

@@ -1,8 +1,8 @@
 # Builds the Raspberry Pi player images (infra/player-image/, step 13 of
 # docs/linux-player-build-plan.md) and publishes them as the files of a GitHub release.
-# Everything but checkout, the artifact steps and the release call is infra/player-image/ci.sh,
-# which runs the same on a Mac: `infra/player-image/ci.sh check` is this pull-request job
-# (infra/player-image/README.md, section 12).
+# The images are built, checked and packaged by infra/player-image/ci.sh, which runs the same on
+# a Mac: `infra/player-image/ci.sh check` is this pull-request job (infra/player-image/README.md,
+# section 12).
 #
 # - A pull request that changes the recipe or this file builds both builds of L4, checks them,
 #   and packages them exactly as a release would: compressed, checksummed, listed, with notes.
@@ -21,7 +21,8 @@
 #   install script runs), and a change to those apps, the packages they import (packages/contracts
 #   is the API's contract too, so an API contract change also builds the images) or the lockfile
 #   starts the check too. Beside it, a job runs the supervisor's, the launcher's and the release
-#   tool's tests on the Node the image runs (node.pin, DEC-41).
+#   tool's tests on the Node the image runs (node.pin, DEC-41); it runs for every event, a tag's
+#   too.
 # - Every week the same check runs on main, strict: package versions are not pinned, so what the
 #   archive changed is red within a week, not first at a tag.
 # - Actions > Player image > Run workflow runs the same check on any branch, and publishes nothing.
@@ -31,8 +32,11 @@
 #   key is not a secret; which key it is, and whether a test image is built at all, is the
 #   owner's choice. The environment has the owner as required reviewer, which administrators
 #   may not bypass (README section 12.2, applied 6 December 2026), so the build waits there for
-#   that approval. It refuses a commit that is not on main. A second job, the only one with a
-#   write permission, creates a draft release with gh and the job's own token; the owner
+#   that approval. Before the owner is asked, the ci-guard job refuses the run unless the tagged
+#   commit is on main and its code has passed CI, by the rule Deploy releases by (CMS-294,
+#   scripts/deploy-guard.ts), and the tests on the image's Node must have passed on that commit.
+#   The build refuses a commit that is not on main again. A last job, the only one with a write
+#   permission, creates a draft release with gh and the job's own token; the owner
 #   publishes it after checking it and booting the image (T3). The build job runs privileged
 #   Docker and downloads packages, so it holds no write token. These checks live in the tagged
 #   commit's own copy of this file, so the controls that hold are outside git: the tag ruleset
@@ -132,10 +136,10 @@ jobs:
   # The supervisor, the launcher, the release tool and the player state on the Node the image
   # runs (infra/player-image/README.md 17.1, DEC-41): node.pin's version, on arm64 like the Pi.
   # The other jobs, and CI's unit tests, run them on .nvmrc's Node; every image build also runs
-  # the factory release on the image's own Node (README section 17.6).
+  # the factory release on the image's own Node (README section 17.6). No `if:`: a tag's image is
+  # built only after these tests passed on the tagged commit (build-release needs this job).
   supervisor-on-image-node:
     name: Supervisor and release tool on the image's Node
-    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     permissions:
@@ -161,14 +165,41 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npx vitest run --project unit --project process apps/player-supervisor scripts/player-release packages/player-state
 
+  # Deploy's guard, on a tag. The same condition as build-release, which needs this job: where it
+  # is skipped, so is the build.
+  ci-guard:
+    name: CI is green for the code being released
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/player-image-v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, to find the newest commit that changed more than STATUS.md.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Plain Node runs the TypeScript (type stripping); the script needs no npm package.
+      - name: Refuse unless CI is green for the newest commit that changed more than STATUS.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/deploy-guard.ts --image-tag
+
   build-release:
     name: Build the release images
+    needs: [ci-guard, supervisor-on-image-node]
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/player-image-v') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     # The environment has its required reviewer (README section 12.2), so the owner approves
-    # the run here before anything of the tag runs, and the test key, a variable of this
-    # environment, is used only after that approval.
+    # the run here before anything is built. The two jobs before it run the tag's code with a
+    # read-only token and no variable; the test key, a variable of this environment, is used only
+    # after that approval.
     environment: player-image-release
     permissions:
       contents: read
