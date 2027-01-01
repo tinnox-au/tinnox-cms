@@ -127,7 +127,6 @@ None.
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | #504 | 1 Jan |
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | #505 | 1 Jan |
 | CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | #506 | 1 Jan |
-| CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | #507 | 1 Jan |
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | #509 | 1 Jan |
 
 ## Done, last 14 days
@@ -139,6 +138,7 @@ None.
 | CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
 | CMS-291 | 1 Jan | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | #499 |
 | CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
+| CMS-288 | 1 Jan | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | #507 |
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
 | CMS-281 | 1 Jan | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | #492 |
@@ -1785,6 +1785,11 @@ from: CMS-264
 
 **Notes**
 - 1 Jan: 1 Jan: After a click on Change the item 'Choose a playlist…' did not appear for 15 seconds. PR 494 does not touch this page. First time seen; the test is from CMS-268. Cause not proven: likely the fault of CMS-264 again, by a page movement its repair does not cover
+
+### CMS-288
+
+**Evidence**
+Merged with all checks green, end-to-end included: features that are not built yet now say "Planned. Not available yet." in the agreed wording, and the Audio page says what it will hold.
 
 ### CMS-290
 
