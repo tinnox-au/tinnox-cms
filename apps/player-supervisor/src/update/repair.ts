@@ -6,9 +6,9 @@
 //
 // The releases it tries, in order (repairCandidates): the repair target of the selection, then
 // every confirmed release of the marks, highest first; one the launcher refused when it was last
-// asked for goes after the others. Then, only when a release before it gave way because its
-// directory cannot be read, the release last demoted. The decide step (download.ts) refuses one
-// marked bad or below the floor.
+// asked for goes after the others. Then, only when the repair target gave way because its directory
+// is there and cannot be read or checked, the release last demoted. The decide step (download.ts)
+// refuses one marked bad or below the floor.
 //
 // Moving on costs nothing here: no trial is failed and no release is marked bad, and the whole
 // list is read again later. So a candidate gives way to the next (candidateEndOf) when
@@ -118,8 +118,11 @@ export interface RunningRepair {
 /** One release repair mode tries. */
 export interface RepairCandidate {
   readonly key: ReleaseKey;
-  /** Tried only when a release before it gave way as `unreadable`. */
-  readonly onlyAfterUnreadable: boolean;
+  /**
+   * `target`: the repair target. `confirmed`: a mark confirms it. `demoted`: the release last
+   * demoted, which is neither: tried only when the target gave way as `unreadable`.
+   */
+  readonly role: 'target' | 'confirmed' | 'demoted';
 }
 
 /**
@@ -131,8 +134,10 @@ export interface RepairCandidate {
  *
  * Last comes a demoted release that no mark confirms, as after lost files (CMS-311). It may be the
  * only good one on the disk, and it may be one that never works, which then holds the screen: so it
- * is tried only when a release before it is there and cannot be read. That may never pass; a
- * failure of the file host does, and then the device waits for the host.
+ * is tried only when the directory of the repair target is there and cannot be read or checked.
+ * That may never pass; a failure of the file host does, and then the device waits for the host. The
+ * same of a confirmed release opens nothing: the target may still come from the host, and once the
+ * demoted one is the current release nothing may name the target any more.
  */
 export async function repairCandidates(updateDir: string): Promise<readonly RepairCandidate[]> {
   const selection = await readSelection(updateDir).then(
@@ -147,20 +152,20 @@ export async function repairCandidates(updateDir: string): Promise<readonly Repa
   const confirmed = [...(marks?.confirmed ?? [])]
     .map((mark) => mark.release)
     .sort((a, b) => b.sequence - a.sequence);
-  const keys: ReleaseKey[] = [];
-  for (const key of target === null ? confirmed : [target, ...confirmed]) {
-    if (!keys.some((seen) => sameKey(seen, key))) keys.push(key);
+  const named: RepairCandidate[] = target === null ? [] : [{ key: target, role: 'target' }];
+  for (const key of confirmed) {
+    if (!named.some((seen) => sameKey(seen.key, key))) named.push({ key, role: 'confirmed' });
   }
   const last = selection?.last ?? null;
   const refused = last !== null && last.result === 'rejected' ? last.sequence : null;
   const candidates = [
-    ...keys.filter((key) => key.sequence !== refused),
-    ...keys.filter((key) => key.sequence === refused),
-  ].map((key) => ({ key, onlyAfterUnreadable: false }));
+    ...named.filter(({ key }) => key.sequence !== refused),
+    ...named.filter(({ key }) => key.sequence === refused),
+  ];
   const demoted = selection?.demoted ?? null;
-  return demoted === null || keys.some((seen) => sameKey(seen, demoted))
+  return demoted === null || named.some((seen) => sameKey(seen.key, demoted))
     ? candidates
-    : [...candidates, { key: demoted, onlyAfterUnreadable: true }];
+    : [...candidates, { key: demoted, role: 'demoted' }];
 }
 
 /** Why a candidate gives way to the next. */
@@ -308,10 +313,10 @@ export function startRepair(parts: RepairParts): RunningRepair {
     candidates: readonly RepairCandidate[],
     fileBase: string,
   ): Promise<boolean> => {
-    let unreadable = false;
-    for (const { key: target, onlyAfterUnreadable } of candidates) {
+    let targetUnreadable = false;
+    for (const { key: target, role } of candidates) {
       if (stopSignal.signal.aborted) return false;
-      if (onlyAfterUnreadable && !unreadable) continue;
+      if (role === 'demoted' && !targetUnreadable) continue;
       // The release this process runs is not fetched again (the downloader has nothing to do).
       if (sameKey(target, settings.release)) continue;
       let end = await fetchCandidate(target, fileBase);
@@ -337,7 +342,7 @@ export function startRepair(parts: RepairParts): RunningRepair {
         return true;
       }
       record('update_repair_next', { sequence: target.sequence, outcome: end.why });
-      if (end.why === 'unreadable') unreadable = true;
+      if (role === 'target' && end.why === 'unreadable') targetUnreadable = true;
     }
     return false;
   };

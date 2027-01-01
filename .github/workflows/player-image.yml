@@ -165,7 +165,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npx vitest run --project unit --project process apps/player-supervisor scripts/player-release packages/player-state
       # The launcher and its decisions are frozen into the image, so their deeper search (CMS-296)
-      # must pass before one is built. Four minutes on a laptop.
+      # must pass before one is built. Six minutes on a laptop.
       - name: Search the updater's decisions further than the unit tests do
         timeout-minutes: 30
         run: npm run test:updater-search

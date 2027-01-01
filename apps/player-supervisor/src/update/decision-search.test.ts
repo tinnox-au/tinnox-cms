@@ -34,7 +34,8 @@
 // well, so it holds for a release that in truth never works. Some walks below have such a release.
 // The one where it is the newest asks that it does not hold the screen for good while a good one is
 // on the disk. The one where it is behind the newest shows that there it does (RES-182). Two more
-// join it with a fault of a release directory, for what repair mode does then.
+// join it with a fault of a release directory, for what repair mode does then, and the deeper run
+// does the same with three releases.
 //
 // `npm run test:updater-search` walks further: two faults of one kind, three releases, a factory
 // release that reads every level. It takes some minutes, so the unit tests do not.
@@ -77,6 +78,8 @@ const world = (
     readonly limits?: Partial<Limits>;
     /** One more release, 13, and 12 on level 1: the last one raises the level. */
     readonly three?: boolean;
+    /** With `three`: 12 raises the level too. */
+    readonly twelveRaises?: boolean;
     readonly factoryReadsAll?: boolean;
     /** Release 11 cannot read the level that 12 writes. */
     readonly elevenReadsLess?: boolean;
@@ -87,7 +90,8 @@ const world = (
   } = {},
 ): SearchWorld => {
   const minSequence = options.minimum ?? 11;
-  const twelve = searchRelease(12, minSequence, options.three === true ? FIRST_LEVEL : BOTH_LEVELS);
+  const raises = options.three !== true || options.twelveRaises === true;
+  const twelve = searchRelease(12, minSequence, raises ? BOTH_LEVELS : FIRST_LEVEL);
   return {
     releases: [
       searchRelease(11, 11, options.elevenReadsLess === true ? FIRST_ONLY : FIRST_LEVEL),
@@ -674,9 +678,56 @@ const NEVER_WORKS_AND_A_DIRECTORY = [false, true].map((unreadableForGood) => ({
   states: 12_052,
 }));
 
+/**
+ * Three releases, 12 never works, and one release directory is damaged, gone or not readable, before
+ * the files are lost or after. Lost files leave only the directories and the pointer, so the walk
+ * starts there, from each set of releases on the disk and each pointer. From a device as flashed it
+ * would take far more states. One demotion marks a release bad, to keep the walk short enough for the
+ * job that runs it before an image is built (.github/workflows/player-image.yml).
+ */
+const THREE_AFTER_LOST_FILES = (DEEP ? [false, true] : []).map((unreadableForGood) => ({
+  title: unreadableForGood ? 'the read never passes' : 'the read may pass',
+  world: world({
+    three: true,
+    twelveRaises: true,
+    twelveNeverWorks: true,
+    unreadableForGood,
+    limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1, demotionsBeforeBad: 1 },
+  }),
+  states: 1_391_493,
+}));
+
+/** A device that has just lost its files, in every way `THREE_AFTER_LOST_FILES` starts from. */
+function everyLossOfFiles(model: DeviceModel): ReadonlyMap<string, DeviceState> {
+  const { releases } = model.world;
+  const starts = new Map<string, DeviceState>();
+  for (let set = 0; set < 2 ** releases.length; set += 1) {
+    const on = releases.filter((_, at) => (set & (1 << at)) !== 0);
+    const faults = on.flatMap((one) => [
+      { one, as: 'damaged' as const },
+      { one, as: 'unreadable' as const },
+    ]);
+    for (const fault of [null, ...faults]) {
+      const directories = Object.fromEntries(
+        on.map((release) => [release.id, release === fault?.one ? fault.as : ('whole' as const)]),
+      );
+      const left = { ...NO_FAULTS, directories: fault === null ? 1 : 0 };
+      for (const pointer of releases) {
+        const names = on.map(({ key }) => key.sequence).join('+') || 'none';
+        const what = fault === null ? '' : `, ${fault.one.key.sequence} ${fault.as}`;
+        starts.set(
+          `files lost, ${names} on the disk${what}, the pointer at ${pointer.key.sequence}`,
+          model.afterLostFiles(directories, pointer.id, left),
+        );
+      }
+    }
+  }
+  return starts;
+}
+
 /** The state one run of steps leads to. A step that is not there throws. */
 function follow(model: DeviceModel, steps: string): DeviceState {
-  let state = model.first({ ...NO_FAULTS, wipes: 2, directories: 2, revocations: 1 });
+  let state = model.first({ ...NO_FAULTS, cuts: 1, wipes: 2, directories: 2, revocations: 1 });
   for (const name of steps.split(' > ')) {
     // The steps of a way back have one that the others have not: a directory that reads again.
     const step = [...model.steps(state, false), ...model.steps(state, true)].find(
@@ -693,6 +744,13 @@ function endOf(of: SearchWorld, steps: string): string {
   const model = new DeviceModel(of);
   return describeState(model, follow(model, steps));
 }
+
+/** What repair mode may do next, cut writes apart. `fault`: only where the host fails the one before. */
+const repairSteps = (model: DeviceModel, state: DeviceState): string[] =>
+  model
+    .steps(state, false)
+    .filter(({ name }) => /^(fetch|request) \d+$/.test(name))
+    .map(({ kind, name }) => `${kind}: ${name}`);
 
 const inOrder = (names: Iterable<string>): string[] => [...names].sort();
 
@@ -788,9 +846,46 @@ describe('every state the updater can come to', () => {
     },
   );
 
-  // What repair mode asks for when 11 took the place of 12 after lost files. `fault`: only when the
-  // file host does not serve the release before it. That a good 12 which only hung waits for the
-  // host too is what the rule costs (RES-182): the model cannot tell the two apart, nor can a device.
+  it.each(THREE_AFTER_LOST_FILES)(
+    'three releases after lost files, 12 never works, and a directory fault: no step of repair mode takes the last way back; $title ($states states)',
+    { timeout: TIMEOUT_MS },
+    async ({ world: of, states }) => {
+      const found = walk(of, {
+        faults: { ...NO_FAULTS, directories: 1 },
+        cap: 2 * CAP,
+        starts: everyLossOfFiles,
+      });
+      const examples = JSON.stringify(Object.fromEntries(found.broken), null, 2);
+      expect(inOrder(found.broken.keys()), examples).toEqual(['way_back']);
+      await expectRealRepairOrder(found.repairs);
+      expect(found.states).toBe(states);
+    },
+  );
+
+  // 11 took the place of 12 after lost files, and 13 was then confirmed, but the power went before the
+  // selection said so: 11 is the repair target. It is gone, and 13 cannot be read. Once 12 is the
+  // current release nothing names 11 any more, so 13 may not open the way to it.
+  it('a confirmed release that cannot be read does not open the way to the demoted one: the target is fetched', () => {
+    const of = world({
+      three: true,
+      twelveRaises: true,
+      twelveNeverWorks: true,
+      limits: THREE_ENDS,
+    });
+    const model = new DeviceModel(of);
+    const state = follow(
+      model,
+      `${ON_11} > point 13 > fetch 13 > request 13 > verdict confirmed, cut marks renamed > start > remove 11 > block 13 > exited`,
+    );
+    expect(describeState(model, state)).toBe(
+      `${IN_REPAIR} current 11, demoted 12, confirmed 13, bad none, whole on the disk 12`,
+    );
+    expect(repairSteps(model, state)).toEqual(['healthy: fetch 11']);
+  });
+
+  // What repair mode asks for when 11 took the place of 12 after lost files. That a good 12 which
+  // only hung waits for the host too is what the rule costs (RES-182): the model cannot tell the two
+  // apart, nor can a device.
   it.each([
     ['damaged', 'damage 11', ['healthy: fetch 11']],
     ['gone', 'remove 11', ['healthy: fetch 11']],
@@ -803,12 +898,8 @@ describe('every state the updater can come to', () => {
         [TWO_GOOD, `${FILES_LOST} > hung > hung > hung`],
       ] as const) {
         const model = new DeviceModel(of);
-        const steps = model.steps(follow(model, `${before} > ${fault} > exited`), false);
-        expect(
-          steps
-            .filter(({ name }) => /^(fetch|request) /.test(name))
-            .map(({ kind, name }) => `${kind}: ${name}`),
-        ).toEqual(asked);
+        const state = follow(model, `${before} > ${fault} > exited`);
+        expect(repairSteps(model, state)).toEqual(asked);
       }
     },
   );

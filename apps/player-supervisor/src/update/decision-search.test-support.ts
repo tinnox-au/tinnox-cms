@@ -272,8 +272,8 @@ export function repairOrder(selection: Selection | null, marks: Marks | null): R
     ...list.filter((key) => key.sequence !== refused),
     ...list.filter((key) => key.sequence === refused),
   ]
-    .map((key) => ({ key, onlyAfterUnreadable: false }))
-    .concat(last.map((key) => ({ key, onlyAfterUnreadable: true })));
+    .map((key): RepairCandidate => ({ key, role: sameKey(key, target) ? 'target' : 'confirmed' }))
+    .concat(last.map((key) => ({ key, role: 'demoted' })));
 }
 
 /** Every release one generation of the selection names, as staging counts them (stage.ts). */
@@ -367,6 +367,14 @@ export class DeviceModel {
       left,
       proven: [],
     });
+  }
+
+  /**
+   * A device that is off and has just lost all four files. What is left of its history is the release
+   * directories and the pointer, so walks from every pair of them need none of the ways into it.
+   */
+  afterLostFiles(directories: Directories, pointer: ReleaseId, left: Faults): DeviceState {
+    return this.#settled({ ...this.first(left), directories: sorted(directories), pointer });
   }
 
   release(id: ReleaseId): SearchRelease {
@@ -994,7 +1002,8 @@ export class DeviceModel {
    * is refused, cannot be read, or rests. In repair mode the first of the list that the decide step
    * takes and the disk lets it install; a later one is tried only when the file host does not
    * serve the ones before it, which is no healthy step. One that cannot be read gives way with no
-   * fault of the host, and only then is a demoted release that no mark confirms tried.
+   * fault of the host, and only where that one is the repair target is a demoted release that no
+   * mark confirms tried.
    */
   #wanted(
     state: DeviceState,
@@ -1022,15 +1031,15 @@ export class DeviceModel {
     if (!this.repairs.has(name)) this.repairs.set(name, { selection, marks });
     const wanted: Array<{ release: SearchRelease; kind: StepKind }> = [];
     const { demotedRepaired } = this.#planted;
-    let unreadable = false;
-    for (const { key, onlyAfterUnreadable } of repairOrder(selection, marks)) {
-      const now = demotedRepaired === undefined ? unreadable : demotedRepaired === 'always';
-      if (onlyAfterUnreadable && !now) continue;
+    let targetUnreadable = false;
+    for (const { key, role } of repairOrder(selection, marks)) {
+      const now = demotedRepaired === undefined ? targetUnreadable : demotedRepaired === 'always';
+      if (role === 'demoted' && !now) continue;
       const release = this.release(releaseId(key));
       const directory = state.directories[release.id];
       if (!this.#supervisorTakes(state, child, release)) continue;
       if (keptAsItIs(directory)) {
-        unreadable = true;
+        if (role === 'target') targetUnreadable = true;
         continue;
       }
       wanted.push({ release, kind: wanted.length === 0 ? 'healthy' : 'fault' });
@@ -1378,6 +1387,8 @@ export interface WalkOptions {
   /** The most states the walk may hold. A walk that reaches it has proved nothing: it throws. */
   readonly cap: number;
   readonly planted?: Planted;
+  /** The states to start from, by name, in place of a device as flashed. */
+  readonly starts?: (model: DeviceModel) => ReadonlyMap<string, DeviceState>;
 }
 
 export interface BrokenPromise {
@@ -1408,7 +1419,7 @@ export function walk(world: SearchWorld, options: WalkOptions): Walk {
   const broken = new Map<PromiseName, { count: number; example: readonly string[] }>();
   const pathTo = (index: number, last?: string): string[] => {
     const path = last === undefined ? [] : [last];
-    for (let at = index; at > 0; at = parents[at] ?? 0) path.unshift(names[at] ?? '');
+    for (let at = index; at !== -1; at = parents[at] ?? -1) path.unshift(names[at] ?? '');
     return path;
   };
   const breaks = (promise: PromiseName, example: () => readonly string[]): void => {
@@ -1427,7 +1438,8 @@ export function walk(world: SearchWorld, options: WalkOptions): Walk {
     names.push(name);
     parents.push(parent);
   };
-  add(model.first(options.faults), '', 0);
+  const starts = options.starts?.(model) ?? new Map([['as flashed', model.first(options.faults)]]);
+  for (const [name, state] of starts) add(state, name, -1);
   let steps = 0;
   const repairs: Array<{ readonly at: number; readonly step: Step }> = [];
   for (let at = 0; at < states.length; at += 1) {
