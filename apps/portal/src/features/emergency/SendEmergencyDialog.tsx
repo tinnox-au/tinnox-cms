@@ -646,6 +646,7 @@ function ScreenChooser({
 }) {
   const [late] = useState(tags.status !== 'ready');
   const [asked, setAsked] = useState(false);
+  const clickedSince = useRef(false);
   useLayoutEffect(() => {
     // The chips replace the button, so move its focus to the first chip.
     if (asked) elementByTestId('emergency-send-tags')()?.querySelector('button')?.focus();
@@ -751,9 +752,11 @@ function ScreenChooser({
       {!late && filter}
       {asked && (
         // The second click of a double click on "Filter by tag" lands on a chip: it chooses no tag.
+        // After any other click here, a quick second one counts as usual.
         <div
           onClickCapture={(event) => {
-            if (event.detail > 1) event.stopPropagation();
+            if (event.detail > 1 && !clickedSince.current) event.stopPropagation();
+            else clickedSince.current = true;
           }}
         >
           {filter}

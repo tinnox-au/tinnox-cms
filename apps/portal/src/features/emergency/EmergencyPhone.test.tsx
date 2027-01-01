@@ -4,8 +4,8 @@
  */
 import type { DeliveryStatusView, DisplayDto, TagDto } from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { expectPhoneWidth } from '../../a11y.test-support.ts';
 import { display, tag } from '../../dialogScans.test-support.tsx';
@@ -221,8 +221,29 @@ describe('the tags never hold or move the screens (CMS-315)', () => {
     await expect.element(chip).toHaveFocus();
     expect(chip.element().getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('emergency-send-option').elements()).toHaveLength(2);
-    await chip.click();
+    // The keyboard chooses it, and a quick second click takes back a first one as usual.
+    await userEvent.type(chip, '{Enter}', { skipClick: true });
     await expect.element(chip).toHaveAttribute('aria-pressed', 'true');
+    await chip.dblClick();
+    await expect.element(chip).toHaveAttribute('aria-pressed', 'true');
+    await chip.click();
+    await expect.element(chip).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('takes a tag back on a quick second click after "Filter by tag"', async () => {
+    const { screen, tags, choose } = await openPanel(1280);
+    await choose();
+    tags.live()[0]!.answer(TAGS);
+    await screen.getByRole('button', { name: 'Filter by tag' }).click();
+    const chip = screen.getByRole('button', { name: 'Building 1', exact: true });
+    const pressed: (string | null)[] = [];
+    const observer = new MutationObserver(() => {
+      pressed.push(chip.element().getAttribute('aria-pressed'));
+    });
+    observer.observe(chip.element(), { attributeFilter: ['aria-pressed'] });
+    onTestFinished(() => observer.disconnect());
+    await chip.dblClick();
+    await expect.poll(() => pressed).toEqual(['true', 'false']);
   });
 
   it('reads the tags with the screens, so the chips are there at once', async () => {
