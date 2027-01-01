@@ -117,7 +117,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 | CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 2 Jan |
-| CMS-336 | Frozen readers: a table test where every field of a signed release and key set is removed, replaced by odd values or doubled, against a written specification | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
@@ -137,6 +136,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-337 | 2 Jan | Release gates: recorded planted faults for deploy-guard and the workflow shape checks; the image tag's test job runs without the npm cache | #542 |
+| CMS-336 | 2 Jan | Frozen readers: a table test where every field of a signed release and key set is removed, replaced by odd values or doubled, against a written specification | #541 |
 | CMS-328 | 2 Jan | Update tool: channel-move refuses, unless confirmed, when no other channel already offers that release | #534 |
 | CMS-327 | 2 Jan | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | #535 |
 | CMS-326 | 2 Jan | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | #533 |
@@ -2070,6 +2070,11 @@ from: CMS-315
 
 ### CMS-335
 from: CMS-317
+
+### CMS-336
+
+**Evidence**
+merged with every CI job green, the image's Node job included; a table test of 1,878 signed but wrong bodies for the frozen readers, a written specification, and a test that the image's Node refuses the 14 weak keys; reviewed independently
 
 ### CMS-337
 
