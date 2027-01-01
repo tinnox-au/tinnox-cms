@@ -123,7 +123,6 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | #500 | 1 Jan |
-| CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | #501 | 1 Jan |
 | CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | #503 | 1 Jan |
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | #504 | 1 Jan |
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | #505 | 1 Jan |
@@ -136,6 +135,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-297 | 1 Jan | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | #508 |
+| CMS-295 | 1 Jan | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | #501 |
 | CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
 | CMS-291 | 1 Jan | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | #499 |
 | CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
@@ -1806,6 +1806,9 @@ merged with every CI job green; guard and workflow shape held by tests (4 plante
 **Notes**
 - 1 Jan: Michael, 1 Jan 2027: the revocation order is the rule. Retire first; revoke only when every screen reports a release first published under a key the new set keeps.
 - 1 Jan: Michael, 1 Jan 2027: only the owner decides to use --strand-devices. Releases are not signed with both the active and the spare key for now.
+
+**Evidence**
+merged with every CI job green; the key-set tool refuses a new revocation or a left-out key without the releases to keep; the runbook and design state the retire-first order (owner confirmed 1 Jan)
 
 ### CMS-297
 from: CMS-296
