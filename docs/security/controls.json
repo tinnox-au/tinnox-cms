@@ -1940,7 +1940,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/test/catalogue.integration.test.ts:1083",
+      "source": "packages/db/test/catalogue.integration.test.ts:1088",
       "guard": {
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "fails closed: a body it may have misread is a problem, not fewer guards (U-9, RES-31)"

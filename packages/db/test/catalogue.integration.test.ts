@@ -786,17 +786,22 @@ const SEC_ARGUMENTS: Readonly<Record<string, string>> = {
  * so nothing another organisation has may change what it answers. Each id argument in turn is
  * given every id `theirs` has, next to the ids `mine` has in the others, and every one is also
  * given the ids of `mine`, so a function that first checks its caller's own row goes on. Three
- * things must hold:
- * the answer is the one an id never issued gets; no answer names an id of `theirs`; and every
- * answer is the same again once one more organisation, with a row in every tenant table and a
- * claimed pairing session, exists. The last is what sees a name, a count or a sum.
+ * things must hold: the answer is the one an id never issued gets; no answer names an id of
+ * `theirs`; and every answer is the same again once one more organisation, with a row in every
+ * tenant table and a claimed pairing session, exists. The last is what sees a name, a count or a
+ * sum.
  *
  * Not seen, so a reviewer still reads the body of a function marked false:
  * - what the new rows leave as it was: whether any other organisation has such a row, a maximum,
- *   the first few rows, or a value only a row unlike fillRest's would show;
- * - a statement these arguments do not reach: every text is 'card' and every number 1, so
+ *   the first few rows, how many rows of anyone are older than one of its own, or a value only a
+ *   row unlike fillRest's would show;
+ * - a statement these arguments do not reach. Every text is 'card' and every number 1, so
  *   sec.licence_grant_paid stops at a customer nobody has (licence-grant-paid.integration.test.ts
- *   holds its organisation). A function that raises on every call is reported;
+ *   holds its organisation), and sec.pairing_claim at a code nobody has, before it cancels older
+ *   claims and revokes the old registration. Of three or more ids all but one are the same, so a
+ *   function that needs three different ones never gets them (none of today takes three). A
+ *   function that raises on every call is reported; one that always answers with an empty list is
+ *   not;
  * - rows of session, pairing_claim_failure, login_state and the player release tables;
  * - a row it changes without its answer showing it.
  */
