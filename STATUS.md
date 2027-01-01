@@ -119,7 +119,6 @@ None.
 | CMS-321 | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | Michael 2 Jan | - | 2 Jan |
 | CMS-322 | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | Michael 2 Jan | - | 2 Jan |
 | CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
-| CMS-324 | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | Michael 2 Jan | - | 2 Jan |
 | CMS-325 | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | Michael 2 Jan | - | 2 Jan |
 
 ## In review
@@ -135,6 +134,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
 | CMS-310 | 2 Jan | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | #526 |
 | CMS-309 | 1 Jan | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | #524 |
 | CMS-308 | 1 Jan | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | #525 |
@@ -1982,3 +1982,8 @@ from: CMS-296
 
 ### CMS-319
 from: CMS-312
+
+### CMS-324
+
+**Evidence**
+run by hand, offline: zizmor 1.34.0 on 10 workflows, two cache alerts judged not exploitable; cfn-lint 1.64.0 on 8 templates, none; no gate; report kept
