@@ -37,7 +37,7 @@ import {
 import {
   changeOrg,
   classifyDbError,
-  isLockTimeout,
+  isLockTimeoutOrDeadlock,
   issueWritePermit,
   lockOrgMembership,
   membershipForCheck,
@@ -753,15 +753,17 @@ function requirementOf(request: FastifyRequest): Requirement {
 }
 
 /**
- * A lock timeout (`lock_timeout`, 5 s for tinnox_app, ran out; isLockTimeout of @tinnox/db) as
- * 503 service_unavailable with retry-after 2; anything else unchanged. For a write outside
- * changeAsOperator that waits for a row lock, such as the public alert confirmation (review
- * findings SEC-3, BEH-3), so it answers as every other write does.
+ * A lock timeout (`lock_timeout`, 5 s for tinnox_app, ran out) or a deadlock PostgreSQL ended by
+ * choosing this transaction as its victim (CMS-323), as 503 service_unavailable with retry-after
+ * 2; anything else unchanged, a COMMIT that did not confirm included. Both rolled back, so
+ * nothing is stored and the same request may be sent again; the API never sends it again itself.
+ * Exported for the writes outside changeAsOperator, so they answer as every other write does
+ * (review findings SEC-3, BEH-3).
  */
 export function lockTimeoutAsUnavailable(request: FastifyRequest, error: unknown): unknown {
   const failure = classifyDbError(error);
-  if (!isLockTimeout(failure)) return error;
-  request.log.warn({ pgCode: failure.sqlstate }, 'a write waited too long for a lock');
+  if (!isLockTimeoutOrDeadlock(failure)) return error;
+  request.log.warn({ pgCode: failure.sqlstate }, 'a lock timeout or deadlock ended a write');
   return new HttpError(
     'service_unavailable',
     'Another change is being saved. Try again in a moment.',
@@ -783,8 +785,8 @@ export type ConstraintAnswers = { readonly [Name in ConstraintName]?: () => Erro
 /**
  * What to throw for a change that rolled back (the `rolled_back` end of settle(), @tinnox/db):
  * records a role refusal, answers a registered constraint the route maps, and maps a lock
- * timeout; anything else passes unchanged. Until step 27 this was a private `settle` that every
- * failure went through; a COMMIT that did not confirm no longer comes here.
+ * timeout or deadlock. Anything else passes unchanged. Until step 27 this was a private
+ * `settle` that every failure went through. A COMMIT that did not confirm no longer comes here.
  */
 async function rolledBackAnswer(
   ctx: AppContext,
@@ -860,8 +862,8 @@ function writePermit(
  * recordPermissionDenied in its own transaction, and is rethrown. The read-only rule's 409
  * rolls back and is rethrown with nothing recorded (D3). A violation of a registered
  * constraint that `options.constraints` maps is thrown as the route's answer instead (step 26).
- * A lock timeout (55P03) raised anywhere inside (membership lock, actor row, target row, any
- * other lock) becomes 503 service_unavailable with retry-after 2.
+ * A lock timeout or deadlock raised anywhere inside becomes 503 service_unavailable with
+ * retry-after 2.
  * A COMMIT that did not confirm is thrown as it came (CommitOutcomeUnknownError): the change may
  * be saved, so it is neither recorded as a refusal nor mapped to an answer of the route. A
  * caller that does anything outside the database afterwards wraps this call in settle().

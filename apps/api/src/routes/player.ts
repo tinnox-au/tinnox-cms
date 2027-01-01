@@ -293,10 +293,10 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
   });
 
   /**
-   * For the pairing transactions on changePreOrg: a wait past lock_timeout (55P03) answers 503
-   * service_unavailable with retry-after 2, as changeAsOperator and changeAsDevice answer it
-   * (Michael, 25 Nov 2026); nothing of the transaction is stored. Every other failure, and a
-   * COMMIT that did not confirm, is thrown as it came.
+   * Pairing transactions on changePreOrg answer lock timeouts and deadlocks with 503
+   * service_unavailable and retry-after 2, as changeAsOperator and changeAsDevice do.
+   * Nothing of the transaction is stored. Every other failure, including a COMMIT that
+   * did not confirm, is thrown as it came.
    */
   const lockTimeoutAs503 =
     (request: FastifyRequest) =>

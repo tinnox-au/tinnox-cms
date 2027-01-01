@@ -16,6 +16,7 @@ import {
 import {
   classifyDbError,
   isLockTimeout,
+  isLockTimeoutOrDeadlock,
   isStatementTimeout,
   settle,
   type DbFailure,
@@ -155,6 +156,21 @@ describe('classifyDbError (step 25)', () => {
     const lookalike = Object.assign(new Error('lock timeout'), { code: '55P03' });
     expect(isLockTimeout(classifyDbError(lookalike))).toBe(false);
     expect(isLockTimeout(classifyDbError(commitFailure(serverError('57P01'))))).toBe(false);
+  });
+
+  it('puts a deadlock with a lock timeout, and no other failure (CMS-323)', () => {
+    for (const code of ['55P03', '40P01']) {
+      expect(isLockTimeoutOrDeadlock(classifyDbError(serverError(code))), code).toBe(true);
+    }
+    for (const code of ['40001', '57014', '23505', '42501']) {
+      expect(isLockTimeoutOrDeadlock(classifyDbError(serverError(code))), code).toBe(false);
+    }
+    const lookalike = Object.assign(new Error('deadlock detected'), { code: '40P01' });
+    expect(isLockTimeoutOrDeadlock(classifyDbError(lookalike))).toBe(false);
+    // A COMMIT that did not confirm may be stored: it is never one of the two.
+    expect(isLockTimeoutOrDeadlock(classifyDbError(commitFailure(serverError('57P01'))))).toBe(
+      false,
+    );
   });
 
   it('tells a statement timeout from the other transient failures (CMS-16)', () => {

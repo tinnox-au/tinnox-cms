@@ -113,14 +113,21 @@ describe('the constraints option of changeAsOperator (step 26)', () => {
     expect(await thrownBy(lookalike, ANSWERS)).toBe(lookalike);
   });
 
-  it('still answers a lock timeout with 503 and Retry-After, and nothing else transient', async () => {
-    const thrown = await thrownBy(serverError('55P03'), ANSWERS);
-    expect(thrown).toMatchObject({
+  it.each([
+    ['a lock timeout', '55P03'],
+    ['a deadlock', '40P01'],
+  ])('answers %s (%s) with 503 service_unavailable and Retry-After 2', async (_, code) => {
+    expect(await thrownBy(serverError(code), ANSWERS)).toMatchObject({
       statusCode: 503,
       code: 'service_unavailable',
       headers: { 'retry-after': '2' },
     });
-    const deadlock = serverError('40P01');
-    expect(await thrownBy(deadlock, ANSWERS)).toBe(deadlock);
+  });
+
+  it('passes through serialization failures and statement timeouts unchanged', async () => {
+    for (const code of ['40001', '57014']) {
+      const failure = serverError(code);
+      expect(await thrownBy(failure, ANSWERS)).toBe(failure);
+    }
   });
 });

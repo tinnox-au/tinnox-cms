@@ -1935,7 +1935,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:815",
+      "source": "apps/api/src/auth/permissions.ts:817",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1971,7 +1971,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/src/outcome.ts:144",
+      "source": "packages/db/src/outcome.ts:162",
       "controls": [
         "B11"
       ],
@@ -2114,7 +2114,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:2031",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:2032",
       "controls": [
         "B2.2"
       ],

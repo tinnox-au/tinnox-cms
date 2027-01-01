@@ -1985,6 +1985,7 @@ describe('[S24] the sign-out catch-all says what happened, in its answer and its
 
   it.each([
     { mode: 'lock-timeout', sqlstate: '55P03', code: 'service_unavailable', retryAfter: '2' },
+    { mode: 'deadlock', sqlstate: '40P01', code: 'service_unavailable', retryAfter: '2' },
     { mode: 'database-error', sqlstate: '23001', code: 'internal_error', retryAfter: null },
   ] as const)(
     'keeps the browser cookie after $mode and a failed fallback so a retry can end the live session',
@@ -2052,6 +2053,29 @@ describe('[S24] the sign-out catch-all says what happened, in its answer and its
     expect(await auditRowsAfter(mark)).toEqual([]);
   });
 });
+
+// CMS-323: one write through each wrapper that maps a lock timeout (changeAsOperator, a
+// transaction on changePreOrg, changeAsDevice). The fault strikes at the audit row, after the
+// change, so the rollback has work to undo. Sign-in answers a deadlock with its own redirect and
+// failure row (its row of TABLE), and sign-out by what its fallback found (the describe above).
+it.each(['POST /api/displays', 'POST /player/pairing', 'DELETE /player/registration'])(
+  'a deadlock on %s answers 503 with Retry-After 2 and leaves no change or audit row',
+  async (route) => {
+    const row = TABLE[route];
+    if (row === undefined || !isRow(row)) throw new Error(`No transaction for ${route} in ${HERE}`);
+    const scenario = await row.arrange();
+    const before = await scenario.state();
+    const mark = await newestAuditRow();
+    const fault = faults.arm({ mode: 'deadlock', at: AT_AUDIT });
+    const response = await scenario.send();
+    fault.disarm();
+    expect((await fault.delivered).sqlstate).toBe('40P01');
+    await expectError(response, 'service_unavailable');
+    expect(response.headers.get('retry-after')).toBe('2');
+    expect(await scenario.state()).toEqual(before);
+    expect(await auditRowsAfter(mark)).toEqual([]);
+  },
+);
 
 /**
  * The pairing poll runs two transactions: the read of the session (sec.pairing_poll, which locks
