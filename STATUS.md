@@ -125,7 +125,6 @@ None.
 | CMS-291 | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | Michael 1 Jan | #499 | 1 Jan |
 | CMS-289 | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | Michael 1 Jan | #500 | 1 Jan |
 | CMS-295 | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | Michael 1 Jan | #501 | 1 Jan |
-| CMS-294 | Device image release waits for green CI on its commit; due before the first image tag | Michael 1 Jan | #502 | 1 Jan |
 | CMS-293 | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | Michael 1 Jan | #503 | 1 Jan |
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | #504 | 1 Jan |
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | #505 | 1 Jan |
@@ -138,6 +137,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
 | CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
@@ -1790,6 +1790,11 @@ from: CMS-264
 
 **Evidence**
 The guide explains an event's first and last day and a heading's size, weight and alignment, each statement checked against the code. Every check was green. The picture of an event does not show the date fields yet
+
+### CMS-294
+
+**Evidence**
+merged with every CI job green; guard and workflow shape held by tests (4 planted faults caught at review); the tag path itself is unproven until the first real tag
 
 ### CMS-295
 
