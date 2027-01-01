@@ -51,12 +51,13 @@ export const TOOL_MAX_SEQUENCE = 99_999_999;
 
 export const USAGE = `Usage: npm run player-update -- <command> [options]
   release-publish --product <product> --sequence <n> --manifest-sha256 <hex> --keyset-version <n> --executed-by <staff>
-  channel-move --product <product> --channel <name> (--sequence <n> | --none) [--keyset-version <n> [--confirm-keyset-raise]] --executed-by <staff>
+  channel-move --product <product> --channel <name> (--sequence <n> [--first-channel] | --none) [--keyset-version <n> [--confirm-keyset-raise]] --executed-by <staff>
   display-assign --display <id> --product <product> --channel <name> --executed-by <staff>
   display-pin --display <id> --sequence <n> --executed-by <staff>
   display-unpin --display <id> --executed-by <staff>
 Products: a-z, 0-9 and "-", 1 to 31. Channels: the same, 1 to 31. Sequences: 1 to ${String(TOOL_MAX_SEQUENCE)}.
 Record a release only once its files are on the file host. A release record is never changed.
+If no other channel of this product in this environment offers the release, confirm with --first-channel.
 A new channel starts at the product's highest key set version. A key set version is never lowered,
 and a raise of more than 1 above the channel's and the product's releases' needs --confirm-keyset-raise.
 --executed-by is a work handle, never a personal e-mail address. A channel name never names a customer.`;
@@ -75,6 +76,8 @@ export interface ChannelMoveArgs {
   readonly channel: string;
   /** null: the channel offers no release (--none). */
   readonly sequence: number | null;
+  /** --first-channel: offer this release even if no other channel currently does. */
+  readonly firstChannel: boolean;
   /**
    * Never lowers the channel's: the statement keeps the greater. null (not given): the channel's
    * own, or for a new channel the product's highest.
@@ -136,6 +139,7 @@ const OPTIONS: { readonly [C in PlayerUpdateCommand]: ParseArgsOptionsConfig } =
     product: text,
     channel: text,
     sequence: text,
+    'first-channel': { type: 'boolean' },
     none: { type: 'boolean' },
     'keyset-version': text,
     'confirm-keyset-raise': { type: 'boolean' },
@@ -255,6 +259,10 @@ export function parseInvocation(argv: readonly string[]): Invocation {
       if ((given === undefined) === !none) {
         throw new UsageError('name exactly one of --sequence <n> or --none');
       }
+      const firstChannel = values['first-channel'] === true;
+      if (none && firstChannel) {
+        throw new UsageError('--first-channel requires --sequence and cannot be used with --none');
+      }
       const keyset = optional(values, 'keyset-version');
       if (keyset === undefined && values['confirm-keyset-raise'] === true) {
         throw new UsageError('--confirm-keyset-raise confirms a --keyset-version: name one');
@@ -265,6 +273,7 @@ export function parseInvocation(argv: readonly string[]): Invocation {
           product: product(required(values, 'product'), '--product'),
           channel: channel(required(values, 'channel'), '--channel'),
           sequence: given === undefined ? null : sequence(given, '--sequence'),
+          firstChannel,
           keysetVersion: keyset === undefined ? null : keysetVersion(keyset, '--keyset-version'),
           confirmKeysetRaise: values['confirm-keyset-raise'] === true,
           executedBy,
@@ -395,23 +404,31 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
           );
         }
       }
-      // One move of a channel at a time, a channel's first included (a row lock would lock no
-      // row then): the reads and the statement below, on snapshots taken after this lock, see the
-      // channel this move replaces. Held to the end of the transaction.
+      // Serialize moves of this product through commit, including --none. Otherwise another
+      // channel could stop offering the release between the check and the move. Each
+      // environment has its own database.
       await definer.query(
-        "SELECT pg_advisory_xact_lock(hashtextextended('tinnox.player_channel:' || $1 || '/' || $2, 0))",
-        [args.product, args.channel],
+        "SELECT pg_advisory_xact_lock(hashtextextended('tinnox.player_channel:' || $1, 0))",
+        [args.product],
       );
       const { rows: known } = await definer.query<{
         stored: number | null;
         channels: number | null;
         releases: number | null;
+        offered_elsewhere: boolean;
       }>(
         `SELECT (SELECT keyset_version FROM public.player_channel WHERE product = $1 AND name = $2) AS stored,
                 (SELECT max(keyset_version) FROM public.player_channel WHERE product = $1) AS channels,
-                (SELECT max(keyset_version) FROM public.player_release WHERE product = $1) AS releases`,
-        [args.product, args.channel],
+                (SELECT max(keyset_version) FROM public.player_release WHERE product = $1) AS releases,
+                EXISTS (SELECT 1 FROM public.player_channel
+                        WHERE product = $1 AND name <> $2 AND sequence = $3) AS offered_elsewhere`,
+        [args.product, args.channel, args.sequence],
       );
+      if (args.sequence !== null && !known[0]?.offered_elsewhere && !args.firstChannel) {
+        throw new RefusedError(
+          `no other channel offers release ${args.product}/${String(args.sequence)} in this environment. Add --first-channel to confirm.`,
+        );
+      }
       const stored = known[0]?.stored ?? null;
       const releases = known[0]?.releases ?? 1;
       // What the channel holds before this move: its own, or for a new one the product's highest.
@@ -454,13 +471,14 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
       return { statement, stored, before, keyset: rows[0]?.keyset_version };
     });
     const offers = args.sequence === null ? 'no release' : `release ${String(args.sequence)}`;
+    const confirmation = args.firstChannel ? ' Confirmed with --first-channel.' : '';
     // The channel already offered this, with this key set version or a higher one: the
     // statement changed no row and wrote no audit row.
     if ((moved.statement.rowCount ?? 0) === 0) {
       return {
         value: {
           lines: [
-            `Channel ${args.product}/${args.channel} already offers ${offers}, key set version ${String(moved.keyset)}; nothing changed.`,
+            `Channel ${args.product}/${args.channel} already offers ${offers}, key set version ${String(moved.keyset)}; nothing changed.${confirmation}`,
           ],
         },
         audit: unaudited('nothing_changed'),
@@ -475,7 +493,7 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
     return {
       value: {
         lines: [
-          `Channel ${args.product}/${args.channel} offers ${offers}, key set version ${String(moved.keyset)} (${was}).`,
+          `Channel ${args.product}/${args.channel} offers ${offers}, key set version ${String(moved.keyset)} (${was}).${confirmation}`,
         ],
       },
       audit: auditedInSql(moved.statement, 'player_channel.move'),

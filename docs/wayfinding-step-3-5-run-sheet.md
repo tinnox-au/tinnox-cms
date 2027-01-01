@@ -160,7 +160,7 @@ _Write down:_ the commit that was deployed, and the date.
 
    _Expect_ the answer to name the screen and its organisation. Check both. The channel must exist already; step 10 makes a new one, so for a new channel do step 10 first.
 
-10. Offer it. **This reaches every screen on the channel.** Use a channel that holds only the bench's screens.
+10. Offer it. **This reaches every screen on the channel.** Use a channel that holds only the bench's screens. If no other channel of this product on the test site offers this release, check the channel name and add `--first-channel` to confirm the first offer.
 
     ```bash
     infra/aws/provision.sh test player-update channel-move --product player-device-linux --channel <channel> --sequence <n1> --executed-by <staff>

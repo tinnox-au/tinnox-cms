@@ -55,6 +55,7 @@ describe('player-update arguments (design 14.2)', () => {
         product: 'p',
         channel: 'pilot',
         sequence: null,
+        firstChannel: false,
         keysetVersion: null,
         confirmKeysetRaise: false,
         executedBy: 'sam.staff',
@@ -74,7 +75,12 @@ describe('player-update arguments (design 14.2)', () => {
         '--confirm-keyset-raise',
         ...BY,
       ]).args,
-    ).toMatchObject({ sequence: 4, keysetVersion: 3, confirmKeysetRaise: true });
+    ).toMatchObject({
+      sequence: 4,
+      firstChannel: false,
+      keysetVersion: 3,
+      confirmKeysetRaise: true,
+    });
     expect(
       parseInvocation([
         'display-assign',
@@ -94,6 +100,16 @@ describe('player-update arguments (design 14.2)', () => {
       displayId: DISPLAY,
       executedBy: 'sam.staff',
     });
+  });
+
+  it('--first-channel confirms a sequence and cannot be used with --none', () => {
+    const move = ['channel-move', '--product', 'p', '--channel', 'pilot', '--first-channel', ...BY];
+    expect(parseInvocation([...move, '--sequence', '1']).args).toMatchObject({
+      sequence: 1,
+      firstChannel: true,
+      confirmKeysetRaise: false,
+    });
+    expect(usage([...move, '--none'])).toMatch(/--first-channel requires --sequence/);
   });
 
   it('refuses every value outside the limits, before anything is read', () => {
