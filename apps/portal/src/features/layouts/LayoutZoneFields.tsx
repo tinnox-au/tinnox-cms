@@ -12,13 +12,14 @@ import {
   OVERLAPS,
   sidePixels,
   ZONE_SIDES,
+  zoneInSentence,
   zoneTitle,
   type EdgePixels,
   type LayoutZoneDraft,
   type LayoutZoneErrors,
 } from '../../lib/layouts.ts';
 import { Images, TriangleExclamationPoint } from '../../ui/icons.ts';
-import { Button, cx, Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
+import { Button, cx, Field, Icon, TextInput, Truncate, VisuallyHidden } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import { useEdgeText } from './useEdgeText.ts';
@@ -255,7 +256,7 @@ export function LayoutZoneFields({
               data-testid={`${testId}-fill`}
               onClick={disabled ? undefined : onFill}
             >
-              Choose media or apps
+              Choose media or apps<VisuallyHidden> for {zoneInSentence(label)}</VisuallyHidden>
             </Button>
           </div>
         )}

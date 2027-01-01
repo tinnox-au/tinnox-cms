@@ -130,7 +130,7 @@ function ToastItem({
       <IconButton
         icon={X}
         size="sm"
-        label="Dismiss"
+        label={`Dismiss: ${toast.message}`}
         tooltip={false}
         onClick={() => {
           onDismiss(toast.id);

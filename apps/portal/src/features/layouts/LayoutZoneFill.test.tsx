@@ -231,6 +231,36 @@ const writes = () => [
 ];
 
 describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
+  it('names each choice for its zone, including when another zone becomes main', async () => {
+    const screen = await openEditor();
+    const check = async (legend: string, zone: string) => {
+      const group = screen.getByRole('group', { name: legend, exact: true });
+      const button = group.getByRole('button', {
+        name: `Choose media or apps for ${zone}`,
+        exact: true,
+      });
+      await expect.element(button).toBeVisible();
+      const copy = button.element().cloneNode(true) as HTMLElement;
+      copy.querySelector('.tx-visually-hidden')?.remove();
+      expect(copy.textContent).toBe('Choose media or apps');
+    };
+    await screen.getByTestId('layout-zone-1-name').fill('Ticker');
+    await check('Band · Ticker', 'the band');
+
+    await screen.getByTestId('layout-zone-0-actions').click();
+    await screen.getByRole('menuitem', { name: 'Split into columns' }).click();
+    await screen.getByTestId('layout-zone-2-name').fill('News');
+    await check('Main zone', 'the main zone');
+    await check('Zone 2 · Ticker', 'zone 2');
+    await check('Zone 3 · News', 'zone 3');
+
+    await screen.getByTestId('layout-zone-2-actions').click();
+    await screen.getByRole('menuitem', { name: 'Make main zone' }).click();
+    await check('Main zone · News', 'the main zone');
+    await check('Zone 2', 'zone 2');
+    await check('Zone 3 · Ticker', 'zone 3');
+  });
+
   it('sends nothing until Save, which makes the playlist and the layout that plays it', async () => {
     const screen = await openEditor();
     await fillZone(screen, ['Clock 7', 'sunrise.png', 'film.mp4']);

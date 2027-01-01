@@ -237,7 +237,9 @@ describe('MediaLibrary: Add to playlist', () => {
     await expect.element(box(documentFile)).toHaveFocus();
     const notices = screen.getByRole('region', { name: 'Notifications' });
     await expect.element(notices).toMatchTextContent('3 files added to Foyer loop');
-    expect(notices.getByRole('button', { name: 'Dismiss' }).elements()).toHaveLength(1);
+    const dismiss = notices.getByRole('button', { name: /^Dismiss/ });
+    expect(dismiss.elements()).toHaveLength(1);
+    await expect.element(dismiss).toHaveAccessibleName('Dismiss: 3 files added to Foyer loop');
     await notices.getByRole('button', { name: 'Open playlist' }).click();
     await expect.element(screen.getByRole('heading', { name: 'Playlist editor' })).toBeVisible();
   });
@@ -437,6 +439,32 @@ describe('MediaLibrary: keyboard focus', () => {
     await bar.getByRole('button', { name: 'Clear' }).click();
     await expect.element(bar).not.toBeInTheDocument();
     await expect.element(screen.getByRole('checkbox', { name: 'Select file-5.png' })).toHaveFocus();
+  });
+
+  it('distinguishes cancelling a new folder from cancelling Move to folder', async () => {
+    const screen = await renderLibrary([ARCHIVE]);
+    await screen.getByRole('checkbox', { name: 'Select file-5.png' }).click();
+    await screen.getByTestId('media-library-bulk-move').click();
+    const dialog = screen.getByRole('dialog', { name: 'Move to folder' });
+    const add = dialog.getByRole('button', { name: 'New folder', exact: true });
+    await add.click();
+    const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+    const cancelNew = dialog.getByRole('button', { name: 'Cancel new folder', exact: true });
+    expect(cancel.elements()).toHaveLength(1);
+    expect(cancelNew.elements()).toHaveLength(1);
+    expect(cancel.element().textContent).toBe('Cancel');
+    const copy = cancelNew.element().cloneNode(true) as HTMLElement;
+    copy.querySelector('.tx-visually-hidden')?.remove();
+    expect(copy.textContent).toBe('Cancel');
+
+    await cancelNew.click();
+    await expect.element(dialog).toBeVisible();
+    await expect.element(cancelNew).not.toBeInTheDocument();
+    await expect.element(add).toHaveFocus();
+    await add.click();
+    await expect.element(cancelNew).toBeVisible();
+    await cancel.click();
+    await expect.element(dialog).not.toBeInTheDocument();
   });
 
   it.each(['cancel', 'create'])(
