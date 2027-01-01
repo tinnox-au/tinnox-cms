@@ -48,7 +48,7 @@ import {
 import { can, permissionsOf } from '@tinnox/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { IdentityProviderError, mfaSatisfied } from '../auth/oidc.ts';
-import { lockTimeoutAsUnavailable, parseRole } from '../auth/permissions.ts';
+import { lockTimeoutAsUnavailable, logTransientFailure, parseRole } from '../auth/permissions.ts';
 import {
   clearSessionCookie,
   operatorOf,
@@ -395,8 +395,9 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
           if (ended.failure?.kind === 'transient') {
             // A member change held the member row past lock_timeout, or a deadlock, a
             // serialization failure or a statement timeout ended the transaction (step 26).
-            request.log.warn(
-              { pgCode: ended.failure.sqlstate },
+            logTransientFailure(
+              request,
+              ended.failure,
               'sign-in ended by a lock wait or another transient failure',
             );
             await recordLoginFailure(reason);

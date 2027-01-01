@@ -37,7 +37,7 @@ import {
 import {
   changeOrg,
   classifyDbError,
-  isLockTimeout,
+  isDeadlock,
   isLockTimeoutOrDeadlock,
   issueWritePermit,
   lockOrgMembership,
@@ -45,6 +45,7 @@ import {
   settle,
   type Change,
   type ConstraintName,
+  type DbFailure,
   type OrgReadTx,
   type OrgTx,
   type TxEnd,
@@ -754,6 +755,22 @@ function requirementOf(request: FastifyRequest): Requirement {
 }
 
 /**
+ * Logs the transient failure that ended a transaction. A lock timeout is expected under load, so
+ * it is a warning, as the others are. A deadlock means two paths take their locks in opposite
+ * orders, a fault someone should see, so it is an error that names it (CMS-323). Sign-in logs
+ * through this too (routes/auth.ts).
+ */
+export function logTransientFailure(
+  request: FastifyRequest,
+  failure: Extract<DbFailure, { kind: 'transient' }>,
+  message: string,
+): void {
+  const pgCode = failure.sqlstate;
+  if (isDeadlock(failure)) request.log.error({ pgCode, dbFailure: 'deadlock' }, message);
+  else request.log.warn({ pgCode }, message);
+}
+
+/**
  * A lock timeout (`lock_timeout`, 5 s for tinnox_app, ran out) or a deadlock PostgreSQL ended by
  * choosing this transaction as its victim (CMS-323), as 503 service_unavailable with retry-after
  * 2; anything else unchanged, a COMMIT that did not confirm included. Both rolled back, so
@@ -764,16 +781,11 @@ function requirementOf(request: FastifyRequest): Requirement {
 export function lockTimeoutAsUnavailable(request: FastifyRequest, error: unknown): unknown {
   const failure = classifyDbError(error);
   if (!isLockTimeoutOrDeadlock(failure)) return error;
-  // A lock timeout is expected under load. A deadlock means two paths take their locks in
-  // opposite orders, a fault someone should see, so it is logged as an error.
-  if (isLockTimeout(failure)) {
-    request.log.warn({ pgCode: failure.sqlstate }, 'a write waited too long for a lock');
-  } else {
-    request.log.error(
-      { pgCode: failure.sqlstate, dbFailure: 'deadlock' },
-      'a deadlock ended a write',
-    );
-  }
+  logTransientFailure(
+    request,
+    failure,
+    isDeadlock(failure) ? 'a deadlock ended a write' : 'a write waited too long for a lock',
+  );
   return new HttpError(
     'service_unavailable',
     'Another change is being saved. Try again in a moment.',

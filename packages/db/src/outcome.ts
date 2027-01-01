@@ -99,6 +99,11 @@ type Deadlock = Extract<DbFailure, { kind: 'transient' }> & {
   readonly sqlstate: typeof DEADLOCK_DETECTED;
 };
 
+/** True when classifyDbError found deadlock_detected (40P01): this transaction was the victim. */
+export function isDeadlock(failure: DbFailure | null): failure is Deadlock {
+  return failure?.kind === 'transient' && failure.sqlstate === DEADLOCK_DETECTED;
+}
+
 /**
  * True for the two failures the API answers 503 with Retry-After (lockTimeoutAsUnavailable in
  * apps/api/src/auth/permissions.ts): a lock timeout, and since CMS-323 a deadlock victim. The
@@ -107,10 +112,7 @@ type Deadlock = Extract<DbFailure, { kind: 'transient' }> & {
 export function isLockTimeoutOrDeadlock(
   failure: DbFailure | null,
 ): failure is LockTimeout | Deadlock {
-  return (
-    isLockTimeout(failure) ||
-    (failure?.kind === 'transient' && failure.sqlstate === DEADLOCK_DETECTED)
-  );
+  return isLockTimeout(failure) || isDeadlock(failure);
 }
 
 /** The failure of a statement that ran longer than `statement_timeout`. */
