@@ -66,7 +66,6 @@ None.
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
 | CMS-329 | Audit: tag.delete can record a wrong removedFrom count when a screen edit adds or removes the tag while the delete waits (found in the review of PR 535) | proposed | - | 2 Jan |
 | CMS-330 | Tags: two hard media deletes and two tag deletes can still deadlock (reproduced in the work on PR 535); one lock order for a media delete and its tags | proposed | - | 2 Jan |
-| CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | proposed | - | 2 Jan |
 | CMS-332 | Portal: a banner above the page (emergency, licence, end of session, new build) pushes an open row menu down, so a click can land on another action | proposed | - | 2 Jan |
 | CMS-333 | Late tags still move rows or cards: Screens list on a phone, playlist editor library, Media library on a desktop, and after Try again in the library | proposed | - | 2 Jan |
 | CMS-334 | Phone: screens in the picker and the emergency panel move when the text Last report gets longer, for example from 9 to 10 seconds | proposed | - | 2 Jan |
@@ -119,6 +118,7 @@ None.
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 | CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 2 Jan |
 | CMS-339 | Layout editor: a nudge of a zone's corner can give a value below zero; the property test found it on main's CI (seed and case in the card's note) | Michael 2 Jan | - | 2 Jan |
+| CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
