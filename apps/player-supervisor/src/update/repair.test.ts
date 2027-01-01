@@ -4,7 +4,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KEYSET_PROBE_MAX, RETRY_FIRST_MS, type AttemptReport } from './download.ts';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
 import { NO_IMAGE_FEATURES } from './image-features.ts';
@@ -20,8 +20,8 @@ import {
   TEST_PRODUCT,
   type TestKey,
 } from './release.test-support.ts';
-import { writeMarks, writeSelection } from './selection-files.ts';
-import type { ReleaseKey } from './selection.ts';
+import { MARKS_FILE, writeMarks, writeSelection } from './selection-files.ts';
+import { EMPTY_MARKS, type Marks, type ReleaseKey } from './selection.ts';
 import {
   cleanup,
   makeDevice,
@@ -387,6 +387,90 @@ describe('repair mode: the releases it tries', () => {
       device.old.key,
       r11,
     ]);
+  });
+
+  it('the release last demoted after them, once', async () => {
+    device = await makeDevice();
+    const r11 = { sequence: 11, manifestHash: 'c'.repeat(64) };
+    const demoted = (key: ReleaseKey) =>
+      writeSelection(device!.updateDir, {
+        ...device!.initialSelection,
+        current: r11,
+        demoted: key,
+      });
+    await demoted(device.next.key);
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      r11,
+      device.old.key,
+      device.next.key,
+    ]);
+    await demoted(device.old.key);
+    expect(await repairCandidates(device.updateDir)).toEqual([r11, device.old.key]);
+  });
+
+  /** After lost files (CMS-311): 13 took the place of 12, and the marks confirm neither. */
+  async function demotedAfterLostFiles(on: Device, marks: Partial<Marks> = {}): Promise<void> {
+    await writeSelection(on.updateDir, {
+      ...on.initialSelection,
+      current: on.next.key,
+      demoted: on.old.key,
+    });
+    // Without this the older generation would still name 12 as confirmed.
+    await rm(join(on.updateDir, MARKS_FILE));
+    await writeMarks(on.updateDir, { ...EMPTY_MARKS, level: 1, ...marks });
+  }
+
+  it('a current release whose directory cannot be read gives way to the demoted one on the disk', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await demotedAfterLostFiles(device);
+    // Root reads every file, so there is nothing to show then.
+    if (process.getuid?.() === 0) return;
+    const unreadable = join(device.paths.releasesDir, device.next.id);
+    await mkdir(unreadable);
+    await writeFile(join(unreadable, 'release.json'), 'there, and no one may read it', { mode: 0 });
+    const { repair, seen } = repairOf(device, host, { clock: new VirtualClock() });
+    expect(await repair.done).toBe(true);
+    expect(
+      seen
+        .filter((r) => r.event === 'update_failed')
+        .map((r) => [r.fields['step'], r.fields['reason']]),
+    ).toEqual(Array.from({ length: REPAIR_FAILURES_BEFORE_NEXT }, () => ['stage', 'unreadable']));
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      ['update_repair_next', { sequence: 13, outcome: 'failing' }],
+      ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
+      ['update_repair_requested', { sequence: 12 }],
+    ]);
+    // It is whole on the disk, so the host is not asked for it.
+    expect(host.fileRequests().filter((r) => r.path.includes('/12/'))).toEqual([]);
+    expect(await requested(device)).toEqual(requestFor(device.old.key));
+  });
+
+  it.each([
+    ['marked bad', 'bad', (on: Device): Partial<Marks> => ({ bad: [on.old.key] })],
+    ['below the floor the marks hold', 'below_floor', (): Partial<Marks> => ({ floor: 13 })],
+  ])('a demoted release that is %s is refused, and not asked for', async (_what, reason, marks) => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await demotedAfterLostFiles(device, marks(device));
+    const clock = new VirtualClock({ holdSleeps: true });
+    const { repair, seen } = repairOf(device, host, { clock });
+    // 13 is not on the host, so the first wait may be the downloader's own, which is cut.
+    await vi.waitFor(
+      () => expect(repairEvents(seen).at(-1)?.[0]).toBe('update_repair_held'),
+      10_000,
+    );
+    expect(seen.filter((r) => r.event === 'update_refused').map((r) => r.fields)).toEqual([
+      expect.objectContaining({ sequence: 12, reason }),
+    ]);
+    expect(repairEvents(seen).at(-1)).toEqual([
+      'update_repair_held',
+      { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS },
+    ]);
+    await repair.stop();
+    expect(await requested(device)).toEqual({ kind: 'none' });
   });
 
   it('a release the launcher refused at the last request goes last', async () => {

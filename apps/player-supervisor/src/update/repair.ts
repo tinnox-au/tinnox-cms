@@ -5,8 +5,8 @@
 // for it, and the process exits.
 //
 // The releases it tries, in order (repairCandidates): the repair target of the selection, then
-// every confirmed release of the marks, highest first; one the launcher refused when it was last
-// asked for goes last. The decide step (download.ts) refuses one marked bad or below the floor.
+// every confirmed release of the marks, highest first, then the release last demoted; one the
+// launcher refused when it was last asked for goes last. The decide step (download.ts) refuses one marked bad or below the floor.
 //
 // Moving on costs nothing here: no trial is failed and no release is marked bad, and the whole
 // list is read again later. So a candidate gives way to the next (candidateEndOf) when
@@ -116,7 +116,9 @@ export interface RunningRepair {
 /**
  * The releases repair mode tries, in order: the repair target (repairTarget of the selection),
  * then every confirmed release of the marks, highest first (design 13: in repair mode a request
- * for any confirmed release starts it as current). A release the launcher refused at the last
+ * for any confirmed release starts it as current), then the release last demoted. After lost files
+ * no mark names that one as confirmed (CMS-311), and it may be the only good release on the disk
+ * when the one that took its place cannot be read. A release the launcher refused at the last
  * request (the selection's last result is `rejected` and names its sequence) goes last: asked for
  * first again, the same refusal would keep every other candidate from being tried.
  */
@@ -134,8 +136,8 @@ export async function repairCandidates(updateDir: string): Promise<readonly Rele
     .map((mark) => mark.release)
     .sort((a, b) => b.sequence - a.sequence);
   const candidates: ReleaseKey[] = [];
-  for (const key of target === null ? confirmed : [target, ...confirmed]) {
-    if (!candidates.some((seen) => sameKey(seen, key))) candidates.push(key);
+  for (const key of [target, ...confirmed, selection?.demoted ?? null]) {
+    if (key !== null && !candidates.some((seen) => sameKey(seen, key))) candidates.push(key);
   }
   const last = selection?.last ?? null;
   const refused = last !== null && last.result === 'rejected' ? last.sequence : null;

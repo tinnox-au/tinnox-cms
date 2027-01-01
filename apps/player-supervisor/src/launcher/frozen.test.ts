@@ -31,7 +31,7 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
   ['54d2e32a94c1fc61ef43d9dc88bfdb5579997b0283563b614bf1c03685087304', 'update/notes.ts'],
   ['4e9e98fd52b0456f8b8a612027b697032da7d66aff506ca2a0e2fb3dc0973138', 'update/release.ts'],
   ['ab1a7a05f502a354ac009b2db0897eddee8af29e7e573579de5a4cc3fb8289f8', 'update/selection-files.ts'],
-  ['acc860a2bff72e576b8995e5180b12df7c071da23e33eb1e8e46e4545a694f27', 'update/selection.ts'],
+  ['a91bc2f25e6e5bdd8c5da53faea974f564daaf5d56131ff1c68d4893142d1e69', 'update/selection.ts'],
   ['420c87c81aa20b9c27db36b030b4e9bd0fadcd006a6d4298ad32ad065e657e4d', 'update/tree-check.ts'],
 ];
 // launcher/config.ts, 14 December 2026 (CMS-18 step 5): the web window's four settings joined the

@@ -78,6 +78,8 @@ const world = (
     readonly elevenReadsLess?: boolean;
     /** Release 12 exits soon after every start. */
     readonly twelveNeverWorks?: boolean;
+    /** A release directory that cannot be read never reads again. */
+    readonly unreadableForGood?: boolean;
   } = {},
 ): SearchWorld => {
   const minSequence = options.minimum ?? 11;
@@ -95,6 +97,7 @@ const world = (
     }),
     limits: { ...SHORT_LIMITS, ...options.limits },
     neverWorks: options.twelveNeverWorks === true ? [twelve.id] : [],
+    unreadableForGood: options.unreadableForGood === true,
   };
 };
 
@@ -305,7 +308,7 @@ const DEEP_CASES: readonly Case[] = [
       'the keys revoked, all four files lost and one release directory damaged, unreadable or gone',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
     faults: { revocations: 1, wipes: 1, directories: 1 },
-    states: 382_062,
+    states: 469_904,
     reaches: [],
   },
   {
@@ -554,7 +557,7 @@ const BEHIND: ReadonlyArray<
     ON_12,
   ],
   [
-    'RES-182: a revoked key does not help: repair mode fetches 12 again, and 12 only',
+    'RES-182: a revoked key would not help if it came: repair mode fetches 12 again first',
     LOWER_NEVER_WORKS,
     `${HELD_BY_12} > point 13 > revoke the key > stop > start > fetch 12 > request 12`,
     '12, level 2, current 12, demoted 13, confirmed none, bad none, whole on the disk 12',
@@ -564,6 +567,24 @@ const BEHIND: ReadonlyArray<
     LOWER_NEVER_WORKS,
     `${FILES_LOST_AFTER_13} > damage 13 > hung > exited > exited > exited > stop > start`,
     '12, level 2, current 13, demoted none, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
+    'RES-182: a good one is gone, and 12 runs in its place in the same way',
+    LOWER_NEVER_WORKS,
+    `${FILES_LOST_AFTER_13} > remove 13 > hung > exited > exited > exited > stop > start`,
+    '12, level 2, current 13, demoted none, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
+    'the other cannot be read any more: repair mode goes on to the newest, and it runs again',
+    { ...TWO_GOOD, unreadableForGood: true },
+    `${FILES_LOST} > hung > hung > hung > block 11 > exited > request 12`,
+    '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12',
+  ],
+  [
+    'and when the newest hangs again, it is held: it gives way to nothing but the holding page',
+    { ...TWO_GOOD, unreadableForGood: true },
+    `${FILES_LOST} > hung > hung > hung > block 11 > exited > request 12 > hung > hung > hung > hung`,
+    '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12',
   ],
   [
     'RES-182: out, where 12 runs long enough to ask and the channel names another release',
@@ -577,6 +598,36 @@ const BEHIND: ReadonlyArray<
     `${HELD_BY_12} > stop > lose both > start`,
     '13, level 2, current 13, demoted none, confirmed none, bad none, whole on the disk 11+12+13',
   ],
+];
+
+interface UnreadableCase {
+  readonly title: string;
+  readonly world: SearchWorld;
+  readonly states: number;
+}
+/** Files lost once, and one release directory damaged, gone, or not readable ever again. */
+const UNREADABLE: readonly UnreadableCase[] = [
+  {
+    title: 'release 11 below the floor of 12',
+    world: world({
+      minimum: 12,
+      unreadableForGood: true,
+      limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+    }),
+    states: 75_974,
+  },
+  ...(DEEP
+    ? [
+        {
+          title: 'the floor as it was',
+          world: world({
+            unreadableForGood: true,
+            limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+          }),
+          states: 280_778,
+        },
+      ]
+    : []),
 ];
 
 /** Where one run of steps ends, in the words of a dead end. A step that is not there throws. */
@@ -628,6 +679,37 @@ describe('every state the updater can come to', () => {
       const found = walk(of, { ...options, planted: await planted() });
       expect(inOrder(found.broken.keys())).toEqual(inOrder(broken));
       expect(inOrder(found.deadEnds.keys())).toEqual(inOrder(deadEnds));
+    },
+  );
+
+  // A directory that never reads again leaves dead ends that no start can close: most have no good
+  // release left on the disk. What is asked here is what repair mode does where there is one.
+  it.each(UNREADABLE)(
+    'a directory that stays unreadable: repair mode goes on to the demoted release; $title ($states states)',
+    { timeout: TIMEOUT_MS },
+    async ({ world: of, states }) => {
+      const options = { faults: { ...NO_FAULTS, wipes: 1, directories: 1 }, cap: CAP };
+      const found = walk(of, options);
+      expect(inOrder(found.broken.keys())).toEqual(['way_back']);
+      await expectRealRepairOrder(found.repairs);
+      const ends = inOrder(found.deadEnds.keys());
+      // Release 12 failed its trial while 11 could not be read; or 11 was fetched again after the
+      // lost files and not tried yet, so nothing names it. No release runs that could ask for it.
+      expect(ends.filter((name) => !name.endsWith('whole on the disk none'))).toEqual([
+        `12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 11`,
+        `${IN_REPAIR} current 11, demoted none, confirmed 11, bad none, whole on the disk 12`,
+        `${IN_REPAIR} current 12, demoted none, confirmed none, bad none, whole on the disk 11`,
+      ]);
+      expect(found.states).toBe(states);
+      // Without the demoted release on the list two more, and the same others.
+      const without = walk(of, { ...options, planted: { demotedNotRepaired: true } });
+      expect(inOrder(without.deadEnds.keys())).toEqual(
+        inOrder([
+          ...ends,
+          `11, level 2, current 11, demoted 12, confirmed none, bad none, whole on the disk 12`,
+          `${IN_REPAIR} current 11, demoted 12, confirmed none, bad none, whole on the disk 12`,
+        ]),
+      );
     },
   );
 

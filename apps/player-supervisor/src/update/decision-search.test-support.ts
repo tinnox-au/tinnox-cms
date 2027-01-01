@@ -30,8 +30,10 @@
 // release that never works. A walk sees such a release only where its world names it
 // (`neverWorks`): that one only ever exits soon after its start, on a way back too.
 //
-// Not walked: a release directory that never reads again. Staging keeps one that it cannot read, as
-// the read may pass, and here it does (`#readableAgain`). A release.json that is empty or cut short
+// A release directory that cannot be read reads again later (`#readableAgain`), as staging keeps one
+// that it cannot read, so that the read may pass. In a world with `unreadableForGood` it never does.
+//
+// Not walked: a release.json that is empty or cut short
 // is kept in the same way, and it stays as it is. Nor the launcher's own fallback after an event that
 // failed (launcher.ts, `fail`), a key set's floor, the times between two requests (any wait is taken
 // to pass), and a supervisor that lies (RES-106).
@@ -107,6 +109,8 @@ export interface SearchWorld {
   readonly fresh: SearchRelease | null;
   readonly factory: SearchRelease;
   readonly limits: Limits;
+  /** A directory that cannot be read stays so. Without it, one reads again later (`#readableAgain`). */
+  readonly unreadableForGood?: boolean;
   /** Releases that exit soon after every start: no verdict, no download, no long run. */
   readonly neverWorks?: readonly ReleaseId[];
 }
@@ -254,11 +258,13 @@ const coversMarks = (marks: Marks, others: Marks): boolean =>
 /** The releases repair mode tries, in order: repairCandidates of repair.ts on what it read. */
 export function repairOrder(selection: Selection | null, marks: Marks | null): ReleaseKey[] {
   const target = selection === null ? null : repairTarget(selection);
+  const demoted = selection?.demoted ?? null;
   const confirmed = (marks?.confirmed ?? [])
     .map((mark) => mark.release)
     .sort((a, b) => b.sequence - a.sequence)
     .filter((key) => !sameKey(key, target));
   const list = target === null ? confirmed : [target, ...confirmed];
+  if (demoted !== null && !list.some((key) => sameKey(key, demoted))) list.push(demoted);
   const refused = selection?.last?.result === 'rejected' ? selection.last.sequence : null;
   return [
     ...list.filter((key) => key.sequence !== refused),
@@ -288,6 +294,9 @@ const saysItRuns = (disk: Disk, id: ReleaseId): boolean => {
   );
 };
 
+const isConfirmed = (marks: Marks | null, key: ReleaseKey): boolean =>
+  marks?.confirmed.some((mark) => sameKey(mark.release, key)) === true;
+
 /** How the writes of one event ended. */
 interface WriteEnd {
   readonly kind: 'written' | 'failed' | 'cut';
@@ -301,6 +310,8 @@ interface WriteEnd {
 export interface Planted {
   /** The decisions of selection.ts with a change to its source. */
   readonly decide?: (input: DecideInput) => ReturnType<typeof decide>;
+  /** Repair mode leaves out a demoted release that the marks do not name as confirmed. */
+  readonly demotedNotRepaired?: boolean;
   /** The launcher goes back to the marks it held before a trial that was not written. */
   readonly marksPutBack?: boolean;
 }
@@ -999,7 +1010,9 @@ export class DeviceModel {
     const name = JSON.stringify([selection?.current, selection?.demoted, selection?.last, marks]);
     if (!this.repairs.has(name)) this.repairs.set(name, { selection, marks });
     const wanted: Array<{ release: SearchRelease; kind: StepKind }> = [];
+    const left = this.#planted.demotedNotRepaired === true ? (selection?.demoted ?? null) : null;
     for (const key of repairOrder(selection, marks)) {
+      if (sameKey(key, left) && selection?.current !== null && !isConfirmed(marks, key)) continue;
       const release = this.release(releaseId(key));
       const directory = state.directories[release.id];
       if (keptAsItIs(directory) || !this.#supervisorTakes(state, child, release)) continue;
@@ -1043,6 +1056,7 @@ export class DeviceModel {
 
   /** A read that failed works again: the fault was the device's, and it passed. */
   #readableAgain(state: DeviceState, steps: Step[]): void {
+    if (this.world.unreadableForGood === true) return;
     if (!Object.values(state.directories).includes('unreadable')) return;
     const again = Object.entries(state.directories).map(([id, directory]): [string, Directory] => [
       id,

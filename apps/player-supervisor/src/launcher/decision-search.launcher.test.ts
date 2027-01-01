@@ -57,9 +57,12 @@ interface RunWorld {
   readonly eleven: ReleaseState;
   /** With 12 the floor rises once release 12 is confirmed, and release 11 is below it. */
   readonly minimum: 11 | 12;
+  /** One more release, 13, and 12 on the first state level: the last one raises the level. */
+  readonly three?: boolean;
 }
 const FLOOR_STAYS: RunWorld = { factory: FIRST_ONLY, eleven: FIRST_STATE, minimum: 11 };
 const FLOOR_RISES: RunWorld = { ...FLOOR_STAYS, minimum: 12 };
+const THREE: RunWorld = { ...FLOOR_STAYS, three: true };
 /** Release 11 cannot read what 12 writes, and the factory release can. */
 const ELEVEN_READS_LESS: RunWorld = { factory: FIRST_STATE, eleven: FIRST_ONLY, minimum: 11 };
 
@@ -131,12 +134,13 @@ class RealDevice {
     this.releases = releases;
   }
 
-  static async make({ factory, eleven, minimum }: RunWorld): Promise<RealDevice> {
+  static async make({ factory, eleven, minimum, three = false }: RunWorld): Promise<RealDevice> {
     const rig = await makeRig(factory);
     const releases = new Map<number, SearchRelease>();
     for (const [sequence, minSequence, state] of [
       [11, 11, eleven],
-      [12, minimum, NEWER_STATE],
+      [12, minimum, three ? FIRST_STATE : NEWER_STATE],
+      ...(three ? ([[13, 11, NEWER_STATE]] as const) : []),
     ] as const) {
       const { key, id, dir } = await install(rig, sequence, { minSequence, state });
       await rm(dir, { recursive: true });
@@ -543,6 +547,10 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string]> = [
     `${TO_11} > point 12 > fetch 12 > stop > lose both > start, cut marks renamed > start > exited > exited > exited > stop > start`,
   ],
   [
+    'the same, and release 11 is gone: repair mode goes on to release 12, the one demoted',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start > hung > hung > remove 11 > exited > request 12 > settled > stop > start`,
+  ],
+  [
     'route C: a restored release that is the pending one does not mark itself bad',
     `${TO_12} > exited > exited > request 12 > verdict confirmed > point 11 > request 11 > verdict failed > exited > exited, cut marks renamed > tear selection > start > verdict confirmed > exited`,
   ],
@@ -561,6 +569,13 @@ const RUNS_READS_LESS: ReadonlyArray<readonly [title: string, steps: string]> = 
   ],
 ];
 
+const RUNS_THREE: ReadonlyArray<readonly [title: string, steps: string]> = [
+  [
+    'RES-182: 13 runs after the files are lost, hangs and gives way to 12, which is held',
+    `${TO_11} > point 13 > fetch 13 > request 13 > verdict confirmed > point 12 > fetch 12 > stop > lose both > start > hung > hung > exited > exited > exited > stop > start`,
+  ],
+];
+
 /** Each run in its world. */
 const WORLD_RUNS = [
   ...RUNS.map(([title, steps]) => ({ title, steps, of: FLOOR_STAYS })),
@@ -570,6 +585,7 @@ const WORLD_RUNS = [
     of: FLOOR_RISES,
   })),
   ...RUNS_READS_LESS.map(([title, steps]) => ({ title, steps, of: ELEVEN_READS_LESS })),
+  ...RUNS_THREE.map(([title, steps]) => ({ title, steps, of: THREE })),
 ];
 
 /** The real launcher and the model take the same steps; after each one both must say the same. */

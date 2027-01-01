@@ -849,6 +849,11 @@ const highestFirst = (installed: Iterable<ReleaseId>, floor: number): ReleaseId[
     .filter((name) => (sequenceOfId(name) ?? 0) >= floor)
     .sort((a, b) => (sequenceOfId(b) ?? 0) - (sequenceOfId(a) ?? 0));
 
+const keyOf = ({ sequence, manifestHash }: ManifestFacts): ReleaseKey => ({
+  sequence,
+  manifestHash,
+});
+
 /** The manifest of an installed release that passes its check and is the one its name says. */
 function checkedByName(draft: Draft, name: ReleaseId): ManifestFacts | null {
   const facts = draft.facts(name);
@@ -859,15 +864,15 @@ function checkedByName(draft: Draft, name: ReleaseId): ManifestFacts | null {
 }
 
 /**
- * The first of `names` that passes its check, is not bad and reads the level. It and those before it
- * are taken off the list.
+ * The manifest of the first of `names` that passes its check, is not bad and reads the level. It
+ * and those before it are taken off the list.
  */
-function nextThatRuns(draft: Draft, names: ReleaseId[]): ReleaseKey | null {
+function nextThatRuns(draft: Draft, names: ReleaseId[]): ManifestFacts | null {
   for (let name = names.shift(); name !== undefined; name = names.shift()) {
     const manifest = checkedByName(draft, name);
     if (manifest === null) continue;
-    const { sequence, manifestHash } = manifest;
-    if (isBad(draft.marks, { sequence, manifestHash })) {
+    const { sequence } = manifest;
+    if (isBad(draft.marks, keyOf(manifest))) {
       draft.log('release_bad_skipped', { sequence });
       continue;
     }
@@ -875,7 +880,7 @@ function nextThatRuns(draft: Draft, names: ReleaseId[]): ReleaseKey | null {
       draft.log('release_level_skipped', { sequence, count: draft.sel.level ?? 0 });
       continue;
     }
-    return { sequence, manifestHash };
+    return manifest;
   }
   return null;
 }
@@ -905,11 +910,11 @@ function startInstalled(draft: Draft, installed: Iterable<ReleaseId>): StartPlan
 }
 
 /** Starts an installed release that no trial confirmed as the current one, the next one behind it. */
-function startUntried(draft: Draft, current: ReleaseKey, names: ReleaseId[]): StartPlan {
-  const facts = draft.verified(current);
-  if (typeof facts !== 'string') draft.raiseLevel(facts.state.writes);
-  draft.set('current', current);
-  draft.set('previous', nextThatRuns(draft, names));
+function startUntried(draft: Draft, current: ManifestFacts, names: ReleaseId[]): StartPlan {
+  draft.raiseLevel(current.state.writes);
+  const behind = nextThatRuns(draft, names);
+  draft.set('current', keyOf(current));
+  draft.set('previous', behind === null ? null : keyOf(behind));
   draft.log('started', { sequence: current.sequence, reason: 'marks_lost' });
   return { release: releaseId(current), repair: false, judge: NO_JUDGE };
 }
@@ -969,12 +974,12 @@ function onLostSelection(input: DecideInput): Decision {
   for (let name = names.shift(); name !== undefined; name = names.shift()) {
     const manifest = checkedByName(draft, name);
     if (manifest === null) continue;
-    const release = { sequence: manifest.sequence, manifestHash: manifest.manifestHash };
+    const release = keyOf(manifest);
     draft.raiseLevel(manifest.state.writes);
     if (cannotRead(factoryManifest(draft.facts(FACTORY)), manifest.state.writes)) {
       // A rollback would leave the factory release on state it cannot read, in repair mode with
       // nothing to fetch: the release runs as the current one instead.
-      return draft.decision(startAction(startUntried(draft, release, names)));
+      return draft.decision(startAction(startUntried(draft, manifest, names)));
     }
     // The factory release's plan, for a selection that cannot be written: no trial then.
     const fallback = startAction(startFactory(new Draft(input, EMPTY_SELECTION), NO_JUDGE));

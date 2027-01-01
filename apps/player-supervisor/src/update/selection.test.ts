@@ -41,6 +41,7 @@ import {
   exited,
   factoryOk,
   key,
+  manifestOf,
   ok,
   R10,
   R11,
@@ -596,6 +597,22 @@ describe('section 2: both generations lost', () => {
         expect(last.marks.bad).toEqual([]);
       });
 
+      it('RES-182: the key of the newest one is revoked: the one behind runs, and is held', () => {
+        const of = facts(R12, R13);
+        let { last } = runs(of, 0);
+        expect(last.selection).toMatchObject({ current: R13, previous: R12 });
+        of.set(releaseId(R13), { check: 'revoked', manifest: manifestOf(R13, LEVEL_2) });
+        const held = (event: LauncherEvent): Decision =>
+          run(of, { selection: last.selection, marks: last.marks, event }).decision;
+        last = held({ kind: 'start' });
+        for (let end = 0; end < LIMITS.endsBeforeDemotion; end += 1) {
+          expect(started(last).release).toBe(releaseId(R12));
+          last = held(ended(child(R12)));
+        }
+        expect(started(last).release).toBe(releaseId(R12));
+        expect(codes(last)).toContain('demotion_held');
+      });
+
       it('the one behind it passes every check of a start, or another one is named', () => {
         const of = facts(R10, R13);
         of.set(releaseId(R12), { check: 'damaged', manifest: null });
@@ -609,24 +626,6 @@ describe('section 2: both generations lost', () => {
         }).decision;
         expect(floor.selection).toMatchObject({ current: R13, previous: null });
       });
-    });
-
-    it('one marked bad is not named behind it: the next one is', () => {
-      const facts = world(
-        [R11, ok(R11, LEVEL_2)],
-        [R12, ok(R12, LEVEL_2)],
-        [R13, ok(R13, LEVEL_2)],
-      );
-      const { decision } = start(facts, { ...marks, bad: [R12] });
-      expect(decision.selection).toMatchObject({ current: R13, previous: R11 });
-      expect(codes(decision)).toContain('release_bad_skipped');
-    });
-
-    it('one below the floor the marks hold is not named behind it', () => {
-      const facts = world([R12, ok(R12, LEVEL_2)], [R13, ok(R13, LEVEL_2)]);
-      const { decision } = start(facts, { ...marks, floor: 13 });
-      expect(decision.selection).toMatchObject({ current: R13, previous: null });
-      expect(decision.marks.floor).toBe(13);
     });
 
     it('confirmed releases that are all marked bad count as none', () => {
@@ -659,12 +658,30 @@ describe('section 2: both generations lost', () => {
       { why: 'cannot read the level', of: ok(R13, { reads: [1], writes: 1 }) },
       { why: 'is damaged', of: { check: 'damaged', manifest: null } },
       { why: 'is signed by a revoked key', of: { check: 'revoked', manifest: null } },
+      // The check says so and hands the manifest over all the same.
+      {
+        why: 'is damaged, with a manifest that reads',
+        of: { check: 'damaged', manifest: manifestOf(R13, LEVEL_2) },
+      },
+      {
+        why: 'is signed by a revoked key, with a manifest that reads',
+        of: { check: 'revoked', manifest: manifestOf(R13, LEVEL_2) },
+      },
       { why: 'cannot be checked now', of: { check: 'unusable' } },
       { why: 'holds the manifest of another release', of: ok(key(13, 'other'), LEVEL_2) },
     ];
     it.each(refused)('never one that $why', ({ of, held = {}, keysetFloor }) => {
       expectNoneStarted(start(world([R13, of]), { ...marks, ...held }, keysetFloor).decision);
     });
+    it.each(refused)(
+      'nor is it named behind the one that runs: one that $why',
+      ({ of, held = {}, keysetFloor }) => {
+        const facts = world([R14, ok(R14, LEVEL_2)], [R13, of]);
+        const { decision } = start(facts, { ...marks, ...held }, keysetFloor);
+        expect(started(decision).release).toBe(releaseId(R14));
+        expect(decision.selection).toMatchObject({ current: R14, previous: null });
+      },
+    );
 
     it('a higher release that is refused does not keep a lower one from starting', () => {
       const facts = world([R12, ok(R12, LEVEL_2)], [R13, { check: 'damaged', manifest: null }]);
