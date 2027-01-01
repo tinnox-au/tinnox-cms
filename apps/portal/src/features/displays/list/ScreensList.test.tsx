@@ -1667,6 +1667,10 @@ describe('ScreensList: refreshes while a row menu is open (CMS-310)', () => {
     const next = [report(0, 'stale'), report(2, 'in_sync'), report(3, 'stale')];
     answer(next, [display(0), display(2), display(3)]);
     await expect.element(screen.getByTestId(`screens-row-${ID(2)}`)).toMatchTextContent(/In sync/);
+    // No old report with a new age for a screen that is gone.
+    await expect
+      .element(screen.getByTestId(`screens-row-${ID(1)}`))
+      .toMatchTextContent(/Status not loaded/);
     expect(order()).toEqual(original);
     await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
     answer(next);

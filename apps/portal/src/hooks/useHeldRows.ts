@@ -6,12 +6,14 @@ import type { ListViewResult } from '../lib/listView.ts';
  * `choices` is the person's own search, filters, sort and page: an object that changes only when
  * one of them does. A new choice shows at once, even if the menu is still open (the browser's
  * Back button can change a filter without a press in the page), and its rows are then kept.
+ * `gone` draws a row that is no longer among `rows`: its copy is as old as the opening of the menu.
  */
 export function useHeldRows<T>(
   rows: readonly T[],
   list: ListViewResult<T>,
   rowId: (row: T) => string,
   choices: object,
+  gone: (row: T) => T,
 ) {
   const [held, setHeld] = useState<{
     readonly rows: readonly T[];
@@ -27,7 +29,7 @@ export function useHeldRows<T>(
   if (held !== null && (held.until === null || held.until === list)) {
     // A row can leave the filter or be deleted altogether. Neither should move its neighbours.
     const fresh = new Map(rows.map((row) => [rowId(row), row]));
-    shownRows = held.rows.map((row) => fresh.get(rowId(row)) ?? row);
+    shownRows = held.rows.map((row) => fresh.get(rowId(row)) ?? gone(row));
   }
 
   const latest = useRef({ shownRows, list, choices });

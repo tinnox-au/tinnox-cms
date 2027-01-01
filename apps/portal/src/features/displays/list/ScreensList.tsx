@@ -243,6 +243,11 @@ function rowId(row: ScreenRow): string {
   return row.display.id;
 }
 
+/** A deleted screen that an open menu keeps on view: nothing is known of its status any more. */
+function statusUnknown(row: ScreenRow): ScreenRow {
+  return { ...row, view: null, statusKind: null };
+}
+
 /** What the delete dialogs need of a row; `paired` also counts the latest status. */
 function toDelete(row: ScreenRow): ScreenToDelete {
   return { id: row.display.id, name: row.display.name, paired: row.paired };
@@ -458,7 +463,7 @@ export function ScreensList() {
     () => ({ query, statusFilter, tagFilterRaw, sort, page, pageSize }),
     [query, statusFilter, tagFilterRaw, sort, page, pageSize],
   );
-  const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId, choices);
+  const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId, choices, statusUnknown);
 
   // Screens that are no longer listed (gone, or hidden by the search, status or tag filter)
   // leave the selection, as in the media library: the selection bar and every bulk action
