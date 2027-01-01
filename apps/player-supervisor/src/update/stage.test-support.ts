@@ -15,7 +15,14 @@ import {
   type TestFiles,
   type Trust,
 } from './release.test-support.ts';
-import { verifyRelease, type ReleaseContext, type ReleaseFile } from './release.ts';
+import {
+  maxSignedFileBytes,
+  RELEASE_FILE,
+  RELEASE_KIND,
+  verifyRelease,
+  type ReleaseContext,
+  type ReleaseFile,
+} from './release.ts';
 import { readMarks, readSelection, writeMarks, writeSelection } from './selection-files.ts';
 import {
   decide,
@@ -34,6 +41,7 @@ import {
   type UpdatePaths,
   type VerifiedReleaseFile,
 } from './stage.ts';
+import type { TreeRefusal } from './tree-check.ts';
 
 /** The update's paths under a data root, laid out as the launcher lays them out. */
 export const pathsUnder = (dataRoot: string): UpdatePaths =>
@@ -204,6 +212,46 @@ export function sourceOf(
       await Promise.resolve();
     }
   };
+}
+
+/** One byte of `bytes` changed, as a card changes it. */
+export function withByteChanged(bytes: Uint8Array, at: number): Buffer {
+  const changed = Buffer.from(bytes);
+  changed[at] = (changed[at] ?? 0) ^ 0x01;
+  return changed;
+}
+
+/**
+ * What a card can leave of the `release.json` of an installed release (null: no such file), with the
+ * reason the launcher's check then gives under every key set. All of them are judged by stage.ts
+ * from the bytes alone (BYTES_REFUSED, and the hash of the manifest line).
+ */
+export const CARD_DAMAGE: Readonly<
+  Record<string, { readonly reason: TreeRefusal; readonly of: (whole: Buffer) => Buffer | null }>
+> = {
+  gone: { reason: 'missing', of: () => null },
+  empty: { reason: 'framing', of: () => Buffer.alloc(0) },
+  'cut short': { reason: 'framing', of: (whole) => whole.subarray(0, -100) },
+  'all zero bytes': { reason: 'framing', of: (whole) => Buffer.alloc(whole.length) },
+  'a changed byte in the envelope': {
+    reason: 'envelope',
+    of: (whole) => withByteChanged(whole, 0),
+  },
+  'longer than any release.json': {
+    reason: 'too_large',
+    of: (whole) => Buffer.concat([whole, Buffer.alloc(maxSignedFileBytes(RELEASE_KIND))]),
+  },
+  'a changed byte in the manifest line': {
+    reason: 'signature',
+    of: (whole) => withByteChanged(whole, whole.length - 20),
+  },
+};
+
+/** Puts `bytes` in the place of the `release.json` of the release directory `dir` (null: removes it). */
+export async function replaceReleaseFile(dir: string, bytes: Uint8Array | null): Promise<void> {
+  const file = join(dir, RELEASE_FILE);
+  await rm(file, { recursive: true, force: true });
+  if (bytes !== null) await writeFile(file, bytes, { mode: 0o444 });
 }
 
 /** The launcher's paths for a data root of the device's (the trust and factory stay put). */

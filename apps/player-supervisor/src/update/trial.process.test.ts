@@ -63,6 +63,7 @@ import {
 import { releaseDirectoryName } from './release.ts';
 import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 import { readMarks, readSelection } from './selection-files.ts';
+import { replaceReleaseFile } from './stage.test-support.ts';
 import type { Baseline, ReleaseKey } from './selection.ts';
 
 /** The release's meta element in a page, as a browser would find it. */
@@ -747,6 +748,30 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
     await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
     expect((await selected(on))?.current).toEqual(r13.key);
+  });
+
+  // CMS-312: the launcher can never start the copy, and the same release on the file host is whole.
+  it('a held copy whose release.json was cut short on the card is fetched again and started', async () => {
+    const on = await device();
+    const factoryDir = await realFactory(on);
+    // Release 13, current, wrote level 5, and its release.json lost its end on the card.
+    const r13 = await installFake(on, 13, level5);
+    await writeState(on.rig, { current: r13.key, level: 5 }, [r13.key]);
+    const file = join(r13.dir, 'release.json');
+    const published = await readFile(file);
+    await publishFiles(on, 13, FAKE_FILES);
+    await writeFile(join(on.host.pathOf(TEST_PRODUCT, '13'), 'release.json'), published);
+    await replaceReleaseFile(r13.dir, published.subarray(0, -100));
+
+    const launched = start(on, { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir });
+    await launched.waitFor(event('repair_mode'), 'repair mode');
+    expect(
+      launched.indexOf(event('release_checked', { sequence: 13, result: 'framing' })),
+    ).not.toBe(-1);
+    await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+    await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
+    expect((await selected(on))?.current).toEqual(r13.key);
+    expect((await readFile(file)).equals(published)).toBe(true);
   });
 
   // A key left out of a key set counts as unknown, so the held copy it signed is kept (stage.ts,

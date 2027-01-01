@@ -11,8 +11,9 @@
 //     unless the release is installed; the release itself once the rename that installs it and the
 //     sync of releases/ after it came before the cut (so a stage that returned `staged` survives
 //     every later cut); and a tree moved to the trash stays out of the final name: a damaged one
-//     from the sync after its move, one whose key is revoked (CMS-298) from the sync after the
-//     rename that follows its move at once and puts the new copy in its place;
+//     from the sync after its move, one that gives way (its key revoked, CMS-298, or its
+//     release.json damaged, CMS-312) from the sync after the rename that follows its move at once
+//     and puts the new copy in its place. Until then a copy that gives way is there byte for byte;
 //   - after the launcher's start removes the leftovers, a stage resumed from that disk finishes,
 //     fetches no finished file again, and continues each part from its recorded length.
 // Steps S1 to S6 write through node:fs in the frozen code (notes.ts, selection-files.ts), whose
@@ -52,10 +53,12 @@ import {
   type InstallResult,
 } from './stage.ts';
 import {
+  CARD_DAMAGE,
   cleanup,
   decideOn,
   makeDevice,
   pathsUnder,
+  replaceReleaseFile,
   sourceOf,
   type Device,
   type SourceLog,
@@ -131,8 +134,23 @@ interface Tally {
   damaged: number;
 }
 
-/** Whether a tree held the new release's name before the stage: a damaged one, or one whose key is revoked. */
-type Before = boolean | 'key_refused';
+/** Whether a tree held the new release's name before the stage: a damaged one, or one that gives way. */
+type Before = boolean | 'gives_way';
+
+/** Every file under `dir` with its bytes, or a mark for a directory: two equal trees give equal maps. */
+async function contentsOf(dir: string, at = ''): Promise<Map<string, string>> {
+  const contents = new Map<string, string>();
+  for (const entry of await readdir(join(dir, at), { withFileTypes: true })) {
+    const path = join(at, entry.name);
+    if (entry.isDirectory()) {
+      contents.set(path, 'directory');
+      for (const [name, bytes] of await contentsOf(dir, path)) contents.set(name, bytes);
+    } else {
+      contents.set(path, (await readFile(join(dir, path))).toString('base64'));
+    }
+  }
+  return contents;
+}
 
 /** The page of the damaged tree the second case puts under the new release's name. */
 const DAMAGED = 'damaged';
@@ -174,6 +192,8 @@ async function everyCut(
   before: Before = false,
 ): Promise<{ ops: number; tally: Tally }> {
   const rec = await RecordingFileOps.over(dev.dataRoot);
+  const held =
+    before === 'gives_way' ? await contentsOf(join(dev.paths.releasesDir, dev.next.id)) : null;
   let names = 0;
   const result: InstallResult = await installRelease(
     {
@@ -193,8 +213,12 @@ async function everyCut(
   expect(durable.installed).toBeGreaterThan(0);
   expect(durable.finished.size).toBeGreaterThan(0);
   if (before !== false) expect(durable.trashed).toBeGreaterThanOrEqual(0);
-  // The name is free between two operations and no longer: the move, then the rename of the new one.
-  if (before === 'key_refused') expect(durable.installed).toBe(durable.trashed + 1);
+  if (before === 'gives_way') {
+    // The name is free between two operations and no longer: the move, then the rename of the new
+    // one. Then the sync of releases/, and nothing of the old copy is touched before it.
+    expect(durable.installed).toBe(durable.trashed + 1);
+    expect(rec.ops[durable.installed + 1]).toEqual({ kind: 'syncDirectory', path: 'releases' });
+  }
   const tally: Tally = {
     cuts: 0,
     newWhole: 0,
@@ -215,7 +239,7 @@ async function everyCut(
         `${label} cut ${cut} of ${rec.ops.length} (${variant})`,
         tally,
         before,
-        { cut, durable },
+        { cut, durable, held },
       );
       await rm(root, { recursive: true, force: true });
       tally.cuts += 1;
@@ -233,7 +257,7 @@ async function checkCut(
   where: string,
   tally: Tally,
   there: Before,
-  at: { cut: number; durable: Durable },
+  at: { cut: number; durable: Durable; held: ReadonlyMap<string, string> | null },
 ): Promise<void> {
   const releases = join(root, 'releases');
   // The launcher's choice: the current release, whole.
@@ -245,7 +269,7 @@ async function checkCut(
   expect(await whole(dev, root, dev.old.id), where).toBe(true);
   // Under its final name the new release is whole, or it is not there. The one exception is a
   // tree that was there before the stage began: a damaged one until the decide step moves it away,
-  // one whose key is revoked until the new one is ready to take its name (D7).
+  // one that gives way until the new one is ready to take its name (D7).
   const target = join(releases, dev.next.id);
   const installed = (await exists(target)) && (await whole(dev, root, dev.next.id));
   if (await exists(target)) {
@@ -257,11 +281,12 @@ async function checkCut(
         expect(await readFile(join(target, 'bundle', 'index.html'), 'utf8'), where).toBe(DAMAGED);
       } else {
         expect(await inspectTarget(unsynced, pathsUnder(root), dev.next.key, dev.context)).toEqual({
-          kind: 'key_refused',
+          kind: 'gives_way',
         });
+        expect(await contentsOf(target), `${where}: the held copy was touched`).toEqual(at.held);
       }
-      // The move of a revoked copy is synced with the rename after it.
-      const moved = there === 'key_refused' ? at.durable.installed : at.durable.trashed;
+      // The move of a copy that gives way is synced with the rename after it.
+      const moved = there === 'gives_way' ? at.durable.installed : at.durable.trashed;
       expect(
         durableAt(moved, at.cut),
         `${where}: the tree before came back after its move to the trash was synced`,
@@ -354,6 +379,16 @@ describe('[B19.4] a power cut at every operation of D1 to D7', () => {
   }, 60_000);
 });
 
+/** Release 13 under its final name, each file whole, with `releaseFile` as its release.json (null: none). */
+async function holdNext(dev: Device, releaseFile: Uint8Array | null): Promise<void> {
+  const target = join(dev.paths.releasesDir, dev.next.id);
+  for (const file of dev.next.release.manifest.files) {
+    await mkdir(dirname(join(target, file.path)), { recursive: true });
+    await writeFile(join(target, file.path), dev.next.bytesBySha.get(file.sha256) ?? '');
+  }
+  await replaceReleaseFile(target, releaseFile);
+}
+
 // CMS-298: the release signed again takes the place of the copy its revoked key refuses.
 describe('a power cut while a copy whose key is revoked gives up its name', () => {
   it('leaves that copy whole, the new one whole or the name free, and a stage that finishes', async () => {
@@ -362,13 +397,8 @@ describe('a power cut while a copy whose key is revoked gives up its name', () =
     try {
       // The same release, whole, signed by a key that the key set held revokes.
       const line2 = Buffer.from(dev.next.release.bytes).toString('utf8').split('\n')[1] ?? '';
-      const target = join(dev.paths.releasesDir, dev.next.id);
-      for (const file of dev.next.release.manifest.files) {
-        await mkdir(dirname(join(target, file.path)), { recursive: true });
-        await writeFile(join(target, file.path), dev.next.bytesBySha.get(file.sha256) ?? '');
-      }
-      await writeFile(join(target, 'release.json'), signRelease(line2, [leaked]));
-      const { ops, tally } = await everyCut(dev, 'c', 'key_refused');
+      await holdNext(dev, signRelease(line2, [leaked]));
+      const { ops, tally } = await everyCut(dev, 'c', 'gives_way');
       expect(tally.cuts).toBe((ops + 1) * VARIANTS.length);
       expect(tally.damaged).toBeGreaterThan(0);
       // One disk only, of every cut there is: the cut between the two renames, both kept so far.
@@ -378,6 +408,30 @@ describe('a power cut while a copy whose key is revoked gives up its name', () =
       await cleanup(dev);
     }
   }, 60_000);
+});
+
+// CMS-312: the same order for a copy whose release.json the card damaged or lost.
+describe('a power cut while a copy whose release.json is damaged gives up its name', () => {
+  it.each(['gone', 'cut short', 'a changed byte in the manifest line'])(
+    '%s: that copy as it was, the new one whole or the name free, and a stage that finishes',
+    async (damage) => {
+      const dev = await makeDevice();
+      try {
+        const of = CARD_DAMAGE[damage]?.of;
+        if (of === undefined) throw new Error(`no damage "${damage}"`);
+        await holdNext(dev, of(Buffer.from(dev.next.release.bytes)));
+        const { ops, tally } = await everyCut(dev, 'd', 'gives_way');
+        expect(tally.cuts).toBe((ops + 1) * VARIANTS.length);
+        expect(tally.damaged).toBeGreaterThan(0);
+        // One disk only, as for a revoked key: the cut between the two renames, both kept so far.
+        expect(tally.newAbsent).toBe(1);
+        expect(tally.newWhole).toBeGreaterThan(0);
+      } finally {
+        await cleanup(dev);
+      }
+    },
+    60_000,
+  );
 });
 
 // ---------------------------------------------------------------------------------------------
