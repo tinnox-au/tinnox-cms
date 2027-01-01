@@ -12,7 +12,7 @@ import {
   type WayfindingAppDto,
   type WebPageDto,
 } from '@tinnox/contracts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
 import type { StoredVersion } from '../../api/endpoints.ts';
@@ -238,8 +238,8 @@ describe('LayoutEditor: keeping files in place in the dialog (CMS-308)', () => {
   const search = (screen: EditorScreen) => screen.getByTestId('playlist-editor-library-search');
   const count = (screen: EditorScreen) => screen.getByTestId('playlist-editor-library-count');
 
-  async function openLibrary(width: number) {
-    await page.viewport(width, 900);
+  async function openLibrary(width: number, height = 900) {
+    await page.viewport(width, height);
     const screen = await openEditor('editor', {
       features: { ...sessionFor('editor').features, webPages: true, wayfinding: true },
     });
@@ -315,6 +315,67 @@ describe('LayoutEditor: keeping files in place in the dialog (CMS-308)', () => {
       },
     );
   });
+
+  it.each([1280, 390])(
+    'moves no card when the apps answer last at %i px (CMS-317)',
+    async (width) => {
+      const apps = heldReads<AppDto[]>();
+      api.listApps.mockImplementation(apps.read);
+      api.listWebPages.mockResolvedValue([webPage(8)]);
+      api.listWayfindingApps.mockResolvedValue([wayfindingApp(9)]);
+      const screen = await openLibrary(width);
+      const box = await settledDialog(screen);
+      const cards = () =>
+        [...box.querySelectorAll('.tx-playlist-editor-media')].map((card) => {
+          const { left, top } = card.getBoundingClientRect();
+          return { name: card.textContent, left, top };
+        });
+      const before = cards();
+      apps.live()[0]!.answer([CLOCK]);
+      await expect.element(count(screen)).toHaveTextContent('5 items');
+      expect(cards()).toHaveLength(5);
+      expect(cards().slice(0, before.length)).toEqual(before);
+    },
+  );
+
+  // Chromium hides its scrollbars in the tests, so no file moves here without the kept room. What
+  // these cases hold is that room, in the part that scrolls in a window of that size.
+  it.each([
+    [1280, '.tx-layout-fill-dialog > .tx-dialog__body'],
+    [750, '.tx-layout-fill-dialog > .tx-dialog__body'],
+    [390, '.tx-layout-fill-dialog'],
+  ])(
+    'keeps room for the scrollbar that a late list brings, at %i px (CMS-317)',
+    async (width, scroller) => {
+      const style = document.createElement('style');
+      // The page's own scrollbar colour would switch the width off.
+      style.textContent = `
+        ${scroller} { scrollbar-color: auto }
+        ${scroller}::-webkit-scrollbar { inline-size: 15px }
+      `;
+      document.head.append(style);
+      onTestFinished(() => style.remove());
+
+      api.listMedia.mockResolvedValue({
+        items: [SUNRISE],
+        storage: { usedBytes: 0, limitBytes: 1_000_000 },
+      });
+      const apps = heldReads<AppDto[]>();
+      api.listApps.mockImplementation(apps.read);
+      api.listWebPages.mockResolvedValue([]);
+      api.listWayfindingApps.mockResolvedValue([]);
+      // High enough in any typeface: one file must not make the dialog scroll yet.
+      const screen = await openLibrary(width, width === 390 ? 1200 : 900);
+      await settledDialog(screen);
+      const box = document.querySelector<HTMLElement>(scroller)!;
+      const room = () => box.offsetWidth - box.clientLeft * 2 - box.clientWidth;
+      const scrolls = () => box.scrollHeight > box.clientHeight;
+      expect([scrolls(), room()]).toEqual([false, 15]);
+      apps.live()[0]!.answer([1, 2, 3, 4, 6, 7].map((n) => ({ ...CLOCK, id: ID(n) })));
+      await expect.element(count(screen)).toHaveTextContent('7 items');
+      expect([scrolls(), room()]).toEqual([true, 15]);
+    },
+  );
 
   it('keeps the search field in place when five matches become one', async () => {
     api.listWebPages.mockResolvedValue([webPage(8)]);

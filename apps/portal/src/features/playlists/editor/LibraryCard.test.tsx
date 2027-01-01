@@ -89,20 +89,27 @@ describe('LibraryCard: the count while lists are loading', () => {
     const onAdd = vi.fn(() => 0);
     const dragSource = { current: null };
     function Library() {
+      const appList = useLoad(apps.read);
       const webPages = useLoad(pages.read);
       const wayfinding = useLoad(maps.read);
+      const waiting = [appList, webPages, wayfinding].filter(
+        (one) => one.state.status === 'loading',
+      );
       return (
-        <LibraryCard
-          media={useLoad(mediaList.read)}
-          apps={useLoad(apps.read)}
-          webPages={extras ? webPages : null}
-          maps={extras ? wayfinding : null}
-          draft={DRAFT}
-          limits={LIMITS}
-          dragSource={dragSource}
-          onAdd={onAdd}
-          locked={false}
-        />
+        <>
+          <LibraryCard
+            media={useLoad(mediaList.read)}
+            apps={appList}
+            webPages={extras ? webPages : null}
+            maps={extras ? wayfinding : null}
+            draft={DRAFT}
+            limits={LIMITS}
+            dragSource={dragSource}
+            onAdd={onAdd}
+            locked={false}
+          />
+          <p data-testid="lists-waiting">{waiting.length}</p>
+        </>
       );
     }
     const screen = await render(
@@ -303,7 +310,7 @@ describe('LibraryCard: the count while lists are loading', () => {
         await expect.element(screen.getByTestId('playlist-editor-library-web-page')).toBeVisible();
       } else {
         maps.live()[0]!.answer([wayfindingApp(6)]);
-        await expect.element(screen.getByTestId('playlist-editor-library-map')).toBeVisible();
+        await expect.element(screen.getByTestId('lists-waiting')).toHaveTextContent('1');
       }
     }
     expect(count.element().textContent).toBe('');
@@ -311,6 +318,9 @@ describe('LibraryCard: the count while lists are loading', () => {
     last.live()[0]!.fail(new Error('offline'));
     await expect.element(screen.getByText(`${kind} could not be loaded`)).toBeVisible();
     await checkCount(kind === 'Apps' ? '1 file' : '3 items');
+    if (kind === 'Web pages') {
+      await expect.element(screen.getByTestId('playlist-editor-library-map')).toBeVisible();
+    }
   });
 
   it('waits for a match in the selected kind and for every kind in the count', async () => {
@@ -323,6 +333,110 @@ describe('LibraryCard: the count while lists are loading', () => {
     expect(count.element().textContent).toBe('');
     pages.live()[0]!.answer([webPage(5)]);
     await checkCount('1 of 4 items');
+  });
+
+  // Under "All" a late list only adds cards at the end, so a press cannot land on another one.
+  describe('lists that answer in any order (CMS-317)', () => {
+    async function openAll(files = [media(3, 'image')]) {
+      const { screen, apps, pages, maps, checkCount } = await open(files, true);
+      const waiting = screen.getByTestId('lists-waiting');
+      return {
+        screen,
+        checkCount,
+        names: () =>
+          [...document.querySelectorAll('.tx-playlist-editor-media__name')].map(
+            (name) => name.textContent,
+          ),
+        // Wait for the answer to be drawn: a later one drawn with it would hide a card that moved.
+        answer: async (list: 'apps' | 'pages' | 'maps', left: number) => {
+          if (list === 'apps') apps.live()[0]!.answer([app(1)]);
+          else if (list === 'pages') pages.live()[0]!.answer([webPage(5)]);
+          else maps.live()[0]!.answer([wayfindingApp(6)]);
+          await expect.element(waiting).toHaveTextContent(String(left));
+        },
+        failApps: async (left: number) => {
+          apps.live()[0]!.fail(new Error('offline'));
+          await expect.element(waiting).toHaveTextContent(String(left));
+        },
+      };
+    }
+    const FILE = media(3, 'image').name;
+    const CLOCK = app(1).name;
+    const PAGE = webPage(5).name;
+    const MAP = wayfindingApp(6).name;
+
+    it.each([
+      ['apps', 'pages', 'maps'],
+      ['apps', 'maps', 'pages'],
+      ['pages', 'apps', 'maps'],
+      ['pages', 'maps', 'apps'],
+      ['maps', 'apps', 'pages'],
+      ['maps', 'pages', 'apps'],
+    ] as const)('moves no card (%s, %s, %s)', async (...order) => {
+      const { names, answer, checkCount } = await openAll();
+      let before = names();
+      expect(before).toEqual([FILE]);
+      for (const [index, list] of order.entries()) {
+        await answer(list, 2 - index);
+        const now = names();
+        expect(now.slice(0, before.length)).toEqual(before);
+        before = now;
+      }
+      await checkCount('4 items');
+      expect(names()).toEqual([FILE, CLOCK, PAGE, MAP]);
+    });
+
+    it('waits no longer for apps that fail', async () => {
+      const { names, answer, failApps } = await openAll();
+      await answer('pages', 2);
+      await answer('maps', 1);
+      expect(names()).toEqual([FILE]);
+      await failApps(0);
+      expect(names()).toEqual([FILE, PAGE, MAP]);
+    });
+
+    it('shows web pages under their own chip while the apps are loading', async () => {
+      const { screen, names, answer, checkCount } = await openAll();
+      await answer('pages', 2);
+      await screen.getByRole('button', { name: 'Web pages', exact: true }).click();
+      await expect.element(screen.getByTestId('playlist-editor-library-web-page')).toBeVisible();
+      expect(names()).toEqual([PAGE]);
+      await screen.getByRole('button', { name: 'All', exact: true }).click();
+      await expect.element(screen.getByTestId('playlist-editor-library-item')).toBeVisible();
+      expect(names()).toEqual([FILE]);
+      await answer('maps', 1);
+      await answer('apps', 0);
+      await checkCount('4 items');
+    });
+
+    it.each([
+      [PAGE, 'apps', ['pages', 'maps']],
+      [MAP, 'pages', ['apps', 'maps']],
+    ] as const)(
+      'shows loading, not "Nothing matches", while the only match, %s, waits for the %s',
+      async (match, last, [first, second]) => {
+        const { screen, names, answer, checkCount } = await openAll();
+        await answer(first, 2);
+        await answer(second, 1);
+        await screen.getByTestId('playlist-editor-library-search').fill(match);
+        await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+        expect(names()).toEqual([]);
+        await answer(last, 0);
+        await checkCount('1 of 4 items');
+        expect(names()).toEqual([match]);
+      },
+    );
+
+    it('waits in the same way in a library without files', async () => {
+      const { screen, names, answer, checkCount } = await openAll([]);
+      await answer('pages', 2);
+      await answer('maps', 1);
+      expect(names()).toEqual([]);
+      await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+      await answer('apps', 0);
+      await checkCount('3 items');
+      expect(names()).toEqual([CLOCK, PAGE, MAP]);
+    });
   });
 });
 
