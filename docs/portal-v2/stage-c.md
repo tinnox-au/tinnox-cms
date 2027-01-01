@@ -1245,6 +1245,7 @@ Every refusal by these routes (`self`, `rank`, `grant`, `not_signed_in`, `last_o
 ### 6.8 Lock order (no cycle)
 
 - Content write: actor `membership` row `FOR SHARE` → its own locks as today (display `FOR NO KEY UPDATE`, playlists `FOR SHARE`, pairing advisory locks, …). It never takes the membership advisory lock, another member's row or `member_invite`.
+- A screen edit locks the display `FOR UPDATE` and a media edit locks the item `FOR NO KEY UPDATE`. Before changing any `display_tag` or `media_tag` rows, both lock the tags in `tagIds` or `tagChanges.add` in id order `FOR KEY SHARE`. A tag delete locks the tag `FOR UPDATE` before its deletion cascades to the join rows.
 - Member change: membership advisory lock → actor row `FOR SHARE` → target row `FOR NO KEY UPDATE` → `session` rows (definer) → `member_invite` rows. It waits for the target's in-flight writes (their `FOR SHARE`), never the other way round. Two member changes serialise on the advisory lock first.
 - Sign-in: own row `FOR NO KEY UPDATE` → `session` insert → previous session row (the rotation, 6.5). A member change on that row makes it wait and then re-read. Both take the member row before session rows.
 - Pairing completion (`sec.pairing_complete`): pairing row `FOR UPDATE` → claimer's member row `FOR SHARE`. No member change locks pairing rows.

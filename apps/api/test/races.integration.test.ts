@@ -1,15 +1,8 @@
 /**
- * The races (adoption plan section 4.2, step 33; TST-9 of the group C review): pairs of real
- * requests that meet in PostgreSQL, with the meeting read from the server.
- *
- * How a pair is raced (`race`): the winner is a real request stopped before its COMMIT, with
- * everything it writes sent and locked and nothing of it visible; the loser is a real request
- * sent then; the test waits until the server shows the loser's backend waiting for a lock the
- * winner's backend holds (`waitForLockWaiters`), and only then lets the winner commit. Nothing
- * sleeps for a guessed time, and a loser that ends without having waited fails the test at
- * once, with a message, instead of passing on luck.
- *
- * Eight groups:
+ * Real requests meeting in PostgreSQL (adoption plan section 4.2, step 33, TST-9).
+ * In `race` the winner pauses just before COMMIT. It resumes once `waitForLockWaiters`
+ * sees the loser waiting for one of its locks. A loser that finishes without waiting fails
+ * the test immediately. No race relies on a guessed delay.
  *
  *  1. One race per constraint a route maps to an answer (CONSTRAINTS of @tinnox/db, step 26).
  *     For each, the request that maps the constraint is the loser, and the test pins who
@@ -51,12 +44,19 @@
  *     a save of the schedule and against a save of a zone's playlist. These are held before a
  *     write, not before the COMMIT: the describe's comment says why. With them, what the routes
  *     answer when the foreign key does refuse, which only an injected error can reach.
+ *  9. Two screen edits swapping tags against both tag deletes, and one edit against one delete
+ *     for each of the removed, added and retained tags (CMS-327).
  *
  * Rule 2 (AGENTS.md): three of the races have a bystander in another organisation, sent while the
  * winner still holds its locks; it must answer without waiting, and as if it were alone.
  */
 import { randomUUID } from 'node:crypto';
-import { ManifestSchema, PushPlanResponseSchema, ROUTES } from '@tinnox/contracts';
+import {
+  ManifestSchema,
+  PushPlanResponseSchema,
+  ROUTES,
+  type DisplayPatch,
+} from '@tinnox/contracts';
 import { CONSTRAINTS, type ConstraintName } from '@tinnox/db';
 import type { Pool, PoolClient } from '@tinnox/db/testing';
 import pg from 'pg';
@@ -294,6 +294,8 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     lost: { error: 'not_found', message: 'The folder was not found.' },
     refusedBy: 'media_folder_fk',
   },
+  // From here on the route's own lock decides: the loser waits for it, and its own check then
+  // sees what the winner did. The constraint stays behind the lock and does not fire.
   {
     constraints: ['media_tag_tag_fk'],
     winner: 'DELETE /api/tags/:id',
@@ -311,7 +313,7 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     },
     won: { status: 204, audit: 'tag.delete:success' },
     lost: { error: 'not_found', message: 'The tag was not found.' },
-    refusedBy: 'media_tag_tag_fk',
+    refusedBy: null,
   },
   {
     constraints: ['display_tag_tag_fk'],
@@ -330,10 +332,8 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     },
     won: { status: 204, audit: 'tag.delete:success' },
     lost: { error: 'not_found', message: 'The tag was not found.' },
-    refusedBy: 'display_tag_tag_fk',
+    refusedBy: null,
   },
-  // From here on the route's own lock decides: the loser waits for it, and its own check then
-  // sees what the winner did. The constraint stays behind the lock and does not fire.
   {
     // The display's FOR SHARE on the playlist waits for the delete, then finds it deleted.
     constraints: ['display_assigned_playlist_fk', 'display_assigned_playlist_guard'],
@@ -1409,6 +1409,10 @@ describe('a single-session sign-out against a request in flight (section 4.2)', 
   });
 });
 
+/** A fresh display tag for each race in the shared organisation. */
+const displayTag = (): Promise<string> =>
+  created(send(owner, 'POST', '/api/tags', { scope: 'display', name: randomUUID().slice(0, 12) }));
+
 /** What is left of a screen: whether it is deleted, and what it still has assigned or tagged. */
 async function screen(
   displayId: string,
@@ -1493,10 +1497,6 @@ describe('a screen deleted while something else happens to it (CMS-41, migration
               desired_publication_id AS desired
          FROM public.display_delivery WHERE display_id = $1`,
       [displayId],
-    );
-  const displayTag = (): Promise<string> =>
-    created(
-      send(owner, 'POST', '/api/tags', { scope: 'display', name: randomUUID().slice(0, 12) }),
     );
 
   it('two deletes of one screen at once: the second waits for the screen’s pairing lock and answers 404; one delete, one audit row', async () => {
@@ -2237,6 +2237,118 @@ describe('a save of a layout against its deletion', () => {
 });
 
 /**
+ * Stop the first request just before it sends the statement matching `at`. Send the second,
+ * then let the first go once the server shows the second waiting for one of its locks.
+ */
+async function meet(
+  first: () => Promise<Response>,
+  at: RegExp,
+  second: () => Promise<Response>,
+  what = 'the second request never waited for a lock the first one holds',
+): Promise<readonly [Response, Response]> {
+  const held = faults.hold((text) => at.test(text));
+  const going = first();
+  const holder = await reachedBefore(held, going, 'the first request');
+  const waiting = second();
+  try {
+    await waitForLockWaiters(sql, holder, 1, what, { waiter: waiting });
+  } finally {
+    held.release();
+    // Also when the wait was not seen: neither request may run on into the next test.
+    await Promise.allSettled([going, waiting]);
+  }
+  return [await going, await waiting];
+}
+
+describe('screen edits and tag deletes (CMS-327)', () => {
+  const edit = (id: string, patch: DisplayPatch) =>
+    send(owner, 'PATCH', `/api/displays/${id}`, patch);
+  const remove = (tag: string) => send(owner, 'DELETE', `/api/tags/${tag}`);
+
+  async function taggedScreen(tagIds: string[]) {
+    const { id } = await createDisplay(owner, org, 'Tag race');
+    expect((await edit(id, { tagIds })).status).toBe(200);
+    return id;
+  }
+
+  it('two screens swap tags while both tags are deleted and all four requests finish without a deadlock', async () => {
+    const a = await displayTag();
+    const b = await displayTag();
+    const first = await taggedScreen([a]);
+    const second = await taggedScreen([b]);
+
+    // Each edit has deleted its old join and is about to insert the new one.
+    async function swap(id: string, from: string, to: string) {
+      const held = faults.hold((text) => text.includes('INSERT INTO display_tag'));
+      const request = edit(id, { tagChanges: { add: [to], remove: [from] } });
+      const pid = await reachedBefore(held, request, 'the screen edit');
+      return { request, pid, release: held.release };
+    }
+    const one = await swap(first, a, b);
+    const two = await swap(second, b, a);
+    const deleting = [remove(a), remove(b)] as const;
+    const requests = [one.request, two.request, ...deleting] as const;
+    try {
+      // One delete waits behind each edit in both orders. With the lock it waits for the
+      // tag being added. Without it the cascade waits for the old join, holding the tag
+      // the opposite edit needs. Releasing both edits then closes the cycle.
+      const waiter = Promise.race(deleting);
+      await Promise.all(
+        [one, two].map(({ pid }) =>
+          waitForLockWaiters(sql, pid, 1, 'each tag delete must wait for a screen edit', {
+            waiter,
+          }),
+        ),
+      );
+    } finally {
+      one.release();
+      two.release();
+      await Promise.allSettled(requests);
+    }
+    const answers = await Promise.all(requests);
+    expect(
+      faults.databaseErrors().map((error) => error.sqlstate),
+      'the tag swap and deletes must avoid deadlock (40P01) and lock timeout (55P03)',
+    ).toEqual([]);
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 204, 204]);
+    // Both edits, then both deletes. Check the swap as well as the empty final state.
+    expect(await answers[0].json()).toMatchObject({ tagIds: [b] });
+    expect(await answers[1].json()).toMatchObject({ tagIds: [a] });
+    for (const tag of [a, b]) expect(await countOf('tag', 'id', tag)).toBe(0);
+    for (const id of [first, second]) {
+      expect(await screen(id)).toMatchObject({ deleted: false, tags: 0 });
+    }
+  });
+
+  it('one tag delete waits for one screen edit that removes, adds or keeps that tag', async () => {
+    // A tag cannot be in both lists. A replacement also excludes its requested tags
+    // from removal. Only one side waits in each of these six pairs.
+    for (const mode of ['delta', 'replacement']) {
+      for (const target of ['removed', 'added', 'kept']) {
+        const a = await displayTag();
+        const b = await displayTag();
+        const id = await taggedScreen(target === 'kept' ? [a, b] : [a]);
+        const patch =
+          mode === 'delta' ? { tagChanges: { add: [b], remove: [a] } } : { tagIds: [b] };
+        // The cascade for A must wait after the join DELETE. A delete of B must
+        // already wait before that statement, even if the screen already has B.
+        const [edited, deleted] = await meet(
+          () => edit(id, patch),
+          target === 'removed' ? /INSERT INTO display_tag/ : /DELETE FROM display_tag/,
+          () => remove(target === 'removed' ? a : b),
+          `deleting the ${target} tag must wait for the ${mode} edit`,
+        );
+        expect([edited.status, deleted.status], `${mode}, ${target}`).toEqual([200, 204]);
+        expect(await edited.json()).toMatchObject({ tagIds: [b] });
+        const current = await owner.fetch(`/api/displays/${id}`);
+        expect(await current.json()).toMatchObject({ tagIds: target === 'removed' ? [b] : [] });
+      }
+    }
+    expect(faults.databaseErrors()).toEqual([]);
+  });
+});
+
+/**
  * A layout that an event of a schedule shows (CMS-203; docs/portal-v2/schedule-layouts.md section
  * 4.4 and row S6). Every path takes the schedule, then its layouts, then their playlists.
  *
@@ -2268,35 +2380,6 @@ describe('a layout in a schedule, against a change to either (CMS-203)', () => {
     main = await playlist('Main zone');
     band = await playlist('Band');
   });
-
-  /**
-   * `first` is stopped just before it sends the statement `at`; `second` is sent, and `first`
-   * goes on once the server shows `second` waiting for one of its locks. Both answers.
-   */
-  async function meet(
-    first: () => Promise<Response>,
-    at: RegExp,
-    second: () => Promise<Response>,
-  ): Promise<readonly [Response, Response]> {
-    const held = faults.hold((text) => at.test(text));
-    const going = first();
-    const holder = await reachedBefore(held, going, 'the first request');
-    const waiting = second();
-    try {
-      await waitForLockWaiters(
-        sql,
-        holder,
-        1,
-        'the second request never waited for a lock the first one holds',
-        { waiter: waiting },
-      );
-    } finally {
-      held.release();
-      // Also when the wait was not seen: neither request may run on into the next test.
-      await Promise.allSettled([going, waiting]);
-    }
-    return [await going, await waiting];
-  }
 
   const layoutOf = (name: string, bandPercent = 20) =>
     createLayout(owner, name, layoutZones(main, band, bandPercent));

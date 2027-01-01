@@ -16,9 +16,8 @@ const TAG_JOIN = {
 } as const satisfies Record<TagScope, unknown>;
 
 /**
- * For the constraints option of the change that calls updateTags: a tag put on something that
- * no longer exists in this organisation and scope (it was deleted after the check below) answers
- * as an unknown tag. Both scopes' keys, as the one check both routes shared did before step 26.
+ * Both routes keep the foreign keys as a last line of defence. A missing tag answers 404
+ * whether the locked check below or the database constraint catches it.
  */
 export const UNKNOWN_TAG = {
   media_tag_tag_fk: () => notFound('The tag'),
@@ -43,12 +42,15 @@ export async function updateTags(
   const replace = Array.isArray(update);
   const add = replace ? update : update.add;
   if (add.length > 0) {
-    const known = await tx.query<{ n: string }>(
-      `SELECT count(*) AS n FROM tag
-       WHERE org_id = app_org_id() AND scope = $1 AND id = ANY($2::uuid[])`,
+    // Tag deletion locks the tag before cascading to its joins. Take the insert's
+    // foreign-key lock here, before deleting any joins, in the same order.
+    const known = await tx.query(
+      `SELECT 1 FROM tag
+       WHERE org_id = app_org_id() AND scope = $1 AND id = ANY($2::uuid[])
+       ORDER BY id FOR KEY SHARE`,
       [scope, add],
     );
-    if (bigintToNumber(known.rows[0]?.n ?? 0) !== add.length) throw notFound('The tag');
+    if (known.rowCount !== add.length) throw notFound('The tag');
   }
   const remove = replace ? sql`NOT (tag_id = ANY($2::uuid[]))` : sql`tag_id = ANY($2::uuid[])`;
   const deleted = await tx.query(
