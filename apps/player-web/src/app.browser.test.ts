@@ -1103,7 +1103,9 @@ describe('PlayerApp what is closed on its maps (CMS-168)', () => {
       () => new Response(null, { status: 401 }),
     );
     await vi.waitFor(() => expect(p.app.phase).toBe('revoked'), { timeout: 8_000 });
-    await vi.waitFor(() => expect(p.platform.purges.at(-1)).toBeNull());
+    await vi.waitFor(() =>
+      expect(p.platform.purges.filter((keep) => keep === null)).toHaveLength(2),
+    );
     expect(p.state.registration?.deviceToken).toBeNull();
     expect(document.getElementById('stage')?.textContent).toBe('');
     expect(p.asked()).toHaveLength(1);

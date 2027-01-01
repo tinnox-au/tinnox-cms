@@ -241,13 +241,13 @@ export async function stagePublication(
   let currentAssetId: string | null = null;
 
   const save = async (patch: Partial<StagingRecord>): Promise<void> => {
+    throwIfAborted(deps.signal);
     record = { ...record, ...patch };
     await state.putStaging(record);
     deps.onProgress?.(record);
   };
 
   try {
-    throwIfAborted(deps.signal);
     await save({});
 
     const missing: PlayerFile[] = [];
@@ -287,6 +287,7 @@ export async function stagePublication(
           // itself, so no blob of the file is ever made (PlayerAssetStore.receive).
           try {
             await downloadAssetTo(asset, download, intake);
+            throwIfAborted(deps.signal);
             await intake.finish();
           } catch (err) {
             await intake.abandon();
@@ -307,6 +308,7 @@ export async function stagePublication(
             'SHA-256 of the download does not match the manifest',
           );
         }
+        throwIfAborted(deps.signal);
         await assets.put(asset.sha256, asset.mediaType, blob);
         done += 1;
         await save({ assetsDone: done });
@@ -342,13 +344,13 @@ export async function stagePublication(
     // The publication may have been replaced while it was downloading. Ask once more;
     // if the question cannot be answered (offline), the verified version is still activated.
     const newer = await newerManifest(deps, manifest);
+    throwIfAborted(deps.signal);
     if (newer !== null) {
       await state.clearStaging();
       deps.onProgress?.(null);
       return { kind: 'superseded', next: newer };
     }
 
-    throwIfAborted(deps.signal);
     const activated = await state.activate(deps.registrationId, manifest, iso(deps.clock));
     if (!activated) {
       throw new PlayerFault(
@@ -361,11 +363,12 @@ export async function stagePublication(
     deps.onProgress?.(null);
   } catch (err) {
     if (err instanceof RevokedError || err instanceof AbortedError) throw err;
-    if (deps.signal.aborted) throw new AbortedError();
+    throwIfAborted(deps.signal);
     if (err instanceof PlayerFault && err.status === 404) {
       // The server no longer serves this publication's media. The usual reason is that
       // something newer was published meanwhile: move on to it at once, without backoff.
       const newer = await newerManifest(deps, manifest);
+      throwIfAborted(deps.signal);
       if (newer !== null) {
         await state.clearStaging().catch(() => undefined);
         deps.onProgress?.(null);
@@ -390,10 +393,8 @@ export async function stagePublication(
         }
       } else {
         // Keep the record: assets already verified are reused by the next attempt.
-        record = { ...record, phase: 'failed' };
         try {
-          await state.putStaging(record);
-          deps.onProgress?.(record);
+          await save({ phase: 'failed' });
         } finally {
           // A full disk can also be reported as a general error. During a hold the old files go
           // then too; at any other time they are the active version's, or go when it is replaced.

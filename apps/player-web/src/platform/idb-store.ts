@@ -169,7 +169,20 @@ export class IdbStateStore implements StateStore {
   }
 
   async putStaging(record: StagingRecord): Promise<void> {
-    await this.#db.put(KV, record, KEYS.staging);
+    const tx = this.#db.transaction(KV, 'readwrite');
+    const registration = parseOrNull(
+      RegistrationRecordSchema,
+      await tx.store.get(KEYS.registration),
+    );
+    if (
+      registration === null ||
+      registration.revokedAt !== null ||
+      registration.deviceToken === null
+    ) {
+      await tx.done;
+      return;
+    }
+    await Promise.all([tx.store.put(record, KEYS.staging), tx.done]);
   }
 
   async clearStaging(): Promise<void> {

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { contractManifest, contractStaging } from '@tinnox/player-state/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   EVERY_DAY,
@@ -86,6 +87,24 @@ describe('IdbStateStore (against fake-indexeddb)', () => {
     });
     expect(await store.activate(REGISTRATION_ID, second, '2026-11-14T03:02:00.000Z')).toBe(true);
     expect((await store.getActive())?.manifest.publicationId).toBe(second.publicationId);
+    expect(await store.getStaging()).toBeNull();
+    store.close();
+  });
+
+  it('stages only while the player has a live registration', async () => {
+    const store = await open();
+    const staging = contractStaging(contractManifest(1));
+    await store.putStaging(staging);
+    expect(await store.getStaging()).toBeNull();
+
+    await store.replaceRegistration(makeRegistration());
+    await store.putStaging(staging);
+    expect(await store.getStaging()).toEqual(staging);
+    await Promise.all([store.markRevoked(staging.startedAt), store.putStaging(staging)]);
+    expect(await store.getStaging()).toBeNull();
+
+    await store.replaceRegistration(makeRegistration({ deviceToken: null }));
+    await store.putStaging(staging);
     expect(await store.getStaging()).toBeNull();
     store.close();
   });
