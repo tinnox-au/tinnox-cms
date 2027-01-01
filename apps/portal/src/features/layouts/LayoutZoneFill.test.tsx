@@ -12,7 +12,7 @@ import {
   type WayfindingAppDto,
   type WebPageDto,
 } from '@tinnox/contracts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
 import type { StoredVersion } from '../../api/endpoints.ts';
@@ -338,40 +338,43 @@ describe('LayoutEditor: keeping files in place in the dialog (CMS-308)', () => {
     },
   );
 
-  it('keeps files in place when a late list brings a scrollbar (CMS-317)', async ({
-    onTestFinished,
-  }) => {
-    // Reset the inherited colour so headless Chromium honours the scrollbar width.
-    const style = document.createElement('style');
-    style.textContent = `
-      .tx-layout-fill-dialog > .tx-dialog__body { scrollbar-color: auto }
-      .tx-layout-fill-dialog > .tx-dialog__body::-webkit-scrollbar { inline-size: 15px }
-    `;
-    document.head.append(style);
-    onTestFinished(() => style.remove());
+  // Chromium hides its scrollbars in the tests, so no file moves here without the kept room. What
+  // these cases hold is that room, in the part that scrolls in a window of that size.
+  it.each([
+    [1280, '.tx-layout-fill-dialog > .tx-dialog__body'],
+    [750, '.tx-layout-fill-dialog > .tx-dialog__body'],
+    [390, '.tx-layout-fill-dialog'],
+  ])(
+    'keeps room for the scrollbar that a late list brings, at %i px (CMS-317)',
+    async (width, scroller) => {
+      const style = document.createElement('style');
+      // The page's own scrollbar colour would switch the width off.
+      style.textContent = `
+        ${scroller} { scrollbar-color: auto }
+        ${scroller}::-webkit-scrollbar { inline-size: 15px }
+      `;
+      document.head.append(style);
+      onTestFinished(() => style.remove());
 
-    const items = [SUNRISE, FILM, media(3, 'image'), media(4, 'image')];
-    api.listMedia.mockResolvedValue({ items, storage: { usedBytes: 0, limitBytes: 1_000_000 } });
-    const apps = heldReads<AppDto[]>();
-    api.listApps.mockImplementation(apps.read);
-    api.listWebPages.mockResolvedValue([]);
-    api.listWayfindingApps.mockResolvedValue([]);
-    const screen = await openLibrary(1280);
-    const box = await settledDialog(screen);
-    const body = box.querySelector<HTMLElement>('.tx-dialog__body')!;
-    const places = () =>
-      items.map(({ name }) => {
-        const { left, top } = file(screen, name).element().getBoundingClientRect();
-        return { left, top };
+      api.listMedia.mockResolvedValue({
+        items: [SUNRISE],
+        storage: { usedBytes: 0, limitBytes: 1_000_000 },
       });
-    expect(body.scrollHeight).toBe(body.clientHeight);
-    const before = places();
-    apps.live()[0]!.answer([CLOCK]);
-    await expect.element(count(screen)).toHaveTextContent('5 items');
-    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-    expect(body.offsetWidth - body.clientWidth).toBe(15);
-    expect(places()).toEqual(before);
-  });
+      const apps = heldReads<AppDto[]>();
+      api.listApps.mockImplementation(apps.read);
+      api.listWebPages.mockResolvedValue([]);
+      api.listWayfindingApps.mockResolvedValue([]);
+      const screen = await openLibrary(width);
+      await settledDialog(screen);
+      const box = document.querySelector<HTMLElement>(scroller)!;
+      const room = () => box.offsetWidth - box.clientLeft * 2 - box.clientWidth;
+      const scrolls = () => box.scrollHeight > box.clientHeight;
+      expect([scrolls(), room()]).toEqual([false, 15]);
+      apps.live()[0]!.answer([1, 2, 3, 4, 5, 6].map((n) => ({ ...CLOCK, id: ID(n) })));
+      await expect.element(count(screen)).toHaveTextContent('7 items');
+      expect([scrolls(), room()]).toEqual([true, 15]);
+    },
+  );
 
   it('keeps the search field in place when five matches become one', async () => {
     api.listWebPages.mockResolvedValue([webPage(8)]);

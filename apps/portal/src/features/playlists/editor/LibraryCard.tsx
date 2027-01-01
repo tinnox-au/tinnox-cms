@@ -171,8 +171,8 @@ export function LibraryCard({
     web: webPages?.state.status === 'loading',
     wayfinding: maps?.state.status === 'loading',
   };
-  // "All" lists a kind only once every kind before it has answered or failed: a late answer then
-  // adds cards at the end and moves none (CMS-317). A kind's own chip waits for no other list.
+  // "All" lists a kind only once every kind before it has answered or failed: a late first answer
+  // then adds cards at the end and moves none (CMS-317). A kind's own chip waits for no other list.
   const holdWeb = filters.kind === 'all' && loading.app;
   const holdMaps = filters.kind === 'all' && (loading.app || loading.web);
   const entries = useMemo<readonly LibraryEntry[]>(

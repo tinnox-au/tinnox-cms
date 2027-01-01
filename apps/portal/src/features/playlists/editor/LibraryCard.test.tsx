@@ -337,8 +337,8 @@ describe('LibraryCard: the count while lists are loading', () => {
 
   // Under "All" a late list only adds cards at the end, so a press cannot land on another one.
   describe('lists that answer in any order (CMS-317)', () => {
-    async function openAll() {
-      const { screen, apps, pages, maps, checkCount } = await open([media(3, 'image')], true);
+    async function openAll(files = [media(3, 'image')]) {
+      const { screen, apps, pages, maps, checkCount } = await open(files, true);
       const waiting = screen.getByTestId('lists-waiting');
       return {
         screen,
@@ -409,15 +409,33 @@ describe('LibraryCard: the count while lists are loading', () => {
       await checkCount('4 items');
     });
 
-    it('shows loading, not "Nothing matches", while the only match waits for the apps', async () => {
-      const { screen, names, answer, checkCount } = await openAll();
+    it.each([
+      [PAGE, 'apps', ['pages', 'maps']],
+      [MAP, 'pages', ['apps', 'maps']],
+    ] as const)(
+      'shows loading, not "Nothing matches", while the only match, %s, waits for the %s',
+      async (match, last, [first, second]) => {
+        const { screen, names, answer, checkCount } = await openAll();
+        await answer(first, 2);
+        await answer(second, 1);
+        await screen.getByTestId('playlist-editor-library-search').fill(match);
+        await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+        expect(names()).toEqual([]);
+        await answer(last, 0);
+        await checkCount('1 of 4 items');
+        expect(names()).toEqual([match]);
+      },
+    );
+
+    it('waits in the same way in a library without files', async () => {
+      const { screen, names, answer, checkCount } = await openAll([]);
       await answer('pages', 2);
       await answer('maps', 1);
-      await screen.getByTestId('playlist-editor-library-search').fill(PAGE);
+      expect(names()).toEqual([]);
       await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
       await answer('apps', 0);
-      await checkCount('1 of 4 items');
-      expect(names()).toEqual([PAGE]);
+      await checkCount('3 items');
+      expect(names()).toEqual([CLOCK, PAGE, MAP]);
     });
   });
 });
