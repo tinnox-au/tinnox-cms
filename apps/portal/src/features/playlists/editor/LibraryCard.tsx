@@ -86,6 +86,20 @@ const NO_APPS: readonly AppDto[] = [];
 const NO_MAPS: readonly WayfindingAppDto[] = [];
 const NO_WEB_PAGES: readonly WebPageDto[] = [];
 
+function LibrarySkeleton({ label }: { readonly label?: string }) {
+  return (
+    <SkeletonGroup label={label} className="tx-playlist-editor__library-grid">
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={index} className="tx-stack tx-stack--tight">
+          <Skeleton variant="block" height="96px" />
+          <Skeleton width="70%" />
+          <Skeleton width="45%" />
+        </div>
+      ))}
+    </SkeletonGroup>
+  );
+}
+
 export interface LibraryCardProps extends Library {
   readonly draft: EditorDraft;
   readonly limits: DraftLimits;
@@ -333,17 +347,7 @@ export function LibraryCard({
         </div>
       )}
 
-      {media.state.status === 'loading' && (
-        <SkeletonGroup label="Loading media" className="tx-playlist-editor__library-grid">
-          {Array.from({ length: 8 }, (_, index) => (
-            <div key={index} className="tx-stack tx-stack--tight">
-              <Skeleton variant="block" height="96px" />
-              <Skeleton width="70%" />
-              <Skeleton width="45%" />
-            </div>
-          ))}
-        </SkeletonGroup>
-      )}
+      {media.state.status === 'loading' && <LibrarySkeleton label="Loading media" />}
 
       {media.state.status === 'error' && (
         <ErrorNotice
@@ -386,7 +390,7 @@ export function LibraryCard({
       )}
 
       <p
-        className={showCount ? 'tx-toolbar__count' : 'tx-visually-hidden'}
+        className={media.state.status === 'ready' ? 'tx-toolbar__count' : 'tx-visually-hidden'}
         aria-live="polite"
         data-testid="playlist-editor-library-count"
       >
@@ -401,7 +405,9 @@ export function LibraryCard({
 
       {media.state.status === 'ready' && (
         <>
-          {entries.length === 0 && (empty ? waiting : waitingForMatches) ? null : empty ? (
+          {entries.length === 0 && (empty ? waiting : waitingForMatches) ? (
+            <LibrarySkeleton />
+          ) : empty ? (
             <EmptyState
               variant="inline"
               icon={Images}

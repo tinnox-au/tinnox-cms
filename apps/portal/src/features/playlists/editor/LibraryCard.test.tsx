@@ -9,7 +9,9 @@ import type {
 } from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import portalStyles from '../../../styles/index.css?inline';
 import { heldReads, settle } from '../../../hooks/heldReads.test-support.ts';
 import { useLoad, type LoadResult } from '../../../hooks/useLoad.ts';
 import type { EditorDraft, LibraryEntry } from '../../../lib/playlistEditor.ts';
@@ -137,6 +139,62 @@ describe('LibraryCard: the count while lists are loading', () => {
     };
     return { screen, count, checkCount, apps, pages, maps, onAdd, dragSource };
   }
+
+  // Load the portal styles before the feature styles, just for the tests that measure the card.
+  function loadPortalStyles() {
+    const style = document.createElement('style');
+    style.textContent = portalStyles;
+    document.head.prepend(style);
+    onTestFinished(() => style.remove());
+  }
+
+  it.each([1280, 390])(
+    'keeps the first file in place when the count arrives at %i px',
+    async (width) => {
+      loadPortalStyles();
+      const { innerWidth, innerHeight } = window;
+      onTestFinished(() => page.viewport(innerWidth, innerHeight));
+      await page.viewport(width, 900);
+      expect(window.innerWidth).toBe(width);
+      const { screen, apps, checkCount } = await open([media(3, 'image'), media(4, 'video')]);
+      const first = screen.getByTestId('playlist-editor-library-item').first();
+      await expect.element(first).toBeVisible();
+      await document.fonts.ready;
+      const top = first.element().getBoundingClientRect().top;
+      apps.live()[0]!.answer([app(1)]);
+      await checkCount('3 items');
+      expect(first.element().getBoundingClientRect().top).toBe(top);
+    },
+  );
+
+  it.each([
+    ['no files', 'answer'],
+    ['no files', 'failure'],
+    ['Apps selected', 'answer'],
+    ['Apps selected', 'failure'],
+  ])('shows loading with %s until the apps finish (%s)', async (state, result) => {
+    loadPortalStyles();
+    const noFiles = state === 'no files';
+    const { screen, apps, checkCount } = await open(noFiles ? [] : [media(3, 'image')]);
+    if (!noFiles) await screen.getByRole('button', { name: 'Apps', exact: true }).click();
+    const loading = screen.getByRole('status');
+    await expect.element(loading).toHaveTextContent('Loading');
+    await expect.element(loading).toHaveAttribute('aria-busy', 'true');
+    expect(loading.element().querySelector('.tx-skeleton--block')).toBeVisible();
+    expect(screen.getByText(/No ready media or apps|Nothing matches/).query()).toBeNull();
+
+    if (result === 'answer') {
+      apps.live()[0]!.answer([app(1)]);
+      await checkCount(noFiles ? '1 item' : '1 of 2 items');
+    } else {
+      apps.live()[0]!.fail(new Error('offline'));
+      await expect.element(screen.getByText('Apps could not be loaded')).toBeVisible();
+      await expect
+        .element(screen.getByText(noFiles ? 'No ready media or apps' : 'Nothing matches'))
+        .toBeVisible();
+    }
+    await expect.element(loading).not.toBeInTheDocument();
+  });
 
   it('keeps files searchable, draggable and addable until the apps arrive', async () => {
     const file = media(3, 'image');

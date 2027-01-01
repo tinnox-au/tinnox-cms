@@ -523,6 +523,11 @@
   min-inline-size: 0;
 }
 
+/* Keep the files in place when the last list fills in the count. */
+.tx-playlist-editor-library > .tx-toolbar__count {
+  min-block-size: 1lh;
+}
+
 .tx-playlist-editor-library__filters {
   display: flex;
   flex-wrap: wrap;
