@@ -21,13 +21,7 @@ import {
   type TestKey,
 } from './release.test-support.ts';
 import { MARKS_FILE, writeMarks, writeSelection } from './selection-files.ts';
-import {
-  EMPTY_MARKS,
-  FACTORY,
-  type Marks,
-  type ReleaseKey,
-  type Selection,
-} from './selection.ts';
+import { EMPTY_MARKS, FACTORY, type Marks, type ReleaseKey, type Selection } from './selection.ts';
 import { realFileOps } from './fs-ops.ts';
 import { installRelease } from './stage.ts';
 import {
@@ -510,6 +504,34 @@ describe('repair mode: the releases it tries', () => {
     expect(await requested(device)).toEqual(requestFor(device.old.key));
   });
 
+  // CMS-312: such a copy gives way to the same release from the host, so it opens nothing. 12 is on
+  // the disk, whole, and may be one that never works.
+  it.each([
+    ['gone', () => null],
+    ['empty', () => Buffer.alloc(0)],
+    ['cut short', (whole: Uint8Array) => whole.subarray(0, -100)],
+    ['changed in a signature', withSignatureChanged],
+  ])(
+    'a current release whose release.json is %s is fetched again, and the demoted one is not asked for',
+    async (_what, damage) => {
+      device = await makeDevice();
+      host = await startFakeHost();
+      await host.publishRelease(device.next);
+      await demotedAfterLostFiles(device);
+      const dir = join(device.paths.releasesDir, device.next.id);
+      await mkdir(dir);
+      const held = damage(device.next.release.bytes);
+      if (held !== null) await writeFile(join(dir, 'release.json'), held);
+      const { repair, seen } = repairOf(device, host, { clock: new VirtualClock() });
+      expect(await repair.done).toBe(true);
+      expect(repairEvents(seen)).toEqual([
+        ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+        ['update_repair_requested', { sequence: 13 }],
+      ]);
+      expect(await requested(device)).toEqual(requestFor(device.next.key));
+    },
+  );
+
   /** The downloader's waits pass at once; the one after a whole pass of repair mode is held. */
   class HeldAtTheEnd extends VirtualClock {
     override sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -962,7 +984,7 @@ describe('repair mode: every release it may fetch is held in a damaged copy', ()
       expect(await repair.done).toBe(true);
       expect(repairEvents(seen)).toEqual([
         ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
-        ['update_repair_next', { sequence: 13, outcome: 'failing' }],
+        ['update_repair_next', { sequence: 13, outcome: 'unreadable' }],
         ['update_repair_started', { sequence: 11, keysetVersion: 1 }],
         ['update_repair_requested', { sequence: 11 }],
       ]);
