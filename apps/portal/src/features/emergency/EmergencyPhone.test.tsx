@@ -4,17 +4,19 @@
  */
 import type { DeliveryStatusView, DisplayDto, TagDto } from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { expectPhoneWidth } from '../../a11y.test-support.ts';
-import { display } from '../../dialogScans.test-support.tsx';
+import { display, tag } from '../../dialogScans.test-support.tsx';
+import { heldReads } from '../../hooks/heldReads.test-support.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import '../../styles/index.css';
 import { SendEmergencyDialog } from './SendEmergencyDialog.tsx';
 
 const api = vi.hoisted(() => ({
-  triggerEmergency: vi.fn<() => Promise<never>>(),
+  triggerEmergency: vi.fn<(request: unknown) => Promise<never>>(),
   listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
   listDisplayStatuses: vi.fn<() => Promise<DeliveryStatusView[]>>(),
   listTags: vi.fn<() => Promise<TagDto[]>>(),
@@ -59,6 +61,7 @@ it('fits the panel and its confirmation in a phone-width dialog', async () => {
 it('sends nothing on a double click of Review: its second click lands on the send button and is ignored', async () => {
   api.listDisplays.mockResolvedValue([display(1, { name: 'Lobby' })]);
   api.listDisplayStatuses.mockResolvedValue([]);
+  api.listTags.mockResolvedValue([]);
   const noop = () => undefined;
   const screen = await render(
     <WithSession role="admin">
@@ -81,4 +84,133 @@ it('sends nothing on a double click of Review: its second click lands on the sen
   expect(x > send.left && x < send.right && y > send.top && y < send.bottom).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(api.triggerEmergency).not.toHaveBeenCalled();
+});
+
+describe('the tags never hold or move the screens (CMS-315)', () => {
+  const FRAME = { width: window.innerWidth, height: window.innerHeight };
+  afterEach(() => page.viewport(FRAME.width, FRAME.height));
+
+  const TAGS = Array.from({ length: 12 }, (_, n) => ({
+    ...tag(60 + n, `Building ${String(n + 1)}`),
+    scope: 'display' as const,
+  }));
+  const noop = () => undefined;
+  const panel = (open = true) => (
+    <WithSession role="admin">
+      <ToastProvider>
+        <MemoryRouter>
+          <SendEmergencyDialog open={open} onClose={noop} onSent={noop} onReread={noop} />
+        </MemoryRouter>
+      </ToastProvider>
+    </WithSession>
+  );
+
+  async function openPanel(width = 390) {
+    await page.viewport(width, 900);
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    api.listDisplays.mockResolvedValue([
+      display(1, { name: 'Lobby', tagIds: [TAGS[0]!.id] }),
+      display(2, { name: 'Reception' }),
+    ]);
+    api.listDisplayStatuses.mockResolvedValue([]);
+    const screen = await render(panel());
+    await expect.element(screen.getByText(/Every screen of the organisation: 2 now/)).toBeVisible();
+    const choose = async () => {
+      await screen.getByRole('radio', { name: 'Choose screens' }).click();
+      await expect.element(screen.getByTestId('emergency-send-option').first()).toBeInTheDocument();
+    };
+    return { screen, tags, choose };
+  }
+
+  describe.each([1280, 390])('at %i px', (width) => {
+    it.each([
+      ['none', []],
+      ['a few', TAGS.slice(0, 3)],
+      ['many', TAGS],
+      ['failed', null],
+      ['failed before', null],
+    ] as const)(
+      'keeps every screen in its place when the tags come late (%s)',
+      async (when, answer) => {
+        const { screen, tags, choose } = await openPanel(width);
+        if (when === 'failed before') tags.live()[0]!.fail(new Error('offline'));
+        await choose();
+        // Only the opening moves the dialog; the footer's scroll animation never ends.
+        await Promise.all(
+          screen
+            .getByTestId('emergency-send-dialog')
+            .element()
+            .getAnimations()
+            .filter((run) => run instanceof CSSTransition)
+            .map((run) => run.finished),
+        );
+        const search = screen.getByTestId('emergency-send-search').element();
+        // With the filter in view: above it, Chromium's scroll anchoring would hide the fault.
+        search.scrollIntoView({ block: 'center' });
+        const places = () =>
+          [search, ...screen.getByTestId('emergency-send-option').elements()].map(
+            (element) => element.getBoundingClientRect().top,
+          );
+        const before = places();
+        expect(before).toHaveLength(3);
+        const gone = () => expect.element(screen.getByText('Loading tags')).not.toBeInTheDocument();
+        const show = screen.getByRole('button', { name: 'Filter by tag' });
+        if (answer === null) {
+          if (when === 'failed') tags.live()[0]!.fail(new Error('offline'));
+          await gone();
+          expect(places()).toEqual(before);
+          const again = screen.getByRole('button', { name: 'Tags not loaded. Try again' });
+          await again.click();
+          tags.live()[0]!.answer(TAGS);
+          await expect.element(show).toHaveFocus();
+        } else {
+          tags.live()[0]!.answer([...answer]);
+          await gone();
+        }
+        expect(places()).toEqual(before);
+        if (answer?.length === 0) {
+          await expect.element(show).not.toBeInTheDocument();
+          return;
+        }
+        await show.click();
+        const chip = screen.getByRole('button', { name: 'Building 1', exact: true });
+        await expect.element(chip).toHaveFocus();
+        await chip.click();
+        await expect.element(screen.getByText('Reception')).not.toBeInTheDocument();
+        await expect.element(screen.getByText('Lobby')).toBeVisible();
+      },
+    );
+  });
+
+  it('sends to a chosen screen while the tags have not answered', async () => {
+    api.triggerEmergency.mockReturnValue(new Promise(noop));
+    const { screen, tags, choose } = await openPanel();
+    await screen.getByTestId('emergency-send-heading').fill('Evacuate the building');
+    await choose();
+    await screen.getByRole('checkbox', { name: /Reception/ }).click();
+    await screen.getByTestId('emergency-send-review').click();
+    await screen.getByRole('button', { name: 'Show on 1 screen' }).click();
+    expect(tags.live()).toHaveLength(1);
+    expect(api.triggerEmergency.mock.calls[0]?.[0]).toMatchObject({
+      target: { scope: 'screens', displayIds: [display(2).id] },
+    });
+  });
+
+  it('reads the tags with the screens, so the chips are there at once', async () => {
+    const { screen, tags, choose } = await openPanel();
+    tags.live()[0]!.answer(TAGS);
+    await choose();
+    await expect
+      .element(screen.getByRole('button', { name: 'Building 1', exact: true }))
+      .toBeVisible();
+    expect(screen.getByRole('button', { name: 'Filter by tag' }).query()).toBeNull();
+    expect(tags.live()).toHaveLength(1);
+  });
+
+  it('reads no tags while the panel is closed', async () => {
+    await render(panel(false));
+    expect(api.listDisplays).not.toHaveBeenCalled();
+    expect(api.listTags).not.toHaveBeenCalled();
+  });
 });

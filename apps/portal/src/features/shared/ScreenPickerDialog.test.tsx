@@ -6,6 +6,7 @@ import type { DeliveryStatusView, DisplayDto, TagDto } from '@tinnox/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { display, Host, tag } from '../../dialogScans.test-support.tsx';
+import { heldReads, settle } from '../../hooks/heldReads.test-support.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { ScreenPickerDialog } from './ScreenPickerDialog.tsx';
 
@@ -197,5 +198,77 @@ describe('ScreenPickerDialog: ticks and the search', () => {
     await screen.getByTestId('shared-screen-picker-search').fill('zzzz');
     await expect.element(screen.getByText('No screen matches')).toBeVisible();
     await expect.element(screen.getByRole('checkbox', { name: /Gym entrance/ })).toBeChecked();
+  });
+});
+
+describe('ScreenPickerDialog: no screen moves when the tags come late (CMS-315)', () => {
+  const picker = (open = true) => (
+    <Host>
+      <ScreenPickerDialog
+        open={open}
+        multiple
+        onClose={() => undefined}
+        onConfirm={() => undefined}
+      />
+    </Host>
+  );
+
+  it.each(['none', 'some', 'failed'])('waits for the tags at each opening (%s)', async (answer) => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    const screen = await render(picker());
+    const rows = screen.getByTestId('shared-screen-picker-option');
+    for (const opening of [1, 2]) {
+      await vi.waitFor(() => expect(tags.live()).toHaveLength(1));
+      // The screens and their statuses are there by now.
+      await settle();
+      expect(rows.elements(), `opening ${String(opening)}`).toHaveLength(0);
+      await expect.element(screen.getByText('Loading screens')).toBeInTheDocument();
+      const read = tags.live()[0]!;
+      if (answer === 'failed') read.fail(new Error('offline'));
+      else read.answer(answer === 'none' ? [] : [CAFES]);
+      await expect.element(rows.first()).toBeVisible();
+      expect(rows.elements()).toHaveLength(3);
+      if (answer === 'failed') {
+        await expect.element(screen.getByText(/The tags could not be loaded/)).toBeVisible();
+      }
+      if (opening === 1) {
+        await screen.rerender(picker(false));
+        await expect.element(screen.getByTestId('shared-screen-picker')).not.toBeVisible();
+        await screen.rerender(picker());
+      }
+    }
+  });
+
+  it('says that the screens failed without waiting for the tags, and waits after a new try', async () => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    api.listDisplays.mockRejectedValue(new Error('offline'));
+    const screen = await render(picker());
+    await expect.element(screen.getByText('The screens could not be loaded')).toBeVisible();
+    api.listDisplays.mockResolvedValue([display(1)]);
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('Loading screens')).toBeInTheDocument();
+    expect(screen.getByTestId('shared-screen-picker-option').elements()).toHaveLength(0);
+    tags.live()[0]!.answer([]);
+    await expect.element(screen.getByTestId('shared-screen-picker-option')).toBeVisible();
+  });
+
+  it('shows no screen while failed tags are read again, and keeps the ticks', async () => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    const screen = await render(picker());
+    const rows = screen.getByTestId('shared-screen-picker-option');
+    await vi.waitFor(() => expect(tags.live()).toHaveLength(1));
+    tags.live()[0]!.fail(new Error('offline'));
+    await screen.getByRole('checkbox', { name: /Gym entrance/ }).click();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('Loading screens')).toBeInTheDocument();
+    expect(rows.elements()).toHaveLength(0);
+    expect(tags.live()).toHaveLength(1);
+    tags.live()[0]!.answer([CAFES]);
+    await expect.element(screen.getByRole('checkbox', { name: /Gym entrance/ })).toBeChecked();
+    expect(rows.elements()).toHaveLength(3);
+    await expect.element(screen.getByTestId('shared-screen-picker-search')).toHaveFocus();
   });
 });
