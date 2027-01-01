@@ -532,6 +532,40 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
     };
   };
 
+  it('keeps the Change menu below its button when a notice arrives and the page fits', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(1280, 2400);
+    answers();
+    const build = heldReads<string>();
+    const { screen } = await renderDetail('owner', {
+      display: LAID_OUT,
+      notice: (
+        <NoticeStrip>
+          <NewBuildNotice source={{ own: '0123456789ab', load: build.read }} />
+        </NoticeStrip>
+      ),
+    });
+    await expect.element(screen.getByTestId('screen-detail-preview-zone-0')).toBeVisible();
+    const change = screen.getByRole('button', { name: 'Change content' });
+    await change.click();
+    const button = change.element();
+    await Promise.all(button.getAnimations().map((animation) => animation.finished));
+    const menu = screen.getByRole('menu').element();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const { bottom } = button.getBoundingClientRect();
+    expect(menu.getBoundingClientRect().top).toBe(Math.round(bottom + 6));
+    build.live().at(-1)?.answer('ba9876543210');
+    await expect.element(screen.getByRole('button', { name: 'Reload page' })).toBeVisible();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const root = document.documentElement;
+    expect(root.scrollHeight).toBeLessThanOrEqual(root.clientHeight);
+    expect(window.scrollY).toBe(0);
+    const moved = button.getBoundingClientRect().bottom;
+    expect(moved).toBeGreaterThan(bottom);
+    expect(menu.getBoundingClientRect().top).toBe(Math.round(moved + 6));
+  });
+
   it.each([
     'preview',
     'status',
@@ -545,7 +579,7 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
     const { afterPlacement, notice, licence, preview } = opened;
     switch (answer) {
       case 'preview':
-        // The preview alone does not make the popover measure Change again: the banner does.
+        // The preview arrives between two changes above the card.
         await notice();
         await afterPlacement();
         await preview();
