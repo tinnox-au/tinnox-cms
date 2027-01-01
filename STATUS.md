@@ -2084,3 +2084,8 @@ merged with every CI job green; 92 recorded planted faults for the deploy guard 
 
 ### CMS-338
 from: CMS-336
+
+### CMS-339
+
+**Notes**
+- 2 Jan: Shrunk case: zones [{0,0,3,1},{3,0,9997,1},{0,1,4,9999},{4,1,9996,9999}] as x,y,width,height; zone 0, handle se, area 16x16, one press axis x px -10. Not caused by the pull requests merged that night; none touches the portal.
