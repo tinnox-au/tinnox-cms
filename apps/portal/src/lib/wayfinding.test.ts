@@ -1,4 +1,4 @@
-import { WAYFINDING_V2_LIMITS, type WayfindingMapV2 } from '@tinnox/contracts';
+import { WAYFINDING_V2_LIMITS, wayfindingRefKey, type WayfindingMapV2 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   inventedFormat1,
@@ -568,6 +568,105 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
   const said = (entry: Entry) =>
     roomsFollowing(map, [entry]).map(({ does, message }) => [does, message]);
   const inside = true;
+
+  it('gives its reasons by the outline that the draft gives a room', () => {
+    // The kiosk stands in this one, or does not.
+    const round = (by: number): [number, number][][] => {
+      const [lon, lat] = kiosk.geometry.coordinates;
+      const [x, y] = [lon + by, lat];
+      const d = 1e-5;
+      return [
+        [
+          [x - d, y - d],
+          [x + d, y - d],
+          [x + d, y + d],
+          [x - d, y + d],
+          [x - d, y - d],
+        ],
+      ];
+    };
+    const redrawn = (entry: Entry, by: number, name = entry.room.properties.name) => {
+      const { geometry, properties } = entry.room;
+      const now = {
+        ...entry.room,
+        geometry: { ...geometry, coordinates: round(by) },
+        properties: { ...properties, name },
+      };
+      const drafted = new Map([[wayfindingRefKey(properties.ref), now]]);
+      return roomsFollowing(map, [entry], undefined, drafted).map(({ message }) => message);
+    };
+    const [its, away] = [0, 1];
+    const holds = {
+      place: place('Kiosk'),
+      room: room('Store'),
+      inside: true,
+      does: 'left',
+      why: 'holds',
+      other: place('Cash'),
+    } as const;
+    expect([its, away].flatMap((by) => redrawn(holds, by))).toEqual([
+      'The room “Store” (Ground) stays on the visitors’ map: “Cash” is in it.',
+      'The room “Store” (Ground) stays on the visitors’ map: “Cash” is in its old outline.',
+    ]);
+    const added = {
+      place: place('Kiosk'),
+      room: room(null),
+      inside: true,
+      does: 'left',
+      why: 'place_added',
+    } as const;
+    expect([its, away].flatMap((by) => redrawn(added, by))).toEqual([
+      'The room with no name around “Kiosk” (Ground) stays hidden: adding “Kiosk” does not show the room it stands in.',
+      'The room with no name whose old outline goes round “Kiosk” (Ground) stays hidden: adding “Kiosk” does not show it.',
+    ]);
+    // Found by its name, and drawn round its place by the same draft; and the other way round.
+    const hidden = { place: place('Store'), room: room('Store'), does: 'hidden' } as const;
+    expect([
+      ...redrawn({ ...hidden, inside: false }, its),
+      ...redrawn({ ...hidden, inside: true }, away),
+    ]).toEqual([
+      'The room “Store” (Ground) is hidden with its place “Store”. It was found by its name: the place is not in its old outline.',
+      'The room “Store” (Ground) is hidden with its place “Store”. Showing the place again will not bring this room back.',
+    ]);
+    const shared = {
+      place: place('Store'),
+      room: room('Store'),
+      inside: false,
+      does: 'left',
+      why: 'name_shared',
+      places: 1,
+      rooms: 2,
+    } as const;
+    expect([its, away].flatMap((by) => redrawn(shared, by))).toEqual([
+      'The room “Store” (Ground) does not change with its place: 2 areas on that level have this name, and the place you changed is not in its old outline.',
+      'The room “Store” (Ground) does not change with its place: 2 areas on that level have this name, and the place you changed does not stand in it.',
+    ]);
+    const hiddenBefore = {
+      place: place('Kiosk'),
+      room: room('Store'),
+      inside: true,
+      does: 'left',
+      why: 'hidden_before',
+    } as const;
+    expect(redrawn(hiddenBefore, away)).toEqual([
+      'The room “Store” (Ground) stays on the visitors’ map, although “Kiosk” is hidden: visitors still see it and its name. The place was hidden before, so it does not hide the room now.',
+    ]);
+    // The line after this one says the name that the draft gives it.
+    const plain = { ...hiddenBefore, room: room(null) };
+    for (const [entry, name] of [
+      [hiddenBefore, 'Finch'],
+      [hiddenBefore, null],
+      [plain, 'Finch'],
+    ] as const) {
+      expect(redrawn(entry, its, name)[0]).toContain('visitors still see it. The place was');
+    }
+    expect(redrawn(plain, its)[0]).toContain('visitors still see that a room is there. The place');
+    const otherName = { ...hiddenBefore, why: 'other_name' } as const;
+    expect([its, away].flatMap((by) => redrawn(otherName, by))).toEqual([
+      'The room “Store” keeps its name on the visitors’ map (Ground), although its place is now “Kiosk”.',
+      'The room “Store” (Ground) keeps its name on the visitors’ map.',
+    ]);
+  });
 
   it('says a room that is hidden or renamed with its place, and how it was found', () => {
     expect(said({ place: place('Kiosk'), room: room('Store'), inside, does: 'hidden' })).toEqual([

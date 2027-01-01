@@ -39,6 +39,24 @@ describe('an edit to a room', () => {
     }
   });
 
+  it('adds one that is hidden and has no name, with no way to say otherwise', () => {
+    const at = [151.2, -33.8];
+    const to = { level: 'g', kind: 'shop', outline: [at, at, at, at, at] };
+    const add = { edit: 'area_add', ref: 'area-1', to };
+    expect(read(add).data).toEqual(add);
+    for (const wrong of [
+      { ...add, to: { ...to, audience: 'public' } },
+      { ...add, to: { ...to, name: 'Finch' } },
+      { ...add, audience: 'public' },
+      { ...add, to: { ...to, kind: 'stairs' } },
+      { ...add, to: { ...to, outline: [[200, 0]] } },
+    ]) {
+      expect(read(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+    expect(read({ ...name, edit: 'area_outline', to: to.outline }).success).toBe(true);
+    expect(read({ ...name, edit: 'area_outline' }).success).toBe(false);
+  });
+
   it('is never read as an edit to a place, nor the other way round', () => {
     expect(WayfindingPlaceEditSchema.safeParse(name).success).toBe(false);
     expect(WayfindingPlaceEditSchema.safeParse(audience).success).toBe(false);

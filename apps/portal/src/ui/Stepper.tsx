@@ -15,6 +15,8 @@ export interface StepperProps extends Omit<
   readonly min: number;
   readonly max: number;
   readonly step?: number;
+  /** How many steps a press of minus or plus is. */
+  readonly buttonSteps?: number;
   /** Shown after the number, for example "s". Part of the visible value, not of `value`. */
   readonly unit?: string;
   /** What the buttons act on, used in their names: "duration" gives "Decrease duration". */
@@ -34,6 +36,7 @@ export function Stepper({
   min,
   max,
   step = 1,
+  buttonSteps = 1,
   unit,
   stepLabel,
   disabled = false,
@@ -84,7 +87,7 @@ export function Stepper({
         disabled={disabled}
         aria-disabled={!canDecrease || undefined}
         onClick={() => {
-          if (canDecrease) onChange(stepValue(value, -1, bounds));
+          if (canDecrease) onChange(stepValue(value, -1, bounds, buttonSteps));
         }}
       >
         <Icon icon={Minus} size={16} />
@@ -121,7 +124,7 @@ export function Stepper({
         disabled={disabled}
         aria-disabled={!canIncrease || undefined}
         onClick={() => {
-          if (canIncrease) onChange(stepValue(value, 1, bounds));
+          if (canIncrease) onChange(stepValue(value, 1, bounds, buttonSteps));
         }}
       >
         <Icon icon={Plus} size={16} />

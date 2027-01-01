@@ -32,22 +32,31 @@ export {
 } from './wayfinding-checked.ts';
 export * from './wayfinding-check-v2.ts';
 export { inPolygon } from './wayfinding-metres.ts';
+export {
+  rectangleOf as wayfindingRectangleOf,
+  rectangleRing as wayfindingRectangleRing,
+} from './wayfinding-drawing-geometry.ts';
 export * from './wayfinding-place-edits.ts';
 export {
+  newWayfindingArea,
   wayfindingAreaKey,
+  wayfindingOutlineFixed,
   wayfindingRoomFixed,
-  type WayfindingRoomChange,
+  wayfindingSameOutline,
 } from './wayfinding-drawing-edits.ts';
 export { deriveWayfindingPublicMap } from './wayfinding-public.ts';
 export * from './delimited-text.ts';
 export * from './wayfinding-place-list.ts';
 export * from './wayfinding-rooms.ts';
+export * from './wayfinding-shops.ts';
+export * from './wayfinding-outline-facts.ts';
 export * from './wayfinding-difference.ts';
 export * from './wayfinding-search.ts';
 export {
   boundsOf as wayfindingBoundsOf,
   distanceBetweenM as wayfindingDistanceBetweenM,
   METRES_PER_DEGREE as WAYFINDING_METRES_PER_DEGREE,
+  WAYFINDING_SAME_M,
   type Bounds as WayfindingBounds,
 } from './wayfinding-metres.ts';
 export {

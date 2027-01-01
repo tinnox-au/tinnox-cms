@@ -297,7 +297,7 @@ export function ChangesCard({
                   size="sm"
                   icon={Undo2}
                   aria-label={
-                    line.edit.edit === 'add'
+                    line.edit.edit === 'add' || line.edit.edit === 'area_add'
                       ? `Undo adding ${line.place}`
                       : line.edit.edit === 'remove'
                         ? `Undo removing ${line.place}`

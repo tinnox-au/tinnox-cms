@@ -1,10 +1,13 @@
 import {
   isWayfindingAreaEdit,
   isWayfindingEmergencyKind,
+  measureWayfindingV2,
+  WAYFINDING_V2_LIMITS,
   WayfindingPlaceEditSchema,
   wayfindingRefKey,
   type WayfindingCoordinate,
   type WayfindingDrawingEdit,
+  type WayfindingMapV2,
   type WayfindingPlaceAdd,
   type WayfindingPlaceEdit,
   type WayfindingPlaceEditKind,
@@ -48,7 +51,7 @@ import { wayfindingRoomsFollowing, type WayfindingRoomFollows } from './wayfindi
 // answer says which rooms and why not the others. No other area changes: a place that is added
 // changes none.
 //
-// The list may also say something of a room itself (wayfinding-drawing-edits.ts). That comes after
+// The list may also add a room or say something of one (wayfinding-drawing-edits.ts). That comes after
 // the rooms have followed, which happens once, on the areas of the map as it was.
 
 export const WAYFINDING_PLACE_EDIT_REFUSALS = [
@@ -68,6 +71,10 @@ export const WAYFINDING_PLACE_EDIT_REFUSALS = [
   'area_fixed',
   'area_changed',
   'area_disagrees',
+  'area_exists',
+  'outline_refused',
+  'areas_cross',
+  'map_full',
 ] as const;
 export type WayfindingPlaceEditRefusalCode = (typeof WAYFINDING_PLACE_EDIT_REFUSALS)[number];
 
@@ -87,6 +94,8 @@ export interface WayfindingPlaceEditRefusal {
    * an edit of a room: a place may have the same reference.
    */
   readonly ref: string | null;
+  /** The two rooms that cut across each other, by their references. */
+  readonly rooms?: readonly [string, string];
   /** Stable: tests and pages key on it. The message may be reworded. */
   readonly code: WayfindingPlaceEditRefusalCode;
   /** Plain English. It may name places of the map, hidden ones too: never logged. */
@@ -405,7 +414,11 @@ function replay(base: CheckedWayfindingMap, edits: readonly WayfindingDrawingEdi
   const { map: after, changes, refusals: ofThose } = withRoomEdits(map, followed.map, ofRooms);
   refusals.push(...ofThose);
   // What a room did with its place is not said where an edit of its own then made it otherwise.
-  const own = new Map(changes.map(({ room, now }) => [room.properties.ref, now.properties]));
+  const own = new Map(
+    changes.flatMap(({ room, now, outlineOnly }) =>
+      outlineOnly ? [] : [[room.properties.ref, now.properties] as const],
+    ),
+  );
   const rooms = followed.rooms.filter(({ does, place, room: { properties } }) => {
     const now = own.get(properties.ref);
     if (now === undefined) return true;
@@ -428,9 +441,18 @@ type Replayed = ReturnType<typeof replay>;
 export function wayfindingRoomsAfter(
   base: CheckedWayfindingMap,
   edits: readonly WayfindingDrawingEdit[],
-): Pick<Replayed, 'rooms' | 'changes' | 'refusals'> & Pick<Replayed['map'], 'areas'> {
-  const { rooms, changes, refusals, map } = replay(base, edits);
-  return { rooms, changes, refusals, areas: map.areas };
+): Pick<Replayed, 'rooms' | 'changes' | 'refusals' | 'map'> & Pick<Replayed['map'], 'areas'> {
+  const { rooms, changes, refusals, map, removed } = replay(base, edits);
+  const features = map.places.features.filter(
+    ({ properties }) => !removed.has(wayfindingRefKey(properties.ref)),
+  );
+  return {
+    rooms,
+    changes,
+    refusals,
+    areas: map.areas,
+    map: removed.size === 0 ? map : { ...map, places: { ...map.places, features } },
+  };
 }
 
 /**
@@ -453,10 +475,15 @@ export function applyWayfindingPlaceEdits(
     removed.size === 0
       ? places
       : places.filter(({ properties }) => !removed.has(wayfindingRefKey(properties.ref)));
-  const result = checkWayfindingMapV2({
-    ...map,
-    places: { ...map.places, features: kept },
-  });
+  const edited = { ...map, places: { ...map.places, features: kept } };
+  const adds = map.areas.features.length > base.map.areas.features.length;
+  const full = adds ? wayfindingFullMap(edited) : null;
+  if (full !== null) {
+    // The checker would say the same of the whole document, in the words of the format.
+    refusals.push({ index: null, ref: null, code: 'map_full', message: full });
+    return { ok: false, refusals: inOrder(refusals, edits.length), rooms, changes };
+  }
+  const result = checkWayfindingMapV2(edited);
   if (result.ok) {
     if (refusals.length === 0) return { ...result, rooms, changes };
   } else {
@@ -521,13 +548,31 @@ export function applyWayfindingPlaceEdits(
       });
     }
   }
-  const last = edits.length;
-  return {
-    ok: false,
-    refusals: refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last)),
-    rooms,
-    changes,
-  };
+  return { ok: false, refusals: inOrder(refusals, edits.length), rooms, changes };
+}
+
+const inOrder = (refusals: readonly WayfindingPlaceEditRefusal[], last: number) =>
+  refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last));
+
+/** How many more features and coordinates a map can hold: under 0 when it has too many. */
+export function wayfindingRoomLeft(map: DeepReadonly<WayfindingMapV2>) {
+  const { features, coordinates } = measureWayfindingV2(map as WayfindingMapV2);
+  const { maxFeatures, maxCoordinates } = WAYFINDING_V2_LIMITS;
+  return { features: maxFeatures - features, coordinates: maxCoordinates - coordinates };
+}
+
+/** Why a map can hold no more, or null while it can. */
+export function wayfindingFullMap(map: DeepReadonly<WayfindingMapV2>): string | null {
+  const { features, coordinates } = wayfindingRoomLeft(map);
+  const { maxFeatures, maxCoordinates } = WAYFINDING_V2_LIMITS;
+  const [has, most, what] =
+    features < 0
+      ? [maxFeatures - features, maxFeatures, 'places, rooms, walks and the like']
+      : [maxCoordinates - coordinates, maxCoordinates, 'corners and points'];
+  const said = (count: number) => count.toLocaleString('en-AU');
+  return has > most
+    ? `With these changes the map would hold ${said(has)} ${what}. It can hold ${said(most)}. Undo adding some of them.`
+    : null;
 }
 
 /** Whether a place may stand at a coordinate of this level, by its outline, as the edits judge it. */

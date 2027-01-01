@@ -36,15 +36,20 @@ export function RoomReturnsDialog({
   const many = rooms.length > 1;
   const asked = useId();
   const openedAt = useRef(0);
+  /**
+   * Whether the last press began while the question took none, or before it opened. Not known by
+   * the press's number: Safari gives a finger's click another one than the finger.
+   */
+  const early = useRef(false);
   useEffect(() => {
-    if (open) openedAt.current = performance.now();
+    if (!open) return;
+    openedAt.current = performance.now();
+    early.current = true;
   }, [open]);
   // By the event's own time, as a page that was busy hears of it late. Chromium says when it was
   // made. Firefox, and Safari's engine for a finger, say when the page heard of it, so a tap made
   // while the page was busy can count there as an answer.
   const held = (event: SyntheticEvent) => event.timeStamp < openedAt.current + HOLD_MS;
-  /** The mouse or finger whose last press began while the question took none. A key has no number. */
-  const early = useRef<number | null>(null);
   // For a room the member changed by itself, the name is a field in the window before this one.
   const clears = onClearNames !== null && rooms.some(({ place, name }) => place && name !== null);
   const renames = rooms.every((room) => room.renames);
@@ -57,15 +62,16 @@ export function RoomReturnsDialog({
     <div
       className="tx-places__question"
       onPointerDownCapture={(event) => {
-        early.current = held(event) ? event.pointerId : null;
+        early.current = held(event);
       }}
       onMouseDownCapture={(event) => {
         // The focus stays on Cancel: on the yes, an Enter that comes later would press that.
-        if (early.current !== null) event.preventDefault();
+        if (early.current) event.preventDefault();
       }}
       onClickCapture={(event) => {
-        const { pointerId } = event.nativeEvent as PointerEvent;
-        if (held(event) || pointerId === early.current) event.stopPropagation();
+        // A key and a screen reader have no finger: their click has the number -1, or none.
+        const { pointerId = -1 } = event.nativeEvent as Partial<PointerEvent>;
+        if (held(event) || (early.current && pointerId !== -1)) event.stopPropagation();
       }}
       onKeyDownCapture={(event) => {
         if (event.key === 'Enter' && event.repeat) event.preventDefault();

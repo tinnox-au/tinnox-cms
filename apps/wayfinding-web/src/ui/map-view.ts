@@ -4,7 +4,7 @@ import {
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
-import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { wayfindingShops, type CheckedWayfindingMap } from '@tinnox/domain';
 import {
   type GeoJSONSource,
   Map as MapLibreMap,
@@ -26,7 +26,6 @@ import {
   levelOutlineBounds,
   mapBounds,
   recentreBounds,
-  smallestAreaAt,
   widthEastWestM,
   type Bounds,
 } from '../core/geometry.ts';
@@ -37,11 +36,9 @@ import {
   destinationArea,
   levelFeatures,
   liveFeatures,
-  NOT_A_SHOP,
   ROUTE_ARROW_IMAGE,
   routeColours,
   STEP_ARROW_IMAGE,
-  SHOP_DOOR_M,
   wayfindingStyle,
   type Palette,
 } from '../core/map-style.ts';
@@ -258,23 +255,13 @@ export function createMapView(
     shown: LabelDetail | null;
   }
   const labels = new Map<string, Label>();
-  // The place of each shop's area, for a tap inside the shop; the first place when two share one.
-  const placeOfArea = new Map<unknown, string>();
+  const shops = wayfindingShops(map);
   for (const place of map.places.features) {
     const [lon, lat] = place.geometry.coordinates;
     const marker = placeMarker(logos ? place.properties : { ...place.properties, logo: undefined });
-    const area = marker.amenity
-      ? null
-      : smallestAreaAt(
-          map,
-          place.properties.level,
-          place.geometry.coordinates,
-          NOT_A_SHOP,
-          SHOP_DOOR_M,
-        );
+    const area = shops.areaOf.get(place) ?? null;
     const middle = area === null ? null : boxCentre(area.geometry.coordinates);
     marker.element.hidden = true;
-    if (area !== null && !placeOfArea.has(area)) placeOfArea.set(area, place.properties.ref);
     const onMap = new Marker({
       element: marker.element,
       anchor: middle === null ? 'top' : 'center',
@@ -778,7 +765,7 @@ export function createMapView(
     const live = view.getSource<GeoJSONSource>(LIVE_SOURCE);
     if (live === undefined) return;
     if (target.shownLevelRef !== null && target.shownLevelRef !== drawnLevel) {
-      const data = levelFeatures(map, target.shownLevelRef, placeOfArea);
+      const data = levelFeatures(map, target.shownLevelRef, shops.placeOf);
       for (const name of LEVEL_SOURCES) {
         // The collections are built by levelFeatures as plain GeoJSON.
         void view.getSource<GeoJSONSource>(name)?.setData(data[name]);
@@ -808,13 +795,7 @@ export function createMapView(
       return;
     }
     if (onLine) return;
-    const area = smallestAreaAt(
-      map,
-      latest.shownLevelRef,
-      [event.lngLat.lng, event.lngLat.lat],
-      NOT_A_SHOP,
-    );
-    const ref = area === null ? undefined : placeOfArea.get(area);
+    const ref = shops.tapAt(latest.shownLevelRef, [event.lngLat.lng, event.lngLat.lat]);
     if (ref !== undefined) onPlaceTapped(ref);
   });
 

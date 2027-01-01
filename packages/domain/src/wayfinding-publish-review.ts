@@ -12,7 +12,15 @@ import {
   type WayfindingTimedClosure,
 } from './wayfinding-closure-effect.ts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
-import { distanceM, item, localFrame, toMetres, type Xy } from './wayfinding-metres.ts';
+import {
+  distanceM,
+  item,
+  localFrame,
+  stretchBeside,
+  toMetres,
+  WAYFINDING_SAME_M,
+  type Xy,
+} from './wayfinding-metres.ts';
 import {
   wayfindingDoorsV2,
   wayfindingLargestGroupV2,
@@ -32,9 +40,6 @@ import {
 //
 // Everything here is of a map's PUBLIC part. What is closed is left out, but for the last rule:
 // closures end, and the map stays.
-
-/** Up to this far a line or a place has not moved: the rounding of a stored position. */
-const MOVED_M = 0.02;
 
 /**
  * How much may be compared, in paths and places looked at: well inside the time a check may take
@@ -180,52 +185,7 @@ export function wayfindingPublishReview(
 
 // --------------------------------------------------------------------------- lines
 
-/**
- * The part of the segment `a`-`b` within `MOVED_M` of the segment `c`-`d`, from 0 at `a` to 1 at
- * `b`, or null. What lies within a distance of a segment is convex, so it is one stretch: the
- * hull of what lies in the disc about either end and in the strip between them.
- */
-function stretchBeside(a: Xy, b: Xy, c: Xy, d: Xy): [number, number] | null {
-  const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const length = Math.hypot(dx, dy);
-  let [from, to] = [Infinity, -Infinity];
-  const add = (low: number, high: number) => {
-    const [start, end] = [Math.max(0, low), Math.min(1, high)];
-    if (start <= end) [from, to] = [Math.min(from, start), Math.max(to, end)];
-  };
-  for (const centre of [c, d]) {
-    const [x, y] = [centre.x - a.x, centre.y - a.y];
-    if (length === 0) {
-      if (Math.hypot(x, y) <= MOVED_M) add(0, 1);
-      continue;
-    }
-    const along = (x * dx + y * dy) / length;
-    const half = MOVED_M ** 2 - ((x * dy - y * dx) / length) ** 2;
-    if (half >= 0) add((along - Math.sqrt(half)) / length, (along + Math.sqrt(half)) / length);
-  }
-  const [ex, ey] = [d.x - c.x, d.y - c.y];
-  const other = Math.hypot(ex, ey);
-  if (other > 0) {
-    // Between the ends (0 to `other` along c-d) and beside the line, each a range of t.
-    let [low, high] = [0, 1];
-    const within = (at: number, step: number, least: number, most: number) => {
-      if (step === 0) {
-        if (at < least || at > most) high = -1;
-        return;
-      }
-      const [one, two] = [(least - at) / step, (most - at) / step];
-      low = Math.max(low, Math.min(one, two));
-      high = Math.min(high, Math.max(one, two));
-    };
-    const [x, y] = [a.x - c.x, a.y - c.y];
-    within((x * ex + y * ey) / other, (dx * ex + dy * ey) / other, 0, other);
-    within((x * ey - y * ex) / other, (dx * ey - dy * ex) / other, -MOVED_M, MOVED_M);
-    if (low <= high) add(low, high);
-  }
-  return from <= to ? [from, to] : null;
-}
-
-/** Whether every point of `line` is within `MOVED_M` of one of the `others`. */
+/** Whether every point of `line` is within `WAYFINDING_SAME_M` of one of the `others`. */
 function liesOn(line: readonly Xy[], others: readonly (readonly Xy[])[], work: Work): boolean {
   for (let n = 0; n + 1 < line.length; n += 1) {
     const [a, b] = [item(line, n), item(line, n + 1)];
@@ -306,10 +266,10 @@ const boxOf = (line: readonly Xy[]) =>
   );
 type Box = ReturnType<typeof boxOf>;
 const boxesMeet = (one: Box, two: Box): boolean =>
-  one.west <= two.east + MOVED_M &&
-  two.west <= one.east + MOVED_M &&
-  one.south <= two.north + MOVED_M &&
-  two.south <= one.north + MOVED_M;
+  one.west <= two.east + WAYFINDING_SAME_M &&
+  two.west <= one.east + WAYFINDING_SAME_M &&
+  one.south <= two.north + WAYFINDING_SAME_M &&
+  two.south <= one.north + WAYFINDING_SAME_M;
 
 /** Stairs and escalators are never taken by a route without steps, whatever their mark. */
 const joinsWithoutSteps = ({ properties }: Connector) =>
@@ -334,7 +294,7 @@ function connectorsNewlyStepFree(
     return had.some(
       (other) =>
         other.kind === kind &&
-        other.points.every((at, n) => distanceM(at, item(points, n)) <= MOVED_M),
+        other.points.every((at, n) => distanceM(at, item(points, n)) <= WAYFINDING_SAME_M),
     )
       ? []
       : [index];
@@ -480,7 +440,8 @@ function emergencyNotices(
             ...(levelRef(next, place.level) === levelRef(before, was.level)
               ? []
               : (['level'] as const)),
-            ...(distanceM(metres([place.lon, place.lat]), metres([was.lon, was.lat])) > MOVED_M
+            ...(distanceM(metres([place.lon, place.lat]), metres([was.lon, was.lat])) >
+            WAYFINDING_SAME_M
               ? (['moved'] as const)
               : []),
             ...(otherWay.has(key) ? (['way'] as const) : []),

@@ -1,7 +1,12 @@
 import type { WayfindingPlaceEdit } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inventedMap, wayfindingVersion } from '../features/wayfinding/wayfinding.test-support.ts';
-import { CHECK_WITHIN_MS, draftChecker, type DrawingJob } from './wayfindingDrawing.ts';
+import {
+  CHECK_WITHIN_MS,
+  draftChecker,
+  outlineChecker,
+  type DrawingJob,
+} from './wayfindingDrawing.ts';
 import { checkDraft, findingsOf, openVersion, type DraftFindings } from './wayfindingPlaces.ts';
 import { WORKER_POLICY } from './workerPolicy.ts';
 
@@ -14,7 +19,7 @@ class SlowWorker {
   static refuses = false;
   readonly jobs: DrawingJob[] = [];
   ended = false;
-  onmessage: ((event: { data: DraftFindings }) => void) | null = null;
+  onmessage: ((event: { data: DraftFindings | readonly string[] }) => void) | null = null;
   onerror: (() => void) | null = null;
   readonly url: string;
   readonly options: WorkerOptions;
@@ -236,5 +241,46 @@ describe('without a worker', () => {
     const { told, check } = started();
     await check('One', { ...opened, check: null } as never);
     expect(told).toEqual([['One', null]]);
+  });
+});
+
+describe('asking what an outline changes', () => {
+  it('has a worker of its own, and never tells an answer of another outline', async () => {
+    const [draft, outline] = [started(), outlineChecker()];
+    await draft.check('One');
+    const told: [string, readonly string[] | null][] = [];
+    const ask = async (ref: string) => {
+      const tell = (notes: readonly string[] | null) => told.push([ref, notes]);
+      outline.check({ opened, edits: [], next: rename(ref), ref, tell });
+      await settled();
+    };
+    for (const ref of ['a', 'b', 'c']) await ask(ref);
+    const [its, mine] = SlowWorker.all;
+    expect(SlowWorker.all).toHaveLength(2);
+    expect(mine?.jobs).toEqual([
+      { base: expect.anything() as object, edits: [], next: rename('a'), ref: 'a' },
+    ]);
+    // Of the first nothing is told, since a newer one waits, and of the second nothing is asked.
+    mine?.onmessage?.({ data: ['of a'] });
+    await settled();
+    expect(told).toEqual([]);
+    expect(mine?.jobs[1]).toEqual({ base: null, edits: [], next: rename('c'), ref: 'c' });
+    mine?.onmessage?.({ data: ['of c'] });
+    expect(told).toEqual([['c', ['of c']]]);
+    // Closed, it leaves the check of the draft alone.
+    await ask('d');
+    outline.stop();
+    mine?.onmessage?.({ data: ['of d'] });
+    expect([mine?.ended, its?.ended, told.length]).toEqual([true, false, 1]);
+    its?.onmessage?.({ data: answer('One') });
+    expect(draft.told).toEqual([['One', answer('One')]]);
+  });
+
+  it('is worked out in the page without a worker', async () => {
+    servedWith(null);
+    const tell = vi.fn();
+    outlineChecker().check({ opened, edits: [], next: [], ref: 'nowhere', tell });
+    await settled();
+    expect(tell).toHaveBeenCalledExactlyOnceWith([]);
   });
 });

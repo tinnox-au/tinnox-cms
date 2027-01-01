@@ -10,13 +10,14 @@ import {
   type WayfindingPlaceThing,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
-import type { CheckedWayfindingMap } from '@tinnox/domain';
+import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useReread } from '../../hooks/useReread.ts';
+import { drawingOf, newDrawing, type AreaDrawing } from '../../lib/areaDrawing.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { findingsFromApi } from '../../lib/wayfinding.ts';
 import { draftChecker } from '../../lib/wayfindingDrawing.ts';
@@ -24,6 +25,7 @@ import {
   addOf,
   changeLines,
   checkDraft,
+  draftAreas,
   editedRows,
   editKey,
   findPlaces,
@@ -39,6 +41,7 @@ import {
   roomFixed,
   roomsReturning,
   roomsShown,
+  roomValues,
   settledEdits,
   startingVersions,
   withEdit,
@@ -69,6 +72,7 @@ import {
   WriteErrorNotice,
 } from '../../ui/index.ts';
 import { AreaInspector } from './AreaInspector.tsx';
+import { OutlinePanel } from './AreaTools.tsx';
 import { MapFindings } from './MapFindings.tsx';
 import {
   AddPlacePanel,
@@ -195,9 +199,14 @@ export function PlaceEditor({
   const [areaRef, setAreaRef] = useState<string | null>(null);
   /** "Add a place" was pressed: the next click on the picture says where it stands. */
   const [placing, setPlacing] = useState(false);
+  /** The room being drawn, on the version it was begun on: the draft has nothing of it yet. */
+  const [drawn, setDrawn] = useState<{
+    readonly on: OpenedVersion;
+    readonly state: AreaDrawing;
+  } | null>(null);
   /** Where each place the draft adds was put down, by its reference: its moves count from there. */
   const [putAt, setPutAt] = useState<ReadonlyMap<string, WayfindingCoordinate>>(new Map());
-  /** Why the last move or click on the picture was not taken. */
+  /** What came of the last move or click on the picture: why it was not taken, for one. */
   const [moveRefused, setMoveRefused] = useState<string | null>(null);
 
   const { map: document } = opened.check.checked;
@@ -211,7 +220,7 @@ export function PlaceEditor({
   );
   const [chosenLevel, setChosenLevel] = useState(rows[0]?.levelRef ?? '');
   // Another version may not have the level chosen on the one before.
-  const levelRef = levels.some(({ ref }) => ref === chosenLevel)
+  const shownLevel = levels.some(({ ref }) => ref === chosenLevel)
     ? chosenLevel
     : (rows[0]?.levelRef ?? levels[0]?.ref ?? '');
 
@@ -289,6 +298,25 @@ export function PlaceEditor({
   // Another version is on its way: an edit made now would be judged on the one before it.
   const reading = opening || lostSave?.reading === true;
   const locked = form.locked || reading;
+
+  // The outlines of a large map are many: they are drawn anew only for a change of an outline.
+  const outlines = edits.filter(({ edit }) => edit === 'area_add' || edit === 'area_outline');
+  const [drawnWith, setDrawnWith] = useState(outlines);
+  if (outlines.length !== drawnWith.length || outlines.some((edit, n) => edit !== drawnWith[n])) {
+    setDrawnWith(outlines);
+  }
+  const areas = useMemo(() => draftAreas(document.areas, drawnWith), [document, drawnWith]);
+  const metres = useMemo(() => wayfindingMapMetres(document), [document]);
+  // Another version, or an undo of the room that is drawn again, ends the drawing.
+  const drawing =
+    drawn?.on === opened &&
+    canRemove &&
+    (drawn.state.isNew ||
+      areas.features.some(({ properties }) => properties.ref === drawn.state.ref))
+      ? drawn.state
+      : null;
+  // The level it is drawn on stays in the picture, whatever is chosen in the list meanwhile.
+  const levelRef = drawing?.level ?? shownLevel;
 
   const shown = useMemo(() => editedRows(document, edits), [document, edits]);
   const pending = useMemo(() => pendingEdits(opened.check.checked, edits), [opened, edits]);
@@ -378,7 +406,10 @@ export function PlaceEditor({
   const waiting = new Set<string>();
   for (const refusal of refusals) {
     const edit = refusal.index === null ? undefined : checked?.of[refusal.index];
-    if (edit !== undefined && ['area_changed', 'area_disagrees'].includes(refusal.code)) {
+    if (
+      edit !== undefined &&
+      ['area_changed', 'area_disagrees', 'area_exists'].includes(refusal.code)
+    ) {
       waiting.add(editKey(edit));
     }
     const thing = edit === undefined ? null : refusedThing(edit, refusal);
@@ -395,7 +426,9 @@ export function PlaceEditor({
   const { choices } = startingVersions(versions);
   const used = opened.versionsSeen;
   const full = isFull(used);
-  const savable = dirty && checkedNow && check?.ok === true && !full && !reading;
+  // What is being drawn is in no save: it is applied or cancelled first.
+  const savable =
+    dirty && checkedNow && check?.ok === true && !full && !reading && drawing === null;
 
   /** The rooms the draft shows: the member said yes to each. */
   const accepted = useRef<RoomsShown>(new Map());
@@ -501,6 +534,35 @@ export function PlaceEditor({
     () => (placing ? newPlaceStart(document, levelRef, selected) : null),
     [placing, document, levelRef, selected],
   );
+
+  /** What the draft calls a room. */
+  const roomCalled = (ref: string) => {
+    const name = roomValues(opened.check.checked, edits, ref)?.name ?? null;
+    return name === null ? 'the room with no name' : `“${name}”`;
+  };
+  const draw = (state: AreaDrawing | null) => {
+    setMoveRefused(null);
+    if (state === null || locked) return;
+    setPlacing(false);
+    setDrawn({ on: opened, state });
+  };
+  /** The tool closes, and the keyboard is back at the button that opened it. */
+  const endDrawing = (said: string | null) => {
+    setMoveRefused(said);
+    setDrawn(null);
+    focusLauncher.current = drawing?.isNew === true ? addRoomRef : outlineRef;
+  };
+  const addRoomRef = useRef<HTMLButtonElement>(null);
+  const outlineRef = useRef<HTMLButtonElement>(null);
+  const focusLauncher = useRef<typeof addRoomRef | null>(null);
+  // Once the list of rooms, with its button, is there again.
+  useEffect(() => {
+    if (drawing !== null) return;
+    if (focusLauncher.current !== null) {
+      (focusLauncher.current.current ?? addRoomRef.current)?.focus();
+    }
+    focusLauncher.current = null;
+  }, [drawing]);
 
   const addRef = useRef<HTMLButtonElement>(null);
   const addingRef = useRef<HTMLDivElement>(null);
@@ -704,20 +766,35 @@ export function PlaceEditor({
                 size="title"
                 actions={
                   readOnly ? undefined : (
-                    <Button
-                      ref={addRef}
-                      size="sm"
-                      icon={Plus}
-                      aria-disabled={locked || undefined}
-                      onClick={() => {
-                        setMoveRefused(null);
-                        setAreaRef(null);
-                        setPlacing(true);
-                      }}
-                      data-testid="places-add"
-                    >
-                      Add a place
-                    </Button>
+                    <span className="tx-cluster tx-places__add">
+                      <Button
+                        ref={addRef}
+                        size="sm"
+                        icon={Plus}
+                        aria-disabled={locked || drawing !== null || undefined}
+                        onClick={() => {
+                          setMoveRefused(null);
+                          setAreaRef(null);
+                          setPlacing(true);
+                        }}
+                        data-testid="places-add"
+                      >
+                        Add a place
+                      </Button>
+                      <Button
+                        ref={addRoomRef}
+                        size="sm"
+                        icon={Plus}
+                        aria-disabled={locked || drawing !== null || undefined}
+                        onClick={() => {
+                          setAreaRef(null);
+                          draw(newDrawing(levelRef));
+                        }}
+                        data-testid="areas-add"
+                      >
+                        Add a room
+                      </Button>
+                    </span>
                   )
                 }
               />
@@ -729,6 +806,7 @@ export function PlaceEditor({
                         {...control}
                         width="md"
                         value={levelRef}
+                        disabled={drawing !== null}
                         data-testid="places-level"
                         onChange={(event) => {
                           setChosenLevel(event.target.value);
@@ -744,18 +822,25 @@ export function PlaceEditor({
                     )}
                   </Field>
                 )}
-                <AreaInspector
-                  opened={opened}
-                  edits={edits}
-                  canEdit={canRemove}
-                  locked={locked}
-                  onChange={(ref, to) => {
-                    changeRoom(withRoom(opened.check.checked, edits, ref, to));
-                  }}
-                  levelRef={levelRef}
-                  selectedRef={areaRef}
-                  onSelect={setAreaRef}
-                />
+                <div hidden={drawing !== null}>
+                  <AreaInspector
+                    opened={opened}
+                    edits={edits}
+                    areas={areas}
+                    canEdit={canRemove}
+                    locked={locked}
+                    onChange={(ref, to) => {
+                      changeRoom(withRoom(opened.check.checked, edits, ref, to));
+                    }}
+                    outlineRef={outlineRef}
+                    onDraw={(ref) => {
+                      draw(drawingOf(areas, metres, ref));
+                    }}
+                    levelRef={levelRef}
+                    selectedRef={areaRef}
+                    onSelect={setAreaRef}
+                  />
+                </div>
                 {placing && (
                   <AddPlacePanel
                     panelRef={addingRef}
@@ -771,6 +856,7 @@ export function PlaceEditor({
                 )}
                 <PlacePicture
                   map={document}
+                  areas={areas}
                   levelRef={levelRef}
                   areaRef={areaRef}
                   onMatchStart={() => {
@@ -782,6 +868,45 @@ export function PlaceEditor({
                   locked={locked}
                   placing={placing}
                   onPlace={put}
+                  drawing={
+                    drawing === null
+                      ? null
+                      : {
+                          state: drawing,
+                          onChange: (state) => {
+                            setDrawn({ on: opened, state });
+                          },
+                          panel: (held) => (
+                            <OutlinePanel
+                              key={drawing.ref}
+                              drawing={drawing}
+                              held={held}
+                              name={drawing.isNew ? null : roomCalled(drawing.ref)}
+                              opened={opened}
+                              edits={edits}
+                              areas={areas}
+                              metres={metres}
+                              locked={locked}
+                              onChange={(state) => {
+                                setDrawn({ on: opened, state });
+                              }}
+                              onApply={(next) => {
+                                if (locked) return;
+                                take(next, () => {
+                                  endDrawing(
+                                    drawing.isNew
+                                      ? 'Added. The room is hidden and has no name. To name it or to show it, choose it under “Inspect rooms”.'
+                                      : null,
+                                  );
+                                });
+                              }}
+                              onCancel={() => {
+                                endDrawing(null);
+                              }}
+                            />
+                          ),
+                        }
+                  }
                   onSelect={select}
                   onMove={move}
                 />

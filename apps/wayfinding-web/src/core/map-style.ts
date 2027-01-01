@@ -1,5 +1,9 @@
 import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
-import type { CheckedWayfindingMap } from '@tinnox/domain';
+import {
+  WAYFINDING_NOT_A_SHOP as NOT_A_SHOP,
+  WAYFINDING_SHOP_DOOR_M as SHOP_DOOR_M,
+  type CheckedWayfindingMap,
+} from '@tinnox/domain';
 import { CATEGORY_COLOURS } from './categories.ts';
 import { circleRing, smallestAreaAt } from './geometry.ts';
 import type { SessionView } from './session.ts';
@@ -167,20 +171,7 @@ const pointCopy = (point: Readonly<WayfindingCoordinate>): WayfindingCoordinate 
 
 type PublicMap = CheckedWayfindingMap['map'];
 
-/** Areas that are never a destination's shop: what a shop stands in, or beside. */
-export const NOT_A_SHOP: ReadonlySet<string> = new Set([
-  'building',
-  'yard',
-  'parking',
-  'corridor',
-  'lobby',
-]);
-
-/**
- * How far a place may stand outside its shop and still be the shop's: a shop's place is often its
- * door, on the corridor.
- */
-export const SHOP_DOOR_M = 3;
+export { NOT_A_SHOP, SHOP_DOOR_M };
 
 /** The place of `ref` when it is on the level on screen, else null. */
 function placeOnLevel(map: PublicMap, ref: string | null, levelRef: string | null) {
