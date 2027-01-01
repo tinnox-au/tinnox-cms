@@ -307,6 +307,47 @@ const path = (
   verdict: ReleaseVerdict = 'files',
 ): Case<ReleaseVerdict> => [`a path ${says}`, files([file(value)]), verdict];
 
+/** A text that has the form of its field, or has not. */
+type Form = readonly [says: string, value: string, hasTheForm: boolean];
+
+const NAME_FORMS: readonly Form[] = [
+  ['a name of 64 characters', 'a'.repeat(64), true],
+  ['a name of 65 characters', 'a'.repeat(65), false],
+  ['a name of every kind of character', 'aZ.09', true],
+  ['a name with a digit first', '9a', false],
+  ['a name with a dot first', '.a', false],
+  ['a name with a hyphen', 'a-b', false],
+  ['a name with an underscore', 'a_b', false],
+  ['a name with a space', 'a b', false],
+];
+const PRODUCT_FORMS: readonly Form[] = [
+  ['64 characters', 'a'.repeat(64), true],
+  ['65 characters', 'a'.repeat(65), false],
+  ['every kind of character', '0az-9-', true],
+  ['a hyphen first', '-a', false],
+  ['a capital', 'player-Device', false],
+  ['a space', 'player device', false],
+  ['a +', 'player+device', false],
+  ['a dot', 'player.device', false],
+  ['an underscore', 'player_device', false],
+];
+const ENVIRONMENT_FORMS: readonly Form[] = [
+  ['256 characters', 'a'.repeat(256), true],
+  ['257 characters', 'a'.repeat(257), false],
+  ['the first and the last character of ASCII it may hold, a capital and a +', '!A+~', true],
+  ['a space', 'https://api example.test', false],
+  ['a delete character', 'https://api\u007f', false],
+  ['a letter outside ASCII', 'https://\u00e9.test', false],
+];
+/** One case for each form, as the one value `put` sets. */
+const forms = <Verdict>(
+  list: readonly Form[],
+  put: (value: string) => (body: Json) => void,
+  hasIt: Verdict,
+  hasNot: Verdict,
+): Case<Verdict>[] =>
+  list.map(([says, value, hasTheForm]) => [says, put(value), hasTheForm ? hasIt : hasNot]);
+
 const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
   {
     field: LINE_2,
@@ -361,12 +402,24 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
     refusedAs: 'manifest',
     odd: { 'a plain string': 'critical' },
     open: badForm('manifest'),
+    openCases: forms(
+      NAME_FORMS,
+      (name) => set('critical', ['files', name]),
+      'critical',
+      'manifest',
+    ),
   },
   {
     field: 'product',
     refusedAs: 'manifest',
     odd: { 'a plain string': 'wrong_product' },
     open: badForm('manifest'),
+    openCases: forms(
+      PRODUCT_FORMS,
+      (product) => set('product', product),
+      'wrong_product',
+      'manifest',
+    ),
     cases: [
       [
         "the device's product, which the key may not sign for",
@@ -381,6 +434,12 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
     refusedAs: 'manifest',
     odd: { 'a plain string': 'wrong_environment' },
     open: { ...badForm('manifest'), 'its own text in a string': 'wrong_environment' },
+    openCases: forms(
+      ENVIRONMENT_FORMS,
+      (environment) => set('environment', environment),
+      'wrong_environment',
+      'manifest',
+    ),
     cases: [
       [
         "the device's environment, which the key may not sign for",
@@ -415,8 +474,12 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
     openCases: [
       ['64 characters', set('version', '1'.repeat(64)), 'taken'],
       ['65 characters', set('version', '1'.repeat(65)), 'manifest'],
-      ['a space in it', set('version', '0.5.0 beta'), 'manifest'],
-      ['a sign at its start', set('version', '-0.5.0'), 'manifest'],
+      ['every kind of character', set('version', 'Z0.a+9-'), 'taken'],
+      ['a space', set('version', '0.5.0 beta'), 'manifest'],
+      ['an underscore', set('version', '0.5.0_1'), 'manifest'],
+      ['a hyphen first', set('version', '-0.5.0'), 'manifest'],
+      ['a dot first', set('version', '.5.0'), 'manifest'],
+      ['a + first', set('version', '+0.5.0'), 'manifest'],
     ],
   },
   {
@@ -427,7 +490,10 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
       ['no date', set('issuedAt', '2026-99-99'), 'taken'],
       ['64 characters', set('issuedAt', '1'.repeat(64)), 'taken'],
       ['65 characters', set('issuedAt', '1'.repeat(65)), 'manifest'],
-      ['a space in it', set('issuedAt', '10 December'), 'manifest'],
+      ['every kind of character', set('issuedAt', '+-:.09azAZ'), 'taken'],
+      ['a space', set('issuedAt', '10 December'), 'manifest'],
+      ['a slash', set('issuedAt', '10/12/2026'), 'manifest'],
+      ['an underscore', set('issuedAt', '2026_12_10'), 'manifest'],
     ],
   },
   {
@@ -463,16 +529,26 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
         ),
         'state',
       ],
+    ],
+  },
+  {
+    field: 'state.reads[]',
+    refusedAs: 'state',
+    open: { '0': 'state' },
+    openCases: [
       ['level 1,000,000', set('state.reads', [1, 1_000_000]), 'taken'],
       ['level 1,000,001', set('state.reads', [1, 1_000_001]), 'state'],
     ],
   },
-  { field: 'state.reads[]', refusedAs: 'state', open: { '0': 'state' } },
   {
     field: 'state.writes',
     refusedAs: 'state',
     open: { '0': 'state' },
     cases: [['the other level it reads', set('state.writes', 2), 'taken']],
+    openCases: [
+      ['level 1,000,000', set('state', { reads: [1_000_000], writes: 1_000_000 }), 'taken'],
+      ['level 1,000,001', set('state', { reads: [1_000_001], writes: 1_000_001 }), 'state'],
+    ],
   },
   { field: 'requires', refusedAs: 'requires', unknownField: 'requires' },
   {
@@ -482,6 +558,7 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
       ['a later minor version', set('requires.node', '24.24'), 'requires_unmet'],
       ['a later major version', set('requires.node', '25.0'), 'requires_unmet'],
       ['an earlier major version', set('requires.node', '23.99'), 'taken'],
+      ['an earlier minor version that text would put later', set('requires.node', '24.9'), 'taken'],
       ['a range', set('requires.node', '>=24.23'), 'requires'],
     ],
     openCases: [
@@ -490,7 +567,9 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
       ['a later patch version', set('requires.node', '24.23.1'), 'requires_unmet'],
       ['four numbers', set('requires.node', '24.23.0.0'), 'requires'],
       ['a letter before it', set('requires.node', 'v24.23'), 'requires'],
-      ['five digits', set('requires.node', '10000'), 'requires'],
+      ['4 digits', set('requires.node', '9999'), 'requires_unmet'],
+      ['5 digits', set('requires.node', '10000'), 'requires'],
+      ['a dot at its end', set('requires.node', '24.'), 'requires'],
     ],
   },
   {
@@ -498,7 +577,10 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
     refusedAs: 'requires',
     open: { '0': 'requires' },
     cases: [['a later protocol', set('requires.launcher', 2), 'requires_unmet']],
-    openCases: [['protocol 1,000,001', set('requires.launcher', 1_000_001), 'requires']],
+    openCases: [
+      ['protocol 1,000,000', set('requires.launcher', 1_000_000), 'requires_unmet'],
+      ['protocol 1,000,001', set('requires.launcher', 1_000_001), 'requires'],
+    ],
   },
   {
     field: 'totalBytes',
@@ -565,6 +647,7 @@ const RELEASE_TABLE: readonly Row<ReleaseVerdict>[] = [
       path('with a backslash', 'bundle/a\\b'),
       path('with a colon', 'bundle/a:b'),
       path('with a space', 'bundle/a b'),
+      path('with a segment that starts with a hyphen', 'bundle/-a'),
       path('with a zero byte', 'bundle/a\0'),
       path('with a letter outside ASCII', 'bundle/é'),
     ],
@@ -678,9 +761,9 @@ function wrongReleaseAnswers(body: Body<ReleaseVerdict>): string[] {
       body.line2,
       () => {
         const result = read();
-        return result.ok ? { ok: true, value: result.manifest } : result;
+        return result.ok ? { ok: true, value: [result.manifest, result.manifestHash] } : result;
       },
-      manifestIn,
+      (line2) => [manifestIn(line2), sha256(line2)],
     );
     return answer === verdict
       ? []
@@ -720,6 +803,9 @@ const heldKeySet = held({ ...KEY_SET, version: HELD_VERSION });
 
 const names = (length: number): string[] => filled(length, (index) => `name-${index}`);
 const base64 = (bytes: number): string => Buffer.alloc(bytes, 7).toString('base64');
+/** The key whose first byte is `first`, and the 31 others zero. */
+const keyOf = (first: number): string =>
+  Buffer.from([first, ...Buffer.alloc(31)]).toString('base64');
 const keyIds = (length: number): string[] => [
   thirdRoot.keyId,
   ...filled(length - 1, (index) => index.toString(16).padStart(16, '0')),
@@ -785,6 +871,7 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
     refusedAs: 'keyset',
     odd: { 'a plain string': 'critical' },
     open: badForm('keyset'),
+    openCases: forms(NAME_FORMS, (name) => set('critical', ['keys', name]), 'critical', 'keyset'),
   },
   {
     field: 'version',
@@ -848,6 +935,11 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
     cases: [
       ['15 characters', set('revokedRoots', [thirdRoot.keyId, '0'.repeat(15)]), 'keyset'],
       ['17 characters', set('revokedRoots', [thirdRoot.keyId, '0'.repeat(17)]), 'keyset'],
+      [
+        '16 characters that are not hex',
+        set('revokedRoots', [thirdRoot.keyId, 'g'.repeat(16)]),
+        'keyset',
+      ],
     ],
     openCases: [
       ['hex in capitals', set('revokedRoots', [thirdRoot.keyId, 'AB'.repeat(8)]), 'keyset'],
@@ -892,12 +984,9 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
       ['33 bytes', set('keys.0.key', base64(33)), 'keyset'],
     ],
     openCases: [
-      // Under it a signature verifies that no private key made: release.fields.md, at its end.
-      [
-        'a key of small order',
-        set('keys.0.key', Buffer.from([1, ...Buffer.alloc(31)]).toString('base64')),
-        'taken',
-      ],
+      // What a signature under such a key is worth: release.small-order.test.ts.
+      ['a key of small order', set('keys.0.key', keyOf(1)), 'taken'],
+      ['32 bytes that are no point of the curve', set('keys.0.key', keyOf(2)), 'taken'],
       ['base64 without its padding', set('keys.0.key', base64(32).replace('=', '')), 'keyset'],
       [
         'base64 for an address',
@@ -909,7 +998,7 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
   {
     field: 'keys[].algorithm',
     refusedAs: 'keyset',
-    // The record is kept with no key to verify by: `verifies` of keySetIn.
+    // The record is kept with no key to verify by: `publicKey` of keySetIn.
     open: { ...badForm('keyset'), 'a plain string': 'taken' },
     openCases: [
       [
@@ -928,7 +1017,10 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
         },
         'keyset',
       ],
-      ['Ed25519 in capitals', set('keys.0.algorithm', 'Ed25519'), 'keyset'],
+      ['every kind of character', set('keys.0.algorithm', '-az09'), 'taken'],
+      ['a capital', set('keys.0.algorithm', 'Ed25519'), 'keyset'],
+      ['an underscore', set('keys.0.algorithm', 'ed_25519'), 'keyset'],
+      ['a space', set('keys.0.algorithm', 'ed 25519'), 'keyset'],
       ['32 letters', set('keys.0.algorithm', 'a'.repeat(32)), 'taken'],
       ['33 letters', set('keys.0.algorithm', 'a'.repeat(33)), 'keyset'],
     ],
@@ -956,6 +1048,18 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
     refusedAs: 'keyset',
     open: { '0': 'keyset' },
     namedCritical: 'critical',
+    cases: [
+      [
+        'the highest of 15 digits',
+        set('keys.0.sequences', { from: 999_999_999_999_999, to: 999_999_999_999_999 }),
+        'taken',
+      ],
+      [
+        '16 digits',
+        set('keys.0.sequences', { from: 1_000_000_000_000_000, to: 1_000_000_000_000_000 }),
+        'keyset',
+      ],
+    ],
   },
   {
     field: 'keys[].sequences.to',
@@ -981,6 +1085,12 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
     refusedAs: 'keyset',
     odd: { 'a plain string': 'taken' },
     open: badForm('keyset'),
+    openCases: forms(
+      PRODUCT_FORMS,
+      (product) => set('keys.0.products', [TEST_PRODUCT, product]),
+      'taken',
+      'keyset',
+    ),
   },
   {
     field: 'keys[].environments',
@@ -1004,6 +1114,12 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
       'a plain string': 'taken',
       'its own text in a string': 'taken',
     },
+    openCases: forms(
+      ENVIRONMENT_FORMS,
+      (environment) => set('keys.0.environments', [TEST_ENVIRONMENT, environment]),
+      'taken',
+      'keyset',
+    ),
   },
   {
     field: 'limits',
@@ -1030,8 +1146,8 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
     optional: true,
     refusedAs: 'keyset',
     cases: [
-      ['a millisecond below', limits(99_999, 120_000, 60_000), 'keyset'],
-      ['a millisecond above five times', limits(500_001, 600_000, 60_000), 'keyset'],
+      ['one below 100,000', limits(99_999, 120_000, 60_000), 'keyset'],
+      ['one above 500,000', limits(500_001, 600_000, 60_000), 'keyset'],
     ],
   },
   {
@@ -1041,8 +1157,8 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
     refusedAs: 'keyset',
     openRemoved: 'keyset',
     cases: [
-      ['a millisecond below', limits(100_000, 119_999, 60_000), 'keyset'],
-      ['a millisecond above five times', limits(100_000, 600_001, 60_000), 'keyset'],
+      ['one below 120,000', limits(100_000, 119_999, 60_000), 'keyset'],
+      ['one above 600,000', limits(100_000, 600_001, 60_000), 'keyset'],
     ],
   },
   {
@@ -1050,25 +1166,31 @@ const KEY_SET_TABLE: readonly Row<KeySetVerdict>[] = [
     optional: true,
     refusedAs: 'keyset',
     cases: [
-      ['a millisecond below', limits(100_000, 120_000, 59_999), 'keyset'],
-      ['a millisecond above five times', limits(100_000, 120_000, 300_001), 'keyset'],
+      ['one below 60,000', limits(100_000, 120_000, 59_999), 'keyset'],
+      ['one above 300,000', limits(100_000, 120_000, 300_001), 'keyset'],
     ],
   },
 ];
 
 const fieldsOf = (keySet: KeySet) => ({
-  version: keySet.version,
-  minSequence: keySet.minSequence,
+  ...keySet,
   revokedRoots: [...keySet.revokedRoots].sort(),
-  keys: [...keySet.keys.values()].map(({ publicKey, ...record }) => ({
+  keys: [...keySet.keys.entries()].map(([name, { publicKey, ...record }]) => ({
+    name,
     ...record,
-    verifies: publicKey !== null,
+    publicKey: publicKey === null ? null : publicKey.export({ format: 'jwk' }).x,
   })),
   limits: { ...keySet.limits },
 });
 
-/** The key set a reader must return, from the body. A limit it leaves out is the design's. */
-function keySetIn(line2: string): unknown {
+const sha256 = (bytes: string | Uint8Array): string =>
+  createHash('sha256').update(bytes).digest('hex');
+
+/**
+ * The key set a reader must return for a file with this line 2. A limit it leaves out is the
+ * design's.
+ */
+function keySetIn(line2: string, file: Buffer): unknown {
   const body = JSON.parse(line2) as {
     version: number;
     minSequence: number;
@@ -1080,23 +1202,27 @@ function keySetIn(line2: string): unknown {
     version: body.version,
     minSequence: body.minSequence,
     revokedRoots: [...new Set(body.revokedRoots)].sort(),
-    keys: body.keys.map((record) => ({
-      keyId: createHash('sha256')
-        .update(Buffer.from(record.key, 'base64'))
-        .digest('hex')
-        .slice(0, 16),
-      algorithm: record.algorithm,
-      verifies: record.algorithm === 'ed25519',
-      status: record['status'],
-      sequences: record['sequences'],
-      products: record['products'],
-      environments: record['environments'],
-    })),
+    keys: body.keys.map((record) => {
+      const key = Buffer.from(record.key, 'base64');
+      const keyId = sha256(key).slice(0, 16);
+      return {
+        name: keyId,
+        keyId,
+        algorithm: record.algorithm,
+        publicKey: record.algorithm === 'ed25519' ? key.toString('base64url') : null,
+        status: record['status'],
+        sequences: record['sequences'],
+        products: record['products'],
+        environments: record['environments'],
+      };
+    }),
     limits: {
       healthyWithinMs: body.limits?.healthyWithinMs ?? 100_000,
       verdictLimitMs: body.limits?.verdictLimitMs ?? 120_000,
       hangAfterMs: body.limits?.hangAfterMs ?? 60_000,
     },
+    hash: sha256(line2),
+    fileBytes: file,
   };
 }
 
@@ -1115,7 +1241,7 @@ function wrongKeySetAnswers(body: Body<KeySetVerdict>): string[] {
         const result = read();
         return result.ok ? { ok: true, value: fieldsOf(result.keySet) } : result;
       },
-      keySetIn,
+      (line2) => keySetIn(line2, bytes),
     );
     return answer === expected
       ? []
@@ -1144,6 +1270,12 @@ const verdictsIn = (
     ...new Set(all.flatMap((one) => (typeof one === 'string' ? one : [one.alone, one.fetched]))),
   ].sort();
 };
+/** The text with its one `?` as a byte that is in no UTF-8. */
+const notUtf8 = (line2: string): Buffer => {
+  const bytes = Buffer.from(line2);
+  bytes[bytes.lastIndexOf('?')] = 0xff;
+  return bytes;
+};
 const counted = ({ field, bodies }: { field: string; bodies: readonly unknown[] }) =>
   [`${field} (${bodies.length} bodies)`, bodies] as const;
 
@@ -1160,6 +1292,14 @@ describe(`a release signed correctly with one thing wrong in it: ${bounds(releas
       expect(wrong).toEqual([]);
     },
   );
+
+  it('one that is not UTF-8 is refused as a body that is not JSON', () => {
+    const body = notUtf8(text({ ...RELEASE, zz: '?' }));
+    const bytes = signRelease(body, [trust.releaseKey]);
+    const context = { ...trust.context('install'), keySet: releaseKeySet, nodeVersion: NODE };
+    expect(verifyRelease(bytes, context)).toEqual({ ok: false, reason: 'manifest' });
+    expect(readUnsignedRelease(bytes)).toEqual({ ok: false, reason: 'manifest' });
+  });
 
   it('the table holds every reason that a signed manifest can give, and no other', () => {
     expect(verdictsIn(releaseBodies)).toEqual([
@@ -1197,6 +1337,11 @@ describe(`a key set signed correctly with one thing wrong in it: ${bounds(keySet
     },
   );
 
+  it('one that is not UTF-8 is refused as a body that is not JSON', () => {
+    const bytes = signKeySet(notUtf8(text({ ...KEY_SET, zz: '?' })), rootSigners);
+    expect(verifyKeySet(bytes, trust.roots, null)).toEqual({ ok: false, reason: 'keyset' });
+  });
+
   it('the table holds every reason that a signed key set can give, and no other', () => {
     expect(verdictsIn(keySetBodies)).toEqual([
       'critical',
@@ -1216,8 +1361,48 @@ describe(`a key set signed correctly with one thing wrong in it: ${bounds(keySet
 
 // ---------------------------------------------------------------------------------------------
 
-/** The field, whether it is required and its reason, of each row of a table of release.fields.md. */
-async function rowsOfTheDocument(heading: string): Promise<string[]> {
+type AnyRow = Row<KeySetVerdict | ReleaseVerdict>;
+
+/** What a row of the test and a row of the document must have in common. */
+interface Linked {
+  readonly field: string;
+  readonly required: boolean;
+  readonly refusedAs: string;
+  /** Every reason the row's bodies are refused with, or the document names for the field. */
+  readonly reasons: readonly string[];
+  /** Whether the last column says anything, and whether any verdict is marked as open. */
+  readonly open: boolean;
+}
+
+const flat = (verdict: KeySetVerdict | ReleaseVerdict): string[] =>
+  typeof verdict === 'string' ? [verdict] : [verdict.alone, verdict.fetched];
+const REASONS: ReadonlySet<string> = new Set([
+  ...verdictsIn(releaseBodies),
+  ...verdictsIn(keySetBodies),
+]);
+
+function linkOf(row: AnyRow): Linked {
+  const cases = [...(row.cases ?? []), ...(row.openCases ?? [])];
+  const verdicts = [
+    row.refusedAs,
+    ...Object.values({ ...row.odd, ...row.open }),
+    ...cases.map(([, , verdict]) => verdict),
+    ...(row.namedCritical === undefined ? [] : [row.namedCritical]),
+  ].flatMap(flat);
+  const named = row.namedCritical !== undefined && row.field.includes('.');
+  return {
+    field: row.field,
+    required: !row.optional,
+    refusedAs: flat(row.refusedAs).join(),
+    reasons: [...new Set(verdicts)].filter((reason) => reason !== 'taken').sort(),
+    open: Boolean(row.open ?? row.openCases ?? row.openRemoved) || named,
+  };
+}
+
+/** The rows of one table of release.fields.md: what each shares with the test, and its limits. */
+async function rowsOfTheDocument(
+  heading: string,
+): Promise<{ readonly link: Linked; readonly limits: readonly string[] }[]> {
   const document = await readFile(new URL('./release.fields.md', import.meta.url), 'utf8');
   const from = document.indexOf(`\n## ${heading}\n`);
   if (from === -1) throw new Error(`release.fields.md has no table "${heading}"`);
@@ -1227,23 +1412,57 @@ async function rowsOfTheDocument(heading: string): Promise<string[]> {
     .split('\n')
     .slice(2)
     .map((line) => {
-      const [, field = '', required = '', , refusedAs = ''] = line.split('|');
-      return [field, required, refusedAs].map((cell) => cell.replaceAll('`', '').trim()).join(', ');
+      const cells = line.split('|').map((cell) => cell.trim());
+      const [, field = '', required = '', stated = '', refusedAs = '', left = ''] = cells;
+      const rules = `${stated} ${refusedAs} ${left}`;
+      const codes = [...rules.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+      // A number in code is not a limit, nor is a section of the design in brackets.
+      const words = rules.replaceAll(/`[^`]*`/g, '').replaceAll(/\([\d.]+\)/g, '');
+      return {
+        link: {
+          field: field.replaceAll('`', ''),
+          required: required === 'yes',
+          refusedAs: refusedAs.replaceAll('`', ''),
+          reasons: [
+            ...new Set(codes.filter((code) => REASONS.has(code) && code !== 'taken')),
+          ].sort(),
+          open: left !== '',
+        },
+        // 0 and 1 are held by the odd values.
+        limits: [...words.matchAll(/\d[\d,]*/g)]
+          .map(([limit]) => limit.replace(/,$/, ''))
+          .filter((limit) => limit !== '0' && limit !== '1'),
+      };
     });
 }
 
 describe('the tables of this test and of release.fields.md', () => {
-  const rowsOf = (table: readonly Row<KeySetVerdict | ReleaseVerdict>[]) =>
-    table.map(
-      ({ field, optional, refusedAs }) =>
-        `${field}, ${optional ? 'no' : 'yes'}, ${typeof refusedAs === 'string' ? refusedAs : refusedAs.fetched}`,
-    );
+  it.each([
+    ['The manifest of a release', RELEASE_TABLE as readonly AnyRow[]],
+    ['A key set', KEY_SET_TABLE as readonly AnyRow[]],
+  ])(
+    '%s: the same fields, required alike, refused with the same reasons and open in the same places',
+    async (heading, table) => {
+      const rows = await rowsOfTheDocument(heading);
+      expect(rows.map(({ link }) => link)).toEqual(table.map(linkOf));
+    },
+  );
 
-  it('name the same fields of a release, required and refused alike', async () => {
-    expect(await rowsOfTheDocument('The manifest of a release')).toEqual(rowsOf(RELEASE_TABLE));
-  });
-
-  it('name the same fields of a key set, required and refused alike', async () => {
-    expect(await rowsOfTheDocument('A key set')).toEqual(rowsOf(KEY_SET_TABLE));
-  });
+  it.each([
+    ['The manifest of a release', RELEASE_TABLE as readonly AnyRow[]],
+    ['A key set', KEY_SET_TABLE as readonly AnyRow[]],
+  ])(
+    '%s: a case of the field names each limit that the document gives it',
+    async (heading, table) => {
+      const rows = await rowsOfTheDocument(heading);
+      const unnamed = rows.flatMap(({ link, limits: given }, index) => {
+        const cases = [...(table[index]?.cases ?? []), ...(table[index]?.openCases ?? [])];
+        const named = cases.flatMap(([says]) => says.match(/\d[\d,]*/g) ?? []);
+        return given
+          .filter((limit) => !named.includes(limit))
+          .map((limit) => `${link.field}: ${limit}`);
+      });
+      expect(unnamed).toEqual([]);
+    },
+  );
 });
