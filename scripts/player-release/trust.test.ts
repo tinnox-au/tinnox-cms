@@ -358,6 +358,23 @@ describe('a key set that newly revokes a key', () => {
     },
   );
 
+  it('lists a key again as retired that the held set left out: the remedy for devices that hold its releases', async () => {
+    const { oldKey, freshKey, signers, held } = await rotated();
+    const second = buildKeySet({
+      ...signers,
+      held,
+      spec: specWith(2, [[freshKey, 'active']]),
+      strandDevices: true,
+    }).bytes;
+    const spec = specWith(3, [
+      [oldKey, 'retired'],
+      [freshKey, 'active'],
+    ]);
+    const { keySet, newlyRefused } = buildKeySet({ ...signers, held: second, spec });
+    expect(keySet.keys.get(oldKey.keyId)?.status).toBe('retired');
+    expect(newlyRefused).toEqual([]);
+  });
+
   it('accepts --strand-devices for no other set: nothing newly revoked, a key revoked already, or the first set', async () => {
     const { oldKey, freshKey, signers, held, revoking } = await rotated();
     const refusal = 'revokes or leaves out no key that devices still start releases under';

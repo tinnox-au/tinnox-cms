@@ -523,6 +523,54 @@ describe('repair mode: a key set nothing names', () => {
     expect(await requested(device)).toEqual(requestFor(device.old.key));
   });
 
+  it('a held copy whose key was left out of the set held: the set that lists it again is fetched while the host serves the release as first published', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    // Release 12 is whole on the disk, signed by the image's key. Key set 2, which the device holds,
+    // leaves that key out; set 3, on the host, lists it again as retired.
+    const second = makeKey();
+    const [rootA, rootB] = device.trust.rootKeys;
+    await writeFile(join(device.updateDir, KEYSET_FILE), keySetOf(device, 2, [second]));
+    const again = [{ key: second }, { key: device.trust.releaseKey, status: 'retired' as const }];
+    const v3 = signKeySet(keySetBody({ version: 3, keys: again }), [rootA!, rootB!]);
+    await host.publishKeySet(v3, 3);
+    await writeMarks(device.updateDir, device.initialMarks);
+    // The host serves release 12 signed again by the new key. That verifies under set 2, so nothing
+    // asks for a newer set, and the held copy is kept: no way back.
+    await host.publishRelease(device.old);
+    const onHost = host.pathOf(TEST_PRODUCT, '12', 'release.json');
+    const line2 = device.old.release.bytes.toString().split('\n')[1] ?? '';
+    await writeFile(onHost, signRelease(line2, [second]));
+    const clock = new VirtualClock({ holdSleeps: true });
+    const { repair, seen } = repairOf(device, host, { clock });
+    // The downloader's own waits pass; the hold of the whole list does not.
+    await clock.untilHeld();
+    while (!seen.some((r) => r.event === 'update_repair_held')) {
+      clock.advance(2 * RETRY_FIRST_MS);
+      await clock.untilHeld();
+    }
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_started', { sequence: 12, keysetVersion: 2 }],
+      ['update_repair_next', { sequence: 12, outcome: 'failing' }],
+      ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
+    ]);
+    seen.length = 0;
+    // The release.json as first published is put back: the next try finds set 3, and the held copy.
+    await writeFile(onHost, device.old.release.bytes);
+    clock.advance(REPAIR_RETRY_MS);
+    expect(await repair.done).toBe(true);
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_started', { sequence: 12, keysetVersion: 2 }],
+      [
+        'update_repair_keyset_probe',
+        { sequence: 12, version: 3, accepted: 1, ended: 'none_published' },
+      ],
+      ['update_repair_started', { sequence: 12, keysetVersion: 3 }],
+      ['update_repair_requested', { sequence: 12 }],
+    ]);
+    expect(seen.find((r) => r.event === 'update_staged')?.fields).toMatchObject({ already: true });
+  });
+
   it('a set the roots did not sign is refused, and nothing is written', async () => {
     device = await makeDevice();
     host = await startFakeHost();

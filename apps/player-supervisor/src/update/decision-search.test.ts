@@ -103,7 +103,7 @@ interface Case {
   readonly states: number;
   /** What the walk must come to for its promises to mean something. */
   readonly reaches: ReadonlyArray<EventCode | NamedState>;
-  /** The promises that do not hold yet, and the dead ends by name: board cards only. */
+  /** The promises that do not hold, and the dead ends by name: only what the design says stays. */
   readonly broken?: readonly PromiseName[];
   readonly deadEnds?: readonly string[];
 }
@@ -180,23 +180,13 @@ const UNIT_CASES: readonly Case[] = [
     reaches: [...REPAIR, 'trial_cut_off', 'fallback', 'release_damaged', 'release_skipped'],
   },
   {
-    // Board card CMS-298, not fixed yet: staging keeps a directory whose key is refused, so the same
-    // release signed again never takes its place, and repair mode has nothing else to install.
-    title:
-      'the key of every release revoked, each signed again: the dead ends of CMS-298 and no other',
+    // CMS-298: staging puts the same release, signed again, in the place of a copy whose key is
+    // refused. Repair mode has nothing else to install.
+    title: 'the key of every release revoked, each signed again: a way back from every state',
     world: world({ minimum: 12 }),
     faults: { revocations: 1 },
-    states: 13_314,
-    reaches: [...TRIALS, 'repair_mode', 'repair_started'],
-    broken: ['way_back'],
-    deadEnds: [
-      `${IN_REPAIR} current 11, demoted none, confirmed 11, bad none, whole on the disk none`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11, bad none, whole on the disk 12`,
-      `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad none, whole on the disk none`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11, bad 12, whole on the disk none`,
-      `${IN_REPAIR} current 11, demoted 12, confirmed 11+12, bad none, whole on the disk none`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad 12, whole on the disk none`,
-    ],
+    states: 28_914,
+    reaches: [...TRIALS, ...REPAIR],
   },
   {
     // A trial of the start after lost files is not written, so the launcher holds no selection and
@@ -269,6 +259,21 @@ const DEEP_CASES: readonly Case[] = [
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 1, cuts: 1 },
     states: 488_326,
+    reaches: [],
+  },
+  {
+    title: 'the keys revoked, with one power cut and one write that fails',
+    world: world({ limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
+    faults: { revocations: 1, cuts: 1, failedWrites: 1 },
+    states: 668_450,
+    reaches: [],
+  },
+  {
+    title:
+      'the keys revoked, all four files lost and one release directory damaged, unreadable or gone',
+    world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
+    faults: { revocations: 1, wipes: 1, directories: 1 },
+    states: 332_756,
     reaches: [],
   },
   {

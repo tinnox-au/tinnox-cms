@@ -173,8 +173,9 @@ export interface RefusedKey {
 /**
  * The keys that count for a start under `held` and not under `keySet`: it revokes them, or leaves
  * them out, which a device refuses the same way. A device refuses a release only such a key
- * signed at its next start, and a copy it holds is never replaced by the same release signed
- * again (docs/linux-player-update-design.md, section 3.3). So such a set is refused unless it is
+ * signed at its next start, and a copy it holds is not replaced by the same release signed again,
+ * but for one under a revoked key in repair mode, on an image with CMS-298
+ * (docs/linux-player-update-design.md, section 3.3). So such a set is refused unless it is
  * given the release.json of each release the screens report, and each would start as a device
  * judges it, under a key that is active or retired in this set and was in the held one: a key
  * this set brings in has signed nothing a device holds.

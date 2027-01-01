@@ -197,7 +197,7 @@ the upload below skips any path that exists, and a read-back shows the bucket ho
 was published. Nothing in the bucket itself refuses an overwrite. A fix is a new sequence; a key set is a
 new version (the tool refuses a gap). The one file that may be replaced is a `release.json`
 signed again after a key rotation, whose manifest line stays the same: upload it on its own
-and invalidate its path (step 4). It reaches only a device that does not hold that release (`infra/player-image/trust/README.md`). So the edge may keep files as long as it likes (a day,
+and invalidate its path (step 4). It reaches a device that does not hold that release. On an image with CMS-298 it also reaches a device in repair mode whose copy of that release has a revoked key (`infra/player-image/trust/README.md`). So the edge may keep files as long as it likes (a day,
 by the managed cache policy). The bucket keeps every earlier version, so a file
 overwritten or deleted by mistake can be put back from the S3 console (Show versions).
 

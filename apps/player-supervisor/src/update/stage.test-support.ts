@@ -120,9 +120,8 @@ export function signedRelease(
 }
 
 /** A temporary device; `cleanup` removes it. */
-export async function makeDevice(): Promise<Device> {
+export async function makeDevice(trust: Trust = makeTrust()): Promise<Device> {
   const base = await mkdtemp(join(tmpdir(), 'tinnox-stage-'));
-  const trust = makeTrust();
   const trustDir = join(base, 'trust');
   await mkdir(trustDir);
   await writeFile(join(trustDir, ROOTS_FILE), trust.rootsBytes);

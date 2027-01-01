@@ -8,7 +8,8 @@
 //
 // Three steps of the walk are not taken here: a directory that cannot be read for now, one that can
 // be read again, and a revoked key. The launcher's own check of a directory finds those
-// (facts.test.ts); the walk gives the decision what that check would say.
+// (facts.test.ts); the walk gives the decision what that check would say. So what staging does with
+// a copy under a revoked key is not compared here either: stage.test.ts holds that.
 import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';

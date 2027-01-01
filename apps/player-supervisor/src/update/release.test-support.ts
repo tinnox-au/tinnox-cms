@@ -274,17 +274,20 @@ export interface Trust {
   context(purpose: ReleasePurpose): ReleaseContext;
 }
 
-/** Roots, a release key and a first key set, all made now. */
-export function makeTrust(): Trust {
+/** Roots, a release key and a first key set, all made now. The set lists `revoked` as revoked. */
+export function makeTrust(revoked: readonly TestKey[] = []): Trust {
   const rootKeys = [makeKey(), makeKey(), makeKey()];
   const rootsBytes = rootsJson(rootKeys, 2);
   const roots = readRoots(rootsBytes);
   if (!roots.ok) throw new Error('the test roots do not read');
   const releaseKey = makeKey();
-  const keySetBytes = signKeySet(keySetBody({ version: 1, keys: [{ key: releaseKey }] }), [
-    rootKeys[0]!,
-    rootKeys[1]!,
-  ]);
+  const keySetBytes = signKeySet(
+    keySetBody({
+      version: 1,
+      keys: [{ key: releaseKey }, ...revoked.map((key) => ({ key, status: 'revoked' as const }))],
+    }),
+    [rootKeys[0]!, rootKeys[1]!],
+  );
   const keySet = verifyKeySet(keySetBytes, roots.roots, null);
   if (!keySet.ok) throw new Error(`the test key set does not verify: ${keySet.reason}`);
   return {
