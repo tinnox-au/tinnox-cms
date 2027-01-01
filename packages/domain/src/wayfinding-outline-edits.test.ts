@@ -688,7 +688,35 @@ describe('two outlines on one level', () => {
     const number = fc.integer({ min: 0, max: 8 }).map((n) => n * 4);
     const outline = fc
       .tuple(number, number, fc.integer({ min: 1, max: 4 }), fc.integer({ min: 1, max: 3 }))
-      .map(([x, y, w, h]) => rect(x, y - 24, x + w * 4, y - 24 + h * 4));
+      .chain(([x, y, w, h]) => {
+        const [west, south, east, north] = [x, y - 24, x + w * 4, y - 24 + h * 4];
+        const ring = (corners: readonly (readonly [number, number])[]) =>
+          [...corners, corners[0]!].map(([e, n]) => at(e, n));
+        // A box, one that stands on its corner, an L, and a bow tie, which is always refused.
+        return fc.constantFrom(
+          rect(west, south, east, north),
+          ring([
+            [x + w * 2, south],
+            [east, y - 24 + h * 2],
+            [x + w * 2, north],
+            [west, y - 24 + h * 2],
+          ]),
+          ring([
+            [west, south],
+            [east, south],
+            [east, south + 1],
+            [west + 1, south + 1],
+            [west + 1, north],
+            [west, north],
+          ]),
+          ring([
+            [west, south],
+            [east, north],
+            [east, south],
+            [west, north],
+          ]),
+        );
+      });
     const draft = fc
       .record({
         kite: fc.option(outline),

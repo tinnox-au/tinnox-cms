@@ -91,6 +91,12 @@ const outline = ([west, south, east, north]: readonly [number, number, number, n
   const lat = (y: number) => saved(-30 + y / 111_195);
   return wayfindingRectangleRing([lon(west), lat(south)], [lon(east), lat(north)]);
 };
+/** A free outline through these corners, in metres. */
+const traced = (...corners: readonly (readonly [number, number])[]) =>
+  [...corners, corners[0]!].map(([east, north]): [number, number] => [
+    Number((135 + east / 96_300).toFixed(7)),
+    Number((-30 + north / 111_195).toFixed(7)),
+  ]);
 const drawn = (at: Parameters<typeof outline>[0], ref = 'area-1') =>
   newRoomEdit(ref, 'ground', 'shop', outline(at));
 
@@ -2744,8 +2750,17 @@ describe('a room that the draft changes itself', () => {
     );
     const store = yard({ name: 'Store 7', audience: 'hidden' }, 'public');
     const shapes = {
-      new: [outline([4, 2, 12, 10]), outline([4, 2, 14, 10]), outline([4, 2, 12, 12])],
-      room: [outline([23, -5, 33, 1]), outline([20, -5, 36, 2]), outline([31, -5, 36, 2])],
+      new: [
+        outline([4, 2, 12, 10]),
+        // An L, and a room at an angle round the place.
+        traced([4, 2], [14, 2], [14, 5], [7, 5], [7, 10], [4, 10]),
+        outline([4, 2, 12, 12]),
+      ],
+      room: [
+        outline([23, -5, 33, 1]),
+        traced([20, -6], [35, -4], [34.2, 2], [19.2, 0]),
+        outline([31, -5, 36, 2]),
+      ],
     };
     const versions = [
       shop,
@@ -3498,12 +3513,14 @@ describe('a room that the draft changes itself', () => {
         'Places that would then stand in it: “Front gate”.',
         'Once this is saved and visitors see the room, hiding one of these places would hide the room with it: “Front gate”.',
         'Once visitors see it, a tap in it on a phone opens nothing.',
+        'Once visitors see it, directions that start near it may begin with other words than before.',
       ]);
       const away = withOutline(shop.check.checked, [], 'room', outline([29, -5, 36, 2]));
       expect(notes([], away, 'room')).toEqual([
         'Places that would no longer stand in it: “Collection”. They stay where they are.',
         // It is at its door still, and a symbol of its own on the phone.
         'A tap in it on a phone opens nothing.',
+        'Directions that start near it may begin with other words than before.',
       ]);
       // The rest of the draft is no change of this outline: the room beside it has another name.
       const beside = of(shop, [], { name: 'Kite' }, 'room');
@@ -3540,13 +3557,28 @@ describe('a room that the draft changes itself', () => {
         'A tap in the room “Cafe” still opens “Collection”.',
         'The name “Till” stands in the middle of it.',
         'The name “Collection” stands in it as well: that is the middle of the room “Cafe”.',
+        'Directions that start near it may begin with other words than before.',
       ]);
+      // An L round the cafe: its name stands in the corner it leaves open, in the cafe.
+      const ell = traced([19, -12], [37, -12], [37, -9], [20, -9], [20, 6], [19, 6]);
+      expect(
+        outlineNotes(seen, [], withOutline(seen.check.checked, [], store.ref, ell), store.ref),
+      ).toContainEqual(
+        expect.stringMatching(
+          /^The name “Till” stands outside it, in the room “Cafe”, halfway between its furthest walls\.$/,
+        ),
+      );
       // A kiosk is where a visitor starts, never where one goes to.
       const start = yard({ name: 'Store', audience: 'public' }, 'public', ({ places }) => {
         places.features[1]!.properties['kind'] = 'kiosk';
       });
       expect(outlineNotes(start, [], resized, 'room')).toContain(
         'A tap in it on a phone chooses “Collection” only as the start of a way.',
+      );
+      // At the door of the store it is the store's for a phone, and no room's for a screen.
+      const door = withOutline(start.check.checked, [], 'room', outline([29, -5, 38, 2]));
+      expect(outlineNotes(start, [], door, 'room')).toContain(
+        'A screen in the building takes “Collection” for no room, and a phone for the room “Store”.',
       );
       // No visitor taps on a level that none sees.
       const map = structuredClone(shop.check.checked.map) as unknown as Loose;

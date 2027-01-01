@@ -103,6 +103,8 @@ export interface Shop {
 const AT_THEIR_DOOR: readonly string[] = ['shop', 'food', 'cafe', 'room', 'office', 'library'];
 /** How far outside its shop such a place may stand, in metres: the phone page's SHOP_DOOR_M. */
 const DOOR_M = 3;
+/** For a few areas in metres. */
+const CELL_M = 10;
 
 function shopOf(rings: readonly (readonly Spot[])[]): Shop {
   let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -128,11 +130,13 @@ function shopOf(rings: readonly (readonly Spot[])[]): Shop {
   };
 }
 
+const isShop = ({ kind }: { readonly kind: string }) => kind === 'shop' || kind === 'room';
+
 /** The level's shops and rooms, in the drawing's pixels; `cell` is about a name's size. */
 export function shopsOf(level: WayfindingScreenLevel, at: At, cell: number): Grid<Shop> {
   const shops = gridOf<Shop>(cell, ({ box }) => box);
-  for (const { kind, rings } of level.areas) {
-    if (kind === 'shop' || kind === 'room') shops.add(shopOf(rings.map((ring) => ring.map(at))));
+  for (const area of level.areas) {
+    if (isShop(area)) shops.add(shopOf(area.rings.map((ring) => ring.map(at))));
   }
   return shops;
 }
@@ -171,12 +175,12 @@ function wallDistance(shop: Shop, [x, y]: Spot, most: number): number {
 }
 
 /** The shop a place at `spot` is of: the smallest it stands in, or the one whose door it is. */
-export function shopAt(
-  shops: Grid<Shop>,
-  place: Place,
+export function shopAt<Its extends Shop>(
+  shops: Grid<Its>,
+  place: Pick<Place, 'kind'>,
   spot: Spot,
   pixelsPerMetre: number,
-): Shop | null {
+): Its | null {
   const door = AT_THEIR_DOOR.includes(place.kind) ? DOOR_M * pixelsPerMetre : 0;
   const near = shops.over(squareAt(spot, door));
   const [inside] = near.filter((shop) => holds(shop, spot)).sort((a, b) => sizeOf(a) - sizeOf(b));
@@ -186,4 +190,20 @@ export function shopAt(
     .filter(({ far }) => far <= door)
     .sort((a, b) => a.far - b.far);
   return closest?.shop ?? null;
+}
+
+/**
+ * Which of `areas` a place's name is kept in on a screen, for who changes the map: what `shopAt`
+ * finds in the drawing, worked out in the map's own metres.
+ */
+export function wayfindingScreenShops<
+  Area extends Pick<WayfindingScreenLevel['areas'][number], 'kind' | 'rings'>,
+>(areas: readonly Area[]): (place: Pick<Place, 'kind' | 'at'>) => Area | null {
+  // As on the picture, where down is more.
+  const at: At = ([x, y]) => [x, -y];
+  const shops = gridOf<Shop & { readonly area: Area }>(CELL_M, ({ box }) => box);
+  for (const area of areas) {
+    if (isShop(area)) shops.add({ ...shopOf(area.rings.map((ring) => ring.map(at))), area });
+  }
+  return (place) => shopAt(shops, place, at(place.at), 1)?.area ?? null;
 }

@@ -37,6 +37,7 @@ import {
   type WayfindingRoomKind,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
+import { wayfindingScreenShops } from '@tinnox/app-render';
 import {
   applyWayfindingPlaceEdits,
   buildWayfindingGraphV2,
@@ -876,19 +877,54 @@ export function outlineNotes(
       was === is ? '' : was === null ? ', and opens nothing now' : `, not ${quoted([was])}`;
     notes.push(once(`A tap in ${the(area)} ${did}${opens(is)}${old}.`));
   }
-  const its = facts.names.filter(({ area }) => area === room).map(({ place }) => place);
-  if (its.length > 0) {
-    const [names, stand] = its.length === 1 ? ['name', 'stands'] : ['names', 'stand'];
-    notes.push(once(`The ${names} ${quoted(its)} ${stand} in the middle of it.`));
+  const inside = facts.names.filter(({ area, on }) => area === room && on === room);
+  if (inside.length > 0) {
+    const [names, stand] = inside.length === 1 ? ['name', 'stands'] : ['names', 'stand'];
+    const its = quoted(inside.map(({ place }) => place));
+    notes.push(once(`The ${names} ${its} ${stand} in the middle of it.`));
   }
-  for (const { place, area } of facts.names) {
-    if (area !== room)
+  for (const { place, area, on } of facts.names) {
+    if (area !== room) {
       notes.push(
         once(
           `The name ${quoted([place])} stands in it as well: that is the middle of ${the(area)}.`,
         ),
       );
+    } else if (on !== room) {
+      notes.push(
+        once(
+          `The name ${quoted([place])} stands outside it, ${on === null ? '' : `in ${the(on)}, `}halfway between its furthest walls.`,
+        ),
+      );
+    }
   }
+  // The screens in a building have a rule of their own.
+  const metres = wayfindingMapMetres(after);
+  const at = (point: Parameters<typeof metres.pointOf>[0]) => {
+    const { eastM, northM } = metres.pointOf(point);
+    return [Math.round(eastM * 100) / 100, Math.round(northM * 100) / 100] as const;
+  };
+  const onScreen = wayfindingScreenShops(
+    facts.near.areas.map((area) => ({
+      kind: area.properties.kind,
+      rings: area.geometry.coordinates.map((ring) => ring.map(at)),
+      area,
+    })),
+  );
+  for (const [place, phone] of facts.near.areaOf) {
+    // One that is a symbol of its own on the phone is in no room there.
+    if (phone === null) continue;
+    const { kind } = place.properties;
+    const where = onScreen({ kind, at: at(place.geometry.coordinates) })?.area ?? null;
+    if (where === phone || (where !== room && phone !== room)) continue;
+    notes.push(
+      once(
+        `A screen in the building takes ${quoted([place])} ${where === null ? 'for no room' : `for ${the(where)}`}, and a phone for ${the(phone)}.`,
+      ),
+    );
+  }
+  if (facts.cue)
+    notes.push(once('Directions that start near it may begin with other words than before.'));
   return notes;
 }
 
