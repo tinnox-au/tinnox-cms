@@ -96,3 +96,23 @@ describe('Menu: disabled items take focus, so their reason is read', () => {
     expect(focused.color).not.toBe(getComputedStyle(enabled).color);
   });
 });
+
+it('an arrow key on the button of an open menu moves into the menu, which opens only once', async () => {
+  const onOpenChange = vi.fn<(open: boolean) => void>();
+  const screen = await render(
+    <Menu onOpenChange={onOpenChange} trigger={(props) => <Button {...props}>Actions</Button>}>
+      <MenuItem>Rename</MenuItem>
+      <MenuItem>Delete</MenuItem>
+    </Menu>,
+  );
+  const trigger = screen.getByRole('button', { name: 'Actions' });
+  await trigger.click();
+  for (const [key, name] of [
+    ['{ArrowDown}', 'Rename'],
+    ['{ArrowUp}', 'Delete'],
+  ] as const) {
+    await userEvent.type(trigger, key);
+    await expect.element(screen.getByRole('menuitem', { name })).toHaveFocus();
+  }
+  expect(onOpenChange.mock.calls).toEqual([[true]]);
+});

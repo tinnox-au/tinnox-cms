@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { Button, Dialog, Menu, MenuItem, Tooltip } from './index.ts';
@@ -10,6 +10,12 @@ beforeEach(async () => {
 
 const afterPlacement = () =>
   new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+/** As plain values: toEqual finds any two DOMRects equal. */
+function boxOf(element: Element) {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return { x, y, width, height };
+}
 
 function menuPage({ above = 0, before = 24, below = 0, extra = false } = {}) {
   return (
@@ -46,7 +52,7 @@ async function openMenu(view = menuPage()) {
 }
 
 it.each([0, 1400])(
-  'follows content appearing and disappearing at scroll zero with %i px below',
+  'follows its button when content above it comes and goes, with %i px of page below',
   async (below) => {
     const { screen, button, expectBelow } = await openMenu(menuPage({ below }));
     const root = document.documentElement;
@@ -166,21 +172,21 @@ it('follows a button as a growing dialog centres itself', async () => {
 
 it('flips a growing menu even when the button stays still', async () => {
   const { screen, button, wrapper } = await openMenu(menuPage({ above: 570 }));
-  const box = button.getBoundingClientRect();
+  const box = boxOf(button);
   expect(wrapper.dataset.side).toBe('bottom');
   await screen.rerender(menuPage({ above: 570, extra: true }));
   await afterPlacement();
-  expect(button.getBoundingClientRect()).toEqual(box);
+  expect(boxOf(button)).toEqual(box);
   expect(wrapper.dataset.side).toBe('top');
 });
 
 it('slides a menu inside a narrower window even when the button stays still', async () => {
   const { button, wrapper } = await openMenu(menuPage({ before: 360 }));
-  const box = button.getBoundingClientRect();
-  expect(wrapper.getBoundingClientRect().left).toBe(box.left);
+  const box = boxOf(button);
+  expect(wrapper.getBoundingClientRect().left).toBe(box.x);
   await page.viewport(520, 700);
   await afterPlacement();
-  expect(button.getBoundingClientRect()).toEqual(box);
+  expect(boxOf(button)).toEqual(box);
   expect(wrapper.getBoundingClientRect().right).toBe(document.documentElement.clientWidth - 8);
 });
 
@@ -200,13 +206,32 @@ it('leaves the wrapper style alone while nothing moves', async () => {
   expect(write).not.toHaveBeenCalled();
 });
 
-it.each(['close', 'unmount'])('stops measuring the button on %s', async (action) => {
+it('closes when its button is scrolled out at the top of the window', async () => {
+  const { screen, button } = await openMenu(menuPage({ above: 100, below: 1400 }));
+  window.scrollBy(0, 200);
+  await afterPlacement();
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+  expect(button.getBoundingClientRect().bottom).toBeLessThan(0);
+});
+
+it('closes when its button is hidden', async () => {
   const { screen, button } = await openMenu();
-  const read = vi.spyOn(button, 'getBoundingClientRect');
+  button.style.display = 'none';
+  await afterPlacement();
+  await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+});
+
+it.each(['close', 'unmount'])('asks for no more frames after %s', async (action) => {
+  const { screen } = await openMenu();
+  const frames = vi.spyOn(window, 'requestAnimationFrame');
+  onTestFinished(() => {
+    frames.mockRestore();
+  });
   if (action === 'close') await screen.getByRole('menuitem').click();
   else await screen.unmount();
   expect(screen.getByRole('menu').query()).toBeNull();
-  read.mockClear();
+  frames.mockClear();
   await afterPlacement();
-  expect(read).not.toHaveBeenCalled();
+  // The two that afterPlacement waits for.
+  expect(frames).toHaveBeenCalledTimes(2);
 });

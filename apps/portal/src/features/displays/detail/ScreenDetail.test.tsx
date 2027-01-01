@@ -572,6 +572,7 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
     'push plan',
     'licence',
     'notice',
+    'notice, with an arrow key on Change before it,',
     'notice and the preview in one frame',
   ] as const)('CMS-286: keeps Change usable when the %s arrives after opening', async (answer) => {
     const opened = await openChangeBeforeTheAnswers();
@@ -623,6 +624,11 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
         break;
       case 'licence':
         await licence();
+        break;
+      case 'notice, with an arrow key on Change before it,':
+        // The card must not start to follow Change anew, after the popover has measured it.
+        await userEvent.type(change, '{ArrowDown}');
+        await notice();
         break;
       case 'notice':
         await notice();
