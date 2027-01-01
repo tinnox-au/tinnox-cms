@@ -58,7 +58,7 @@ export function retryAfterMsOf(err: unknown): number | null {
  * 10), so a heartbeat over its own rate limit does not stop the manifest poll or a download. The
  * one limit that answers every credentialed route, failed lookups per address (section 4), then
  * costs one request more per route than a gate per origin would. Every answer counts, whatever
- * its status: the API sends `Retry-After` on a 429 and on the 503 of a lock wait.
+ * its status: the API sends `Retry-After` on a 429 and on the 503 of a lock wait or a deadlock.
  *
  * A wait is never longer than MAX_RETRY_AFTER_MS from the answer that asked for it (SEC-3): a
  * larger or unreadable header reads as parseRetryAfter reads it, and the hold is kept on

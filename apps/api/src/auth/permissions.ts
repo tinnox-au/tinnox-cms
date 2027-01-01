@@ -37,6 +37,7 @@ import {
 import {
   changeOrg,
   classifyDbError,
+  isLockTimeout,
   isLockTimeoutOrDeadlock,
   issueWritePermit,
   lockOrgMembership,
@@ -763,7 +764,16 @@ function requirementOf(request: FastifyRequest): Requirement {
 export function lockTimeoutAsUnavailable(request: FastifyRequest, error: unknown): unknown {
   const failure = classifyDbError(error);
   if (!isLockTimeoutOrDeadlock(failure)) return error;
-  request.log.warn({ pgCode: failure.sqlstate }, 'a lock timeout or deadlock ended a write');
+  // A lock timeout is expected under load. A deadlock means two paths take their locks in
+  // opposite orders, a fault someone should see, so it is logged as an error.
+  if (isLockTimeout(failure)) {
+    request.log.warn({ pgCode: failure.sqlstate }, 'a write waited too long for a lock');
+  } else {
+    request.log.error(
+      { pgCode: failure.sqlstate, dbFailure: 'deadlock' },
+      'a deadlock ended a write',
+    );
+  }
   return new HttpError(
     'service_unavailable',
     'Another change is being saved. Try again in a moment.',

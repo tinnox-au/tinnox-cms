@@ -1935,7 +1935,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:817",
+      "source": "apps/api/src/auth/permissions.ts:827",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2000,7 +2000,7 @@
       "findings": [
         "RES-34"
       ],
-      "reason": "An attempt at pairing, revocation, upload or publishing, at the trigger or the clear of an emergency message (CMS-14, since 2026-12-06), or at an organisation's payment for an offer (the payment phase, built and not released; Stripe then sends its message again), whose transaction rolled back (a 503 on a lock timeout, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
+      "reason": "An attempt at pairing, revocation, upload or publishing, at the trigger or the clear of an emergency message (CMS-14, since 2026-12-06), or at an organisation's payment for an offer (the payment phase, built and not released; Stripe then sends its message again), whose transaction rolled back (a 503 on a lock timeout or a deadlock, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5; open: plan section 7 item 6; an organisation's payment for an offer was added on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-11-29",
@@ -2114,7 +2114,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:2032",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:2053",
       "controls": [
         "B2.2"
       ],
@@ -2727,7 +2727,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:455",
+      "source": "apps/api/src/auth/permissions.ts:456",
       "controls": [
         "B16"
       ],
@@ -2741,7 +2741,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:455",
+      "source": "apps/api/src/auth/permissions.ts:456",
       "controls": [
         "B16"
       ],
@@ -3372,7 +3372,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19); the words on the lock, on payments and on the start of the notice job's run were changed on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:738",
+      "source": "apps/api/src/auth/permissions.ts:739",
       "controls": [
         "B26.1",
         "B26.2",
