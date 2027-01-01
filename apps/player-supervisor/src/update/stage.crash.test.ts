@@ -18,12 +18,13 @@
 // rename). So each name is taken as old or new, both generations of the selection and the marks
 // included, in every combination, and the table's rows are asserted on the launcher's choice.
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listLeftovers, removeTree as launcherRemoveTree } from '../launcher/disk.ts';
 import { realFileOps, type FileOps } from './fs-ops.ts';
 import { materialize, RecordingFileOps, VARIANTS, type Op } from './fs-ops.test-support.ts';
 import { encodeRequest, encodeVerdict, REQUEST_FILE, VERDICT_FILE } from './notes.ts';
+import { makeKey, signRelease } from './release.test-support.ts';
 import {
   encodeMarks,
   encodeSelection,
@@ -42,6 +43,7 @@ import {
 } from './selection.ts';
 import {
   downloadDirOf,
+  inspectTarget,
   installRelease,
   PART_SUFFIX,
   SYNCED_SUFFIX,
@@ -127,6 +129,9 @@ interface Tally {
   damaged: number;
 }
 
+/** Whether a tree held the new release's name before the stage: a damaged one, or one whose key is refused. */
+type Before = boolean | 'key_refused';
+
 /** The page of the damaged tree the second case puts under the new release's name. */
 const DAMAGED = 'damaged';
 
@@ -164,7 +169,7 @@ function durableIn(dev: Device, ops: readonly Op[]): Durable {
 async function everyCut(
   dev: Device,
   label: string,
-  damagedBefore = false,
+  before: Before = false,
 ): Promise<{ ops: number; tally: Tally }> {
   const rec = await RecordingFileOps.over(dev.dataRoot);
   let names = 0;
@@ -185,7 +190,7 @@ async function everyCut(
   const durable = durableIn(dev, rec.ops);
   expect(durable.installed).toBeGreaterThan(0);
   expect(durable.finished.size).toBeGreaterThan(0);
-  if (damagedBefore) expect(durable.trashed).toBeGreaterThanOrEqual(0);
+  if (before !== false) expect(durable.trashed).toBeGreaterThanOrEqual(0);
   const tally: Tally = {
     cuts: 0,
     newWhole: 0,
@@ -205,7 +210,7 @@ async function everyCut(
         root,
         `${label} cut ${cut} of ${rec.ops.length} (${variant})`,
         tally,
-        damagedBefore,
+        before,
         { cut, durable },
       );
       await rm(root, { recursive: true, force: true });
@@ -223,7 +228,7 @@ async function checkCut(
   root: string,
   where: string,
   tally: Tally,
-  damagedBefore: boolean,
+  there: Before,
   at: { cut: number; durable: Durable },
 ): Promise<void> {
   const releases = join(root, 'releases');
@@ -235,18 +240,25 @@ async function checkCut(
   });
   expect(await whole(dev, root, dev.old.id), where).toBe(true);
   // Under its final name the new release is whole, or it is not there. The one exception is a
-  // damaged tree that was there before the stage began, until the decide step moves it away.
+  // tree that was there before the stage began: a damaged one until the decide step moves it away,
+  // one whose key is refused until the new one is ready to take its name (D7).
   const target = join(releases, dev.next.id);
   const installed = (await exists(target)) && (await whole(dev, root, dev.next.id));
   if (await exists(target)) {
     if (installed) {
       tally.newWhole += 1;
     } else {
-      expect(damagedBefore, `${where}: a release half-installed`).toBe(true);
-      expect(await readFile(join(target, 'bundle', 'index.html'), 'utf8'), where).toBe(DAMAGED);
+      expect(there, `${where}: a release half-installed`).not.toBe(false);
+      if (there === true) {
+        expect(await readFile(join(target, 'bundle', 'index.html'), 'utf8'), where).toBe(DAMAGED);
+      } else {
+        expect(await inspectTarget(unsynced, pathsUnder(root), dev.next.key, dev.context)).toEqual({
+          kind: 'key_refused',
+        });
+      }
       expect(
         durableAt(at.durable.trashed, at.cut),
-        `${where}: the damaged tree came back after its move to the trash was synced`,
+        `${where}: the tree before came back after its move to the trash was synced`,
       ).toBe(false);
       tally.damaged += 1;
     }
@@ -327,6 +339,30 @@ describe('[B19.4] a power cut at every operation of D1 to D7', () => {
       await writeFile(join(target, 'release.json'), dev.next.release.bytes);
       await writeFile(join(target, 'bundle', 'index.html'), DAMAGED);
       const { tally } = await everyCut(dev, 'b', true);
+      expect(tally.damaged).toBeGreaterThan(0);
+      expect(tally.newAbsent).toBeGreaterThan(0);
+      expect(tally.newWhole).toBeGreaterThan(0);
+    } finally {
+      await cleanup(dev);
+    }
+  }, 60_000);
+});
+
+// CMS-298: the release signed again takes the place of the copy its revoked key refuses.
+describe('a power cut while a copy whose key is refused gives up its name', () => {
+  it('leaves that copy whole, the new one whole or the name free, and a stage that finishes', async () => {
+    const dev = await makeDevice();
+    try {
+      // The same release, whole, signed by a key that the key set held does not list.
+      const line2 = Buffer.from(dev.next.release.bytes).toString('utf8').split('\n')[1] ?? '';
+      const target = join(dev.paths.releasesDir, dev.next.id);
+      for (const file of dev.next.release.manifest.files) {
+        await mkdir(dirname(join(target, file.path)), { recursive: true });
+        await writeFile(join(target, file.path), dev.next.bytesBySha.get(file.sha256) ?? '');
+      }
+      await writeFile(join(target, 'release.json'), signRelease(line2, [makeKey()]));
+      const { ops, tally } = await everyCut(dev, 'c', 'key_refused');
+      expect(tally.cuts).toBe((ops + 1) * VARIANTS.length);
       expect(tally.damaged).toBeGreaterThan(0);
       expect(tally.newAbsent).toBeGreaterThan(0);
       expect(tally.newWhole).toBeGreaterThan(0);

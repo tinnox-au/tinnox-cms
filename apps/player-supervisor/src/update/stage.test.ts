@@ -16,7 +16,14 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { realFileOps, type EntryInfo, type FileOps } from './fs-ops.ts';
 import { readRoots, verifyKeySet } from './keyset.ts';
-import { keySetBody, makeKey, rootsJson, signKeySet, signRelease } from './release.test-support.ts';
+import {
+  keySetBody,
+  makeKey,
+  rootsJson,
+  signKeySet,
+  signRelease,
+  type TestKey,
+} from './release.test-support.ts';
 import {
   MAX_RELEASE_BYTES,
   maxSignedFileBytes,
@@ -90,7 +97,7 @@ const install = (
  * Key set version 2 of the device's roots: the device's release key with `status` (or left out
  * when null), and a new active key. Returns the context that holds it and the new key.
  */
-function rotated(dev: Device, status: 'retired' | null) {
+function rotated(dev: Device, status: 'retired' | 'revoked' | null) {
   const second = makeKey();
   const keys = [
     { key: second },
@@ -106,6 +113,16 @@ function rotated(dev: Device, status: 'retired' | null) {
   if (!keySet.ok) throw new Error(`key set 2 does not verify: ${keySet.reason}`);
   const context: ReleaseContext = { ...dev.context, keySet: keySet.keySet };
   return { context, second };
+}
+
+/** The device's next release signed again by `key`: the same line 2, so the same manifest hash. */
+function signedAgain(dev: Device, key: TestKey, context: ReleaseContext): VerifiedReleaseFile {
+  const line2 = Buffer.from(dev.next.release.bytes).toString('utf8').split('\n')[1] ?? '';
+  const bytes = signRelease(line2, [key]);
+  const verified = verifyRelease(bytes, { ...context, purpose: 'install' });
+  if (!verified.ok) throw new Error(`the re-signed release does not verify: ${verified.reason}`);
+  expect(verified.manifestHash).toBe(dev.next.release.manifestHash);
+  return { bytes, manifest: verified.manifest, manifestHash: verified.manifestHash };
 }
 
 const finalDir = (dev: Device) => join(dev.paths.releasesDir, dev.next.id);
@@ -276,6 +293,106 @@ describe('installRelease', () => {
   });
 });
 
+// CMS-298: repair mode could never put the release signed again in the place of the copy whose key
+// was revoked, and had nothing else to start.
+describe('installRelease over a copy whose key is refused', () => {
+  const again = (dev: Device, release: VerifiedReleaseFile, context: ReleaseContext) => ({
+    with: (source: FileSource, running = dev.old.key) =>
+      installRelease(
+        { fs: realFileOps, paths: dev.paths, context, source, running, keepFreeBytes: 0 },
+        release,
+      ),
+  });
+  const heldBytes = (dev: Device) => readFile(join(finalDir(dev), 'release.json'));
+  const names = async (dev: Device) => (await readdir(dev.paths.releasesDir)).sort();
+
+  it.each([
+    ['revoked', 'revoked'],
+    ['no longer in the key set', null],
+  ] as const)('a key %s: the same release signed again takes its place', async (_, status) => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const { context, second } = rotated(dev, status);
+    const resigned = signedAgain(dev, second, context);
+    // The held copy stays until the new one is whole: each file is asked for with it there.
+    const held: boolean[] = [];
+    const from = sourceOf(dev.next);
+    const source: FileSource = async function* serve(file, offset) {
+      held.push((await heldBytes(dev)).equals(Buffer.from(dev.next.release.bytes)));
+      yield* from(file, offset);
+    };
+    expect(await again(dev, resigned, context).with(source)).toEqual({
+      kind: 'staged',
+      already: false,
+    });
+    expect(held.length).toBeGreaterThan(0);
+    expect(held).not.toContain(false);
+    expect(await inspectTarget(realFileOps, dev.paths, dev.next.key, context)).toMatchObject({
+      kind: 'whole',
+    });
+    expect((await heldBytes(dev)).equals(Buffer.from(resigned.bytes))).toBe(true);
+    expect(await names(dev)).toEqual([dev.old.id, dev.next.id].sort());
+  });
+
+  it('a download that does not finish leaves the held copy where it is', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const { context, second } = rotated(dev, 'revoked');
+    const resigned = signedAgain(dev, second, context);
+    const result = await again(dev, resigned, context).with(stoppingAfter(dev, 10));
+    expect(result).toMatchObject({ kind: 'file_failed', reason: 'incomplete' });
+    expect((await heldBytes(dev)).equals(Buffer.from(dev.next.release.bytes))).toBe(true);
+  });
+
+  it.each(['revoked', null] as const)(
+    'a copy that the key set refuses too (%s) never takes its place',
+    async (status) => {
+      const dev = await device();
+      await install(dev, sourceOf(dev.next));
+      const { context } = rotated(dev, status);
+      const result = await again(dev, dev.next.release, context).with(sourceOf(dev.next));
+      expect(result).toMatchObject({
+        kind: 'stage_failed',
+        result: { reason: status === 'revoked' ? 'key_revoked' : 'signature' },
+      });
+      expect((await heldBytes(dev)).equals(Buffer.from(dev.next.release.bytes))).toBe(true);
+      expect(await names(dev)).toEqual([dev.old.id, dev.next.id].sort());
+    },
+  );
+
+  it('never the release that runs, its key revoked or not', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const { context, second } = rotated(dev, 'revoked');
+    const resigned = signedAgain(dev, second, context);
+    await expect(
+      again(dev, resigned, context).with(sourceOf(dev.next), dev.next.key),
+    ).rejects.toThrow('never installed over');
+    expect((await heldBytes(dev)).equals(Buffer.from(dev.next.release.bytes))).toBe(true);
+  });
+
+  it('any other refusal keeps the held copy: the image, or a limit of its key', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const { context, second } = rotated(dev, 'retired');
+    const resigned = signedAgain(dev, second, context);
+    // The key that signed the held copy may no longer sign for this product; the new one may.
+    const keys = new Map(
+      [...context.keySet.keys].map(([id, key]) => [
+        id,
+        id === dev.trust.releaseKey.keyId ? { ...key, products: ['another-product'] } : key,
+      ]),
+    );
+    const narrowed: ReleaseContext = { ...context, keySet: { ...context.keySet, keys } };
+    for (const other of [{ ...context, product: 'another-product' }, narrowed]) {
+      expect(await again(dev, resigned, other).with(sourceOf(dev.next))).toEqual({
+        kind: 'unreadable',
+      });
+    }
+    expect((await heldBytes(dev)).equals(Buffer.from(dev.next.release.bytes))).toBe(true);
+  });
+});
+
 describe('installRelease, superseded releases', () => {
   const release14 = (dev: Device): TestRelease =>
     signedRelease(dev.trust, 14, { ...nextFiles(), 'bundle/index.html': '<title>14</title>' });
@@ -346,8 +463,15 @@ describe('inspectTarget', () => {
     expect(await inspect(dev)).toEqual({ kind: 'absent' });
     await install(dev, sourceOf(dev.next));
     expect(await inspect(dev)).toEqual({ kind: 'whole', manifest: dev.next.release.manifest });
-    // A key set that no longer holds the key that signed it: the device's matter, kept.
-    expect(await inspect(dev, rotated(dev, null).context)).toEqual({ kind: 'kept' });
+    // A key set that revokes the key that signed it, or no longer holds it.
+    for (const status of ['revoked', null] as const) {
+      expect(await inspect(dev, rotated(dev, status).context)).toEqual({ kind: 'key_refused' });
+    }
+    expect(await inspect(dev, rotated(dev, 'retired').context)).toMatchObject({ kind: 'whole' });
+    // This image's product: the device's matter.
+    expect(await inspect(dev, { ...dev.context, product: 'another-product' })).toEqual({
+      kind: 'kept',
+    });
     const page = join(finalDir(dev), 'bundle/index.html');
     await rm(page);
     await writeFile(page, '<!doctype html><title>14</title>');
@@ -392,17 +516,8 @@ describe('prepareTarget, the decide step', () => {
     const dev = await device();
     await install(dev, sourceOf(dev.next));
     const { context, second } = rotated(dev, 'retired');
-    // The same manifest (line 2), signed again: the same manifest hash (design 3.2).
-    const line2 = Buffer.from(dev.next.release.bytes).toString('utf8').split('\n')[1] ?? '';
-    const bytes = signRelease(line2, [second]);
-    const verified = verifyRelease(bytes, { ...context, purpose: 'install' });
-    if (!verified.ok) throw new Error(`the re-signed release does not verify: ${verified.reason}`);
-    expect(verified.manifestHash).toBe(dev.next.release.manifestHash);
-    const resigned: VerifiedReleaseFile = {
-      bytes,
-      manifest: verified.manifest,
-      manifestHash: verified.manifestHash,
-    };
+    // The same manifest, signed again (design 3.2).
+    const resigned = signedAgain(dev, second, context);
     expect(await prepareTarget(realFileOps, dev.paths, resigned, context)).toEqual({
       kind: 'staged',
     });
@@ -414,7 +529,7 @@ describe('prepareTarget, the decide step', () => {
     await install(dev, sourceOf(dev.next));
     const { context } = rotated(dev, null);
     expect(await prepareTarget(realFileOps, dev.paths, dev.next.release, context)).toEqual({
-      kind: 'unreadable',
+      kind: 'key_refused',
     });
     expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
   });

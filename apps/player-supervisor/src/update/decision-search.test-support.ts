@@ -671,7 +671,12 @@ export class DeviceModel {
         directories = emptied.directories;
       }
       if (broken !== null) {
-        this.#checkStart({ ...state, disk: end.disk }, action, after, lostMarks, step, broken);
+        // A trial that was not written never ran, so the state is still on the level of before.
+        const level = undone
+          ? this.#knownLevel(state.disk, held)
+          : this.#knownLevel(end.disk, after);
+        const now = { ...state, disk: end.disk };
+        this.#checkStart(now, action, after, level, lostMarks, step, broken);
       }
       const done: DeviceState = {
         ...to,
@@ -917,7 +922,7 @@ export class DeviceModel {
     if (broken !== null) this.#checkEveryRequest(state, held, child, broken);
     for (const { release, kind } of this.#wanted(state, child)) {
       const directory = state.directories[release.id];
-      if (directory === undefined || directory === 'damaged') {
+      if (directory !== 'whole') {
         const to = { ...state, directories: this.#installed(state, child, release) };
         steps.push(this.#step(state, `fetch ${release.key.sequence}`, kind, to, broken));
         continue;
@@ -1039,6 +1044,7 @@ export class DeviceModel {
     state: DeviceState,
     action: Action,
     held: HeldState,
+    level: number,
     lostMarks: boolean,
     step: string,
     broken: Broken,
@@ -1052,7 +1058,6 @@ export class DeviceModel {
       return;
     }
     const release = this.release(plan.release);
-    const level = this.#knownLevel(disk, held);
     if (level > 0 && !release.manifest.state.reads.includes(level)) broken('level_readable', step);
     if (plan.release === FACTORY) return;
     if (directories[plan.release] !== 'whole') broken('whole_only', step);
@@ -1187,11 +1192,9 @@ export type NamedState =
 
 /**
  * A directory staging neither takes as installed nor replaces (inspectTarget of stage.ts, `kept`).
- * One under a revoked key is such a one, so a release signed again never takes its place: the
- * state of board card CMS-298.
+ * One under a revoked key is none: the same release signed again takes its place (`key_refused`).
  */
-const keptAsItIs = (directory: Directory | undefined): boolean =>
-  directory === 'unreadable' || directory === 'revoked';
+const keptAsItIs = (directory: Directory | undefined): boolean => directory === 'unreadable';
 
 /** Whether the launcher can read the manifest of a release: a trial is judged against the one that asks. */
 const manifestReadable = (directories: Directories, id: ReleaseId): boolean =>

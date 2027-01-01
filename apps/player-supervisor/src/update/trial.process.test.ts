@@ -19,7 +19,7 @@
 // time zone.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { link, mkdtemp, rm, stat, writeFile, mkdir } from 'node:fs/promises';
+import { link, mkdtemp, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises';
 import { request, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,6 +38,7 @@ import {
   freePort,
   launch,
   makeRig,
+  writeDataKeySet,
   writeState,
   type FakeControl,
   type Launched,
@@ -713,5 +714,38 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     await launched.waitFor(event('update_repair_requested', { sequence: 12 }), 'the request');
     await launched.waitFor(fake('started', r12.id, { judge: 'none' }), 'release 12 started');
     expect((await selected(on))?.current).toEqual(r12.key);
+  });
+
+  it('a release signed again under the new key is fetched and started over the held copy its revoked key refuses', async () => {
+    const on = await device();
+    const factoryDir = await realFactory(on);
+    // Release 13, current, wrote level 5 and is whole on the disk, signed by the key that leaked.
+    const r13 = await installFake(on, 13, level5);
+    await writeState(on.rig, { current: r13.key, level: 5 }, [r13.key]);
+    // Signed again under the new key on the file host: the same line 2, so the same hash and the
+    // same directory name.
+    const newKey = makeKey();
+    const held = await readFile(join(r13.dir, 'release.json'));
+    const line2 = held.subarray(held.indexOf(0x0a) + 1, -1);
+    expect(manifestHashOf(line2)).toBe(r13.key.manifestHash);
+    await writeFile(
+      join(on.host.pathOf(TEST_PRODUCT, '13'), 'release.json'),
+      signRelease(line2, [newKey]),
+    );
+    await publishFiles(on, 13, FAKE_FILES);
+    // The device stored key set 2, which revokes the old key, before it restarted.
+    await writeDataKeySet(on.rig, 2, [
+      { key: on.rig.trust.releaseKey, status: 'revoked', environments: [on.apiOrigin] },
+      { key: newKey, environments: [on.apiOrigin] },
+    ]);
+
+    const launched = start(on, { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir });
+    await launched.waitFor(event('repair_mode'), 'repair mode');
+    expect(
+      launched.indexOf(event('release_checked', { sequence: 13, result: 'key_revoked' })),
+    ).not.toBe(-1);
+    await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+    await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
+    expect((await selected(on))?.current).toEqual(r13.key);
   });
 });
