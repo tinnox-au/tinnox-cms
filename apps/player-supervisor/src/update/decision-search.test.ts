@@ -28,6 +28,10 @@
 //                              in their places;
 //   trash_for_cause            a release leaves the disk only when it is damaged, bad or superseded.
 //
+// What `way_back` does not say: a way back takes every release that runs to be one that can behave
+// well, so it holds for a release that in truth never works. One walk below has such a release, and
+// asks that it does not hold the screen for good while a good one is on the disk.
+//
 // `npm run test:updater-search` walks further: two faults of one kind, three releases, a factory
 // release that reads every level. It takes some minutes, so the unit tests do not.
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -56,6 +60,7 @@ const DEEP = process.env['TINNOX_UPDATER_SEARCH'] === 'deep';
 
 const BOTH_LEVELS = { reads: [1, 2], writes: 2 };
 const FIRST_LEVEL = { reads: [1, 2], writes: 1 };
+const FIRST_ONLY = { reads: [1], writes: 1 };
 
 /** Release 11 writes state level 1 and 12 raises it to 2, which the factory release cannot read. */
 const world = (
@@ -66,13 +71,18 @@ const world = (
     /** One more release, 13, and 12 on level 1: the last one raises the level. */
     readonly three?: boolean;
     readonly factoryReadsAll?: boolean;
+    /** Release 11 cannot read the level that 12 writes. */
+    readonly elevenReadsLess?: boolean;
+    /** Release 12 exits soon after every start. */
+    readonly twelveNeverWorks?: boolean;
   } = {},
 ): SearchWorld => {
   const minSequence = options.minimum ?? 11;
+  const twelve = searchRelease(12, minSequence, options.three === true ? FIRST_LEVEL : BOTH_LEVELS);
   return {
     releases: [
-      searchRelease(11, 11, FIRST_LEVEL),
-      searchRelease(12, minSequence, options.three === true ? FIRST_LEVEL : BOTH_LEVELS),
+      searchRelease(11, 11, options.elevenReadsLess === true ? FIRST_ONLY : FIRST_LEVEL),
+      twelve,
       ...(options.three === true ? [searchRelease(13, 11, BOTH_LEVELS)] : []),
     ],
     fresh: searchRelease(99, 11, FIRST_LEVEL),
@@ -81,6 +91,7 @@ const world = (
       writes: 1,
     }),
     limits: { ...SHORT_LIMITS, ...options.limits },
+    neverWorks: options.twelveNeverWorks === true ? [twelve.id] : [],
   };
 };
 
@@ -187,6 +198,32 @@ const UNIT_CASES: readonly Case[] = [
       `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad 12, whole on the disk none`,
     ],
   },
+  {
+    // A trial of the start after lost files is not written, so the launcher holds no selection and
+    // the marks alone hold the level. A request for release 11, which cannot read it, was judged
+    // without it: 11 was confirmed, and given up at the next start.
+    title: 'a release that cannot read what the next one writes, one write that fails, files lost',
+    world: world({ factoryReadsAll: true, elevenReadsLess: true }),
+    faults: { failedWrites: 1, wipes: 1 },
+    states: 39_556,
+    reaches: ['trial_confirmed', 'marks_lost', 'trial_not_written', 'request_refused'],
+  },
+  {
+    // Not closed: the owner decides (CMS-301). Release 12 was downloaded, never tried and does not
+    // work. After the files are lost it runs as the current release, and the selection names none
+    // before it, so its demotion is held: what comes after it is repair mode. The first dead end
+    // has the good release 11 on the disk, never tried; in the second, 11 is marked bad and gone.
+    title: 'release 12 never works, the files lost and one power cut: it holds the screen for good',
+    world: world({ twelveNeverWorks: true }),
+    faults: { cuts: 1, wipes: 1 },
+    states: 7_652,
+    reaches: ['demotion_held', 'lost_marks_current', 'release_marked_bad'],
+    broken: ['way_back'],
+    deadEnds: [
+      `12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 11+12`,
+      `12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12`,
+    ],
+  },
 ];
 
 /** Further out, for `npm run test:updater-search`. */
@@ -235,6 +272,17 @@ const DEEP_CASES: readonly Case[] = [
     reaches: [],
   },
   {
+    title: 'the unit walk of a release that cannot read what the next one writes, and a power cut',
+    world: world({
+      factoryReadsAll: true,
+      elevenReadsLess: true,
+      limits: { deferralsBeforeRest: 1 },
+    }),
+    faults: { failedWrites: 1, wipes: 1, cuts: 1 },
+    states: 72_062,
+    reaches: [],
+  },
+  {
     title: 'two release directories damaged, unreadable or gone',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
     faults: { directories: 2 },
@@ -269,7 +317,7 @@ const DEEP_CASES: readonly Case[] = [
     title: 'a factory release that reads every level',
     world: world({ factoryReadsAll: true, limits: { deferralsBeforeRest: 1 } }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 513_648,
+    states: 511_272,
     reaches: [],
   },
 ];
@@ -335,6 +383,10 @@ const PLANTED: readonly PlantedCase[] = [
     // A write failed at the start of the trial that raises the level. The launcher goes back to the
     // marks it held, on level 1; release 11 then ends too often and is demoted and marked bad, where
     // the level on the disk would have held the demotion.
+    // The old behaviour is planted in the walk's model of the launcher, not in launcher.ts, so this
+    // shows what the walk would find, not that the launcher is right. What holds launcher.ts: `a
+    // trial not written (...) still raises the state level` in launcher.test.ts, and the runs of
+    // `route A` in decision-search.launcher.test.ts.
     route: 'route A: the launcher puts the marks back when the trial was not written',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
     faults: { failedWrites: 1 },

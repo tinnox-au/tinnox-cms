@@ -19,6 +19,10 @@
 // device's own, each counted against its bound. The way back from a state (`WayBack`) takes healthy
 // and staff steps only.
 //
+// So a way back takes every release that runs to be one that can behave well: it says nothing of a
+// release that never works. A walk sees such a release only where its world names it
+// (`neverWorks`): that one only ever exits soon after its start, on a way back too.
+//
 // Not walked: the launcher's own fallback after an event that failed (launcher.ts, `fail`), a key
 // set's floor, the times between two requests (any wait is taken to pass), and a supervisor that
 // lies (RES-106).
@@ -28,6 +32,7 @@ import {
   countsOf,
   decide,
   EMPTY_MARKS,
+  EMPTY_SELECTION,
   FACTORY,
   higherLevel,
   isBad,
@@ -93,6 +98,8 @@ export interface SearchWorld {
   readonly fresh: SearchRelease | null;
   readonly factory: SearchRelease;
   readonly limits: Limits;
+  /** Releases that exit soon after every start: no verdict, no download, no long run. */
+  readonly neverWorks?: readonly ReleaseId[];
 }
 
 /** How many of each fault of the device a walk may still use. */
@@ -768,8 +775,8 @@ export class DeviceModel {
           note: { release: own, result, reason: result === 'failed' ? 'unpaired' : null },
         },
       });
-    const end = (ending: 'exited' | 'hung' | 'not_started'): void =>
-      send(ending, 'release', {
+    const end = (ending: 'exited' | 'hung' | 'not_started', kind: StepKind = 'release'): void =>
+      send(ending, kind, {
         kind: 'ended',
         child,
         ending: ending === 'exited' ? { kind: ending, code: 1 } : { kind: ending },
@@ -778,7 +785,10 @@ export class DeviceModel {
       });
 
     if (launcher.retrying) steps.push(...this.#retry(state, launcher, broken));
-    if (child.judge.kind === 'none') {
+    const neverWorks = this.world.neverWorks?.includes(child.release) === true;
+    if (neverWorks) {
+      // Its end is all it ever does, so a way back has to get past it.
+    } else if (child.judge.kind === 'none') {
       steps.push(...this.#supervisorSteps(state, launcher, child, broken));
       if (!child.ranLong) send('settled', 'healthy', { kind: 'settled', child });
     } else {
@@ -788,7 +798,7 @@ export class DeviceModel {
       send('no_verdict', 'release', { kind: 'no_verdict', child });
       if (child.judge.kind === 'trial') end('not_started');
     }
-    end('exited');
+    end('exited', neverWorks ? 'healthy' : 'release');
     end('hung');
     send('stop', 'healthy', { kind: 'stop', child });
     this.#staffSteps(state, wayBack, steps);
@@ -1112,9 +1122,10 @@ export class DeviceModel {
     child: RunningChild,
     broken: Broken,
   ): void {
-    const { selection } = held;
-    if (selection === null) return;
+    const selection = held.selection ?? EMPTY_SELECTION;
     const marks = held.marks ?? EMPTY_MARKS;
+    // By both, as the supervisor judges it: without a selection, the marks alone hold the level.
+    const level = higherLevel(selection.level, marks.level);
     for (const id of Object.keys(state.directories)) {
       if (id === child.release) continue;
       const release = this.release(id);
@@ -1129,7 +1140,7 @@ export class DeviceModel {
         state.directories[id] === 'whole' &&
         !isBad(marks, key) &&
         (isCurrent || key.sequence >= marks.floor) &&
-        (selection.level === null || manifest.state.reads.includes(selection.level));
+        (level === null || manifest.state.reads.includes(level));
       const running = this.release(child.release).manifest.state;
       // A failed trial whose rollback was never judged: this end is its deferral (settlePending).
       const deferred = sameKey(selection.pending?.release ?? null, key) ? 1 : 0;

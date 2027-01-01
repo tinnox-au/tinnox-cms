@@ -1092,6 +1092,9 @@ function onNoVerdict(input: DecideInput, child: Child): Decision {
 
 function onEnded(input: DecideInput, event: Extract<LauncherEvent, { kind: 'ended' }>): Decision {
   const draft = new Draft(input, input.selection ?? EMPTY_SELECTION);
+  // As at a start: the marks alone hold the level after a trial that could not be written, when
+  // there was no selection to go back to. The supervisor judges a request by the higher one too.
+  draft.raiseLevel(draft.marks.level);
   const { child } = event;
   const trial = isTrialChild(draft, child);
   if (trial !== null) {
