@@ -244,10 +244,7 @@ describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
     for (const key of ['{ArrowDown}', '{ArrowUp}', '{ArrowRight}', '{ArrowLeft}']) {
       for (let before = null; before !== focused();) {
         before = focused();
-        // Focusing a place at the edge can scroll the map's own box. MapLibre puts it back
-        // on the scroll event, which can come after the key has returned.
-        await vi.waitFor(() => expect([map.scrollLeft, map.scrollTop]).toEqual([0, 0]), 10_000);
-        expect(focused()).toBe(before);
+        expect([map.scrollLeft, map.scrollTop]).toEqual([0, 0]);
         met.add(before);
         const said = wrong(before);
         if (said !== null) found.add(`${before.title}: ${said}`);
@@ -366,12 +363,12 @@ describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
     ).toEqual([]);
   });
 
-  /** The map moved, without a fit, until the middle of this symbol is at that height, clear of the side. */
+  /** Move the map, without a fit, until this place is at the given point on the screen. */
   const bringTo = async (map: MapLibreMap, name: string, x: number, y: number) => {
     const [lon = 0, lat = 0] = placeCalled(name).geometry.coordinates;
     map.jumpTo({ center: [lon, lat], zoom: 20 });
     await mapAtRest(map);
-    const here = middle(named(name));
+    const here = placeOf(named(name));
     map.panBy([here.x - x, here.y - y], { animate: false });
     await mapAtRest(map);
     return named(name);
@@ -382,6 +379,59 @@ describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
     await alongAll(({ title }) => (met.push(title), null), 1);
     return met;
   };
+
+  const zoomBox = () => {
+    const buttons = document.querySelector('.map-zoom');
+    if (buttons === null) throw new Error('The map has no zoom buttons');
+    return buttons.getBoundingClientRect();
+  };
+
+  it('keeps a second arrow press in the same frame from choosing a shop under the zoom buttons', async () => {
+    const map = await open();
+    const container = map.getContainer();
+    const { left, right } = zoomBox();
+    const foot = container.getBoundingClientRect().bottom;
+    const bean = await bringTo(map, 'Bean Theory', (left + right) / 2, foot - 14);
+
+    named('Bright Pharmacy').focus();
+    await mapAtRest(map);
+    expect(focused().title).toBe('Bright Pharmacy');
+    expect([container.scrollLeft, container.scrollTop]).toEqual([0, 0]);
+    const { x, y } = placeOf(bean);
+    const zoom = zoomBox();
+    expect(x > zoom.left && x < zoom.right && y > zoom.top && y < zoom.bottom).toBe(true);
+    const books = named('Wren & Willow Books');
+    expect(books.getBoundingClientRect().bottom).toBeGreaterThan(
+      container.getBoundingClientRect().bottom,
+    );
+
+    // Both presses must reach the map before the browser sends a scroll event.
+    const down = () =>
+      focused().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+      );
+    down();
+    expect(focused().title).toBe(books.title);
+    down();
+    expect(focused().title).toBe(books.title);
+    expect([container.scrollLeft, container.scrollTop]).toEqual([0, 0]);
+  });
+
+  it('puts the map back immediately for an emergency symbol cut at the bottom', async () => {
+    const map = await open();
+    const container = map.getContainer();
+    const { left, right, bottom } = container.getBoundingClientRect();
+    const symbol = await bringTo(map, 'First Aid', (left + right) / 2, bottom - 5);
+    const foot = container.getBoundingClientRect().bottom;
+    const { x, y } = placeOf(symbol);
+    expect(symbol.matches('.is-emergency')).toBe(true);
+    expect(x).toBeLessThan(zoomBox().left);
+    expect(y).toBeLessThan(foot);
+    expect(symbol.getBoundingClientRect().bottom).toBeGreaterThan(foot);
+    symbol.focus();
+    expect(focused()).toBe(symbol);
+    expect([container.scrollLeft, container.scrollTop]).toEqual([0, 0]);
+  });
 
   // A symbol has its own middle there, in sight, where a shop's label has only its name.
   it.each(['Main Entrance', 'Stairs A'])(
