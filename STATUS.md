@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 339
+next_id: 340
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -72,6 +72,7 @@ None.
 | CMS-334 | Phone: screens in the picker and the emergency panel move when the text Last report gets longer, for example from 9 to 10 seconds | proposed | - | 2 Jan |
 | CMS-335 | Playlist library: Refresh, Retry and the notice that a list failed still move cards someone is about to press | proposed | - | 2 Jan |
 | CMS-338 | Release tool: refuse the 14 weak Ed25519 key encodings and an off-curve key when it builds or signs a key set or a roots file (found by the table test, PR 541) | proposed | - | 2 Jan |
+| CMS-339 | Layout editor: a nudge of a zone's corner can give a value below zero; the property test found it on main's CI (seed and case in the card's note) | proposed | - | 2 Jan |
 
 ## To do
 
