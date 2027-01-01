@@ -728,7 +728,10 @@ of `ci.yml` (by path, not name) on `main` for that code, from a push or a run by
 this repository, must be finished with all four jobs green, and there must be at least
 one. A missing, unfinished, skipped, cancelled or failed run refuses, naming the commit.
 After a refusal for a missing run, run CI on `main` by hand (Actions, CI, Run workflow),
-or re-run the failed jobs, then start Deploy again. Then a reviewer of the deployment
+or re-run the failed jobs, then start Deploy again. Beside it, the job `release-sweep` stops the
+commit's `release.sh` at every command it runs, on stand-ins for the server, and releases again
+after each stop (`scripts/lib/release-sweep.test.ts`); a promise of this section that does not hold
+there ends the run before the build. Then a reviewer of the deployment
 environment `test` approves it. The job builds four images for the commit, and a fifth, the data fetcher's, once its repository exists (API, web, media worker and the release
 image, which is the API's code with the migrations, `infra/deploy/compose.yml` and
 `infra/deploy/release.sh`) with `infra/deploy/build-image.sh`, the command CI's shipped-image
@@ -740,9 +743,33 @@ confine its parsers. Before anything stops, the new API checks all of its settin
 start does and, when the Stripe settings are set, that a staff address and a mail server are
 too: a wrong one ends the release with everything still running, and the output names the setting, never its value.
 The check opens no connection and no file, so a database that does not answer, a wrong database password or a
-missing certificate file still shows only when the new API starts. If a migration fails the API stays stopped
-until a release succeeds. If only the worker's check fails, the new release is live and the worker probably refuses
-every upload: the output says what did not hold. Its output is in the workflow run and in `/var/log/tinnox-release.log`.
+missing certificate file still shows only when the new API starts.
+
+Next, still before anything stops, the release image's migration runner checks the database and applies nothing
+(`scripts/migrate.ts --check`). It refuses what a real run refuses before its first file: a connection or a role that is
+not the migrator's, an applied migration that this commit lacks (an older commit than the database) or has changed, a
+new one numbered too low, another run that holds the runner's lock, and, with no migration pending, a schema changed
+outside the migrations. It also refuses when it has no answer within two minutes. The release then fails with the reason
+in the output, and the API and the data fetcher run on. When the schema breaks an invariant and a migration is pending,
+the check writes a `WARNING:` and passes, because that migration may be the repair; if it is not, it fails with the API
+stopped. **It does not try the pending migrations**: one that fails on this database's rows, waits too long for a lock
+or breaks a schema invariant still fails with the API stopped. A migration that could do so is rehearsed on a copy of
+the data first, as section 8.1 of `docs/security/operations-and-release-checklist.md` asks for migration 0016.
+
+**The check protects only a release whose own commit has it.** The server runs the `release.sh` of the commit being
+released. One from before CMS-325, which is every commit whose last migration is below 0044, stops the API first; the
+runner then refuses the database, and no API runs until a release that has every migration succeeds.
+
+If a migration fails the API stays stopped until a release succeeds. The run of the migrations has no time limit of its
+own: a database that takes the connection and never answers holds it, with the API stopped, until Systems Manager ends
+the release after 25 minutes. A `TERM` or `HUP` between the stop of the API and the new API's first answer ends the
+release with exit 143 once the command that is running has returned, and the output says whether an API container runs
+then; the next release can start at once, and puts right what the stopped one left. One case is wrong for a moment: when
+the stop also ends the `docker stop` of the API, Docker finishes it all the same, so the log can say `an API container
+is running` up to 20 seconds before the API goes down. After `SIGKILL` or a power loss nothing is logged, and the next
+release puts that right too; it refuses to go on while a migration of the killed one still runs. If only the worker's
+check fails, the new release is live and the worker probably refuses every upload: the output says what did not hold.
+Its output is in the workflow run and in `/var/log/tinnox-release.log`.
 After `SIGKILL` or a power loss, a partial `/etc/tinnox/api.env.XXXXXX` containing API secrets can remain
 on disk across restarts until a later release reaches the step that writes the API settings.
 
@@ -752,8 +779,9 @@ The GitHub deployment environment needs three variables, none of them secret:
 
 **The migrator's connection string** must never reach the API, which refuses to start with it
 (`apps/api/src/config.ts`). Only the migration container (release image) gets it as a file in
-`/run` (memory). `release.sh` removes the file when migrations end or in its exit trap on failure.
-After `SIGKILL`, the next release to reach migrations or a server restart removes it. The string
+`/run` (memory), once for the check and once for the migrations. `release.sh` removes the file when
+the container ends or in its exit trap on failure.
+After `SIGKILL`, the next release to reach the check or a server restart removes it. The string
 stays out of the environment because Docker stores container environments on the data disk.
 The server's role can read the whole path, `migrator/` included, because the migrations
 run on the server; containers cannot use the server's role (metadata hop limit of 1).
@@ -1401,7 +1429,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
 - The deploy role can read the output of every Systems Manager command in the account and
   Region, not only its own: AWS offers no narrower permission. The release prints no
   secret; do not print one in any other command either.
-- A release has a short outage: the API is stopped while the migrations run.
+- A release has a short outage: the API is stopped while the migrations run. The check before it
+  does not try a migration (section 5), so a failed one makes the outage last until a release
+  succeeds.
 - The sign-in pages are Cognito's and are served through AWS's own edge network. The pool,
   its users and its tokens are in Sydney.
 - The release file host trusts nothing it serves to be right: the device checks every file
@@ -1475,7 +1505,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   Manager; the migrations and the `sec.*` functions apply on RDS; the API connects with
   its stored password over verified TLS and reports ready; Caddy obtains certificates.
   Not settled by it: a second release over a running one on the server, a failed
-  migration on the server, and the weekly image clean-up.
+  migration on the server, and the weekly image clean-up. Nor are the check of the migrations
+  before the API stops and a stop in the middle of a release (CMS-325): both were tried with
+  stand-ins for Docker and AWS, and the check also against PostgreSQL and in CI's release image.
 - `account.yml` was created on 26 November: the trail records with no delivery error, a
   write to its bucket by a person is refused while the trail's own files arrive, and the
   budget holds its three warnings. Not seen yet: a warning e-mail, and a forecast, which

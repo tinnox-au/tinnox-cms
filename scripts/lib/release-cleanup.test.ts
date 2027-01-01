@@ -68,6 +68,8 @@ chmod() {
   command chmod "$@"
 }
 chown() {
+  # Like the faults of docker run below, at the migrations themselves and not at their check.
+  [ -e "$RUN_DIR/api-stopped" ] || return 0
   if [[ $FAULT == chown && $2 == "$RUN_DIR/tinnox-migrator-url" && -s $2 ]]; then return 43; fi
 }
 docker() {
@@ -87,6 +89,7 @@ docker() {
       [ ! -e "$previous" ] || exit 47
       while [[ $# -gt 0 && $1 != --mount ]]; do shift; done
       [[ $# -ge 2 && $2 == "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" && -s $file ]] || exit 44
+      if [[ $* == *' --check' ]]; then echo 'checked the migrations'; return 0; fi
       echo 'mounted the migrator file read-only'
       if [[ $FAULT == TERM* || $FAULT == HUP ]]; then
         # Docker is a foreground process. It needs the source again at start after create.
@@ -103,7 +106,7 @@ docker() {
       fi ;;
     compose*' config --quiet')
       [[ -s "$DATA_FETCHER_ENV_FILE" && -z $cleanup_file ]] || exit 48
-      # Read the release shell's traps directly, before migrations install their own.
+      # Read the release shell's traps directly, before the stop of the API installs its own.
       trap -p TERM HUP >"$RUN_DIR/fetcher-traps" || exit 49
       [ ! -s "$RUN_DIR/fetcher-traps" ] || exit 49 ;;
     compose*)
@@ -262,14 +265,14 @@ it('uses the same read-only bind mount for migrations in the shipped-image check
   const migration = readFileSync(new URL('../image-check.sh', import.meta.url), 'utf8')
     .replaceAll('\\\n', ' ')
     .split('\n')
-    .find((line) => line.startsWith('docker run --rm --name tinnox-cms-image-check-migrate '));
+    .find((line) => line.startsWith('  docker run --rm --name tinnox-cms-image-check-migrate '));
   expect(migration).toContain(
     '--mount "type=bind,source=$work/migrator-url,target=/run/secrets/migrator-url,readonly"',
   );
 });
 
 it('removes the migrator file on TERM while fetching the parameter', () => {
-  expect(release('fetch').signal).toBe('SIGTERM');
+  expect(release('fetch').status).toBe(143);
   expect(existsSync(migrator)).toBe(false);
 });
 
@@ -291,10 +294,12 @@ it.each(['TERM', 'HUP', 'TERM to both shell and logger'])(
   },
 );
 
-it.each(['TERM', 'HUP'])('restores the default %s handling before Compose', (signal) => {
+it.each(['TERM', 'HUP'])('on %s at Compose reports the API and exits 143', (signal) => {
   const run = release(`after-${signal}`);
   expect(run.stdout).toContain('only api.env at compose');
-  expect(run.signal).toBe(`SIG${signal}`);
+  expect(run.status).toBe(143);
+  expect(run.stdout).toContain('did not finish (exit 143)');
+  expect(run.stdout).toContain('no API container is running');
 });
 
 it('leaves the active release files alone when the lock is busy', () => {
