@@ -55,7 +55,14 @@ docker() {
       while [[ $# -gt 0 && $1 != --mount ]]; do shift; done
       [[ $# -ge 2 && $2 == "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" && -s $file ]] || exit 44
       echo 'mounted the migrator file read-only'
-      if [ "$FAULT" = term ]; then kill -TERM "$$"; fi ;;
+      if [ "$FAULT" = term ]; then
+        # Docker is a foreground process. It needs the source again at start after create.
+        bash -c '
+          kill -TERM "$1"
+          sleep 0.1
+          if [ -s "$2" ]; then echo "source present at start"; fi
+        ' docker "$$" "$file"
+      fi ;;
     compose*)
       # Check before the EXIT trap has a chance to remove anything.
       shopt -s dotglob nullglob
@@ -132,8 +139,10 @@ it('removes the migrator file if chown fails after the write', () => {
   expect(existsSync(migrator)).toBe(false);
 });
 
-it('removes the migrator file on TERM during migrations', () => {
-  expect(release('term').signal).toBe('SIGTERM');
+it('on TERM keeps the migrator file until Docker returns, then removes it', () => {
+  const run = release('term');
+  expect(run.signal).toBe('SIGTERM');
+  expect(run.stdout).toContain('source present at start');
   expect(existsSync(migrator)).toBe(false);
 });
 

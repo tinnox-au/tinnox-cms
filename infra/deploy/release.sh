@@ -483,8 +483,10 @@ run_migrations() {
   chown 10002:10002 "$file"
   chmod 0400 "$file"
   log 'running the migrations'
-  # If the exit trap unlinks the file before Docker mounts it, --mount fails. --volume
-  # would create a directory there that the next release could not remove with rm -f.
+  # --mount refuses a missing file. --volume would create a directory in its place.
+  # Losing the file between container creation and start can still leave the name taken.
+  # Bash defers a caught TERM until the foreground command returns, then we re-raise it.
+  trap 'trap - TERM; kill -TERM "$$"' TERM
   docker run --rm --name tinnox-cms-migrate \
     --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
     --pids-limit 128 --memory 512m \
@@ -492,6 +494,7 @@ run_migrations() {
     --mount "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" \
     --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
     "$RELEASE_IMAGE" || status=$?
+  trap - TERM
   rm -f "$file"
   cleanup_file=''
   [ "$status" -eq 0 ] || fail "the migrations failed (exit $status)"
