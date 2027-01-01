@@ -112,7 +112,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-311 | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-312 | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | Michael 1 Jan | - | 1 Jan |
-| CMS-310 | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -124,6 +123,7 @@ None.
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-309 | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | Michael 1 Jan | #524 | 1 Jan |
 | CMS-308 | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | Michael 1 Jan | #525 | 1 Jan |
+| CMS-310 | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | Michael 1 Jan | #526 | 1 Jan |
 
 ## Done, last 14 days
 
