@@ -612,7 +612,7 @@ two parent tables that is slow, because the largest tables point at them and hav
 A few smaller tables have no index for such a check either; nothing special is done for them.
 Publications and registrations go in small rounds, committed one by one, with a statement limit. A round that runs into the limit
 stops the command with a plain message, and a second run carries on. An old open transaction can
-hold `VACUUM` back; the command says so when the dead rows are still there.
+hold `VACUUM` back: the command tries a few times, then says how many deleted rows are left.
 If the build's measurement is not acceptable, an index comes back to Michael as a costed proposal.
 
 ## 8. The file command
