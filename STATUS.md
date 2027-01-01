@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 323
+next_id: 324
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -118,6 +118,7 @@ None.
 | CMS-320 | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | Michael 2 Jan | - | 2 Jan |
 | CMS-321 | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | Michael 2 Jan | - | 2 Jan |
 | CMS-322 | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | Michael 2 Jan | - | 2 Jan |
+| CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
