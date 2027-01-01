@@ -44,7 +44,12 @@ mktemp() {
   if [ "$FAULT" = mktemp ]; then return 41; fi
   command mktemp "$@" || return
   # The file exists, but the release shell is still waiting for the command substitution.
-  if [[ $FAULT == fetcher-mktemp && $1 == "$SETTINGS_DIR"/data-fetcher.env.* ]]; then kill -TERM "$$"; fi
+  if [[ $1 == "$SETTINGS_DIR"/data-fetcher.env.* ]]; then
+    case "$FAULT" in
+      fetcher-mktemp-TERM) kill -TERM "$$" ;;
+      fetcher-mktemp-HUP) kill -HUP "$$" ;;
+    esac
+  fi
 }
 printf() {
   command printf "$@"
@@ -97,7 +102,10 @@ docker() {
         ' docker "$$" "$file" "$FAULT" "$tee_pid"
       fi ;;
     compose*' config --quiet')
-      [[ -s "$DATA_FETCHER_ENV_FILE" && -z $cleanup_file ]] || exit 48 ;;
+      [[ -s "$DATA_FETCHER_ENV_FILE" && -z $cleanup_file ]] || exit 48
+      # Read the release shell's traps directly, before migrations install their own.
+      trap -p TERM HUP >"$RUN_DIR/fetcher-traps" || exit 49
+      [ ! -s "$RUN_DIR/fetcher-traps" ] || exit 49 ;;
     compose*)
       # Check before the EXIT trap has a chance to remove anything.
       [ ! -e "$file" ] || exit 46
@@ -163,16 +171,25 @@ it.each(['printf', 'chmod'])('removes its temporary API settings file if %s fail
   expect(readdirSync(settings)).toEqual([]);
 });
 
-it('removes the temporary data fetcher settings file on TERM while mktemp returns its name', () => {
-  expect(release('fetcher-mktemp', 'on').signal).toBe('SIGTERM');
+function expectStoppedFetcherWrite(fault: string) {
+  const run = release(fault, 'on');
   expect(readdirSync(settings)).toEqual(['api.env']);
-});
+  expect(run.status).toBe(143);
+  expect(run.stdout).toContain('did not finish (exit 143)');
+  expect(run.stdout).toContain('an API container is running');
+}
+
+it.each(['TERM', 'HUP'])(
+  'removes the temporary data fetcher settings file on %s while mktemp returns its name',
+  (signal) => {
+    expectStoppedFetcherWrite(`fetcher-mktemp-${signal}`);
+  },
+);
 
 it.each(['TERM', 'HUP'])(
   'removes the temporary data fetcher settings file on %s between the write and the move',
   (signal) => {
-    expect(release(`fetcher-${signal}`, 'on').signal).toBe(`SIG${signal}`);
-    expect(readdirSync(settings)).toEqual(['api.env']);
+    expectStoppedFetcherWrite(`fetcher-${signal}`);
   },
 );
 
@@ -183,7 +200,7 @@ it('removes the temporary data fetcher settings file if the write fails', () => 
   expect(readdirSync(settings)).toEqual(['api.env']);
 });
 
-it('keeps data-fetcher.env at mode 0600 and removes the migrator file with weather on', () => {
+it('clears the cleanup path and traps, keeps data-fetcher.env at 0600 and removes the migrator file', () => {
   const run = release('none', 'on');
   expect(run.status).toBe(0);
   expect(run.stdout).toContain('mounted the migrator file read-only');

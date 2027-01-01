@@ -396,8 +396,9 @@ check_data_fetcher_firewall() {
 # edge listens, and the database. With weather off there is no file.
 #
 # The temporary file becomes data-fetcher.env on success. We remove it on a failed write
-# or in the EXIT trap if the release stops. After SIGKILL or power loss, the next release
-# to reach this function removes it, even with weather off.
+# or in the EXIT trap if the release stops. A stop that kills mktemp before it prints the
+# name can leave an empty file with no key. The next release to reach this function removes
+# it and any file left by SIGKILL or power loss, even with weather off.
 write_data_fetcher_settings() {
   rm -f "$DATA_FETCHER_ENV_FILE" "$SETTINGS_DIR"/data-fetcher.env.*
   [ "$WEATHER" = on ] || return 0
@@ -431,10 +432,9 @@ write_data_fetcher_settings() {
   # The address this server sends from: a look at the routing table, no packet is sent.
   own=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
   [[ $own =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail "could not tell the server's own address"
-  # Catch TERM and HUP so Bash waits for mktemp, chmod or mv to finish before cleanup.
-  # Re-raise the original signal. Only the final name ever reaches Compose.
-  trap 'trap - TERM; kill -TERM "$$"' TERM
-  trap 'trap - HUP; kill -HUP "$$"' HUP
+  # Bash waits for mktemp, chmod or mv to finish before handling a stop. As in
+  # run_migrations, exit 143 so finish logs the failure and whether the API is running.
+  trap 'exit 143' TERM HUP
   cleanup_file=$(mktemp "$SETTINGS_DIR/data-fetcher.env.XXXXXX")
   tmp=$cleanup_file
   if ! {
