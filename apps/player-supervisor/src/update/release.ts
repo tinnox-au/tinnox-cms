@@ -454,7 +454,9 @@ function readFiles(value: unknown): readonly ReleaseFile[] | null {
   }
   // A path cannot be a file and a directory at once.
   for (const path of filePaths) if (directoryPaths.has(path)) return null;
-  if (!REQUIRED_FILES.every((path) => filePaths.has(path))) return null;
+  // By the exact name: the launcher starts that one, and Linux takes `Main.js` for another file.
+  const paths = new Set(files.map((file) => file.path));
+  if (!REQUIRED_FILES.every((path) => paths.has(path))) return null;
   return files;
 }
 

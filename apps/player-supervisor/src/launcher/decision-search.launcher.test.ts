@@ -480,24 +480,46 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string]> = [
     'all four files lost with one it cannot follow: that release as the current one',
     `${TO_12} > stop > lose both > start > exited > stop > start`,
   ],
+  // The ways that ended in repair mode with nothing to fetch (CMS-296), as the fixes of CMS-301 left
+  // them.
   [
-    'CMS-296, route A: one failed write at the start of a trial that raises the state level',
+    'route A: a trial whose write failed still raises the state level, and the demotion is held',
     `${DEMOTED_ONCE} > exited > point 12 > fetch 12 > request 12, fail marks renamed > exited > stop > start`,
   ],
   [
-    'CMS-296, route A with the selection as the write that fails',
-    `${DEMOTED_ONCE} > exited > point 12 > fetch 12 > request 12, fail selection start > exited > stop > start`,
+    'route A with marks that never reached the disk: they are owed, and written with the next decision',
+    `${DEMOTED_ONCE} > exited > point 12 > fetch 12 > request 12, fail marks start > exited > exited > stop > start`,
   ],
   [
-    'CMS-296, route B: all four files lost, then a cut between the two writes of the start',
-    `${TO_12} > stop > lose both > start, cut marks renamed > start`,
+    'route A with the selection as the write that fails, then the same trial once more',
+    `${DEMOTED_ONCE} > exited > point 12 > fetch 12 > request 12, fail selection start > exited > request 12 > verdict confirmed > stop > start`,
   ],
   [
-    'CMS-296, route B with a failed write and a cut, and with the selection lost again',
+    'route B: all four files lost, then a cut between the two writes of the start: that start again',
+    `${TO_12} > stop > lose both > start, cut marks renamed > start > settled > stop > start`,
+  ],
+  [
+    'route B with a failed write and a cut, and with the selection lost again',
     `${TO_12} > stop > lose both > start, fail selection start > cut > start > stop > lose both > start > stop > lose selection > start`,
   ],
   [
-    'CMS-296, route C: a restored release that is the pending one marks itself bad',
+    'route B, where the start itself is cut and then not written',
+    `${TO_12} > stop > lose both > start, cut marks renamed > start, cut selection renamed > start > stop > lose selection > start, fail selection start > exited > stop > start`,
+  ],
+  [
+    'route B with no release that passes: repair mode, and no selection written for it',
+    `${TO_12} > stop > lose both > start, cut marks renamed > start > remove 11 > damage 12 > stop > lose selection > start > stop > start`,
+  ],
+  [
+    'route D: a cut between the marks that call the current release bad and the selection, then damage',
+    `${TO_12} > exited > exited > request 12 > verdict confirmed > exited > exited, cut marks renamed > start > stop > start > remove 11 > exited > fetch 11 > request 11`,
+  ],
+  [
+    'route B where the only confirmed release the marks still name is bad',
+    `${TO_12} > stop > point 11 > tear marks > start > request 11 > verdict failed > verdict confirmed > stop > lose selection > start > stop > start`,
+  ],
+  [
+    'route C: a restored release that is the pending one does not mark itself bad',
     `${TO_12} > exited > exited > request 12 > verdict confirmed > point 11 > request 11 > verdict failed > exited > exited, cut marks renamed > tear selection > start > verdict confirmed > exited`,
   ],
 ];

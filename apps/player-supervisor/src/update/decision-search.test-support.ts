@@ -29,6 +29,7 @@ import {
   decide,
   EMPTY_MARKS,
   FACTORY,
+  higherLevel,
   isBad,
   isResting,
   LIMITS,
@@ -39,6 +40,7 @@ import {
   sameKey,
   type Action,
   type Child,
+  type DecideInput,
   type Decision,
   type EventCode,
   type LauncherEvent,
@@ -166,7 +168,8 @@ export interface DeviceState {
   readonly left: Faults;
   /**
    * Not on the device: the releases that a trial confirmed, or that started in the lost-marks case
-   * of the design (section 13), whatever the files still say.
+   * of the design (section 13: no marks, or marks with no confirmed release and a factory release
+   * that could only run in repair mode), whatever the files still say.
    */
   readonly proven: readonly ReleaseId[];
 }
@@ -271,6 +274,14 @@ interface WriteEnd {
   readonly marksOwed: boolean;
 }
 
+/** A fix taken out of the code, for the tests that show the walk would find what it closed. */
+export interface Planted {
+  /** The decisions of selection.ts with a change to its source. */
+  readonly decide?: (input: DecideInput) => ReturnType<typeof decide>;
+  /** The launcher goes back to the marks it held before a trial that was not written. */
+  readonly marksPutBack?: boolean;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The device.
 
@@ -285,6 +296,7 @@ export class DeviceModel {
   /** Whether the older marks add nothing to the marks of the file, by the two ids. */
   readonly #adds = new Map<string, boolean>();
   readonly #exact: boolean;
+  readonly #planted: Planted;
   /** Every list of repair mode the walk met, with what it was made from. */
   readonly repairs = new Map<string, { selection: Selection | null; marks: Marks | null }>();
   /** Every event code decided, and the states by name that are not a code. */
@@ -294,8 +306,12 @@ export class DeviceModel {
    * `exact` keeps every field as the files hold it, for the comparison with the real launcher. A
    * walk leaves out what no later decision can read (`settled`).
    */
-  constructor(world: SearchWorld, options: { readonly exact?: boolean } = {}) {
+  constructor(
+    world: SearchWorld,
+    options: { readonly exact?: boolean; readonly planted?: Planted } = {},
+  ) {
     this.world = world;
+    this.#planted = options.planted ?? {};
     this.#exact = options.exact ?? false;
     const all = [world.factory, ...world.releases, ...(world.fresh === null ? [] : [world.fresh])];
     this.#byId = new Map(all.map((release) => [release.id, release]));
@@ -463,7 +479,7 @@ export class DeviceModel {
   }
 
   #decide(held: HeldState, directories: Directories, event: LauncherEvent): Decision {
-    const step = decide({
+    const step = (this.#planted.decide ?? decide)({
       selection: held.selection,
       marks: held.marks,
       installed: Object.keys(directories),
@@ -598,7 +614,7 @@ export class DeviceModel {
       wants.plan.judge.kind === 'none' &&
       wants.plan.release !== FACTORY &&
       held.selection === null &&
-      held.marks === null &&
+      (held.marks === null || held.marks.confirmed.length === 0) &&
       event.kind === 'start';
     const proved = lostMarks
       ? wants.plan.release
@@ -645,7 +661,7 @@ export class DeviceModel {
       };
       if (undone) {
         this.reached.add('trial_not_written');
-        after = { ...held, ...this.heldAfterUndo(held) };
+        after = { ...held, ...this.#heldAfterUndo(held, next, end) };
       }
       after = { ...after, child: this.#childAfter(after, action, event) };
       let { directories } = state;
@@ -670,13 +686,24 @@ export class DeviceModel {
 
   /**
    * What the launcher holds after a trial whose selection could not be written (launcher.ts,
-   * `apply`): what it held before, whichever of the two writes failed.
+   * `apply`): the selection it held before, on the trial's level, and the trial's marks.
    */
-  heldAfterUndo(
+  #heldAfterUndo(
     before: HeldState,
+    next: Pick<HeldState, 'marks'>,
+    end: WriteEnd,
   ): Pick<HeldState, 'selection' | 'marks' | 'selectionOwed' | 'marksOwed'> {
     const { selection, marks, selectionOwed, marksOwed } = before;
-    return { selection, marks, selectionOwed, marksOwed };
+    if (this.#planted.marksPutBack === true) return { selection, marks, selectionOwed, marksOwed };
+    return {
+      selection: selection && {
+        ...selection,
+        level: higherLevel(selection.level, next.marks?.level ?? null),
+      },
+      marks: next.marks,
+      selectionOwed,
+      marksOwed: end.marksOwed,
+    };
   }
 
   #childAfter(held: HeldState, action: Action, event: LauncherEvent): RunningChild | null {
@@ -1287,6 +1314,7 @@ export interface WalkOptions {
   readonly faults: Faults;
   /** The most states the walk may hold. A walk that reaches it has proved nothing: it throws. */
   readonly cap: number;
+  readonly planted?: Planted;
 }
 
 export interface BrokenPromise {
@@ -1307,7 +1335,8 @@ export interface Walk {
 }
 
 export function walk(world: SearchWorld, options: WalkOptions): Walk {
-  const model = new DeviceModel(world);
+  const { planted } = options;
+  const model = new DeviceModel(world, planted === undefined ? {} : { planted });
   model.faults = options.faults;
   const states: DeviceState[] = [];
   const names: string[] = [];

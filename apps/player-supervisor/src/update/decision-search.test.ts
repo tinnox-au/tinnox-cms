@@ -30,9 +30,10 @@
 //
 // `npm run test:updater-search` walks further: two faults of one kind, three releases, a factory
 // release that reads every level. It takes some minutes, so the unit tests do not.
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   NO_FAULTS,
@@ -42,6 +43,7 @@ import {
   walk,
   type Faults,
   type NamedState,
+  type Planted,
   type PromiseName,
   type SearchWorld,
   type Walk,
@@ -120,50 +122,13 @@ const REPAIR = [
 
 const IN_REPAIR = 'factory in repair mode, level 2,';
 
-/**
- * Board card CMS-296, not fixed yet: the ways to a factory release in repair mode with nothing it
- * may fetch. The fix empties these lists; until then they are held exactly, so a change that adds a
- * dead end, or closes one, shows here.
- */
-const CMS_296 = {
-  /**
-   * Route A. A write failed at the start of the trial that raises the level. The launcher goes back
-   * to the marks it held, on level 1; release 11 then ends too often and is demoted and marked bad,
-   * where the level on the disk would have held the demotion.
-   */
-  routeA: [
-    `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12`,
-    `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 11+12`,
-    `${IN_REPAIR} current 11, demoted none, confirmed 11, bad 11, whole on the disk 11+12`,
-    `${IN_REPAIR} current none, demoted 11, confirmed 11, bad 11, whole on the disk 11+12`,
-  ],
-  /**
-   * Route B. All four files were lost and the power went between the two writes of the start that
-   * follows: marks with no confirmed release, so no installed release is looked at.
-   */
-  routeB: [
-    `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11+12`,
-    `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 12`,
-  ],
-  /**
-   * Route C. The selection on the disk is older than the marks: the current release is bad, and the
-   * release that runs in its place is the one whose failed trial still waits for a verdict. Its own
-   * healthy verdict marks it bad, and then every release is.
-   */
-  routeC: [
-    `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 11+12, whole on the disk 12`,
-    `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad 11+12, whole on the disk 11`,
-    `${IN_REPAIR} current 11, demoted none, confirmed 11, bad 11+12, whole on the disk 11`,
-  ],
-} as const;
-
 const UNIT_CASES: readonly Case[] = [
   {
     title:
-      'one write that fails, one power cut and all four files lost once: the dead ends of CMS-296 and no other',
+      'one write that fails, one power cut and all four files lost once: a way back from every state',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 231_634,
+    states: 236_940,
     reaches: [
       ...TRIALS,
       ...REPAIR,
@@ -173,14 +138,12 @@ const UNIT_CASES: readonly Case[] = [
       'selection_lost',
       'lost_marks_current',
     ],
-    broken: ['level_readable', 'way_back'],
-    deadEnds: [...CMS_296.routeA, ...CMS_296.routeB, ...CMS_296.routeC],
   },
   {
     title: 'one file torn or lost, or all of them: a way back from every state',
     world: world({ minimum: 12 }),
     faults: { storage: 1 },
-    states: 88_618,
+    states: 88_642,
     reaches: [
       ...TRIALS,
       'older_selection_read',
@@ -195,6 +158,15 @@ const UNIT_CASES: readonly Case[] = [
     faults: { directories: 1 },
     states: 66_488,
     reaches: [...TRIALS, ...REPAIR, 'fallback', 'release_damaged', 'release_skipped'],
+  },
+  {
+    // The release before the one that raised the floor must be able to come back.
+    title:
+      'one power cut and one release directory damaged, unreadable or gone: a way back from every state',
+    world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
+    faults: { cuts: 1, directories: 1 },
+    states: 52_822,
+    reaches: [...REPAIR, 'trial_cut_off', 'fallback', 'release_damaged', 'release_skipped'],
   },
   {
     // Board card CMS-298, not fixed yet: staging keeps a directory whose key is refused, so the same
@@ -217,43 +189,34 @@ const UNIT_CASES: readonly Case[] = [
   },
 ];
 
-/**
- * Further out, for `npm run test:updater-search`. What is broken here is CMS-296 again, its three
- * routes by other faults. The marks that lose a level on the disk are route A's: a launcher that
- * holds the old marks writes them twice.
- */
+/** Further out, for `npm run test:updater-search`. */
 const DEEP_CASES: readonly Case[] = [
   {
     title: 'the unit walk of the failed write, with a minimum that puts release 11 below the floor',
     world: world({ minimum: 12 }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 149_388,
+    states: 139_442,
     reaches: [],
-    broken: ['level_readable', 'way_back'],
-    deadEnds: [
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11+12`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11, bad 11, whole on the disk 11+12`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 11+12`,
-      `${IN_REPAIR} current none, demoted 11, confirmed 11, bad 11, whole on the disk 11+12`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 12`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11, bad 11+12, whole on the disk 11`,
-    ],
   },
   {
-    title: 'two storage faults: route B with the selection lost again in the place of the cut',
+    title: 'two storage faults',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 2 },
-    states: 834_536,
+    states: 851_076,
+    reaches: [],
+  },
+  {
+    // What stays (RES-181): one fault cost the marks release 11, the other the selection. Release
+    // 12, the only one the marks name, is bad, and 11 is below the floor that 12 raised, where no
+    // release that the marks do not confirm may start. The device waits for a visit.
+    title:
+      'two storage faults, with a minimum that puts release 11 below the floor: one dead end stays',
+    world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
+    faults: { storage: 2 },
+    states: 331_460,
     reaches: [],
     broken: ['way_back'],
     deadEnds: [
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11+12`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad 12, whole on the disk 11`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12`,
       `${IN_REPAIR} current none, demoted none, confirmed 12, bad 12, whole on the disk 11`,
     ],
   },
@@ -261,32 +224,15 @@ const DEEP_CASES: readonly Case[] = [
     title: 'one storage fault and one write that fails',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 1, failedWrites: 1 },
-    states: 745_058,
+    states: 734_040,
     reaches: [],
-    broken: ['disk_only_grows', 'level_readable', 'way_back'],
-    deadEnds: [
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted 11, confirmed 11, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 12`,
-      `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 11+12, whole on the disk none`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad 11+12, whole on the disk none`,
-    ],
   },
   {
     title: 'one storage fault and one power cut',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 1, cuts: 1 },
-    states: 477_366,
+    states: 488_326,
     reaches: [],
-    broken: ['way_back'],
-    deadEnds: [
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11+12`,
-      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 12`,
-      `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 11+12, whole on the disk 12`,
-      `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad 11+12, whole on the disk 11`,
-    ],
   },
   {
     title: 'two release directories damaged, unreadable or gone',
@@ -299,13 +245,8 @@ const DEEP_CASES: readonly Case[] = [
     title: 'one release directory and one write that fails, each end a demotion',
     world: world({ limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
     faults: { directories: 1, failedWrites: 1 },
-    states: 496_192,
+    states: 486_664,
     reaches: [],
-    broken: ['level_readable', 'way_back'],
-    deadEnds: [
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk none`,
-    ],
   },
   {
     title: 'three releases and no fault, each end a demotion',
@@ -321,28 +262,15 @@ const DEEP_CASES: readonly Case[] = [
       limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1, demotionsBeforeBad: 1 },
     }),
     faults: { failedWrites: 1 },
-    states: 602_289,
+    states: 558_417,
     reaches: [],
-    broken: ['disk_only_grows', 'level_readable', 'way_back'],
-    deadEnds: [
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 13`,
-      `${IN_REPAIR} current none, demoted none, confirmed 12, bad 12, whole on the disk 13`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12+13`,
-      `${IN_REPAIR} current none, demoted none, confirmed 12, bad 12, whole on the disk 11`,
-      `${IN_REPAIR} current none, demoted none, confirmed 12, bad 12, whole on the disk 11+13`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11+12, bad 11+12, whole on the disk 13`,
-      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11+12, whole on the disk 13`,
-      `${IN_REPAIR} current none, demoted none, confirmed 12, bad 11+12, whole on the disk 13`,
-    ],
   },
   {
-    title: 'a factory release that reads every level: no dead end, whatever the writes do',
+    title: 'a factory release that reads every level',
     world: world({ factoryReadsAll: true, limits: { deferralsBeforeRest: 1 } }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 506_642,
+    states: 513_648,
     reaches: [],
-    broken: ['disk_only_grows'],
   },
 ];
 
@@ -377,6 +305,94 @@ async function expectRealRepairOrder(repairs: Walk['repairs']): Promise<void> {
   }
 }
 
+/** The decisions of selection.ts with one text of its source, which must be there once, changed. */
+async function decisionsWith(text: string, instead: string): Promise<Planted> {
+  const source = await readFile(new URL('./selection.ts', import.meta.url), 'utf8');
+  const [before, after, ...more] = source.split(text);
+  if (before === undefined || after === undefined || more.length > 0) {
+    throw new Error(`selection.ts does not hold this text once: ${text}`);
+  }
+  const { outputText } = ts.transpileModule(`${before}${instead}${after}`, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext },
+  });
+  const url = `data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`;
+  // selection.ts imports nothing, so its text alone is the whole module.
+  const changed = (await import(/* @vite-ignore */ url)) as Required<Pick<Planted, 'decide'>>;
+  return { decide: changed.decide };
+}
+
+interface PlantedCase {
+  readonly route: string;
+  readonly world: SearchWorld;
+  readonly faults: Partial<Faults>;
+  readonly planted: () => Planted | Promise<Planted>;
+  readonly broken: readonly PromiseName[];
+  readonly deadEnds: readonly string[];
+}
+
+const PLANTED: readonly PlantedCase[] = [
+  {
+    // A write failed at the start of the trial that raises the level. The launcher goes back to the
+    // marks it held, on level 1; release 11 then ends too often and is demoted and marked bad, where
+    // the level on the disk would have held the demotion.
+    route: 'route A: the launcher puts the marks back when the trial was not written',
+    world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
+    faults: { failedWrites: 1 },
+    planted: () => ({ marksPutBack: true }),
+    broken: ['level_readable', 'way_back'],
+    deadEnds: [
+      `${IN_REPAIR} current none, demoted none, confirmed 11, bad 11, whole on the disk 12`,
+    ],
+  },
+  {
+    // All four files were lost and the power went between the two writes of the start that follows:
+    // marks with no confirmed release, so no installed release was looked at.
+    route: 'route B: marks that name no confirmed release start none',
+    world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
+    faults: { cuts: 1, wipes: 1 },
+    planted: () =>
+      decisionsWith(
+        'input.marks.confirmed.every((mark) => isBad(draft.marks, mark.release)) &&',
+        'false &&',
+      ),
+    broken: ['way_back'],
+    deadEnds: [
+      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11+12`,
+      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 12`,
+    ],
+  },
+  {
+    // The selection on the disk is older than the marks: the current release is bad, and the release
+    // that runs in its place is the one whose failed trial still waits for a verdict. Its own
+    // healthy verdict marked it bad, and then every release was.
+    route: 'route C: a release marks itself bad by its own healthy verdict',
+    world: world({ limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
+    faults: { cuts: 1 },
+    planted: () =>
+      decisionsWith("verdict.result === 'confirmed' && !own", "verdict.result === 'confirmed'"),
+    broken: ['way_back'],
+    deadEnds: [
+      `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 11+12, whole on the disk 11+12`,
+      `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad 11+12, whole on the disk 11+12`,
+      `${IN_REPAIR} current none, demoted none, confirmed 11+12, bad 11+12, whole on the disk 11+12`,
+    ],
+  },
+  {
+    // The power went between the marks that call the current release bad and the selection without
+    // it, and then the release that ran in its place was damaged: below the floor, and not current.
+    route: 'route D: a bad release stays named as the current one',
+    world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
+    faults: { cuts: 1, directories: 1 },
+    planted: () =>
+      decisionsWith('draft.sel.current !== null && isBad(draft.marks, draft.sel.current)', 'false'),
+    broken: ['way_back'],
+    deadEnds: [
+      `11, level 2, current 12, demoted none, confirmed 11+12, bad 12, whole on the disk 12`,
+      `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 12, whole on the disk 12`,
+    ],
+  },
+];
+
 const inOrder = (names: Iterable<string>): string[] => [...names].sort();
 
 /** Far above every walk's count: one that comes near it has changed out of all proportion. */
@@ -400,6 +416,20 @@ describe('every state the updater can come to', () => {
       expect(inOrder(found.reached)).toEqual(expect.arrayContaining(inOrder(reaches)));
       await expectRealRepairOrder(found.repairs);
       expect(found.states).toBe(states);
+    },
+  );
+
+  // The search is worth what it finds. Each of these takes one fix of CMS-301 out of the code and
+  // walks the shortest way into the dead end it closed.
+  it.each(PLANTED)(
+    'without its fix, the walk reports the dead end of $route',
+    { timeout: TIMEOUT_MS },
+    async ({ world: of, faults, planted, broken, deadEnds }) => {
+      const options = { faults: { ...NO_FAULTS, ...faults }, cap: CAP };
+      expect(inOrder(walk(of, options).broken.keys())).toEqual([]);
+      const found = walk(of, { ...options, planted: await planted() });
+      expect(inOrder(found.broken.keys())).toEqual(inOrder(broken));
+      expect(inOrder(found.deadEnds.keys())).toEqual(inOrder(deadEnds));
     },
   );
 

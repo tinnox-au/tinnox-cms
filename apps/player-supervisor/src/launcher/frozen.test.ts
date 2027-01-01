@@ -24,19 +24,32 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
   ['ac42ea75dde6f432ac406bc61797db93e6beb486c1166e9c5cb207e2750e3f7b', 'launcher/config.ts'],
   ['409a1731fab71f318524a3ab49a7b5cdb2216fc8cabf1e3921ea0abdfbca2705', 'launcher/disk.ts'],
   ['bd598ec98ebdb0d41e9e902fe46a76d268c9e4bb237f94dcc3829ff5623d9558', 'launcher/facts.ts'],
-  ['70eb0b459f6c0f23c852e4de1aab8dc16be51feb1fbb8dfdda8c3c68e787ae84', 'launcher/launcher.ts'],
+  ['f63f970d06c1f93883049a4e8760bf9077ed1322b94aabd6293068fa58ca2c90', 'launcher/launcher.ts'],
   ['ac1ccdc1d86a8c4acbd0a4d75cf701eef9f9342eec1bdf887311e23791db5c2e', 'launcher/log.ts'],
   ['125b593690fa903add2981633dbdfb95156d97f2a88d347c96e91513123481da', 'launcher/main.ts'],
   ['9618c9c83f0a919469a7356474db8f9a230e378bbc3887eba710c2ae2727772c', 'update/keyset.ts'],
   ['54d2e32a94c1fc61ef43d9dc88bfdb5579997b0283563b614bf1c03685087304', 'update/notes.ts'],
-  ['082421862b193a26d6d30ca1259cce8a1e352c122ea3a581d50cdb0153fe5778', 'update/release.ts'],
+  ['4e9e98fd52b0456f8b8a612027b697032da7d66aff506ca2a0e2fb3dc0973138', 'update/release.ts'],
   ['ab1a7a05f502a354ac009b2db0897eddee8af29e7e573579de5a4cc3fb8289f8', 'update/selection-files.ts'],
-  ['664a3ef0f10c5ca3109ca271ee891fb21943d2e0c192409753e5198935dcfc8d', 'update/selection.ts'],
+  ['71aff8fb553f624345da146225c65a05a53ccab41eb26bf3b1cc8c0915cc2320', 'update/selection.ts'],
   ['420c87c81aa20b9c27db36b030b4e9bd0fadcd006a6d4298ad32ad065e657e4d', 'update/tree-check.ts'],
 ];
 // launcher/config.ts, 14 December 2026 (CMS-18 step 5): the web window's four settings joined the
 // list the launcher passes on. LAUNCHER_PROTOCOL is unchanged: a supervisor without them answers
 // that the image has no window, and a player relies on the image's feature list, not on this.
+//
+// launcher/launcher.ts, update/selection.ts and update/release.ts, 1 January 2027 (CMS-301, the fix
+// of CMS-296): four ways into repair mode with nothing to fetch are closed, and the release reader
+// takes `supervisor/main.js` and `supervisor/package.json` in exactly these letters.
+//   launcher.ts   a trial that could not be written still raises the state level the launcher holds;
+//   selection.ts  the start after lost marks is done again when the marks name no confirmed release
+//                 that is not bad; a release's own healthy verdict never marks that release bad; and
+//                 a current release that the marks call bad gives its place to the one before it;
+//   release.ts    the letter case of the two required files.
+// Michael decided all of it, and that LAUNCHER_PROTOCOL stays 1: no file's format and no note
+// changed. That holds only because every device that carries the old launcher is reflashed
+// (CMS-302), since no release can ask which of the two launchers started it. The rulings are in
+// section 1 of the design. The fix reaches a device with a new image only.
 const PINNED: Readonly<Record<string, string>> = Object.fromEntries(
   PINNED_ROWS.map(([hash, file]) => [file, hash]),
 );

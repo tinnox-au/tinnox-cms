@@ -430,6 +430,18 @@ describe('the manifest of a release', () => {
     expect(withFiles([entry('supervisor/package.json'), entry('bundle/index.html')])).toBe('files');
   });
 
+  it('refuses an entry point or a package file named in other letter cases (CMS-301)', () => {
+    // The launcher starts `supervisor/main.js` and Linux knows no other spelling of it.
+    for (const [main, config] of [
+      ['supervisor/Main.js', 'supervisor/package.json'],
+      ['supervisor/main.JS', 'supervisor/package.json'],
+      ['Supervisor/main.js', 'supervisor/package.json'],
+      ['supervisor/main.js', 'supervisor/Package.json'],
+    ] as const) {
+      expect(withFiles([entry(main), entry(config)]), `${main} and ${config}`).toBe('files');
+    }
+  });
+
   it('refuses more than 64 MiB in all', () => {
     const big = 40 * 1024 * 1024;
     expect(withFiles([...required, entry('bundle/a', big), entry('bundle/b', big)])).toBe(
