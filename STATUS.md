@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 331
+next_id: 332
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -66,6 +66,7 @@ None.
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
 | CMS-329 | Audit: tag.delete can record a wrong removedFrom count when a screen edit adds or removes the tag while the delete waits (found in the review of PR 535) | proposed | - | 2 Jan |
 | CMS-330 | Tags: two hard media deletes and two tag deletes can still deadlock (reproduced in the work on PR 535); one lock order for a media delete and its tags | proposed | - | 2 Jan |
+| CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | proposed | - | 2 Jan |
 
 ## To do
 
@@ -2014,3 +2015,6 @@ from: CMS-327
 
 ### CMS-330
 from: CMS-327
+
+### CMS-331
+from: CMS-315
