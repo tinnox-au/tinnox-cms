@@ -731,6 +731,34 @@ describe('OrgTx and PreOrgTx (AG-2.1, AG-2.2)', () => {
     ]);
     expect(taken).toHaveLength(1);
   });
+
+  it('a second enterOrg on the same pre-organisation transaction is refused, whatever it names, and the first handle stays in its organisation', async () => {
+    const OTHER = testOrgId('00000000-0000-4000-8000-000000000002');
+    for (const second of [OTHER, ORG]) {
+      const { pool, statements } = fakePool();
+      await withResolvedOrg(pool, async (_tx, enterOrg) => {
+        const first = await enterOrg(ORG);
+        await expect(enterOrg(second)).rejects.toThrow(/^enterOrg was called a second time/);
+        await first.query('TENANT QUERY');
+      });
+      // The refused call sent nothing, so the organisation was set once.
+      expect(statements).toEqual([
+        'BEGIN',
+        "SELECT set_config('app.org_id', $1, true)",
+        'TENANT QUERY',
+        'COMMIT',
+      ]);
+    }
+  });
+
+  it('a second enterOrg started before the first has answered is refused too', async () => {
+    const { pool, statements } = fakePool();
+    await withResolvedOrg(pool, async (_tx, enterOrg) => {
+      const ends = await Promise.allSettled([enterOrg(ORG), enterOrg(ORG)]);
+      expect(ends.map((end) => end.status)).toEqual(['fulfilled', 'rejected']);
+    });
+    expect(statements).toEqual(['BEGIN', "SELECT set_config('app.org_id', $1, true)", 'COMMIT']);
+  });
 });
 
 // SCR-34 (adoption plan step 19): a read runs in a READ ONLY transaction, on a handle that

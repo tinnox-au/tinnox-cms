@@ -385,7 +385,7 @@ export async function changeOrg<T, Granted>(
 /**
  * The same before the organisation is known (sign-in and sign-out, pairing, a confirmation
  * link, a provisioning command): one transaction that starts with no organisation, where `fn`
- * resolves a credential with the sec.* wrappers and may then call `enterOrg`, as in
+ * resolves a credential with the sec.* wrappers and may then call `enterOrg`, once, as in
  * `withResolvedOrg`. No permit: there is no member yet whose role could be checked. The audit
  * events `fn` returns are written for the organisation it entered, or with no organisation when
  * it entered none (a refusal that names nobody's organisation). Since nothing checks a role

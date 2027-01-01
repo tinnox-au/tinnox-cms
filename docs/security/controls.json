@@ -1580,23 +1580,6 @@
     },
     {
       "findings": [
-        "RES-07"
-      ],
-      "reason": "Nothing stops a second enterOrg in one changePreOrg transaction, which would move the transaction and the handle the first call returned to another organisation (SEC-8 of the group B review). Every caller calls it once today; not given a step.",
-      "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
-      "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/tx.ts:322",
-      "controls": [
-        "B4"
-      ],
-      "threats": [
-        "T2"
-      ],
-      "reviewBy": "2027-02-15"
-    },
-    {
-      "findings": [
         "RES-08"
       ],
       "reason": "The cross-organisation wrappers of packages/db/src/sec.ts take AnyScope, which every transaction handle satisfies, so lint (CROSS_ORG_WRAPPERS, UNSCOPED_HELPER_FILES), not the type, keeps them to their files (SEC-2 of the group B review). Typing them to the poolAsTx handle or a PreOrgTx is not given a step.",
