@@ -74,7 +74,6 @@ None.
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
-| CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | - | 1 Jan |
 | CMS-300 | Deploy script: the data fetcher's temporary settings file (it holds the weather key) is removed after an interrupted release, as the API's now is | Michael 1 Jan | - | 1 Jan |
 
 ## In progress
@@ -108,6 +107,7 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
+| CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
