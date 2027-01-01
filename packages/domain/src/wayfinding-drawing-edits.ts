@@ -153,9 +153,10 @@ function wallCalled(wall: number, count: number): string {
 }
 
 /**
- * The first corner that is too near a wall it is no end of, or null. So no wall is that short, no
- * part that narrow, and no corner there twice. What `saved`, the outline that the room had, holds
- * already is not counted: neither that corner nor the wall was put there by the member.
+ * The corner that is nearest to a wall it is no end of, if that is too near, or null. So no wall is
+ * that short, no part that narrow, and no corner there twice. What `saved`, the outline that the
+ * room had, holds already is not counted: a corner of it beside a wall of it, or two corners of it.
+ * None of them was put there by the member.
  */
 function cornerTooNear(
   ring: DeepReadonly<WayfindingCoordinate[]>,
@@ -163,10 +164,11 @@ function cornerTooNear(
 ): readonly [corner: number, wall: number] | null {
   const [lon, lat] = item(ring, 0);
   const { walls } = drawnShape(localFrame({ lon, lat }), [ring]);
-  const [keys, had] = [ring.map(coordinateKey), saved.map(coordinateKey)];
-  const corners = new Set(had);
-  const joined = new Set(had.slice(1).flatMap((to, n) => [`${had[n]} ${to}`, `${to} ${had[n]}`]));
-  const least = WAYFINDING_ROOM_SIDE_M - ROUNDED_M;
+  const [keys, its] = [ring.map(coordinateKey), saved.map(coordinateKey)];
+  const corners = new Set(its);
+  const joined = new Set(its.slice(1).flatMap((to, n) => [`${its[n]} ${to}`, `${to} ${its[n]}`]));
+  let least = WAYFINDING_ROOM_SIDE_M - ROUNDED_M;
+  let nearest: readonly [number, number] | null = null;
   for (const [wall, { from, to, west, south, east, north }] of walls.entries()) {
     const old = joined.has(`${item(keys, wall)} ${item(keys, wall + 1)}`);
     for (const [corner, { from: at }] of walls.entries()) {
@@ -176,15 +178,18 @@ function cornerTooNear(
         at.y < south - least ||
         at.y > north + least ||
         corner === wall ||
-        corner === (wall + 1) % walls.length ||
-        (old && corners.has(item(keys, corner)))
+        corner === (wall + 1) % walls.length
       ) {
         continue;
       }
-      if (nearestOnSegment(at, from, to).distance < least) return [corner, wall];
+      const { t, distance } = nearestOnSegment(at, from, to);
+      if (distance >= least) continue;
+      const end = t === 0 ? wall : t === 1 ? wall + 1 : null;
+      const had = old || (end !== null && corners.has(item(keys, end)));
+      if (!had || !corners.has(item(keys, corner))) [least, nearest] = [distance, [corner, wall]];
     }
   }
-  return null;
+  return nearest;
 }
 
 /**

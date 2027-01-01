@@ -449,20 +449,41 @@ describe('an outline that cannot be', () => {
     // A corner far from the curve is moved, one is put between two, and the ring begins elsewhere.
     expect(drawn(fine.with(-1, [8, 17]))).toEqual([]);
     expect(drawn([...fine, [8, 12]])).toEqual([]);
+    // The corners on either side of the curve: two of its own are still as near as they were.
+    expect(drawn(fine.with(0, [7.5, 8]).with(-1, [7.5, 16]))).not.toContainEqual(
+      expect.stringMatching(/less than/),
+    );
+    expect(drawn(fine.with(-2, [16, 17]))).toEqual([]);
     expect(drawn([...fine.slice(4), ...fine.slice(0, 4)].with(-5, [8, 17]).toReversed())).toEqual(
       [],
     );
-    // One of the curve is moved, or taken out so that a new wall joins two: that is the member's.
-    const moved = fine.with(4, [fine[4]![0] + 0.01, fine[4]![1]]);
-    expect(drawn(moved)).toEqual([
-      'The shop “Kite” has corners 4 and 5 less than 0.1 m apart. Move or remove one of them.',
-    ]);
-    expect(drawn(fine.toSpliced(4, 1))).toEqual([
-      expect.stringMatching(/has corners \d+ and \d+ less than 0\.1 m apart/),
+    // One of the curve is taken out: what is left of it is no nearer than it was.
+    expect(drawn(fine.toSpliced(4, 1))).toEqual([]);
+    // One of it is moved: that is the member's.
+    expect(drawn(fine.with(4, [fine[4]![0] + 0.01, fine[4]![1]]))).toEqual([
+      'The shop “Kite” has corners 5 and 6 less than 0.1 m apart. Move or remove one of them.',
     ]);
     // A new room has no such outline.
     expect(codes([add('area-1', ring(fine.map(([x, y]): Metres => [x + 9, y])))], on)).toEqual([
       [0, 'outline_refused'],
+    ]);
+  });
+
+  it('is refused when a wall that a removed corner joins runs too near another corner', () => {
+    const dented: Metres[] = [
+      [8, 8],
+      [12, 7],
+      [16, 8],
+      [16, 16],
+      [12, 8.05],
+      [8, 16],
+    ];
+    const on = site((map) => {
+      loose(map, 'kite').geometry.coordinates = [ring(dented)];
+    });
+    const joined = change('area_outline', 'kite', ring(dented.toSpliced(1, 1)), on);
+    expect(refusals([joined], on).map(([, , message]) => message)).toEqual([
+      'The shop “Kite” has corner 4 less than 0.1 m from wall 1 (corner 1 to 2). Move one of them.',
     ]);
   });
 
@@ -588,7 +609,7 @@ describe('two outlines on one level', () => {
   it('may stand wall to wall in a building at an angle, and an L round another room', () => {
     const turned = (corners: readonly Metres[], turn = 0.4): Metres[] =>
       corners.map(([x, y]) => [
-        18 + x * Math.cos(turn) - y * Math.sin(turn),
+        22 + x * Math.cos(turn) - y * Math.sin(turn),
         9 + x * Math.sin(turn) + y * Math.cos(turn),
       ]);
     const one = add('area-1', ring(turned(box(0, 0, 5, 4))));
