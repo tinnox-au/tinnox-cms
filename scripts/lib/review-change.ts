@@ -153,6 +153,7 @@ export const RULES: readonly Rule[] = [
     checks: [
       'npm run check:controls',
       'npx vitest run --project unit scripts/lib/deploy-guard.test.ts',
+      'npx vitest run --project unit scripts/lib/setup-node-cache.test.ts',
     ],
     judgements: [
       'Does each required check keep its name and run on every pull request with no filter, and does each job get only the permissions and secrets it needs?',
