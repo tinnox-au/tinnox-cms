@@ -440,12 +440,12 @@ export function PlacePicture({
     if (locked) return;
     const { x, y } = pointAt(event);
     if (drawing !== null) {
-      // The second click of a double click on the button that began it: the picture is under it now.
-      if (event.detail > 1) return;
       const { state, onChange } = drawing;
       const at = { eastM: steps(x), northM: -steps(y) };
+      // A tap only marks the place, so each one counts, also right after one on a button nearby. Of a
+      // mouse the second click of a double click on the button that began it is on the picture.
       if (byTouch.current) onChange({ ...state, spot: at, byFinger: true });
-      else {
+      else if (event.detail < 2) {
         // On the first corner it closes the outline, or waits as "Finish" does. One that is to lie so near can be typed.
         const [first] = handles;
         const closes =

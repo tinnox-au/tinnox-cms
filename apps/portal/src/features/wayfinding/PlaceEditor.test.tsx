@@ -5230,6 +5230,24 @@ describe('drawing a room', () => {
     await savedBeside(screen, [0, 3]);
   });
 
+  it('moves the mark with each tap, also one right after and beside another', async () => {
+    await browserPage.viewport(390, 844);
+    await withTouch(async () => {
+      serve([[DRAFT, floor()]]);
+      const screen = await open();
+      await begin(screen);
+      screen.getByTestId('places-picture').element().scrollIntoView({ block: 'center' });
+      const [x, y] = onScreen(screen, 2, 2);
+      await touch([x, y]);
+      await expect.element(panel(screen)).toMatchTextContent(/You tapped at East 2\.0 m/);
+      // The browser takes these two for a double tap.
+      await touch([x, y]);
+      await touch([x + 12, y]);
+      await expect.element(panel(screen)).toMatchTextContent(/You tapped at East (?!2\.0)/);
+      await expect.element(panel(screen)).toMatchTextContent(/, North 2\.0 m\. Press/);
+    });
+  });
+
   it('traces the same with a finger, where a double tap reaches no other button', async () => {
     await browserPage.viewport(390, 844);
     await withTouch(async () => {
@@ -5261,8 +5279,6 @@ describe('drawing a room', () => {
         }
       }
       // A tap on the first corner only marks it.
-      // (Later than the browser takes two taps at one spot of the screen for a double tap.)
-      await new Promise((done) => setTimeout(done, 600));
       await tap(BESIDE[0]);
       expect(outlineOfTrial(screen)).not.toMatch(/Z$/);
       await press('area-finish');
