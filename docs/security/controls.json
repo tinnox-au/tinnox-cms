@@ -633,7 +633,10 @@
     {
       "id": "B28.8",
       "title": "Maps on screens, what the device remembers of it: the supervisor keeps the server's last answer about closures in its memory only, one of at most 1.5 MB, for the registration the device has now and behind the refusals of its other addresses; it is gone after a revocation, a reset, a new pairing or a restart of the supervisor, comes back with its true age, and is never replaced by an older one; the page judges it as an answer of the server, uses it for the map versions it names that the server has not answered for since, and never as proof that the screen knows what is closed",
-      "threats": ["T8", "T9"],
+      "threats": [
+        "T8",
+        "T9"
+      ],
       "proof": "test"
     },
     {
@@ -3010,7 +3013,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which adds his words of 2026-12-18 on the same review); and Michael, 2026-12-18 chat, \"Approve all\" (shared decision 16, which names the copy alerts); and Michael, 2026-12-29 chat, asked \"Do you approve the new wording of the security note about mail, RES-114?\": \"Yes, approve it\" (this text, with its second condition)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:686",
+      "source": "docs/linux-player-update-design.md:698",
       "controls": [
         "B26.8",
         "B26.9"
@@ -3030,7 +3033,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:685",
+      "source": "docs/linux-player-update-design.md:697",
       "threats": [
         "T18"
       ],
@@ -3044,7 +3047,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:685",
+      "source": "docs/linux-player-update-design.md:697",
       "threats": [
         "T18"
       ],
@@ -3072,7 +3075,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:683",
+      "source": "docs/linux-player-update-design.md:695",
       "threats": [
         "T18"
       ],
@@ -3221,7 +3224,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-11 chat, answering the CMS-82 options memo: \"Accept all (Recommended)\"; DEC-47",
       "acceptedOn": "2026-12-11",
-      "source": "docs/linux-player-update-design.md:977",
+      "source": "docs/linux-player-update-design.md:989",
       "controls": [],
       "threats": [
         "T18"
@@ -3432,7 +3435,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
       "acceptedOn": "2026-12-18",
-      "source": "docs/linux-player-update-design.md:1170",
+      "source": "docs/linux-player-update-design.md:1182",
       "controls": [
         "B19.11"
       ],
@@ -4167,6 +4170,23 @@
       "source": "docs/linux-player-update-design.md:427",
       "controls": [
         "B19.2"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-04-01"
+    },
+    {
+      "findings": [
+        "RES-183"
+      ],
+      "reason": "A Linux device does not fetch a release again while the copy it holds of it is one of three kinds (docs/linux-player-update-design.md 5.1 step 3 and 13.2, board card CMS-312): a copy with any file that never reads again, its release.json or one that it lists; a copy with a key id in its release.json changed into another valid one; and something that is not a directory in the place of the release's directory. Where the factory release can read the stored state, as with today's levels, it asks the channel, and the device recovers when the next release is published. Where it cannot, and every release that repair mode may fetch is held in such a copy or is not on the file host, the screen shows the holding page until a visit; a new release, a moved channel, a new key set and a restart do not help. The one way out without a visit is an older confirmed release that is on the file host and not on the disk. (Where repair mode goes on from such a copy to the release last demoted, RES-182 applies; a changed key id or something in the place of the directory is its third case until a visit.) A copy whose release.json is gone, empty, cut short or changed in a signature (with its key in the key set held) is none of the three: repair mode fetches that release again and does not go on to the demoted one for it. One exception, not practical: a copy with a listed file that never reads gives way once its key is revoked and the release is signed again. It covers two stuck states with a whole release on the disk, both after a directory that never reads again and with a factory release that cannot read the stored state: release 12 fails its trial while release 11 cannot be read, and repair mode tries only 11; and after lost files release 11 was fetched again and not tried yet while release 12 cannot be read any more, and nothing names 11. What bounds it: it takes a lasting fault of the card in every release repair mode may still fetch, and a factory release that cannot read the stored state; no unsigned release and none marked bad runs because of it. Held by tests: repair.test.ts (\"repair mode: every release it may fetch is held in a damaged copy\"), trial.process.test.ts (\"the holding page stays, with a later release offered and after a restart\", \"the same damage with state the factory release reads\") and, for the two stuck states by name, decision-search.test.ts (\"a directory that stays unreadable\"). Planned remedy, not built: board card CMS-319, in repair mode a release folder that stays unreadable is moved aside and fetched again. How often a card fails in these ways is not verified.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2027-01-01 chat, asked \"Accept what stays unrepaired in PR 523 as one residual (RES-183)? It covers any file of a held copy that never reads again, a key id changed into another valid-looking one, and a file where the release's folder should be. If the factory release can read the stored state, as with today's levels, the device recovers when you publish the next release. If it cannot, the screen shows the holding page until a visit. One exception, not practical: for an unreadable program file, revoking the key and signing again does repair it.\", the first of three decisions: \"yes to all three\". Asked then whether the two stuck states belong in it or are recorded separately: \"okay, keep the two stuck states in RES-183\"",
+      "acceptedOn": "2027-01-01",
+      "source": "docs/linux-player-update-design.md:439",
+      "controls": [
+        "B19.1"
       ],
       "threats": [
         "T18"
