@@ -4,6 +4,7 @@ import { useBlocker } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useFileDrop } from '../../../hooks/useFileDrop.ts';
 import { useLoad, type LoadState } from '../../../hooks/useLoad.ts';
+import { useMenuHold } from '../../../hooks/useMenuHold.ts';
 import { countOf } from '../../../lib/bulkOutcome.ts';
 import {
   FOLDER_NO_FILES,
@@ -172,7 +173,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   const { query, change, replace } = useLibraryQuery();
   const tags = useTags('media');
   const folders = useFolders();
-  const { state, reload } = useLoad(loadMedia, pollWhileProcessing);
+  const { state: answer, reload: readAgain } = useLoad(loadMedia, pollWhileProcessing);
 
   const [chosen, setChosen] = useState<ReadonlySet<string>>(NONE_SELECTED);
   const [refreshFrom, setRefreshFrom] = useState<LoadState<MediaListResponse> | null>(null);
@@ -185,18 +186,39 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   const [folderName, setFolderName] = useState<FolderNameTarget | null>(null);
   const [folderToDelete, setFolderToDelete] = useState<FolderDto | null>(null);
 
+  const queue = useUploadQueue(limits, readAgain);
+  const uploads = summariseUploads(queue.entries);
+  // Under an open row menu the page stays as it is: an answer or an upload that ends would move
+  // the rows, by their order, a longer row or the lines above them.
+  const { shown, onMenuOpenChange, release } = useMenuHold({
+    state: answer,
+    background: adding ? null : backgroundUploads(uploads),
+    tags,
+    folders,
+  });
+  const { state, background } = shown;
+  // The first answer about the tags or folders changes the height of their chips. Later ones show at once.
+  const chipTags = shown.tags.status === 'loading' ? shown.tags : tags;
+  const chipFolders = shown.folders.status === 'loading' ? shown.folders : folders;
+  /** After the person's own change or Refresh: its answer shows at once. */
+  const reload = () => {
+    release();
+    readAgain();
+  };
+
   const ready = state.status === 'ready';
   const loading = state.status === 'loading';
-  const refreshing = refreshFrom !== null && refreshFrom === state;
+  const refreshing = refreshFrom !== null && refreshFrom === answer;
   const items = ready ? state.data.items : NO_MEDIA;
   const kindItems = useMemo(() => items.filter((media) => matchesKind(media, kind)), [items, kind]);
-  const listed = useMemo(() => new Map(items.map((media) => [media.id, media])), [items]);
+  // For the Add media dialog, which files dropped on the page can open over an open menu: live.
+  const listed = useMemo(() => {
+    const live = answer.status === 'ready' ? answer.data.items : NO_MEDIA;
+    return new Map(live.map((media) => [media.id, media]));
+  }, [answer]);
 
   // ---------- Uploads ----------
 
-  const queue = useUploadQueue(limits, reload);
-  const uploads = summariseUploads(queue.entries);
-  const background = adding ? null : backgroundUploads(uploads);
   const carriedOn = useRef(false);
 
   const openAdd = useCallback(
@@ -283,7 +305,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   const blockedText = `${countOf(blocked, 'file')} not ready`;
 
   const refresh = () => {
-    setRefreshFrom(state);
+    setRefreshFrom(answer);
     reload();
     tags.reload();
     folders.reload();
@@ -299,7 +321,9 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
   const now = new Date();
   const rowMenu = (media: MediaDto) => (
     <MediaRowMenu
-      media={media}
+      // The newest answer, also in a row kept as it was: its actions and dialogs work on it.
+      media={listed.get(media.id) ?? media}
+      onMenuOpenChange={onMenuOpenChange}
       onAddToPlaylist={
         canWrite
           ? (file) => {
@@ -587,7 +611,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
                 ))}
               </div>
               <TagFilter
-                tags={tags}
+                tags={chipTags}
                 selected={tagSelection}
                 onChange={(next) => {
                   change({ tags: [...next] });
@@ -601,7 +625,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
 
         <div className="tx-media-library__browse">
           <FolderChips
-            folders={folders}
+            folders={chipFolders}
             value={query.folder}
             counts={counts}
             onChange={(folder) => {
