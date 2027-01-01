@@ -670,11 +670,14 @@ describe('repair mode: the releases it tries', () => {
   // release.json of 13 and not its files, the device shows the holding page, and looks again every six
   // hours. Before CMS-319 it went on to 12 after a quarter of an hour.
   it.each([
-    ['fails each time', undefined],
-    ['fails once, and the card refuses the copy after that', 1],
-  ])(
+    ['fails each time', undefined, 'failing'],
+    ['fails once, and the card refuses the copy after that', 1, 'failing'],
+    // The first try that may replace the copy fails for the files, the second for the release.json:
+    // no answer of the host opens the way to 12, whichever file it is for.
+    ['fails, and then stops serving its release.json', undefined, 'not_served'],
+  ] as const)(
     'RES-182: the current release cannot be read and the host %s: the demoted one is not asked for, and six hours later 13 is fetched',
-    async (_what, times) => {
+    async (_what, times, outcome) => {
       device = await makeDevice();
       host = await startFakeHost();
       await host.publishRelease(device.next);
@@ -690,6 +693,13 @@ describe('repair mode: the releases it tries', () => {
           ...(times === undefined ? {} : { times }),
         },
       );
+      let asked = 0;
+      if (outcome === 'not_served') {
+        host.fault(
+          { kind: 'status', status: 503 },
+          { match: (path) => path.endsWith('/13/release.json') && ++asked > 4 },
+        );
+      }
       if (times !== undefined) await refuseWrites(device);
       const clock = new HeldAtTheEnd();
       const { repair, seen } = repairOf(device, host, { clock });
@@ -699,16 +709,17 @@ describe('repair mode: the releases it tries', () => {
         ['update_repair_next', { sequence: 13, outcome: 'unreadable' }],
         ['update_repair_replacing', { sequence: 13 }],
         ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
-        ['update_repair_next', { sequence: 13, outcome: 'failing' }],
+        ['update_repair_next', { sequence: 13, outcome }],
         ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
       ]);
       expect(await requested(device)).toEqual({ kind: 'none' });
-      // The whole round took half an hour, and the old copy is where it was. The third wait of each
-      // downloader begins with its third failure and is cut at once.
+      // The whole round took half an hour (less where the host's answer for the release.json ended
+      // it), and the old copy is where it was. The last wait of each downloader begins with its last
+      // failure and is cut at once.
       const waits = [RETRY_FIRST_MS, 2 * RETRY_FIRST_MS, 4 * RETRY_FIRST_MS];
       expect(clock.slept.filter((ms) => ms >= RETRY_FIRST_MS)).toEqual([
         ...waits,
-        ...waits,
+        ...(outcome === 'not_served' ? waits.slice(0, 2) : waits),
         REPAIR_RETRY_MS,
       ]);
       expect((await lstat(dir)).ino).toBe(before);

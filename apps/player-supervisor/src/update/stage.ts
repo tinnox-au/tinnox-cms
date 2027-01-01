@@ -741,9 +741,21 @@ export async function fetchFile(
     return { ok: false, reason: 'incomplete', resumed };
   }
 
-  if ((await hashOf(fs, part, file.bytes)) !== file.sha256) {
+  const removePart = async (): Promise<void> => {
     await unlessMissing(() => fs.unlink(part));
     await removeTree(fs, record);
+  };
+  let hash: string | null;
+  try {
+    hash = await hashOf(fs, part, file.bytes);
+  } catch (error) {
+    // Kept with its record, a part that gives a read error would fail every later attempt. The error
+    // stays the card's: a hash_mismatch would count against the host.
+    await removePart().catch(() => undefined);
+    throw error;
+  }
+  if (hash !== file.sha256) {
+    await removePart();
     return { ok: false, reason: 'hash_mismatch', resumed };
   }
   await fs.syncFile(part);

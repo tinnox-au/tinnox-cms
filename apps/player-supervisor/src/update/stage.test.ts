@@ -1587,6 +1587,36 @@ describe('fetchFile, D1', () => {
     expect(log.requests).toEqual([{ sha256: file.sha256, offset: 0 }]);
   });
 
+  it.each([
+    ['is deleted with its record, and fetched again from nothing by the next attempt', true],
+    ['cannot be deleted either: the error is still that of the read', false],
+  ])('a part whose bytes give a read error %s', async (_what, deletes) => {
+    const dev = await device();
+    const dir = await partDir(dev);
+    const file = bigFile(dev);
+    await fetchFile(realFileOps, dir, file, stoppingAfter(dev, 6500), { syncEveryBytes: 4096 });
+    const part = join(dir, `${file.sha256}${PART_SUFFIX}`);
+    const io = (syscall: string) => Object.assign(new Error(syscall), { code: 'EIO', syscall });
+    const card: FileOps = {
+      ...realFileOps,
+      read: async (path, position, length) => {
+        if (path === part) throw io('read');
+        return realFileOps.read(path, position, length);
+      },
+      unlink: async (path) => {
+        if (path === part && !deletes) throw io('unlink');
+        return realFileOps.unlink(path);
+      },
+    };
+    const log: SourceLog = { requests: [] };
+    const source = sourceOf(dev.next, { log });
+    await expect(fetchFile(card, dir, file, source)).rejects.toMatchObject({ syscall: 'read' });
+    if (!deletes) return;
+    expect(await readdir(dir)).toEqual([]);
+    expect(await fetchFile(realFileOps, dir, file, source)).toEqual({ ok: true, resumed: false });
+    expect(log.requests.map(({ offset }) => offset)).toEqual([6500, 0]);
+  });
+
   it('removes a temporary record that is a directory before it writes one', async () => {
     const dev = await device();
     const dir = await partDir(dev);
