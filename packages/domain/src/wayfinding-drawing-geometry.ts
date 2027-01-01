@@ -4,7 +4,6 @@ import {
   distanceBetweenM,
   inPolygon,
   item,
-  nearestOnSegment,
   stretchBeside,
   toMetres,
   WAYFINDING_SAME_M,
@@ -18,10 +17,24 @@ import {
 
 type Ring = DeepReadonly<WayfindingCoordinate[]>;
 
+interface DrawnWall {
+  readonly from: Xy;
+  readonly to: Xy;
+  readonly west: number;
+  readonly south: number;
+  readonly east: number;
+  readonly north: number;
+}
+
+/** A hair further than the rounding, so that the line along a wall does not touch it. */
+const JUST_CLEAR_M = WAYFINDING_SAME_M + 1e-6;
+
 /** An outline in metres, once as points and once as `inPolygon` reads it, with its bounds. */
 export interface DrawnShape {
   readonly rings: readonly (readonly Xy[])[];
   readonly polygon: readonly (readonly WayfindingCoordinate[])[];
+  /** The walls of all its rings, each with its bounds. */
+  readonly walls: readonly DrawnWall[];
   readonly west: number;
   readonly south: number;
   readonly east: number;
@@ -38,119 +51,179 @@ export function drawnShape(frame: LocalFrame, coordinates: readonly Ring[]): Dra
     north = Math.max(north, y);
   }
   const polygon = rings.map((ring) => ring.map(({ x, y }): WayfindingCoordinate => [x, y]));
-  return { rings, polygon, west, south, east, north };
+  const walls = rings.flatMap((ring) =>
+    ring.slice(1).map((to, n): DrawnWall => {
+      const from = item(ring, n);
+      return {
+        from,
+        to,
+        west: Math.min(from.x, to.x),
+        south: Math.min(from.y, to.y),
+        east: Math.max(from.x, to.x),
+        north: Math.max(from.y, to.y),
+      };
+    }),
+  );
+  return { rings, polygon, walls, west, south, east, north };
 }
 
-const holdsPoint = ({ polygon }: DrawnShape, { x, y }: Xy): boolean => inPolygon([x, y], polygon);
+type Box = Pick<DrawnWall, 'west' | 'south' | 'east' | 'north'>;
+
+/** Whether two boxes are further apart than the rounding. */
+const isBeyond = (one: Box, other: Box): boolean =>
+  one.west - other.east > WAYFINDING_SAME_M ||
+  other.west - one.east > WAYFINDING_SAME_M ||
+  one.south - other.north > WAYFINDING_SAME_M ||
+  other.south - one.north > WAYFINDING_SAME_M;
+
+const holdsPoint = (shape: DrawnShape, { x, y }: Xy): boolean =>
+  x >= shape.west &&
+  x <= shape.east &&
+  y >= shape.south &&
+  y <= shape.north &&
+  inPolygon([x, y], shape.polygon);
+
+/** The middle of each stretch of the wall from `a` to `b` that is on no wall of `shape`. */
+function clearOf(a: Xy, b: Xy, { walls }: DrawnShape): Xy[] {
+  const box = {
+    west: Math.min(a.x, b.x),
+    south: Math.min(a.y, b.y),
+    east: Math.max(a.x, b.x),
+    north: Math.max(a.y, b.y),
+  };
+  const near: [number, number][] = [];
+  for (const wall of walls) {
+    if (isBeyond(box, wall)) continue;
+    const stretch = stretchBeside(a, b, wall.from, wall.to);
+    if (stretch !== null) near.push(stretch);
+  }
+  near.sort(([from], [to]) => from - to);
+  near.push([1, 1]);
+  const middles: Xy[] = [];
+  let done = 0;
+  for (const [from, to] of near) {
+    if (from > done + 1e-9) {
+      const t = (done + from) / 2;
+      middles.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+    }
+    done = Math.max(done, to);
+  }
+  return middles;
+}
 
 /**
- * The walls of `one` that go further than the rounding into `other`, and those that go further than
- * that out of it. The stretches near a wall of `other` are left out, so each that is left lies
- * wholly inside or wholly outside, and its middle says which.
+ * Where a wall goes further than the rounding: 1 into `shape`, 2 out of it, 3 both, 0 neither. The
+ * stretches on a wall of the shape are left out, so each that is left lies wholly inside or wholly
+ * outside, and its middle says which.
  */
+function sidesOf(wall: DrawnWall, shape: DrawnShape): number {
+  if (isBeyond(wall, shape)) return 2;
+  return clearOf(wall.from, wall.to, shape).reduce(
+    (sides, middle) => sides | (holdsPoint(shape, middle) ? 1 : 2),
+    0,
+  );
+}
+
+/** The same of all the walls of `one`. */
 function strays(one: DrawnShape, other: DrawnShape) {
-  const [inside, outside] = [new Set<number>(), new Set<number>()];
-  let wall = -1;
-  for (const ring of one.rings) {
-    for (let n = 0; n + 1 < ring.length; n += 1) {
-      wall += 1;
-      const [a, b] = [item(ring, n), item(ring, n + 1)];
-      const near: [number, number][] = [];
-      for (const its of other.rings) {
-        for (let m = 0; m + 1 < its.length; m += 1) {
-          const [c, d] = [item(its, m), item(its, m + 1)];
-          if (
-            Math.min(a.x, b.x) - Math.max(c.x, d.x) > WAYFINDING_SAME_M ||
-            Math.min(c.x, d.x) - Math.max(a.x, b.x) > WAYFINDING_SAME_M ||
-            Math.min(a.y, b.y) - Math.max(c.y, d.y) > WAYFINDING_SAME_M ||
-            Math.min(c.y, d.y) - Math.max(a.y, b.y) > WAYFINDING_SAME_M
-          ) {
-            continue;
-          }
-          const stretch = stretchBeside(a, b, c, d);
-          if (stretch !== null) near.push(stretch);
-        }
-      }
-      near.sort(([from], [to]) => from - to);
-      near.push([1, 1]);
-      let done = 0;
-      for (const [from, to] of near) {
-        if (from > done + 1e-9) {
-          const t = (done + from) / 2;
-          const middle = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
-          (holdsPoint(other, middle) ? inside : outside).add(wall);
-        }
-        done = Math.max(done, to);
-      }
-    }
+  let sides = 0;
+  for (const wall of one.walls) {
+    sides |= sidesOf(wall, other);
+    if (sides === 3) break;
   }
-  return { inside, outside };
+  return { inside: (sides & 1) !== 0, outside: (sides & 2) !== 0 };
 }
 
-/** A point inside the outline that is on none of its walls, or null where it is that thin. */
-function innerPoint(shape: DrawnShape): Xy | null {
+/** The points of a shape's ground and of what is round it that `depthsOf` answers. */
+interface Depths {
+  readonly inside: readonly Xy[];
+  readonly outside: readonly Xy[];
+}
+const depths = new WeakMap<DrawnShape, Depths>();
+
+/**
+ * At least one point of every wide part of a shape, just further than the rounding from all its
+ * walls, and the same of the ground round it with its holes. A neck, a strip or a slit that is
+ * narrower than two roundings is no part, and what it joins are parts of their own. Each part has
+ * walls or corners round it at that distance, so a line along both sides of every wall, and a point
+ * on both sides of every corner, meets them all.
+ */
+function depthsOf(shape: DrawnShape): Depths {
+  const known = depths.get(shape);
+  if (known !== undefined) return known;
+  const [inside, outside]: [Xy[], Xy[]] = [[], []];
+  const beside = (a: Xy, b: Xy, x: number, y: number) => {
+    for (const off of [JUST_CLEAR_M, -JUST_CLEAR_M]) {
+      const by = ({ x: east, y: north }: Xy) => ({ x: east + x * off, y: north + y * off });
+      for (const point of clearOf(by(a), by(b), shape)) {
+        (holdsPoint(shape, point) ? inside : outside).push(point);
+      }
+    }
+  };
   for (const ring of shape.rings) {
-    for (let n = 0; n + 1 < ring.length; n += 1) {
-      const [a, b] = [item(ring, n), item(ring, n + 1)];
-      const length = Math.hypot(b.x - a.x, b.y - a.y);
-      if (length === 0) continue;
-      for (const off of [2 * WAYFINDING_SAME_M, -2 * WAYFINDING_SAME_M]) {
-        const point = {
-          x: (a.x + b.x) / 2 - ((b.y - a.y) / length) * off,
-          y: (a.y + b.y) / 2 + ((b.x - a.x) / length) * off,
-        };
-        const clear = shape.rings.every((its) =>
-          its.every(
-            (corner, m) =>
-              m === 0 ||
-              nearestOnSegment(point, item(its, m - 1), corner).distance > WAYFINDING_SAME_M,
-          ),
-        );
-        if (clear && holdsPoint(shape, point)) return point;
-      }
-    }
+    const walls = ring.slice(1).flatMap((to, n) => {
+      const from = item(ring, n);
+      const length = Math.hypot(to.x - from.x, to.y - from.y);
+      return length === 0
+        ? []
+        : [{ from, to, x: (from.y - to.y) / length, y: (to.x - from.x) / length }];
+    });
+    walls.forEach((wall, n) => {
+      beside(wall.from, wall.to, wall.x, wall.y);
+      const next = item(walls, (n + 1) % walls.length);
+      const [x, y] = [wall.x + next.x, wall.y + next.y];
+      const length = Math.hypot(x, y);
+      if (length > 0) beside(wall.to, wall.to, x / length, y / length);
+    });
   }
-  return null;
+  const answer = { inside, outside };
+  depths.set(shape, answer);
+  return answer;
 }
 
-/** Whether a point well inside `one` is outside `other`. */
-function isApart(one: DrawnShape, other: DrawnShape): boolean {
-  const point = innerPoint(one);
-  return point !== null && !holdsPoint(other, point);
-}
-
-/** What two outlines have together and apart, each more than the rounding deep. */
+/** How two outlines lie to one another. */
 export interface WayfindingParts {
   /** Ground that is in both. */
   readonly shared: boolean;
   /** Ground of the first that is not in the second, and of the second that is not in the first. */
   readonly alone: boolean;
   readonly rest: boolean;
-  /** The walls of the first that leave the second, by their number: 0 ends at its second corner. */
-  readonly walls: readonly number[];
 }
 
 /**
- * How `one` lies to `other`. They cut across each other with all three parts, one is inside the
- * other with two, and with `shared` alone they are the same. The answer is the same from any corner
- * the rings begin at, and either way round.
+ * How `one` lies to `other`. Ground counts by its depth: they share some when a point of each lies
+ * further than the rounding inside the other, and one has some of its own when a point of it is
+ * further than that from the other, and one further than that inside it is not in the other. So
+ * what is narrower than two roundings counts as a wall, and never for ground.
+ *
+ * They cut across each other with all three parts, one is inside the other with two, and with
+ * `shared` alone they are the same. The answer is the same from any corner the rings begin at, and
+ * either way round.
  */
 export function partsOf(one: DrawnShape, other: DrawnShape): WayfindingParts {
   const [mine, theirs] = [strays(one, other), strays(other, one)];
-  // A wall inside the other outline has ground of both on one side, and of that one on both.
-  let shared = mine.inside.size > 0 || theirs.inside.size > 0;
-  let alone = mine.outside.size > 0 || theirs.inside.size > 0;
-  if (!shared) {
-    // No wall parts either of them, so any point of the first says where all of it is.
-    const point = innerPoint(one);
-    shared = point !== null && holdsPoint(other, point);
-    alone ||= !shared;
-  }
-  let rest = theirs.outside.size > 0 || mine.inside.size > 0 || !shared;
-  // All its walls may be near those of a hole of the other: then it lies over the hole.
-  alone ||= isApart(one, other);
-  rest ||= isApart(other, one);
-  return { shared, alone, rest, walls: [...mine.outside] };
+  // Where no wall of the other goes through a wide part, one point of it answers for all of it.
+  const deep = (through: boolean, shape: DrawnShape, by: DrawnShape, inside: boolean) =>
+    through || depthsOf(shape).inside.some((point) => holdsPoint(by, point) === inside);
+  return {
+    shared: deep(theirs.inside, one, other, true) && deep(mine.inside, other, one, true),
+    alone: goesOut(mine.outside, one, other) && deep(theirs.inside, one, other, false),
+    rest: goesOut(theirs.outside, other, one) && deep(mine.inside, other, one, false),
+  };
+}
+
+/** Whether a point of `one` is further than the rounding from `other`: by a wall, or all round. */
+const goesOut = (byWall: boolean, one: DrawnShape, other: DrawnShape): boolean =>
+  byWall || depthsOf(other).outside.some((point) => holdsPoint(one, point));
+
+/**
+ * What of `one` leaves `floor`, or null when it stays on it: the walls that do, by their number (0
+ * ends at the second corner), or none where a part cut out of the floor is inside it. However narrow
+ * it is, unlike between two rooms.
+ */
+export function wallsLeaving(one: DrawnShape, floor: DrawnShape): readonly number[] | null {
+  const walls = one.walls.flatMap((wall, n) => (sidesOf(wall, floor) > 1 ? [n] : []));
+  return goesOut(walls.length > 0, one, floor) ? walls : null;
 }
 
 /** A rectangle with walls to the north, east, south and west, in degrees. */

@@ -40,7 +40,6 @@ export * from './wayfinding-place-edits.ts';
 export {
   newWayfindingArea,
   wayfindingAreaKey,
-  wayfindingOutlineFixed,
   wayfindingRoomFixed,
   wayfindingSameOutline,
 } from './wayfinding-drawing-edits.ts';
