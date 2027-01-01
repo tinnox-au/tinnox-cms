@@ -40,7 +40,7 @@ import { CONSTRAINTS, type ConstraintEntry } from '../src/constraints.ts';
 import { MEMBER_REFERENCES } from './catalogue/member-references.ts';
 import { NEVER_MAPPED, UNNAMED_GUARDS } from './catalogue/never-mapped.ts';
 import { NULL_PASSING_CHECKS } from './catalogue/null-passing-checks.ts';
-import { SEC_FUNCTIONS } from './catalogue/sec-functions.ts';
+import { SEC_FUNCTIONS, type SecFunction } from './catalogue/sec-functions.ts';
 import {
   appPool,
   asDefiner,
@@ -156,8 +156,8 @@ let catalogue: pg.Client;
 /** The superuser, for the changes of the last block, each of which is rolled back. */
 let admin: pg.Client;
 /** Two organisations for the crossOrg rule: the one a function runs for, and another. */
-let mine: TestOrg;
-let theirs: TestOrg;
+let mine: OrgIds;
+let theirs: OrgIds;
 
 beforeAll(async () => {
   // This file describes the schema the migrations produce. The audit-debt guard is a test-only
@@ -173,17 +173,14 @@ beforeAll(async () => {
   // With nothing but pg_catalog on the path, PostgreSQL prints every name of ours with its
   // schema, whatever the reader's own search_path is.
   for (const reader of [catalogue, admin]) await reader.query('SET search_path = pg_catalog');
-  mine = await createOrg(arrange, 'Catalogue mine');
-  theirs = await createOrg(arrange, 'Catalogue theirs');
-  // A claim whose player has not collected its credential, which three of the functions look for.
+  // The channel display_update points at has no organisation: only tinnox_definer writes it.
   await asDefiner(
     arrange,
-    `INSERT INTO pairing_session
-       (code, polling_token_hash, client_key, status, org_id, display_id, claimed_at,
-        claimed_by_membership, expires_at)
-     VALUES ($1, $2, 'catalogue', 'claimed', $3, $4, now(), $5, now() + interval '1 hour')`,
-    [pairingCode(), hash(), theirs.orgId, theirs.displayId, theirs.membershipId],
+    `INSERT INTO player_channel (product, name) VALUES ('player-device-linux', 'catalogue')
+     ON CONFLICT (product, name) DO NOTHING`,
   );
+  mine = await idsOf(await fullOrg('Catalogue mine'));
+  theirs = await idsOf(await fullOrg('Catalogue theirs'));
 });
 afterAll(async () => {
   await pool.end();
@@ -734,29 +731,83 @@ async function secContextProblems(db: pg.Client): Promise<string[]> {
   });
 }
 
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-/** A value for each argument that is not an id, by type. A new type is added here. */
+/** An organisation, and the id of every row it has in a tenant table or in pairing_session. */
+interface OrgIds {
+  readonly org: TestOrg;
+  readonly ids: readonly string[];
+}
+
+/** An organisation with a row in every tenant table, and a claim its player has not collected. */
+async function fullOrg(name: string): Promise<TestOrg> {
+  const org = await createOrg(arrange, name);
+  await fillRest(org);
+  await asDefiner(
+    arrange,
+    `INSERT INTO pairing_session
+       (code, polling_token_hash, client_key, status, org_id, display_id, claimed_at,
+        claimed_by_membership, expires_at)
+     VALUES ($1, $2, 'catalogue', 'claimed', $3, $4, now(), $5, now() + interval '1 hour')`,
+    [pairingCode(), hash(), org.orgId, org.displayId, org.membershipId],
+  );
+  return org;
+}
+
+async function idsOf(org: TestOrg): Promise<OrgIds> {
+  const withId = await rows<{ name: string }>(
+    admin,
+    `SELECT a.attrelid::regclass::text AS name FROM pg_attribute a
+     WHERE a.attname = 'id' AND a.atttypid = 'uuid'::regtype AND NOT a.attisdropped`,
+  );
+  const named = new Set(withId.map((table) => table.name));
+  const tables = [...(await tenantTables(catalogue)), 'public.pairing_session'];
+  const found = await rows<{ id: string }>(
+    admin,
+    tables
+      .filter((table) => named.has(table))
+      .map((table) => `SELECT id::text FROM ${table} WHERE ${orgColumn(table)} = '${org.orgId}'`)
+      .join(' UNION '),
+  );
+  return { org, ids: found.map((row) => row.id) };
+}
+
+/**
+ * A value for each argument that is not an id, by type: one that every function marked false
+ * takes, so the text is a payment method of sec.licence_grant_paid. A new type is added here.
+ */
 const SEC_ARGUMENTS: Readonly<Record<string, string>> = {
-  text: "'x'",
+  text: "'card'",
   integer: '1',
   bigint: '1',
   bytea: "decode('00', 'hex')",
 };
 
 /**
- * The flag's second half: a function marked false stays inside the organisation of the context.
- * Each id argument in turn is given every id `theirs` has, next to every id `mine` has in the
- * others, and must answer as it does for an id never issued; and no answer names an id of
- * `theirs`. Not seen: a row it changes without its answer showing it, and a statement these
- * arguments do not reach (sec.licence_grant_paid refuses the payment method first;
- * licence-grant-paid.integration.test.ts holds its organisation).
+ * The flag's second half: a function marked false stays inside the organisation of the context,
+ * so nothing another organisation has may change what it answers. Each id argument in turn is
+ * given every id `theirs` has, next to the ids `mine` has in the others, and every one is also
+ * given the ids of `mine`, so a function that first checks its caller's own row goes on. Three
+ * things must hold:
+ * the answer is the one an id never issued gets; no answer names an id of `theirs`; and every
+ * answer is the same again once one more organisation, with a row in every tenant table and a
+ * claimed pairing session, exists. The last is what sees a name, a count or a sum.
+ *
+ * Not seen, so a reviewer still reads the body of a function marked false:
+ * - what the new rows leave as it was: whether any other organisation has such a row, a maximum,
+ *   the first few rows, or a value only a row unlike fillRest's would show;
+ * - a statement these arguments do not reach: every text is 'card' and every number 1, so
+ *   sec.licence_grant_paid stops at a customer nobody has (licence-grant-paid.integration.test.ts
+ *   holds its organisation). A function that raises on every call is reported;
+ * - rows of session, pairing_claim_failure, login_state and the player release tables;
+ * - a row it changes without its answer showing it.
  */
-async function secInsideProblems(db: pg.Client): Promise<string[]> {
-  const ids = (org: TestOrg): string[] =>
-    Object.values({ ...org }).filter((value) => UUID.test(value));
+async function secInsideProblems(
+  db: pg.Client,
+  register: Readonly<Record<string, SecFunction>> = SEC_FUNCTIONS,
+): Promise<string[]> {
   const problems: string[] = [];
+  const asked: { name: string; pairs: (readonly [string, string])[]; calls: string[] }[] = [];
   for (const { name, short, types } of await secCalls(db)) {
-    if (SEC_FUNCTIONS[name]?.crossOrg !== false) continue;
+    if (register[name]?.crossOrg !== false) continue;
     const unknown = types.filter((type) => type !== 'uuid' && !Object.hasOwn(SEC_ARGUMENTS, type));
     if (unknown.length > 0) {
       problems.push(`${name} takes ${unknown.join(', ')}: add a value to SEC_ARGUMENTS (${HERE}).`);
@@ -773,21 +824,54 @@ async function secInsideProblems(db: pg.Client): Promise<string[]> {
     const never = randomUUID();
     const places = types.flatMap((type, n) => (type === 'uuid' ? [n] : []));
     const pairs = places.flatMap((given) =>
-      (places.length > 1 ? ids(mine) : [never]).flatMap((other) =>
-        ids(theirs).map((id) => [call(given, id, other), call(given, never, other)] as const),
+      (places.length > 1 ? mine.ids : [never]).flatMap((other) =>
+        theirs.ids.map((id) => [call(given, id, other), call(given, never, other)] as const),
       ),
     );
-    const asked = pairs.length > 0 ? pairs.flat() : [call(-1, never, never)];
-    const answers = await secAnswers(db, mine.orgId, asked);
-    const differs = pairs.findIndex((_, n) => answers[2 * n] !== answers[2 * n + 1]);
-    if (differs !== -1) {
+    const own = (places.length > 1 ? mine.ids : [never]).flatMap((other) =>
+      mine.ids.map((id) => call(places[0] ?? -1, id, other)),
+    );
+    const calls = [...new Set([...pairs.flat(), ...own])];
+    asked.push({ name, pairs, calls });
+  }
+  const all = asked.flatMap(({ calls }) => calls);
+  const ask = async (): Promise<Map<string, string>> => {
+    const answers = await secAnswers(db, mine.org.orgId, all);
+    return new Map(all.map((call, n) => [call, answers[n] ?? 'no answer']));
+  };
+  const before = await ask();
+  const again = await ask();
+  await fullOrg('Catalogue late');
+  const after = await ask();
+  const remedy = `and ${SEC_FILE} says crossOrg: false: keep every row it reads to the organisation of the context (org_id = v_org, or id = v_org on organization), or say crossOrg: true, which is High until justified (AGENTS.md section 1).`;
+  for (const { name, pairs, calls } of asked) {
+    const unsteady = calls.find((call) => before.get(call) !== again.get(call));
+    if (unsteady !== undefined) {
       problems.push(
-        `${name} answered an id of another organisation with ${String(answers[2 * differs])} and an id never issued with ${String(answers[2 * differs + 1])}, and ${SEC_FILE} says crossOrg: false: name the organisation of the context in every statement (org_id = v_org).`,
+        `${name} answered the same call with ${String(before.get(unsteady))} and then ${String(again.get(unsteady))}, so this rule cannot tell what another organisation changes: leave the time or the random value out of its result, or teach secInsideProblems (${HERE}) to leave that field out.`,
+      );
+      continue;
+    }
+    // An answer is a JSON list; anything else is the SQLSTATE and message of a refusal.
+    if (calls.every((call) => before.get(call)?.startsWith('[') !== true)) {
+      problems.push(
+        `${name} raised on every call this rule made (${String(before.get(calls.at(-1) ?? ''))}), so the rule saw none of its answers: give SEC_ARGUMENTS (${HERE}) values it takes, and fillRest the row it looks for.`,
+      );
+      continue;
+    }
+    const pair = pairs.find(([given, never]) => before.get(given) !== before.get(never));
+    if (pair !== undefined) {
+      problems.push(
+        `${name} answered an id of another organisation with ${String(before.get(pair[0]))} and an id never issued with ${String(before.get(pair[1]))}, ${remedy}`,
       );
     }
-    if (answers.some((answer) => ids(theirs).some((id) => answer.includes(id)))) {
+    if (calls.some((call) => theirs.ids.some((id) => before.get(call)?.includes(id)))) {
+      problems.push(`${name} named an id of another organisation, ${remedy}`);
+    }
+    const moved = calls.find((call) => before.get(call) !== after.get(call));
+    if (moved !== undefined) {
       problems.push(
-        `${name} named an id of another organisation, and ${SEC_FILE} says crossOrg: false: name the organisation of the context in every statement (org_id = v_org).`,
+        `${name} answered ${String(before.get(moved))}, and ${String(after.get(moved))} once one more organisation existed, ${remedy}`,
       );
     }
   }
@@ -1305,188 +1389,182 @@ describe('[B4] grants', () => {
   });
 });
 
+/** One row in each of the tenant tables that `createOrg` leaves empty. */
+async function fillRest(org: TestOrg): Promise<void> {
+  const registrationId = randomUUID();
+  await arrange.query('BEGIN');
+  try {
+    await arrange.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
+    await arrange.query(
+      'INSERT INTO player_registration (id, org_id, display_id, token_hash) VALUES ($1, $2, $3, $4)',
+      [registrationId, org.orgId, org.displayId, randomBytes(32)],
+    );
+    await arrange.query(
+      `INSERT INTO heartbeat_log (org_id, display_id, registration_id, seq, accepted, payload)
+       VALUES ($1, $2, $3, 1, true, '{}')`,
+      [org.orgId, org.displayId, registrationId],
+    );
+    await arrange.query(
+      `INSERT INTO member_invite (org_id, role, name, email, invited_by, expires_at)
+       VALUES ($1, 'viewer', 'Catalogue invitee', $2, $3, now() + interval '7 days')`,
+      [org.orgId, `invitee-${org.orgId}@example.com`, org.membershipId],
+    );
+    await arrange.query(
+      'INSERT INTO display_alert (display_id, org_id, offline_since) VALUES ($1, $2, now())',
+      [org.displayId, org.orgId],
+    );
+    await arrange.query(
+      `INSERT INTO display_update (display_id, org_id, product, channel)
+       VALUES ($1, $2, 'player-device-linux', 'catalogue')`,
+      [org.displayId, org.orgId],
+    );
+    await arrange.query(
+      `INSERT INTO alert_recipient (org_id, email, created_by, confirm_token_hash, confirm_expires_at)
+       VALUES ($1, $2, $3, $4, now() + interval '7 days')`,
+      [org.orgId, `alerts-${org.orgId}@example.com`, org.membershipId, randomBytes(32)],
+    );
+    const emergencyId = randomUUID();
+    await arrange.query(
+      `INSERT INTO emergency_message
+         (id, org_id, severity, heading, body, scope, created_by, expires_at, idempotency_key)
+       VALUES ($1, $2, 'notice', 'Catalogue', '', 'screens', $3, now() + interval '1 hour', $4)`,
+      [emergencyId, org.orgId, org.membershipId, `catalogue-${emergencyId}`],
+    );
+    await arrange.query(
+      'INSERT INTO emergency_target (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
+      [emergencyId, org.displayId, org.orgId],
+    );
+    await arrange.query(
+      'INSERT INTO emergency_delivery (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
+      [emergencyId, org.displayId, org.orgId],
+    );
+    const batch = await arrange.query<{ id: string }>(
+      `INSERT INTO play_batch
+         (org_id, display_id, registration_id, batch_id, sent_at, records, dropped, lost)
+       VALUES ($1, $2, $3, gen_random_uuid(), now(), 1, 0, 0) RETURNING id`,
+      [org.orgId, org.displayId, registrationId],
+    );
+    await arrange.query(
+      `INSERT INTO play_record
+         (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
+          duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
+       VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 10000, 1, 'completed', 'none', 'server', false, 'logged')`,
+      [org.orgId, org.displayId, batch.rows[0]?.id, org.publicationId, org.mediaId],
+    );
+    // A licence, as TINNOX's staff tool writes one: as the migrator inside the organisation.
+    await arrange.query(
+      `INSERT INTO licence_grant
+         (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
+          created_by)
+       VALUES ($1, $2, 'essential', 1, now(), now() + interval '1 year', 'pilot',
+               'CATALOGUE-1', 'catalogue.test')`,
+      [org.orgId, licenceNumber()],
+    );
+    // A licence contact and a licence notice (0035): the staff tool records the contact and the
+    // notice job writes the notice, so the migrator writes both inside the organisation.
+    await arrange.query('INSERT INTO licence_contact (org_id, email) VALUES ($1, $2)', [
+      org.orgId,
+      `licence-${org.orgId}@example.com`,
+    ]);
+    await arrange.query(
+      `INSERT INTO licence_notice (org_id, kind, about, first_attempt_at, last_attempt_at, attempts)
+       VALUES ($1, 'ending_60', now(), now(), now(), 1)`,
+      [org.orgId],
+    );
+    // An offer and a Stripe customer (0043): the staff tool writes both, as the migrator inside
+    // the organisation.
+    await arrange.query(
+      `INSERT INTO licence_offer
+         (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref,
+          created_by)
+       VALUES ($1, 'essential', 1, 'month', 4400, 'aud', false, 'CATALOGUE-1', 'catalogue.test')`,
+      [org.orgId],
+    );
+    await arrange.query(
+      'INSERT INTO billing_account (org_id, stripe_customer_id) VALUES ($1, $2)',
+      [org.orgId, `cus_${org.orgId.replaceAll('-', '')}`],
+    );
+    // A wayfinding map with a published version, a link, a closure and a day of opens (0027).
+    // No route writes them yet (steps 2.2 and 2.3) and tinnox_app may not write a closure at
+    // all, so the migrator writes all five inside the organisation.
+    const map = await arrange.query<{ id: string }>(
+      `INSERT INTO wayfinding_map (org_id, name, public_title)
+       VALUES ($1, 'Catalogue map', 'Catalogue map') RETURNING id`,
+      [org.orgId],
+    );
+    const mapId = map.rows[0]?.id;
+    const version = await arrange.query<{ id: string }>(
+      `INSERT INTO wayfinding_map_version
+         (org_id, map_id, document, checker_version, warning_codes, imported_by,
+          public_document, published_by, published_at, publish_confirmation)
+       VALUES ($1, $2, convert_to('{}', 'UTF8'), 1, '{}', $3,
+               convert_to('{}', 'UTF8'), $3, now(), 'public_and_safe_1') RETURNING id`,
+      [org.orgId, mapId, org.membershipId],
+    );
+    await arrange.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
+      mapId,
+      version.rows[0]?.id,
+    ]);
+    const link = await arrange.query<{ id: string }>(
+      `INSERT INTO wayfinding_link (org_id, map_id, label, token, created_by)
+       VALUES ($1, $2, 'Catalogue screen', $3, $4) RETURNING id`,
+      [org.orgId, mapId, randomBytes(32).toString('base64url'), org.membershipId],
+    );
+    await arrange.query(
+      `INSERT INTO wayfinding_closure
+         (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+       VALUES ($1, $2, '{p-1}', '{}', 'works', now(), now() + interval '1 day', $3)`,
+      [org.orgId, mapId, org.membershipId],
+    );
+    await arrange.query(
+      `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
+       VALUES ($1, current_date, $2, 1)`,
+      [link.rows[0]?.id, org.orgId],
+    );
+    // A version 7 publication of that version with its map row (0030), as the push writes
+    // them: in one transaction, the manifest carrying the stored document's size and hash.
+    const publicationId = randomUUID();
+    await arrange.query(
+      `INSERT INTO publication (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
+       SELECT $1::uuid, $2, $3::uuid, $4,
+              jsonb_build_object(
+                'schemaVersion', 7, 'publicationId', $1::uuid::text, 'displayId', $3::uuid::text,
+                'assets', jsonb_build_array(jsonb_build_object(
+                  'kind', 'wayfinding',
+                  'map', jsonb_build_object(
+                    'assetId', v.id::text, 'bytes', v.public_bytes,
+                    'sha256', encode(v.public_sha256, 'hex'))))),
+              $5, $6
+       FROM wayfinding_map_version v WHERE v.id = $7`,
+      [
+        publicationId,
+        org.orgId,
+        org.displayId,
+        org.playlistId,
+        `catalogue-${publicationId}`,
+        org.membershipId,
+        version.rows[0]?.id,
+      ],
+    );
+    await arrange.query(
+      `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
+       VALUES ($1, 0, $2, $3)`,
+      [publicationId, org.orgId, version.rows[0]?.id],
+    );
+    await arrange.query('COMMIT');
+  } catch (error) {
+    await arrange.query('ROLLBACK');
+    throw error;
+  }
+}
+
 describe('[B4] tenant tables', () => {
   let a: TestOrg;
   let b: TestOrg;
 
-  /** One row in each of the tenant tables that `createOrg` leaves empty. */
-  async function fillRest(org: TestOrg): Promise<void> {
-    const registrationId = randomUUID();
-    await arrange.query('BEGIN');
-    try {
-      await arrange.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
-      await arrange.query(
-        'INSERT INTO player_registration (id, org_id, display_id, token_hash) VALUES ($1, $2, $3, $4)',
-        [registrationId, org.orgId, org.displayId, randomBytes(32)],
-      );
-      await arrange.query(
-        `INSERT INTO heartbeat_log (org_id, display_id, registration_id, seq, accepted, payload)
-         VALUES ($1, $2, $3, 1, true, '{}')`,
-        [org.orgId, org.displayId, registrationId],
-      );
-      await arrange.query(
-        `INSERT INTO member_invite (org_id, role, name, email, invited_by, expires_at)
-         VALUES ($1, 'viewer', 'Catalogue invitee', $2, $3, now() + interval '7 days')`,
-        [org.orgId, `invitee-${org.orgId}@example.com`, org.membershipId],
-      );
-      await arrange.query(
-        'INSERT INTO display_alert (display_id, org_id, offline_since) VALUES ($1, $2, now())',
-        [org.displayId, org.orgId],
-      );
-      await arrange.query(
-        `INSERT INTO display_update (display_id, org_id, product, channel)
-         VALUES ($1, $2, 'player-device-linux', 'catalogue')`,
-        [org.displayId, org.orgId],
-      );
-      await arrange.query(
-        `INSERT INTO alert_recipient (org_id, email, created_by, confirm_token_hash, confirm_expires_at)
-         VALUES ($1, $2, $3, $4, now() + interval '7 days')`,
-        [org.orgId, `alerts-${org.orgId}@example.com`, org.membershipId, randomBytes(32)],
-      );
-      const emergencyId = randomUUID();
-      await arrange.query(
-        `INSERT INTO emergency_message
-           (id, org_id, severity, heading, body, scope, created_by, expires_at, idempotency_key)
-         VALUES ($1, $2, 'notice', 'Catalogue', '', 'screens', $3, now() + interval '1 hour', $4)`,
-        [emergencyId, org.orgId, org.membershipId, `catalogue-${emergencyId}`],
-      );
-      await arrange.query(
-        'INSERT INTO emergency_target (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
-        [emergencyId, org.displayId, org.orgId],
-      );
-      await arrange.query(
-        'INSERT INTO emergency_delivery (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
-        [emergencyId, org.displayId, org.orgId],
-      );
-      const batch = await arrange.query<{ id: string }>(
-        `INSERT INTO play_batch
-           (org_id, display_id, registration_id, batch_id, sent_at, records, dropped, lost)
-         VALUES ($1, $2, $3, gen_random_uuid(), now(), 1, 0, 0) RETURNING id`,
-        [org.orgId, org.displayId, registrationId],
-      );
-      await arrange.query(
-        `INSERT INTO play_record
-           (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-            duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
-         VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 10000, 1, 'completed', 'none', 'server', false, 'logged')`,
-        [org.orgId, org.displayId, batch.rows[0]?.id, org.publicationId, org.mediaId],
-      );
-      // A licence, as TINNOX's staff tool writes one: as the migrator inside the organisation.
-      await arrange.query(
-        `INSERT INTO licence_grant
-           (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
-            created_by)
-         VALUES ($1, $2, 'essential', 1, now(), now() + interval '1 year', 'pilot',
-                 'CATALOGUE-1', 'catalogue.test')`,
-        [org.orgId, licenceNumber()],
-      );
-      // A licence contact and a licence notice (0035): the staff tool records the contact and the
-      // notice job writes the notice, so the migrator writes both inside the organisation.
-      await arrange.query('INSERT INTO licence_contact (org_id, email) VALUES ($1, $2)', [
-        org.orgId,
-        `licence-${org.orgId}@example.com`,
-      ]);
-      await arrange.query(
-        `INSERT INTO licence_notice (org_id, kind, about, first_attempt_at, last_attempt_at, attempts)
-         VALUES ($1, 'ending_60', now(), now(), now(), 1)`,
-        [org.orgId],
-      );
-      // An offer and a Stripe customer (0043): the staff tool writes both, as the migrator inside
-      // the organisation.
-      await arrange.query(
-        `INSERT INTO licence_offer
-           (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref,
-            created_by)
-         VALUES ($1, 'essential', 1, 'month', 4400, 'aud', false, 'CATALOGUE-1', 'catalogue.test')`,
-        [org.orgId],
-      );
-      await arrange.query(
-        'INSERT INTO billing_account (org_id, stripe_customer_id) VALUES ($1, $2)',
-        [org.orgId, `cus_${org.orgId.replaceAll('-', '')}`],
-      );
-      // A wayfinding map with a published version, a link, a closure and a day of opens (0027).
-      // No route writes them yet (steps 2.2 and 2.3) and tinnox_app may not write a closure at
-      // all, so the migrator writes all five inside the organisation.
-      const map = await arrange.query<{ id: string }>(
-        `INSERT INTO wayfinding_map (org_id, name, public_title)
-         VALUES ($1, 'Catalogue map', 'Catalogue map') RETURNING id`,
-        [org.orgId],
-      );
-      const mapId = map.rows[0]?.id;
-      const version = await arrange.query<{ id: string }>(
-        `INSERT INTO wayfinding_map_version
-           (org_id, map_id, document, checker_version, warning_codes, imported_by,
-            public_document, published_by, published_at, publish_confirmation)
-         VALUES ($1, $2, convert_to('{}', 'UTF8'), 1, '{}', $3,
-                 convert_to('{}', 'UTF8'), $3, now(), 'public_and_safe_1') RETURNING id`,
-        [org.orgId, mapId, org.membershipId],
-      );
-      await arrange.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
-        mapId,
-        version.rows[0]?.id,
-      ]);
-      const link = await arrange.query<{ id: string }>(
-        `INSERT INTO wayfinding_link (org_id, map_id, label, token, created_by)
-         VALUES ($1, $2, 'Catalogue screen', $3, $4) RETURNING id`,
-        [org.orgId, mapId, randomBytes(32).toString('base64url'), org.membershipId],
-      );
-      await arrange.query(
-        `INSERT INTO wayfinding_closure
-           (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
-         VALUES ($1, $2, '{p-1}', '{}', 'works', now(), now() + interval '1 day', $3)`,
-        [org.orgId, mapId, org.membershipId],
-      );
-      await arrange.query(
-        `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
-         VALUES ($1, current_date, $2, 1)`,
-        [link.rows[0]?.id, org.orgId],
-      );
-      // A version 7 publication of that version with its map row (0030), as the push writes
-      // them: in one transaction, the manifest carrying the stored document's size and hash.
-      const publicationId = randomUUID();
-      await arrange.query(
-        `INSERT INTO publication (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
-         SELECT $1::uuid, $2, $3::uuid, $4,
-                jsonb_build_object(
-                  'schemaVersion', 7, 'publicationId', $1::uuid::text, 'displayId', $3::uuid::text,
-                  'assets', jsonb_build_array(jsonb_build_object(
-                    'kind', 'wayfinding',
-                    'map', jsonb_build_object(
-                      'assetId', v.id::text, 'bytes', v.public_bytes,
-                      'sha256', encode(v.public_sha256, 'hex'))))),
-                $5, $6
-         FROM wayfinding_map_version v WHERE v.id = $7`,
-        [
-          publicationId,
-          org.orgId,
-          org.displayId,
-          org.playlistId,
-          `catalogue-${publicationId}`,
-          org.membershipId,
-          version.rows[0]?.id,
-        ],
-      );
-      await arrange.query(
-        `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
-         VALUES ($1, 0, $2, $3)`,
-        [publicationId, org.orgId, version.rows[0]?.id],
-      );
-      await arrange.query('COMMIT');
-    } catch (error) {
-      await arrange.query('ROLLBACK');
-      throw error;
-    }
-  }
-
   beforeAll(async () => {
     a = await createOrg(arrange, 'Catalogue A');
     b = await createOrg(arrange, 'Catalogue B');
-    // The channel display_update points at has no organisation: only tinnox_definer writes it.
-    await asDefiner(
-      arrange,
-      `INSERT INTO player_channel (product, name) VALUES ('player-device-linux', 'catalogue')
-       ON CONFLICT (product, name) DO NOTHING`,
-    );
     await fillRest(a);
     await fillRest(b);
   });
@@ -1565,7 +1643,7 @@ describe('the sec functions', () => {
     expect(await secContextProblems(catalogue)).toEqual([]);
   });
 
-  it("answer another organisation's id like an id never issued, and name none of its ids, when the register says crossOrg: false", async () => {
+  it("answer another organisation's id like an id never issued, name none of its ids and answer the same when one more organisation exists, when the register says crossOrg: false", async () => {
     expect(await secInsideProblems(catalogue)).toEqual([]);
   });
 
@@ -2024,21 +2102,91 @@ describe('each rule fails when its subject is wrong (every change is rolled back
     ]);
   });
 
+  // The functions of today, by hand: a new one needs no entry here, the rule itself asks it.
   it('a sec function marked crossOrg: false whose statements no longer name the organisation', async () => {
-    const inside = Object.keys(SEC_FUNCTIONS).filter((name) => !SEC_FUNCTIONS[name]?.crossOrg);
-    const unseen: string[] = [];
-    for (const name of inside) {
-      const problems = await caused(
+    const seen: string[] = [];
+    const planted = [
+      'sec.displays_in_use()',
+      'sec.licence_grant_paid(uuid,text,text,text,bigint,text,text,text)',
+      'sec.pairing_cancel_claims(uuid)',
+      'sec.pairing_claim(text,uuid,uuid,integer,integer)',
+      'sec.screens_in_use(uuid)',
+      'sec.session_revoke_membership(uuid)',
+    ];
+    for (const name of planted) {
+      const entry = SEC_FUNCTIONS[name];
+      if (entry === undefined) throw new Error(`${name} has left ${SEC_FILE}: take it out here`);
+      const problems = await broken(
         await rewritten(name, /\b\w+\.org_id = v_org\b/g, 'true'),
-        secInsideProblems,
+        (db) => secInsideProblems(db, { [name]: entry }),
       );
-      if (problems.length === 0) unseen.push(name);
+      if (problems.length > 0) seen.push(name);
       for (const problem of problems) {
-        expect(problem).toMatch(/ (answered|named) an id of another organisation/);
+        expect(problem).toMatch(
+          / (answered an id of|named an id of) another organisation| once one more organisation existed/,
+        );
       }
     }
-    // The one the rule's comment says it does not reach.
-    expect(unseen).toEqual(['sec.licence_grant_paid(uuid,text,text,text,bigint,text,text,text)']);
+    // All but the one the rule's comment says it does not reach.
+    expect(seen).toEqual(planted.filter((name) => !name.startsWith('sec.licence_grant_paid')));
+  });
+
+  /** A sec function that checks that the screen it is given is the caller's own, then runs `read`. */
+  const probeOf = (returns: string, read: string): string[] =>
+    asDefiner(
+      `CREATE FUNCTION sec.probe(p_display_id uuid) RETURNS ${returns} LANGUAGE plpgsql STABLE
+         SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+       BEGIN
+         IF public.app_org_id() IS NULL THEN
+           RAISE EXCEPTION 'probe requires an organisation context' USING ERRCODE = 'insufficient_privilege';
+         END IF;
+         PERFORM 1 FROM public.display d WHERE d.id = p_display_id AND d.org_id = public.app_org_id();
+         IF NOT FOUND THEN RAISE EXCEPTION 'not a screen of this organisation'; END IF;
+         ${read}
+       END $$`,
+    );
+  const probed = (returns: string, read: string): Promise<string[]> =>
+    broken(probeOf(returns, read), (db) =>
+      secInsideProblems(db, {
+        'sec.probe(uuid)': { returns, crossOrg: false, why: 'A function planted by this test.' },
+      }),
+    );
+
+  it('a sec function marked crossOrg: false that returns the names of every organisation, a count of their rows or a time, or that only ever raises', async () => {
+    const late = / once one more organisation existed, .* says crossOrg: false: keep every row/s;
+    for (const [returns, read] of [
+      ['SETOF text', 'RETURN QUERY SELECT o.name FROM public.organization o;'],
+      ['bigint', 'RETURN (SELECT count(*) FROM public.display);'],
+      ['bigint', 'RETURN (SELECT count(g.licence_number) FROM public.licence_grant g);'],
+      ['bigint', 'RETURN (SELECT count(*) FROM public.wayfinding_link);'],
+    ] as const) {
+      expect(await probed(returns, read), read).toEqual([expect.stringMatching(late)]);
+    }
+    expect(await probed('timestamptz', 'RETURN clock_timestamp();')).toEqual([
+      expect.stringMatching(
+        /^sec\.probe\(uuid\) answered the same call with .* and then .*leave the time/,
+      ),
+    ]);
+    expect(await probed('bigint', "RAISE EXCEPTION 'no such colour';")).toEqual([
+      expect.stringMatching(
+        /^sec\.probe\(uuid\) raised on every call this rule made \(P0001 .*\), .*: give SEC_ARGUMENTS/,
+      ),
+    ]);
+  });
+
+  it('but not a correct one, however it names the organisation and whatever it returns', async () => {
+    for (const [returns, read] of [
+      [
+        'text',
+        'RETURN (SELECT o.name FROM public.organization o WHERE o.id = public.app_org_id());',
+      ],
+      [
+        'bigint',
+        'RETURN (SELECT count(*) FROM public.display d WHERE public.app_org_id() = d.org_id);',
+      ],
+    ] as const) {
+      expect(await probed(returns, read), read).toEqual([]);
+    }
   });
 
   it('a sec function that is not hardened: no SET clause, another owner, not a definer, or executable by anyone else (AG-1.13, AG-1.15, EAX-12)', async () => {

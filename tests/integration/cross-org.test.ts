@@ -2459,7 +2459,7 @@ describe('organisation isolation through the API', () => {
     /** Status, body without the request id, and headers: none of it may depend on the id. */
     const answerOf = async (
       response: Response,
-    ): Promise<{ status: number; headers: Record<string, string>; body: unknown }> => {
+    ): Promise<{ status: number; headers: [string, string][]; body: unknown }> => {
       const text = await response.text();
       let body: unknown = text;
       try {
@@ -2469,13 +2469,12 @@ describe('organisation isolation through the API', () => {
       } catch {
         // Not JSON: compared as text.
       }
-      const headers = Object.fromEntries(
-        [...response.headers].filter(([name]) => {
-          if (!Object.hasOwn(IGNORED_HEADERS, name)) return true;
-          ignoredSeen.add(name);
-          return false;
-        }),
-      );
+      // Pairs, not an object: an answer has one Set-Cookie for each cookie.
+      const headers = [...response.headers].filter(([name]) => {
+        if (!Object.hasOwn(IGNORED_HEADERS, name)) return true;
+        ignoredSeen.add(name);
+        return false;
+      });
       return { status: response.status, headers, body };
     };
     const wrong: string[] = [];

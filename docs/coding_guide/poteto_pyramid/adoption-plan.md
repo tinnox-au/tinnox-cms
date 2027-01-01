@@ -1697,7 +1697,7 @@ A record of group B on 23 and 24 November 2026, so a snapshot by the D17 convent
 - CHK-2 (remainder): a cast to a type derived from a brand, a constructor's type arguments and a generic helper given the brand pass lint; `AGENTS.md` section 2 lists them for review (not given a step: a typed rule that compares brands).
 - SEC-6, AUD-5 (remainder): nothing checks that the seed's database is a development or test one; the reason text says so (not given a step).
 - AUD-9: the two refusal recorders log and drop a refusal row that `changeOrg` refuses; their docstrings say so (step 26).
-- SEC-8 (known residual): nothing stops a second `enterOrg` in one transaction; `packages/db/src/tx.ts` says so (not given a step).
+- SEC-8 (known residual, closed by CMS-321): nothing stopped a second `enterOrg` in one transaction (not given a step). `packages/db/src/tx.ts` now refuses it.
 - SEC-9: a `VerifiedDevice` kept from an earlier request would still get a permit; no path keeps one today (no step; bind it to its request in `apps/api/src/auth/device.ts` if wanted).
 - AUD-4: any change may give `idempotent_replay` (`packages/db/src/change.ts`); only the integration guard would see a false one (step 45 registers it).
 - AUD-8: one audit row pays the guard for every change of its transaction; the suggested comment was not added (step 45 registers it).

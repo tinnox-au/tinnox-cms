@@ -752,10 +752,11 @@ const NO_BRAND_CAST = [
 // `body as { org: never }`. Refused at any depth of the asserted type, outside test files, which
 // cast fakes with it every day; no product code does. It stands beside NO_NON_NULL in every
 // list, which has the same reach.
-// Not seen, and left to review (RES-05): `never` behind a name (`type N = never`, then `as N`) or
-// worked out by the checker (`as string & number`, `as Extract<string, number>`); a generic
-// helper's `as T` given it (`brand<never>(id)`) or inferring a brand; a predicate
-// (`id is never`); and a value typed `any`.
+// Not seen, and left to review (RES-05): `never` behind a name (`type N = never`, then `as N`, or a
+// named type with a field typed never) or worked out by the checker (`as string & number`,
+// `as Extract<string, number>`); in a call's type arguments (`brand<never>(id)`, the row type of
+// `query<{ parent: never }>`); a generic helper's inferred `as T`; a predicate (`id is never`,
+// `asserts id is never`); an overload that returns it; and a value typed `any`.
 const NO_NEVER_CAST = [
   {
     selector: [
