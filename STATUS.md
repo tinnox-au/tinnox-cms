@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 308
+next_id: 309
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
+| CMS-308 | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1905,3 +1906,6 @@ from: CMS-299
 
 **Notes**
 - 1 Jan: Taken out of CMS-299: these T24 tests guard a privacy rule, so they get their own review. On a slow computer a tap can come after the half second in which taps are refused, and then counts as a yes. Wait for PR 496 and 510, which change the same file.
+
+### CMS-308
+from: CMS-305
