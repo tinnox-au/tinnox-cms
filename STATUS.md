@@ -64,7 +64,6 @@ None.
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
-| CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | proposed | - | 1 Jan |
 
 ## To do
 
@@ -75,6 +74,7 @@ None.
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
+| CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 1 Jan |
 
 ## In progress
 
