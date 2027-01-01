@@ -1073,6 +1073,23 @@ describe('step S2: the checks of a request', () => {
     },
   );
 
+  it('a release whose minimum is above its own sequence is refused, and its directory goes', () => {
+    // Confirmed, it would raise the floor above itself: the device would refuse what it runs.
+    const facts = world([R12, ok(R12)], [R13, ok(R13, { minSequence: 14 })]);
+    const { decision } = run(facts, {
+      selection: selection(),
+      marks: MARKS,
+      event: ended(child(R12), { request: requestOf(R13) }),
+    });
+    expect(started(decision)).toEqual({ release: releaseId(R12), repair: false, judge: 'none' });
+    expect(decision.selection.last).toEqual({
+      result: 'rejected',
+      sequence: 13,
+      reason: 'bad_manifest',
+    });
+    expect(decision.trash).toEqual([releaseId(R13)]);
+  });
+
   it('a request from the factory release is checked against the factory manifest', () => {
     const decision = ask(R13, {
       selection: selection({ current: null, previous: null }),
@@ -1515,6 +1532,51 @@ describe('no dead end in repair mode', () => {
     }).decision;
     // The factory release reads level 1 only: not a trial, and refused.
     expect(asking.selection.last?.reason).toBe('state_incompatible');
+  });
+
+  // The launcher cannot be changed on a device, and a later supervisor's list of repairs may be
+  // wrong: what repair mode starts as the current release, with no trial, is the launcher's to judge.
+  describe('repair mode starts only a release that was confirmed and still may run', () => {
+    const LEVEL_2 = { reads: [1, 2], writes: 2 };
+    const facts = world([R13, ok(R13, LEVEL_2)]);
+    const confirmed = [{ release: R13, minSequence: 11 }];
+    const held: Marks = { floor: 11, confirmed, bad: [], level: 2 };
+    const ask = (marks: Marks, found = facts, sel: Partial<Selection> = {}): Decision =>
+      run(found, {
+        selection: selection({ current: null, previous: null, level: 2, ...sel }),
+        marks,
+        event: ended(REPAIR_CHILD, { request: requestOf(R13) }),
+      }).decision;
+    const expectRefused = (decision: Decision, reason: string): void => {
+      expect(started(decision)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
+      expect(decision.selection).toMatchObject({ current: null, trial: null });
+      expect(decision.selection.last).toEqual({ result: 'rejected', sequence: 13, reason });
+    };
+
+    it('starts it when it is confirmed, good, at the floor or above and reads the level', () => {
+      expect(started(ask(held)).release).toBe(releaseId(R13));
+      expect(started(ask({ ...held, floor: 13 })).release).toBe(releaseId(R13));
+    });
+
+    it('refuses a confirmed one that is marked bad, and its directory goes', () => {
+      const decision = ask({ ...held, bad: [R13] });
+      expectRefused(decision, 'bad');
+      expect(decision.trash).toEqual([releaseId(R13)]);
+    });
+
+    it('refuses a confirmed one below the floor, and a demoted one below it', () => {
+      expectRefused(ask({ ...held, floor: 14 }), 'below_floor');
+      expectRefused(ask({ ...held, floor: 14 }, facts, { demoted: R13 }), 'below_floor');
+    });
+
+    it('refuses a confirmed one that cannot read the recorded level', () => {
+      const old = world([R13, ok(R13, { reads: [1], writes: 1 })]);
+      expectRefused(ask(held, old), 'state_incompatible');
+    });
+
+    it('refuses one that no trial confirmed', () => {
+      expectRefused(ask({ ...held, confirmed: [] }), 'state_incompatible');
+    });
   });
 
   it('a fallback that asks for the current release it runs in place of starts it, not a trial', () => {
