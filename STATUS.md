@@ -1859,6 +1859,7 @@ from: CMS-285
 **Notes**
 - 1 Jan: Files: wayfinding-closures.browser (221), listSummary.phone (153), PlaceEditor (3706 and 3814, T24), PlaylistPreviewDialog (319). Six sessions worked on this Mac at the time. Not seen in CI. Cause not looked into
 - 1 Jan: Scope: five tests in five files, tests only. The tap tests in PlaceEditor (T24) are left out: they guard a privacy rule and have their own card. ScreensList 975 stays as it is until its first error is seen in full.
+- 1 Jan: One more of this kind, seen in the full component run for CMS-305, green when run again: player-web app.browser.test.ts, 'asks at its start, draws the way round': the line about closed paths was there, '2 min' was not yet. Given to this card's session, cause first.
 
 ### CMS-300
 from: CMS-293
