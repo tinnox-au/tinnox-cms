@@ -68,7 +68,6 @@ None.
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | proposed | - | 1 Jan |
 | CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | proposed | - | 1 Jan |
 | CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | proposed | - | 1 Jan |
-| CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | proposed | - | 1 Jan |
 
 ## To do
 
@@ -81,6 +80,7 @@ None.
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-318 | Build one new device image after the shrink work (CMS-164): it carries the updater fixes (PRs 512, 514, CMS-311, 312, 313); bench run first, then CMS-302 | Michael 1 Jan | - | 1 Jan |
+| CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 1 Jan |
 
 ## In progress
 
