@@ -104,8 +104,10 @@ function stateStore(step: Step) {
   return state;
 }
 
-async function mediaStore(step: Step) {
-  const stores = new Map<string, Map<string, Response>>();
+async function mediaStore(step: Step, onWrite: () => void) {
+  type CachedFile = { headers: Headers; blob: Blob };
+  const stores = new Map<string, Map<string, CachedFile>>();
+  let body: Blob;
   let wait: Step = async () => undefined;
   const caches = {
     async keys() {
@@ -119,12 +121,12 @@ async function mediaStore(step: Step) {
     async open(name: string) {
       await wait('caches.open');
       // An open cache handle keeps referring to the same map even when its name is deleted.
-      const files = stores.get(name) ?? new Map<string, Response>();
+      const files = stores.get(name) ?? new Map<string, CachedFile>();
       stores.set(name, files);
       return {
         async put(key: string, response: Response) {
           await wait('cache.put');
-          files.set(key, response);
+          files.set(key, { headers: response.headers, blob: body });
         },
         async match(key: string) {
           await wait('cache.match');
@@ -134,7 +136,7 @@ async function mediaStore(step: Step) {
             headers: file.headers,
             async blob() {
               await wait('cache body');
-              return file.blob();
+              return file.blob;
             },
           };
         },
@@ -150,6 +152,13 @@ async function mediaStore(step: Step) {
     },
   } as unknown as CacheStorage;
   const assets = new CacheAssetStore(caches, mediaCacheName(ORG_ID, REGISTRATION_ID), API_ORIGIN);
+  // The update writes one file at a time. Keep its Blob so only the scheduler drives reads.
+  const put = assets.put.bind(assets);
+  assets.put = (hash, type, blob) => {
+    onWrite();
+    body = blob;
+    return put(hash, type, blob);
+  };
   await assets.put(oldFile.sha256, oldFile.mediaType, new Blob([new Uint8Array(oldFile.bytes)]));
   wait = step;
   assets.estimate = async () => {
@@ -168,14 +177,11 @@ async function mediaStore(step: Step) {
 async function run(step: Step): Promise<void> {
   const abort = new AbortController();
   const state = stateStore(step);
-  const { assets, stores, purgeMedia } = await mediaStore(step);
   const after401: string[] = [];
   let revoked = false;
-  const put = assets.put.bind(assets);
-  assets.put = (...args) => {
+  const { assets, stores, purgeMedia } = await mediaStore(step, () => {
     if (revoked) after401.push('assets.put');
-    return put(...args);
-  };
+  });
   const api = new PlayerHttpApi(API_ORIGIN, async (url, init) => {
     const path = new URL(url).pathname;
     if (revoked) after401.push(path);
