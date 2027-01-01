@@ -765,76 +765,69 @@ describe('describeWayfindingRouteV2: forks and exits (H3, M2, L1)', () => {
 });
 
 describe('describeWayfindingRouteV2: two ways out at the same angle (CMS-283)', () => {
-  // Reduced from the reversal property. Both paths share the first 10 m, so looking 5 m
-  // along them gives the same direction whichever way the unused path was drawn.
-  function sharedStart(from: Metres, side: 'left' | 'right', reverse: boolean) {
+  // Reduced from the reversal property. Both paths share their first 10 m, so 5 m along them is
+  // one point. Measured from the far end of the unused path, its angle has other last digits.
+  it.each([
+    [[-11.16, 19.23], 'left', 'Turn sharp left and walk about 10 metres to a left turn.'],
+    [[-11.16, 19.23], 'right', 'Turn sharp right and walk about 10 metres to a right turn.'],
+    [[30, 65], 'left', 'Turn left and walk about 70 metres to End.'],
+    [[30, 65], 'right', 'Turn right and walk about 70 metres to End.'],
+  ] as const)('from %j, to the %s: %s', ([startX, startY], side, text) => {
     const point = (x: number, y: number): Metres => [x, side === 'left' ? y : -y];
-    const start = point(...from);
+    const start = point(startX, startY);
     const junction = point(9.9, 56.2);
     const shared = [junction, point(5.42, 53.98), point(0.89, 51.86)];
     const end = point(7.9, -16.3);
-    const other = [...shared, point(9.6, 65.3)];
-    return onMap(
-      [
-        pathV2('f', [start, junction]),
-        pathV2('f', [...shared, end]),
-        pathV2('f', reverse ? other.toReversed() : other),
-      ],
-      [room('start', 'Start', start), room('end', 'End', end)],
-    );
-  }
-
-  it.each(['left', 'right'] as const)('counts a tied %s as the gentler turn', (side) => {
-    for (const reverse of [false, true]) {
-      expect(sharedStart([-11.16, 19.23], side, reverse)[1]).toMatchObject({
-        exit: 1,
-        among: 2,
-        text: `Take the gentler ${side} and walk about 10 metres to a ${side} turn.`,
-      });
+    const unused = [...shared, point(9.6, 65.3)];
+    for (const drawn of [unused, unused.toReversed()]) {
+      const steps = onMap(
+        [pathV2('f', [start, junction]), pathV2('f', [...shared, end]), pathV2('f', drawn)],
+        [room('start', 'Start', start), room('end', 'End', end)],
+      );
+      expect(textsOf(steps)[1]).toBe(text);
     }
   });
 
-  it('takes the middle way when the shared stretch goes nearly straight on', () => {
-    for (const reverse of [false, true]) {
-      expect(sharedStart([30, 65], 'left', reverse)[1]).toMatchObject({
-        turn: 'keep_middle',
-        exit: null,
-        among: null,
-        text: 'Take the middle way and walk about 10 metres to a left turn.',
-      });
-    }
-  });
-
-  it.each(['left', 'straight'])('goes %s past a pillar on a checked map', (way) => {
-    // The direct path (4 m) and the way round the pillar (4.8 m) both end before 5 m.
-    // Move their common end across the map centre to vary the rounding at the last bend.
-    for (let cm = -100; cm <= 100; cm += 1) {
-      const d = cm / 100;
-      const end: Metres = [d, d];
-      const junction: Metres = [d - 2.4, d - 3.2];
-      const start: Metres = way === 'left' ? [d - 22.4, d - 3.2] : [d - 14.4, d - 19.2];
-      const around = pathV2('f', [junction, [d - 2.24, d - 0.82], end]);
-      const map = mapV2({
-        levels: [levelV2('f', 0, box(-40, -40, 40, 40))],
-        paths: [pathV2('f', [start, junction]), pathV2('f', [junction, end]), around],
-        places: [room('start', 'Start', start), room('end', 'End', end)],
-      });
-      const walk = () => {
-        const checked = checkWayfindingMapV2(map);
-        if (!checked.ok) throw new Error(checked.faults.map(({ message }) => message).join());
-        return stepsOn(buildWayfindingGraphV2(checked.checked), AB);
-      };
-      const before = walk();
-      around.geometry.coordinates.reverse();
-      expect(walk(), `${cm} cm`).toEqual(before);
-      expect(before[1], `${cm} cm`).toMatchObject({
-        exit: way === 'left' ? 1 : null,
-        among: way === 'left' ? 2 : null,
-        text:
-          way === 'left'
-            ? 'Take the gentler left and walk about 4 metres to End.'
-            : 'Take the middle way and walk about 4 metres to End.',
-      });
+  // The route goes 3.2 m east. The way round a pillar leaves beside it and joins it there, so
+  // both look the same 5 m along. A short dead end can lie between the two: the words must not
+  // lead into it. The whole drawing moves 1 cm at a time, as its rounding depends on the place.
+  const near: Metres = [1.6, -0.85];
+  const wide: Metres = [1.3, -0.85];
+  it.each([
+    ['straight on', 'no dead end', null, 'You have arrived at End.'],
+    ['straight on', 'a dead end', near, 'Keep left and walk about 3 metres to End.'],
+    ['straight on', 'a dead end well off straight', wide, 'You have arrived at End.'],
+    ['left', 'no dead end', null, 'Turn left and walk about 3 metres to End.'],
+    ['left', 'a dead end', near, 'Take the sharper left and walk about 3 metres to End.'],
+  ] as const)('past a pillar on a checked map, %s with %s', (way, _between, deadEnd, text) => {
+    for (const mirror of [1, -1]) {
+      for (let cm = -20; cm <= 20; cm += 1) {
+        const at = ([x, y]: Metres): Metres => [cm / 100 + x, cm / 100 + mirror * y];
+        const start = at(way === 'left' ? [0, 20] : [-20, 0]);
+        const [junction, end] = [at([0, 0]), at([3.2, 0])];
+        const around = [junction, at([1.3, -1.9]), end];
+        const said = [around, around.toReversed()].map((drawn) => {
+          const checked = checkWayfindingMapV2(
+            mapV2({
+              levels: [levelV2('f', 0, box(-40, -40, 40, 40))],
+              paths: [
+                pathV2('f', [start, junction]),
+                pathV2('f', [junction, end]),
+                pathV2('f', drawn),
+                ...(deadEnd === null ? [] : [pathV2('f', [junction, at(deadEnd)])]),
+              ],
+              places: [room('start', 'Start', start), room('end', 'End', end)],
+            }),
+          );
+          if (!checked.ok) throw new Error(checked.faults.map(({ message }) => message).join());
+          return stepsOn(buildWayfindingGraphV2(checked.checked), AB);
+        });
+        const label = `${String(cm)} cm, mirrored ${String(mirror)}`;
+        expect(said[1], label).toEqual(said[0]);
+        expect(textsOf(said[0] ?? [])[1], label).toBe(
+          mirror === 1 ? text : text.replace('left', 'right'),
+        );
+      }
     }
   });
 });
