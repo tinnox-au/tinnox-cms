@@ -116,7 +116,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-314 | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | Michael 2 Jan | - | 2 Jan |
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | - | 2 Jan |
-| CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | Michael 2 Jan | - | 2 Jan |
 | CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | Michael 2 Jan | - | 2 Jan |
 | CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
 | CMS-325 | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | Michael 2 Jan | - | 2 Jan |
@@ -134,6 +133,7 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
+| CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | Michael 2 Jan | #536 | 2 Jan |
 
 ## Done, last 14 days
 
