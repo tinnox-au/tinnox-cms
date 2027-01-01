@@ -65,6 +65,14 @@ describe('drawing a rectangle', () => {
     expect(drawing).toMatchObject({ active: 0, corners: [at(12.5, 3), {}] });
     expect(oneBack(drawing).corners[0]).toEqual({ eastM: 12.5, northM: null });
     expect(oneBack(oneBack(drawing)).corners[0]).toEqual({ eastM: null, northM: null });
+    // To empty it again is a step of its own: what it was before is not lost with it.
+    const room = drawingOf(map.areas, metres, 'room')!;
+    const typed = withCorner(room, 1, { eastM: 9 }, '1:eastM');
+    const emptied = withCorner(typed, 1, { eastM: null }, '1:eastM');
+    expect(handlesOf(emptied)[2]!.at.eastM).toBe(9);
+    expect(hasBegun(handlesOf(emptied)[0]!.taken)).toBe(true);
+    const anew = withCorner(emptied, 1, { eastM: 8 }, '1:eastM');
+    expect(oneBack(anew).corners).toEqual(typed.corners);
   });
 
   it('moves one corner of a room that is there, and the one opposite stays', () => {

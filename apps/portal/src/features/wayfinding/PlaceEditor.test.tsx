@@ -4974,9 +4974,12 @@ describe('drawing a room', () => {
     await held();
     await screen.getByTestId('area-losing-cancel').click();
     await expect.element(field(screen, 1, 'east')).toHaveValue('11');
-    await screen.getByTestId('area-back').click();
     await undo.click();
+    await held();
+    await screen.getByTestId('area-losing-confirm').click();
     await expect.element(panel(screen)).not.toBeInTheDocument();
+    // Where any undo puts it: its button has gone.
+    await expect.poll(focused).toBe('places-draft');
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
     await begin(screen);
     await screen.asViewer();
@@ -5298,7 +5301,7 @@ describe('drawing a room', () => {
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
     await expect
       .element(screen.getByTestId('places-move-refused'))
-      .toMatchTextContent(/^Nothing to save: the outline is as in the version you opened\.$/);
+      .toMatchTextContent(/^The outline is as in the version you opened\.$/);
     await screen.getByTestId('area-draw').click();
     await expect.element(screen.getByTestId('area-corner')).toBeVisible();
     await screen.getByTestId('area-single').click();

@@ -59,6 +59,7 @@ import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
 import { RoomDialog } from './features/wayfinding/RoomDialog.tsx';
 import { RoomReturnsDialog } from './features/wayfinding/RoomReturnsDialog.tsx';
 import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
+import { StopDrawingDialog } from './features/wayfinding/StopDrawingDialog.tsx';
 import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
 import {
   inventedMap,
@@ -1694,6 +1695,24 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               room={{ name: 'Key cupboard', audience: 'hidden' }}
               onApply={noop}
               onClose={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/StopDrawingDialog.tsx': {
+    scans: [
+      {
+        dialog: 'ConfirmDialog',
+        name: 'wayfinding stop drawing question',
+        element: () => (
+          <Host>
+            <StopDrawingDialog
+              does="stop drawing"
+              name="New room"
+              onConfirm={noop}
+              onCancel={noop}
             />
           </Host>
         ),

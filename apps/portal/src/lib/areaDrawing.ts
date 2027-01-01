@@ -152,12 +152,14 @@ export function withCorner(
   }
   // Then the other one, while that is still to be put.
   if (shape === 'rectangle' && by === '' && !isPut(corners[1 - at])) active = 1 - at;
+  // To empty a field is a step of its own: the whole corner from before can be gone back to.
+  const empties = isPut(drawing.corners[at]) && !isPut(corners[at]);
   return {
     ...drawing,
     corners,
     active,
     spot: null,
-    past: by !== '' && past.at(-1)?.by === by ? past : [...past, step(drawing, by)],
+    past: by !== '' && past.at(-1)?.by === by && !empties ? past : [...past, step(drawing, by)],
   };
 }
 

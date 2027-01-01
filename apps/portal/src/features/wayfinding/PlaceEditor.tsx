@@ -68,7 +68,6 @@ import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx'
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { Plus, RefreshCw } from '../../ui/icons.ts';
 import {
-  ConfirmDialog,
   Banner,
   Button,
   Card,
@@ -93,6 +92,7 @@ import { PlaceFields } from './PlaceFields.tsx';
 import { PlacePicture } from './PlacePicture.tsx';
 import { RoomReturnsDialog } from './RoomReturnsDialog.tsx';
 import { isFull, VersionLimitNotice } from './VersionLimitNotice.tsx';
+import { StopDrawingDialog, type EndsDrawing } from './StopDrawingDialog.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import './places.css';
 import './wayfinding.css';
@@ -496,10 +496,6 @@ export function PlaceEditor({
     setMoveRefused(null);
     if (locked) return;
     const left = withoutEdits(edits, keys);
-    // The button pressed goes with its change.
-    const then = () => {
-      take(left, () => draftRef.current?.focus());
-    };
     // The room that is drawn again goes with it, and the drawing.
     const ends =
       drawing?.isNew === false &&
@@ -507,6 +503,14 @@ export function PlaceEditor({
       !draftAreas(document.areas, left).features.some(
         ({ properties: { ref } }) => ref === drawing.ref,
       );
+    // The button pressed goes with its change.
+    const then = () => {
+      take(left, () => {
+        // After the question, which gives the focus back first.
+        if (ends) focusLauncher.current = draftRef;
+        else draftRef.current?.focus();
+      });
+    };
     if (ends) setLosing({ does: 'undo adding the room', then });
     else then();
   };
@@ -580,7 +584,7 @@ export function PlaceEditor({
       : (roomValues(opened.check.checked, edits, drawing.ref)?.name ?? 'Room with no name');
   /** What waits for the answer whether the drawing may be lost. */
   const [losing, setLosing] = useState<{
-    readonly does: 'stop drawing' | 'open another version' | 'undo adding the room';
+    readonly does: EndsDrawing;
     readonly then: () => void;
   } | null>(null);
   const addRoomRef = useRef<HTMLButtonElement>(null);
@@ -944,7 +948,7 @@ export function PlaceEditor({
                                               (edit === 'area_outline' || edit === 'area_add'),
                                           )
                                         ? 'Applied. The new outline is in your draft until you save it.'
-                                        : 'Nothing to save: the outline is as in the version you opened.',
+                                        : 'The outline is as in the version you opened.',
                                   );
                                 });
                               }}
@@ -1070,19 +1074,9 @@ export function PlaceEditor({
           }}
         />
       </div>
-      <ConfirmDialog
-        open={losing !== null}
-        // The question of a page that is left with changes (LeaveDialog).
-        title={
-          losing?.does === 'open another version'
-            ? 'Open another version without saving?'
-            : 'Stop drawing without saving?'
-        }
-        confirmLabel="Discard the drawing"
-        cancelLabel="Keep drawing"
-        tone="danger"
-        returnFocus="opener"
-        testId="area-losing"
+      <StopDrawingDialog
+        does={losing?.does ?? null}
+        name={drawingCalled}
         onConfirm={() => {
           losing?.then();
           setLosing(null);
@@ -1090,12 +1084,7 @@ export function PlaceEditor({
         onCancel={() => {
           setLosing(null);
         }}
-      >
-        <p>
-          The changes to <strong className="tx-break">“{drawingCalled}”</strong> are not saved. They
-          will be lost if you {losing?.does ?? 'stop drawing'}.
-        </p>
-      </ConfirmDialog>
+      />
     </EditorPage>
   );
 }
