@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 328
+next_id: 329
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -121,6 +121,7 @@ None.
 | CMS-325 | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | Michael 2 Jan | - | 2 Jan |
 | CMS-326 | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | Michael 2 Jan | - | 2 Jan |
 | CMS-327 | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | Michael 2 Jan | - | 2 Jan |
+| CMS-328 | Update tool: channel-move refuses, unless confirmed, when no other channel already offers that release | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
