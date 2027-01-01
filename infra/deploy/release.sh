@@ -89,7 +89,9 @@ readonly RUN_DIR=${TINNOX_RUN_DIR:-/run}
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly here
 
-exec > >(tee -a /var/log/tinnox-release.log) 2>&1
+# A stop sent to the process group also reaches tee. Keep it reading until finish closes
+# the pipe so logging the failure cannot kill the release shell with SIGPIPE.
+exec > >(trap '' TERM HUP; tee -a /var/log/tinnox-release.log) 2>&1
 readonly tee_pid=$!
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }

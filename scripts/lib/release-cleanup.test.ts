@@ -21,7 +21,7 @@ const RELEASE = readFileSync(
 ).replace('readonly SETTINGS_DIR=/etc/tinnox', 'readonly SETTINGS_DIR="$PWD/settings"');
 const STUBS = String.raw`
 exec 9>/dev/null
-tee() { cat; }
+tee() { exec cat; }
 flock() { [[ $SETTINGS_DIR == "$PWD/settings" && $FAULT != lock ]]; }
 systemctl() { :; }
 aws() {
@@ -66,13 +66,18 @@ docker() {
       while [[ $# -gt 0 && $1 != --mount ]]; do shift; done
       [[ $# -ge 2 && $2 == "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" && -s $file ]] || exit 44
       echo 'mounted the migrator file read-only'
-      if [[ $FAULT == TERM || $FAULT == HUP ]]; then
+      if [[ $FAULT == TERM* || $FAULT == HUP ]]; then
         # Docker is a foreground process. It needs the source again at start after create.
         bash -c '
-          kill -s "$3" "$1"
+          # Target our own logger and shell without signalling the test runner.
+          if [ "$3" = "TERM to both shell and logger" ]; then
+            kill -TERM "$4" "$1"
+          else
+            kill -s "$3" "$1"
+          fi
           sleep 0.1
           if [ -s "$2" ]; then echo "source present at start"; fi
-        ' docker "$$" "$file" "$FAULT"
+        ' docker "$$" "$file" "$FAULT" "$tee_pid"
       fi ;;
     compose*)
       # Check before the EXIT trap has a chance to remove anything.
@@ -192,12 +197,12 @@ it('removes the migrator file if chown fails after the write', () => {
   expect(existsSync(migrator)).toBe(false);
 });
 
-it.each(['TERM', 'HUP'])(
+it.each(['TERM', 'HUP', 'TERM to both shell and logger'])(
   'on %s waits for Docker, removes the migrator file and reports the stopped API with exit 143',
   (signal) => {
     const run = release(signal);
-    expect(run.stdout).toContain('source present at start');
     expect(run.status).toBe(143);
+    expect(run.stdout).toContain('source present at start');
     expect(existsSync(migrator)).toBe(false);
     expect(run.stdout).toContain('did not finish (exit 143)');
     expect(run.stdout).toContain('no API container is running');
