@@ -118,7 +118,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | Michael 1 Jan | #517 | 1 Jan |
 
 ## Done, last 14 days
 
@@ -126,6 +125,7 @@ None.
 |---|---|---|---|
 | CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
 | CMS-305 | 1 Jan | Playlist library: files move down when the note about apps appears with a folder or tag filter on | #516 |
+| CMS-304 | 1 Jan | Menus: when the page cannot scroll, an open menu stays put while its button moves | #517 |
 | CMS-303 | 1 Jan | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | #519 |
 | CMS-301 | 1 Jan | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | #512 |
 | CMS-299 | 1 Jan | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | #518 |
@@ -1899,6 +1899,9 @@ A quick second arrow press no longer chooses a shop hidden under the zoom button
 
 ### CMS-304
 from: CMS-286
+
+**Evidence**
+An open menu or tooltip now follows its button whatever moves it, also where the page cannot scroll, and closes when the button leaves the window. Reviewed twice; an arrow key on the button of an open menu no longer upsets it. All checks passed.
 
 ### CMS-305
 from: CMS-287
