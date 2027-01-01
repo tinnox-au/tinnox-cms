@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 312
+next_id: 313
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -111,6 +111,7 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-311 | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | Michael 1 Jan | - | 1 Jan |
+| CMS-312 | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -1941,3 +1942,6 @@ from: CMS-304
 
 ### CMS-311
 from: CMS-301
+
+### CMS-312
+from: CMS-298
