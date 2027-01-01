@@ -124,7 +124,6 @@ None.
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | #504 | 1 Jan |
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | #505 | 1 Jan |
-| CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | #506 | 1 Jan |
 
 ## Done, last 14 days
 
@@ -139,6 +138,7 @@ None.
 | CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
 | CMS-289 | 1 Jan | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | #500 |
 | CMS-288 | 1 Jan | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | #507 |
+| CMS-285 | 1 Jan | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | #506 |
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
 | CMS-281 | 1 Jan | Portal: keyboard focus stays in place after 'Try again' on a file's preview, and two search and error messages reach a screen reader | #492 |
@@ -1779,6 +1779,9 @@ Merged with all checks passed; the layout test runs with a fixed date for files 
 
 ### CMS-285
 from: CMS-270
+
+**Evidence**
+Merged with all checks green, end-to-end included: the phone map test now waits until the map has scrolled back before it measures a place. With the scroll event delayed on purpose the old test failed and the new one passes.
 
 ### CMS-286
 from: CMS-264
