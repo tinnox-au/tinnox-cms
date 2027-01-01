@@ -11,6 +11,7 @@ import {
   canFinish,
   CORNER_NAMES,
   cornerAfter,
+  fieldOf,
   finished,
   handlesOf,
   isPut,
@@ -25,6 +26,7 @@ import {
   wallsBeside,
   withCorner,
   withoutCorner,
+  withUnread,
   type AreaDrawing,
   type Corner,
 } from '../../lib/areaDrawing.ts';
@@ -81,8 +83,9 @@ function nextStep(drawing: AreaDrawing): string {
   if (drawing.spot !== null) {
     return `You tapped at ${said(drawing.spot)}. Press “Put corner here”, or tap again.`;
   }
+  // With the corner first: a screen reader hears that one came or went.
   if (shape === 'free')
-    return 'Drag a corner, click where the chosen one goes instead, or type its numbers.';
+    return `Corner ${String(active + 1)} of ${String(corners.length)}. Drag a corner, click where the chosen one goes instead, or type its numbers.`;
   if (shape === 'rectangle') {
     return bothPut(drawing) !== null
       ? 'Drag a corner, click where it goes instead, or type its numbers.'
@@ -216,15 +219,7 @@ export function OutlinePanel({
   const typed = (key: string, value: number | null) =>
     typing?.key === key && typing.at === value ? typing.text : null;
   const shown = held === null ? drawing : withCorner(drawing, active, held);
-  /** The corners whose numbers can be typed now. */
-  const fields = isNew && shape === 'rectangle' ? [0, 1] : [active];
-  /** A field shows what cannot be read as a number. */
-  const unread = fields.some((n) =>
-    AXES.some(({ axis }) => {
-      const text = typed(keyOf(n, axis), shown.corners[n]?.[axis] ?? null) ?? '';
-      return text.trim() !== '' && parseStepperValue(text) === null;
-    }),
-  );
+  const unread = shown.unread.size > 0;
   const both = bothPut(shown);
   const corner = shown.corners[spokenOf(shown)];
   const nearby = useMemo(
@@ -254,7 +249,10 @@ export function OutlinePanel({
         {AXES.map(({ axis, label, way }) => {
           const key = keyOf(n, axis);
           const value = shown.corners[n]?.[axis] ?? null;
-          const text = typed(key, value) ?? (value === null ? '' : formatStepperValue(value, 0.01));
+          const text =
+            shown.unread.get(fieldOf(n, axis)) ??
+            typed(key, value) ??
+            (value === null ? '' : formatStepperValue(value, 0.01));
           const wrong =
             text.trim() !== '' && parseStepperValue(text) === null && !HALF_TYPED.test(text.trim());
           return (
@@ -280,15 +278,15 @@ export function OutlinePanel({
                   onChange={(to) => {
                     const number = to.trim() === '' ? null : parseStepperValue(to);
                     if (number === null && to.trim() !== '') {
-                      setTyping({ key, text: to, at: value });
+                      onChange(withUnread(drawing, n, axis, to, key));
                       return;
                     }
                     setTyping({ key, text: to, at: number });
                     onChange(withCorner(drawing, n, { [axis]: number }, key));
                   }}
                   onBlur={() => {
-                    // What cannot be read stays, and "Apply" waits for it.
-                    if (!unread) setTyping(null);
+                    // What cannot be read stays with the drawing, and "Apply" waits for it.
+                    setTyping(null);
                   }}
                 />
               )}
@@ -336,9 +334,9 @@ export function OutlinePanel({
         </Button>
         {shape === 'traced' && (
           <Button
-            aria-disabled={locked || unread || !canFinish(drawing) || undefined}
+            aria-disabled={locked || !canFinish(drawing) || undefined}
             onClick={() => {
-              if (canFinish(drawing) && !unread) goOn(finished(drawing));
+              if (canFinish(drawing)) goOn(finished(drawing));
             }}
             data-testid="area-finish"
           >
@@ -358,13 +356,14 @@ export function OutlinePanel({
         {shape === 'free' && <strong>{count}</strong>}
       </p>
       <p role="status">{nextStep(shown)}</p>
-      {isNew && past.length === 0 && (
+      {isNew && (
+        // It stays once a corner is begun: the number fields below would move under a finger.
         <FieldGroup legend="Shape">
           <Segmented
             label="Shape"
             options={SHAPES}
-            value={shape === 'traced' ? 'traced' : 'rectangle'}
-            disabled={locked}
+            value={shape === 'rectangle' ? 'rectangle' : 'traced'}
+            disabled={locked || past.length > 0}
             testId="area-shape"
             onChange={(to) => {
               const { corners: none } = newDrawing(level);
@@ -496,7 +495,7 @@ export function OutlinePanel({
         <div>
           <Button
             size="sm"
-            aria-disabled={locked || undefined}
+            aria-disabled={locked || unread || undefined}
             onClick={() => {
               goOn(singleCorners(drawing));
             }}
@@ -517,8 +516,9 @@ export function OutlinePanel({
               key={what}
               size="sm"
               aria-disabled={locked || undefined}
-              onClick={() => {
-                goOn(withCorner(drawing, spokenOf(drawing), at));
+              onClick={({ detail }) => {
+                // The second click of a double click may be on another offer.
+                if (detail < 2) goOn(withCorner(drawing, spokenOf(drawing), at));
               }}
               data-testid={what === 'corner' ? 'area-nearby' : 'area-nearby-wall'}
             >

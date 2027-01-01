@@ -3511,6 +3511,32 @@ describe('a room that the draft changes itself', () => {
       ]);
     });
 
+    it('says that a room moved only of a rectangle of the same size, and else that it is drawn otherwise', () => {
+      const said = (on: OpenedVersion, ring: ReturnType<typeof outline>) => {
+        const { checked } = on.check;
+        const edits = withOutline(checked, [], 'room', ring);
+        return changeLines(checked.map, placeRows(checked.map), edits).map(({ to }) => to);
+      };
+      const box = (on: OpenedVersion, ring: ReturnType<typeof outline>) =>
+        after(on, withOutline(on.check.checked, [], 'room', ring));
+      const seven = box(shop, outline([20, -5, 30, 2]));
+      expect(said(seven, outline([21, -5, 31, 2]))).toEqual([
+        '10.0 m wide, 7.0 m deep, in another position',
+      ]);
+      const corners = [
+        [20, -5],
+        [30, -5],
+        [30, 0],
+        [26, 0],
+        [26, 2],
+        [20, 2],
+      ] as const;
+      const ell = box(shop, traced(...corners));
+      expect(said(ell, traced(corners[0], [31, -5], ...corners.slice(2)))).toEqual([
+        '6 corners, drawn otherwise',
+      ]);
+    });
+
     it('T24: says what it does to places, taps, names and the next hide', () => {
       const notes = (edits: Draft, next: Draft, ref: string) => {
         const here = outlineNotes(shop, edits, next, ref);
@@ -3528,14 +3554,14 @@ describe('a room that the draft changes itself', () => {
         'Places that would then stand in it: “Front gate”.',
         'Once this is saved and visitors see the room, hiding one of these places would hide the room with it: “Front gate”.',
         'Once visitors see it, a tap in it on a phone opens nothing.',
-        'Once visitors see it, directions that start near it may begin with other words than before.',
+        'Once visitors see it, directions that start near it, or come to this level near it, may use other words than before.',
       ]);
       const away = withOutline(shop.check.checked, [], 'room', outline([29, -5, 36, 2]));
       expect(notes([], away, 'room')).toEqual([
         'Places that would no longer stand in it: “Collection”. They stay where they are.',
         // It is at its door still, and a symbol of its own on the phone.
         'A tap in it on a phone opens nothing.',
-        'Directions that start near it may begin with other words than before.',
+        'Directions that start near it, or come to this level near it, may use other words than before.',
       ]);
       // The rest of the draft is no change of this outline: the room beside it has another name.
       const beside = of(shop, [], { name: 'Kite' }, 'room');
@@ -3572,7 +3598,7 @@ describe('a room that the draft changes itself', () => {
         'A tap in the room “Cafe” still opens “Collection”.',
         'The name “Till” stands in the middle of it.',
         'The name “Collection” stands in it as well: that is the middle of the room “Cafe”.',
-        'Directions that start near it may begin with other words than before.',
+        'Directions that start near it, or come to this level near it, may use other words than before.',
       ]);
       // An L round the cafe: its name stands in the corner it leaves open, in the cafe.
       const ell = traced([19, -12], [37, -12], [37, -9], [20, -9], [20, 6], [19, 6]);

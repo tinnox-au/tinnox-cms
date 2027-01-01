@@ -938,7 +938,11 @@ export function outlineNotes(
     );
   }
   if (facts.cue)
-    notes.push(once('Directions that start near it may begin with other words than before.'));
+    notes.push(
+      once(
+        'Directions that start near it, or come to this level near it, may use other words than before.',
+      ),
+    );
   return notes;
 }
 
@@ -1117,8 +1121,11 @@ export function changeLines(
         const [was, is] = [room?.geometry.coordinates, [edit.to]].map((outline) =>
           outline === undefined ? null : outlineSize(map, outline),
         );
+        // Of a free outline the words are only how many corners it has.
+        const how =
+          wayfindingRectangleOf(edit.to) === null ? 'drawn otherwise' : 'in another position';
         return was === is
-          ? { ...line, what: 'Outline', from: null, to: `${is ?? ''}, in another position` }
+          ? { ...line, what: 'Outline', from: null, to: `${is ?? ''}, ${how}` }
           : { ...line, what: 'Outline', from: was ?? null, to: is ?? null };
       }
       const text = (value: string | null) =>

@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  canFinish,
+  canClose,
   canTake,
   finished,
   handlesOf,
@@ -446,10 +446,10 @@ export function PlacePicture({
       const at = { eastM: steps(x), northM: -steps(y) };
       if (byTouch.current) onChange({ ...state, spot: at, byFinger: true });
       else {
-        // On the first corner it closes the outline. One that is to lie so near can be typed.
+        // On the first corner it closes the outline, or waits as "Finish" does. One that is to lie so near can be typed.
         const [first] = handles;
         const closes =
-          canFinish(state) && first !== undefined && awayFrom(first, { x, y }) <= HIT_PX;
+          canClose(state) && first !== undefined && awayFrom(first, { x, y }) <= HIT_PX;
         onChange(closes ? finished(state) : putNext(state, at));
       }
       return;

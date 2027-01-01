@@ -24,6 +24,7 @@ import {
   tracing,
   wallsBeside,
   withCorner,
+  withUnread,
   withoutCorner,
 } from './areaDrawing.ts';
 import { openVersion } from './wayfindingPlaces.ts';
@@ -267,6 +268,36 @@ describe('drawing a free outline', () => {
     const three = finished(traced(L.slice(0, 3)));
     expect(losesWork(three)).toBe(true);
     expect(losesWork(withCorner(three, 2, { eastM: null }, '2:eastM'))).toBe(true);
+  });
+
+  it('keeps what cannot be read until that number is put otherwise, and waits for it', () => {
+    const key = '0:3:eastM';
+    const three = traced(L.slice(0, 3));
+    const begun = withCorner(withCorner(three, 3, at(-3, 1), 'x'), 3, { eastM: -3 }, key);
+    const half = withUnread(begun, 3, 'eastM', '-3,5', key);
+    expect([canFinish(begun), canFinish(half), finished(half)]).toEqual([true, false, half]);
+    expect(half.corners).toEqual(begun.corners);
+    // Another number leaves it, and a step back from that one does too.
+    const other = withCorner(half, 3, { northM: 2 }, '0:3:northM');
+    expect([...other.unread]).toEqual([['3:eastM', '-3,5']]);
+    expect([...oneBack(other).unread]).toEqual([['3:eastM', '-3,5']]);
+    expect(oneBack(oneBack(other))).toMatchObject({ unread: new Map(), corners: begun.corners });
+    expect(withCorner(half, 3, { eastM: -3.5 }, key).unread.size).toBe(0);
+    // A click puts that corner, which was not whole, and not the one after it.
+    const put = putNext(half, at(0, 5));
+    expect([put.unread.size, put.corners[3]]).toEqual([0, at(0, 5)]);
+  });
+
+  it('goes back to the corner from before what cannot be read when another one is taken', () => {
+    const moved = withCorner(finished(traced(L)), 5, at(0, 6));
+    for (const typed of ['-3', null]) {
+      const begun = typed === null ? moved : withCorner(moved, 5, { eastM: Number(typed) }, 'x');
+      const half = withUnread(begun, 5, 'eastM', '-3,5', 'x');
+      for (const on of [handlesOf(half)[1]!.taken, cornerAfter(half), withoutCorner(half)]) {
+        expect([on.unread.size, on.corners.slice(1, 5)]).toEqual([0, L.slice(1, 5)]);
+      }
+      expect(handlesOf(half)[1]!.taken).toMatchObject({ corners: moved.corners, past: moved.past });
+    }
   });
 
   it('puts the corner after one that was typed, and not in its place', () => {

@@ -490,6 +490,43 @@ describe('an outline that cannot be', () => {
     ]);
   });
 
+  it.each([0, 30, 45])(
+    'holds a small step in a saved wall against nobody who moves the corner beside it, at %i degrees',
+    (degrees) => {
+      const turn = (degrees * Math.PI) / 180;
+      const turned = (corners: readonly Metres[]) =>
+        ring(
+          corners.map(([x, y]): Metres => [
+            20 + x * Math.cos(turn) - y * Math.sin(turn),
+            10 + x * Math.sin(turn) + y * Math.cos(turn),
+          ]),
+        );
+      // 5 cm, halfway along its first side.
+      const step: Metres[] = [
+        [0, 0],
+        [5, 0],
+        [5, 0.05],
+        [10, 0.05],
+        [10, 6],
+        [0, 6],
+      ];
+      const on = site((map) => {
+        loose(map, 'kite').geometry.coordinates = [turned(step)];
+      });
+      const near = (corners: readonly Metres[]) =>
+        refusals([change('area_outline', 'kite', turned(corners), on)], on)
+          .map(([, , message]) => message)
+          .filter((message) => String(message).includes('less than'));
+      const moved = (n: number, to: Metres) => near(step.toSpliced(n, 1, to));
+      expect(moved(3, [9, 0.05])).toEqual([]);
+      expect(moved(3, [10, 0.55])).toEqual([]);
+      expect(moved(3, [10, -0.45])).toEqual([]);
+      expect(moved(0, [1, 0.5])).toEqual([]);
+      // The step itself made smaller is the member's.
+      expect(moved(2, [5.01, 0.03])).toHaveLength(1);
+    },
+  );
+
   it('is refused when a wall that a removed corner joins runs too near another corner', () => {
     const dented: Metres[] = [
       [8, 8],

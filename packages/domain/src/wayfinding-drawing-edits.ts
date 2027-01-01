@@ -183,10 +183,17 @@ function cornerTooNear(
       ) {
         continue;
       }
-      const { t, distance } = nearestOnSegment(at, from, to);
+      const { distance } = nearestOnSegment(at, from, to);
       if (distance >= least) continue;
-      const end = t === 0 ? wall : t === 1 ? wall + 1 : null;
-      const had = old || (end !== null && corners.has(item(keys, end)));
+      // Or as near to an end of it that was there: beside a small step the nearest place on a wall is
+      // a hair from its end.
+      const had =
+        old ||
+        [from, to].some(
+          (end, n) =>
+            corners.has(item(keys, wall + n)) &&
+            Math.hypot(at.x - end.x, at.y - end.y) - distance < ROUNDED_M,
+        );
       if (!had || !corners.has(item(keys, corner))) [least, nearest] = [distance, [corner, wall]];
     }
   }

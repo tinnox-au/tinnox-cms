@@ -34,6 +34,7 @@ interface Step {
   readonly shape: Shape;
   readonly corners: readonly Corner[];
   readonly active: number;
+  readonly unread: AreaDrawing['unread'];
   /** The field that was typed in, `SHAPE` for another way to draw the same, or nothing. */
   readonly by: string;
 }
@@ -58,6 +59,8 @@ export interface AreaDrawing {
   readonly spot: WayfindingMapPoint | null;
   /** A finger has tapped, so the button that puts a corner there is needed. */
   readonly byFinger: boolean;
+  /** What was typed that cannot be read as a number, by `fieldOf`. The drawing waits for it. */
+  readonly unread: ReadonlyMap<string, string>;
   /** What "Back one point" goes back to, the last one last. */
   readonly past: readonly Step[];
   /** How often a corner was taken: what is typed after that is of another one, and a step of its own. */
@@ -65,7 +68,9 @@ export interface AreaDrawing {
 }
 
 const NOWHERE: Corner = { eastM: null, northM: null };
-const START = { spot: null, byFinger: false, past: [], takes: 0 } as const;
+const START = { spot: null, byFinger: false, unread: new Map(), past: [], takes: 0 } as const;
+
+export const fieldOf = (at: number, axis: keyof Corner): string => `${String(at)}:${axis}`;
 
 /** A room to be drawn. Its reference is made here, once, and stays with it. */
 export const newDrawing = (level: string): AreaDrawing => ({
@@ -125,10 +130,11 @@ export function bothPut({
 export const canTake = (drawing: AreaDrawing): boolean =>
   drawing.shape === 'free' || bothPut(drawing) !== null;
 
-const step = ({ shape, corners, active }: AreaDrawing, by = ''): Step => ({
+const step = ({ shape, corners, active, unread }: AreaDrawing, by = ''): Step => ({
   shape,
   corners,
   active,
+  unread,
   by,
 });
 
@@ -152,22 +158,37 @@ export function withCorner(
   }
   // Then the other one, while that is still to be put.
   if (shape === 'rectangle' && by === '' && !isPut(corners[1 - at])) active = 1 - at;
+  const unread = new Map(drawing.unread);
+  for (const axis of ['eastM', 'northM'] as const) if (axis in to) unread.delete(fieldOf(at, axis));
   // To empty a field is a step of its own: the whole corner from before can be gone back to.
   const empties = isPut(drawing.corners[at]) && !isPut(corners[at]);
   return {
     ...drawing,
     corners,
     active,
+    unread,
     spot: null,
     past: by !== '' && past.at(-1)?.by === by && !empties ? past : [...past, step(drawing, by)],
   };
 }
 
+/** The drawing with a text in a field that is no number: the corner stays where it is until it is one. */
+export function withUnread(
+  drawing: AreaDrawing,
+  at: number,
+  axis: keyof Corner,
+  text: string,
+  by: string,
+): AreaDrawing {
+  const on = withCorner(drawing, at, {}, by);
+  return { ...on, unread: new Map(on.unread).set(fieldOf(at, axis), text) };
+}
+
 /** A click, or the button for a finger: the next corner. One that was typed whole stays. */
 export function putNext(drawing: AreaDrawing, to: WayfindingMapPoint): AreaDrawing {
-  const { shape, corners, active } = drawing;
-  const on =
-    shape === 'traced' && isPut(corners[active]) ? withCorner(drawing, active, {}) : drawing;
+  const { shape, corners, active, unread } = drawing;
+  const whole = isPut(corners[active]) && unread.size === 0;
+  const on = shape === 'traced' && whole ? withCorner(drawing, active, {}) : drawing;
   return withCorner(on, on.active, to);
 }
 
@@ -175,20 +196,25 @@ export function putNext(drawing: AreaDrawing, to: WayfindingMapPoint): AreaDrawi
 export function oneBack(drawing: AreaDrawing): AreaDrawing {
   const last = drawing.past.at(-1);
   if (last === undefined) return drawing;
-  const { shape, corners, active } = last;
-  return { ...drawing, shape, corners, active, spot: null, past: drawing.past.slice(0, -1) };
+  const { shape, corners, active, unread } = last;
+  const past = drawing.past.slice(0, -1);
+  return { ...drawing, shape, corners, active, unread, spot: null, past };
 }
 
 /** A free outline has at least this many. */
 const LEAST_CORNERS = 3;
 const putOf = ({ corners }: AreaDrawing): readonly WayfindingMapPoint[] => corners.filter(isPut);
 
-/** Whether the traced outline has its corners. Half a corner is not left out without a word. */
+/** Whether the traced outline has enough of them, so that a click on the first one is to close it. */
+export const canClose = (drawing: AreaDrawing): boolean =>
+  drawing.shape === 'traced' && putOf(drawing).length >= LEAST_CORNERS;
+
+/** Whether it can be closed now. Half a corner is not left out without a word. */
 export const canFinish = (drawing: AreaDrawing): boolean => {
   const last = drawing.corners.at(-1);
   return (
-    drawing.shape === 'traced' &&
-    putOf(drawing).length >= LEAST_CORNERS &&
+    canClose(drawing) &&
+    drawing.unread.size === 0 &&
     (isPut(last) || (last?.eastM === null && last.northM === null))
   );
 };
@@ -208,17 +234,19 @@ export function finished(drawing: AreaDrawing): AreaDrawing {
 }
 
 /**
- * The drawing as it was before a number of a corner was typed anew, which has emptied it: nothing came
- * of that, so there is no step back to it either.
+ * The drawing as it was before a number of a corner was typed anew, which has emptied it or cannot be
+ * read: nothing came of that, so there is no step back to it either.
  */
 function settled(drawing: AreaDrawing): AreaDrawing {
-  const { shape, corners, past } = drawing;
-  if (corners.every(isPut)) return drawing;
-  const at = past.findLastIndex((one) => one.shape === shape && one.corners.every(isPut));
+  const { shape, past } = drawing;
+  const whole = (one: Pick<Step, 'corners' | 'unread'>) =>
+    one.corners.every(isPut) && one.unread.size === 0;
+  if (whole(drawing)) return drawing;
+  const at = past.findLastIndex((one) => one.shape === shape && whole(one));
   const last = past[at];
   return last === undefined
     ? drawing
-    : { ...drawing, corners: last.corners, past: past.slice(0, at) };
+    : { ...drawing, corners: last.corners, unread: last.unread, past: past.slice(0, at) };
 }
 
 /** A rectangle with each of its four corners by itself. */
