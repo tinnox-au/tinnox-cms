@@ -962,6 +962,7 @@ from: CMS-155
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
 - 1 Jan: Steps 0 to 6 (450, 451, 452, 461, 468, 490, 495) are merged and on the test site. The player asks about once a minute; the device remembers the last answer over a restart of the page.
 - 1 Jan: Michael agreed to step 7 ('Yes, use this plan'): A speed and video, C the touch test image, both on a spare card; then D, the device release, which he signs. Waits for his word that the card is ready.
+- 1 Jan: Michael has the Pi again on 3 January ('we can defer it, I will have it two days after'); the Pi test starts then. The spare 64 GB card may be erased.
 
 ### CMS-169
 
