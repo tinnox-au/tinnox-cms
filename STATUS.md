@@ -114,7 +114,6 @@ None.
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | - | 2 Jan |
 | CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | Michael 2 Jan | - | 2 Jan |
 | CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | Michael 2 Jan | - | 2 Jan |
-| CMS-320 | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | Michael 2 Jan | - | 2 Jan |
 | CMS-321 | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | Michael 2 Jan | - | 2 Jan |
 | CMS-322 | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | Michael 2 Jan | - | 2 Jan |
 | CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
@@ -138,6 +137,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
+| CMS-320 | 2 Jan | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | #528 |
 | CMS-311 | 2 Jan | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | #522 |
 | CMS-310 | 2 Jan | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | #526 |
 | CMS-309 | 1 Jan | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | #524 |
@@ -1992,6 +1992,11 @@ from: CMS-296
 
 ### CMS-319
 from: CMS-312
+
+### CMS-320
+
+**Evidence**
+merged with every CI job green; 19 pinned answers of released players, every player route pinned or exempt with a reason, a stated rule for a Zod upgrade; five planted faults of mine and 34 of the worker's caught
 
 ### CMS-324
 
