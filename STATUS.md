@@ -125,7 +125,6 @@ None.
 | CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | #504 | 1 Jan |
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | #505 | 1 Jan |
 | CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | #506 | 1 Jan |
-| CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | #509 | 1 Jan |
 
 ## Done, last 14 days
 
@@ -135,6 +134,7 @@ None.
 | CMS-295 | 1 Jan | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | #501 |
 | CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
 | CMS-293 | 1 Jan | Deploy script: release.sh removes its leftover temporary settings files, before the first production release | #503 |
+| CMS-292 | 1 Jan | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | #509 |
 | CMS-291 | 1 Jan | Catalogue test pins the definition of app_org_id(), the function every tenant policy calls | #499 |
 | CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
 | CMS-289 | 1 Jan | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | #500 |
@@ -1805,6 +1805,11 @@ The guide explains an event's first and last day and a heading's size, weight an
 
 **Evidence**
 merged with every CI job green; the runner and the catalogue test refuse a changed definition (12 planted faults caught at review)
+
+### CMS-292
+
+**Evidence**
+merged with every CI job green; every completion order of one update and one revocation is walked in the unit job; not yet deployed, and unproven on a physical device
 
 ### CMS-293
 
