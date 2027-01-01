@@ -42,6 +42,7 @@ aws() {
       case "$FAULT" in
         'master missing') echo '{}' ;;
         'master empty') echo '{"password":""}' ;;
+        'master newline') printf '%s\n' '{"password":"\n"}' ;;
         'master failed') echo '{"password":"fixture"}'; return 42 ;;
         *) echo '{"password":"fixture"}' ;;
       esac ;;
@@ -79,7 +80,11 @@ function bootstrap(fault: string) {
       },
     );
     const events = readFileSync(join(dir, 'events'), 'utf8').trim().split('\n');
-    return { status: result.status, events };
+    return {
+      status: result.status,
+      events,
+      retry: result.stderr.includes('run this script again'),
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -98,6 +103,7 @@ function expectStopped(source: string, fault: string) {
   // The read happened, but no put, server command or later step followed.
   expect(run.events.at(-1)).toBe(source);
   expect(run.status).toBeGreaterThan(0);
+  if (source === 'master') expect(run.retry).toBe(true);
 }
 
 it.each(sources)(
@@ -113,6 +119,10 @@ it.each(sources)('stops before writing an empty %s', (_, source) => {
 
 it('does not store null when Secrets Manager returns no password field', () => {
   expectStopped('master', 'missing');
+});
+
+it('asks the operator to run bootstrap again when the shell strips the whole master password', () => {
+  expectStopped('master', 'newline');
 });
 
 it('does not overwrite the client secret when Cognito returns None', () => {

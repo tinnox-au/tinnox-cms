@@ -197,10 +197,11 @@ app_verifier=$(password_in "$APP_PARAMETER" tinnox_app | scram_verifier)
 [[ $migrator_verifier == SCRAM-SHA-256\$* && $app_verifier == SCRAM-SHA-256\$* ]] ||
   fail 'could not make the password verifiers'
 
+retry_database='The stored connection strings may not match the database yet, so correct the cause and run this script again.'
 master_password=$(aws secretsmanager get-secret-value --secret-id "$master_secret" \
   --query SecretString --output text | jq -er '.password | select(type == "string" and length > 0)') ||
-  fail 'could not read the master password'
-[ -n "$master_password" ] || fail 'the master password is empty'
+  fail "could not read the master password. $retry_database"
+[ -n "$master_password" ] || fail "the master password is empty. $retry_database"
 put_secret "$TEMPORARY" "$master_password"
 unset master_password
 

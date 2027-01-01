@@ -157,12 +157,15 @@ elif [ "$1" = org-delete ]; then
 fi
 status=0
 (
-  DATABASE_MIGRATOR_URL=$(migrator_url)
+  # The outer || disables errexit inside this subshell.
+  DATABASE_MIGRATOR_URL=$(migrator_url) || exit 1
+  [ -n "$DATABASE_MIGRATOR_URL" ] && [ "$DATABASE_MIGRATOR_URL" != None ] ||
+    fail "Parameter Store returned no connection string for the migrator"
   eval "$(aws configure export-credentials --format env)"
   export DATABASE_MIGRATOR_URL PROVISION_IDP_ISSUER="$issuer"
-  terminal=()
-  if [ -t 0 ] && [ -t 1 ]; then terminal=(--tty); fi
-  docker run --rm --interactive --pull never "${terminal[@]}" --network host \
+  run_options=(--rm --interactive --pull never)
+  if [ -t 0 ] && [ -t 1 ]; then run_options+=(--tty); fi
+  docker run "${run_options[@]}" --network host \
     --add-host "$database_host:127.0.0.1" \
     --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
