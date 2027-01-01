@@ -453,16 +453,20 @@ export function ScreensList() {
       }),
     [rows, query, statusFilter, tagFilter, sort, page, pageSize],
   );
-  const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId);
+  const choices = useMemo(
+    () => ({ query, statusFilter, tagFilter, sort, page, pageSize }),
+    [query, statusFilter, tagFilter, sort, page, pageSize],
+  );
+  const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId, choices);
 
   // Screens that are no longer listed (gone, or hidden by the search, status or tag filter)
   // leave the selection, as in the media library: the selection bar and every bulk action
   // only ever count and act on screens the operator can see. Ticks on other pages stay,
   // because `matched` covers every page.
+  const matchedIds = useMemo(() => new Set(list.matched.map(rowId)), [list.matched]);
   const selected = useMemo(
-    () =>
-      displayList === null ? selectedRaw : pruneSelection(selectedRaw, list.matched.map(rowId)),
-    [selectedRaw, displayList, list.matched],
+    () => (displayList === null ? selectedRaw : pruneSelection(selectedRaw, matchedIds)),
+    [selectedRaw, displayList, matchedIds],
   );
 
   const statusCounts = useMemo(
@@ -1117,6 +1121,8 @@ export function ScreensList() {
                     selected,
                     onChange: setSelected,
                     rowLabel: (row) => row.display.name,
+                    // A row kept in place under an open menu may no longer match.
+                    isSelectable: (row) => matchedIds.has(rowId(row)),
                   }
                 : undefined
             }
@@ -1155,7 +1161,7 @@ export function ScreensList() {
                   }
                   actions={hasRowMenu ? menuFor(row) : undefined}
                   selection={
-                    canSelect
+                    canSelect && matchedIds.has(row.display.id)
                       ? {
                           selected: selected.has(row.display.id),
                           label: row.display.name,

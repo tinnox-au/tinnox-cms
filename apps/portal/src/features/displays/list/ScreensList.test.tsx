@@ -9,7 +9,7 @@ import type {
 import { useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { type Locator, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError, errorFromResponse, type ClientErrorCode } from '../../../api/client.ts';
 import { parkedStatus, playlist } from '../../../dialogScans.test-support.tsx';
@@ -1709,10 +1709,70 @@ describe('ScreensList: refreshes while a row menu is open (CMS-310)', () => {
     await box.click();
     await expect.element(box).toBeChecked();
     await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+    // Long enough for a quick second click, which must land on the same row.
+    await new Promise((resolve) => setTimeout(resolve, 500));
     expect(order()).toEqual(original);
     answer(changed);
     await expect.poll(order).toEqual(reordered);
   });
+
+  it('sorts at once when the press on the column header closes the menu', async () => {
+    const { screen, order } = await sorted();
+    await screen.getByRole('button', { name: 'Status', exact: true }).click();
+    await expect.poll(order).toEqual(['Screen 1', 'Screen 3', 'Screen 2']);
+  });
+
+  // A click without a pointerdown leaves the menu open, like a filter that Back brings back.
+  const clickOnly = (target: Locator) => {
+    (target.element() as HTMLElement).click();
+  };
+
+  it('applies a filter at once if it changes while the menu is open', async () => {
+    const { screen, order } = await sorted();
+    clickOnly(screen.getByTestId('screens-status-updating').getByRole('button'));
+    await expect.poll(order).toEqual(['Screen 2']);
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+  });
+
+  it('keeps the rows while one of two open menus is left', async () => {
+    const { screen, actions, answer, order } = await sorted();
+    clickOnly(actions(1));
+    await expect.poll(() => screen.getByRole('menu').elements().length).toBe(2);
+    await userEvent.type(screen.getByRole('menu', { name: 'Actions for Screen 1' }), '{Escape}', {
+      skipClick: true,
+    });
+    await expect.poll(() => screen.getByRole('menu').elements().length).toBe(1);
+    answer([report(1, 'in_sync'), report(2, 'error'), report(3, 'in_sync')]);
+    await expect.element(screen.getByTestId(`screens-row-${ID(2)}`)).toMatchTextContent(/Error/);
+    expect(order()).toEqual(original);
+  });
+
+  it.each(['list', 'grid'])(
+    'takes a %s row that no longer matches out of the selection',
+    async (view) => {
+      const { screen, actions, answer, order } = await polling(
+        attention,
+        `${filtered}&view=${view}`,
+      );
+      const box = (n: number) => screen.getByRole('checkbox', { name: `Select Screen ${n}` });
+      await box(1).click();
+      await actions(2).click();
+      answer([report(1, 'in_sync'), report(2, 'stale'), report(3, 'stale')]);
+      await expect.element(box(1)).not.toBeInTheDocument();
+      const bar = screen.getByRole('region', { name: 'Selected screens' });
+      await expect.element(bar).not.toBeInTheDocument();
+      expect(order()).toEqual(original);
+      if (view === 'grid') return;
+      const all = screen.getByRole('checkbox', { name: 'Select all rows on this page' });
+      await all.click();
+      await expect.element(all).toBeChecked();
+      await expect.element(box(2)).toBeChecked();
+      await all.click();
+      await expect.element(all).not.toBeChecked();
+      await expect.element(box(2)).not.toBeChecked();
+      expect(order()).toEqual(original);
+    },
+  );
 
   it('opens another row menu without moving rows until the answer after that menu closes', async () => {
     const { screen, actions, answer, order } = await sorted();
