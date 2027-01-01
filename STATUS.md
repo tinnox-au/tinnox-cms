@@ -119,7 +119,6 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | Michael 1 Jan | #517 | 1 Jan |
-| CMS-299 | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | Michael 1 Jan | #518 | 1 Jan |
 | CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | Michael 1 Jan | #519 | 1 Jan |
 
 ## Done, last 14 days
@@ -129,6 +128,7 @@ None.
 | CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
 | CMS-305 | 1 Jan | Playlist library: files move down when the note about apps appears with a folder or tag filter on | #516 |
 | CMS-301 | 1 Jan | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | #512 |
+| CMS-299 | 1 Jan | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | #518 |
 | CMS-298 | 1 Jan | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | #514 |
 | CMS-297 | 1 Jan | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | #508 |
 | CMS-295 | 1 Jan | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | #501 |
@@ -1868,6 +1868,9 @@ from: CMS-285
 - 1 Jan: Files: wayfinding-closures.browser (221), listSummary.phone (153), PlaceEditor (3706 and 3814, T24), PlaylistPreviewDialog (319). Six sessions worked on this Mac at the time. Not seen in CI. Cause not looked into
 - 1 Jan: Scope: five tests in five files, tests only. The tap tests in PlaceEditor (T24) are left out: they guard a privacy rule and have their own card. ScreensList 975 stays as it is until its first error is seen in full.
 - 1 Jan: One more of this kind, seen in the full component run for CMS-305, green when run again: player-web app.browser.test.ts, 'asks at its start, draws the way round': the line about closed paths was there, '2 min' was not yet. Given to this card's session, cause first.
+
+**Evidence**
+Six tests that failed by chance on a busy computer no longer do: each was made to fail on purpose first and passes with the same delay now. An independent review checked that each still catches the faults it caught before. All checks passed.
 
 ### CMS-300
 from: CMS-293
