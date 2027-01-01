@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 305
+next_id: 306
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -67,6 +67,7 @@ None.
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | proposed | - | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | proposed | - | 1 Jan |
+| CMS-305 | Playlist library: files move down when the note about apps appears with a folder or tag filter on | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1825,3 +1826,6 @@ from: CMS-285
 
 ### CMS-304
 from: CMS-286
+
+### CMS-305
+from: CMS-287
