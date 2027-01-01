@@ -5,7 +5,7 @@
 # image of the commit and sets the variables below. Nothing else starts it.
 #
 # What it does, in this order:
-#   1. pulls the commit's three images, so a missing image fails before anything stops;
+#   1. pulls the commit's images and clears the migration container name before anything stops;
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
 #      settings file could change on the way (see write_api_settings), and takes the switch
 #      for PDF documents from it for the media worker (see export_documents_switch), and
@@ -454,6 +454,17 @@ container_of() {
     --filter "label=com.docker.compose.service=$1"
 }
 
+# An interruption between Docker create and start can leave the name taken despite --rm.
+# Never use --force here. A previous release's migration may still be running. If the name
+# is still taken, refuse this release before stopping the API.
+remove_previous_migration_container() {
+  local remaining
+  docker rm tinnox-cms-migrate >/dev/null 2>&1 || true
+  remaining=$(docker ps -aq --filter 'name=^/tinnox-cms-migrate$') ||
+    fail 'could not check for a previous migration container'
+  [ -z "$remaining" ] || fail 'a previous migration is still running or its container could not be removed'
+}
+
 stop_api() {
   local id
   id=$(container_of api)
@@ -695,6 +706,7 @@ for image in "$RELEASE_IMAGE" "$API_IMAGE" "$WEB_IMAGE" "$WORKER_IMAGE"; do
 done
 log 'pulled the images'
 
+remove_previous_migration_container
 write_api_settings
 export_documents_switch
 check_web_pages_switch

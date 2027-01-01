@@ -49,9 +49,20 @@ chown() {
   if [[ $FAULT == chown && $2 == "$RUN_DIR/tinnox-migrator-url" && -s $2 ]]; then return 43; fi
 }
 docker() {
-  local file="$RUN_DIR/tinnox-migrator-url"
+  local file="$RUN_DIR/tinnox-migrator-url" previous="$RUN_DIR/previous-migration"
   case "$*" in
-    *tinnox-cms-migrate*)
+    'rm '*tinnox-cms-migrate)
+      if [[ $FAULT == running && $* == 'rm tinnox-cms-migrate' ]]; then return 1; fi
+      rm "$previous" ;;
+    'ps -aq --filter name=^/tinnox-cms-migrate$')
+      if [ "$FAULT" = list ]; then return 1; fi
+      if [ -e "$previous" ]; then echo previous; fi ;;
+    'ps -aq '*service=api) echo api-id ;;
+    'stop --time 20 api-id') touch "$RUN_DIR/api-stopped" ;;
+    'ps -q '*service=api*)
+      if [ ! -e "$RUN_DIR/api-stopped" ]; then echo api-id; fi ;;
+    'run '*tinnox-cms-migrate' '*)
+      [ ! -e "$previous" ] || exit 47
       while [[ $# -gt 0 && $1 != --mount ]]; do shift; done
       [[ $# -ge 2 && $2 == "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" && -s $file ]] || exit 44
       echo 'mounted the migrator file read-only'
@@ -122,6 +133,34 @@ it.each(['printf', 'chmod'])('removes its temporary API settings file if %s fail
   expect(readdirSync(settings)).toEqual([]);
 });
 
+it('removes a migration container left in created state so the next release can run', () => {
+  writeFileSync(join(dir, 'previous-migration'), 'created');
+  const run = release('none');
+  expect(run.status).toBe(0);
+  expect(run.stdout).toContain('mounted the migrator file read-only');
+  expect(run.stdout).toContain('only api.env at compose');
+});
+
+it('leaves a live migration alone and refuses the release before stopping the API', () => {
+  const previous = join(dir, 'previous-migration');
+  writeFileSync(previous, 'running');
+  writeFileSync(migrator, 'in use');
+  const run = release('running');
+  expect(run.status).toBe(1);
+  expect(run.stdout).toContain('a previous migration is still running');
+  expect(run.stdout).toContain('an API container is running');
+  expect(existsSync(join(dir, 'api-stopped'))).toBe(false);
+  expect(existsSync(previous)).toBe(true);
+  expect(existsSync(migrator)).toBe(true);
+});
+
+it('refuses the release before stopping the API if Docker cannot check the name', () => {
+  const run = release('list');
+  expect(run.status).toBe(1);
+  expect(run.stdout).toContain('could not check for a previous migration container');
+  expect(existsSync(join(dir, 'api-stopped'))).toBe(false);
+});
+
 it('bind-mounts the migrator file read-only and leaves only api.env when Compose starts', () => {
   const run = release('none');
   expect(run.stdout).toContain('mounted the migrator file read-only');
@@ -150,9 +189,11 @@ it('leaves the active release files alone when the lock is busy', () => {
   const tmp = join(settings, 'api.env.abcdef');
   writeFileSync(tmp, 'in use');
   writeFileSync(migrator, 'in use');
+  writeFileSync(join(dir, 'previous-migration'), 'created');
   const run = release('lock');
   expect(run.status).toBe(1);
   expect(run.stdout).toContain('another release is running');
   expect(existsSync(tmp)).toBe(true);
   expect(existsSync(migrator)).toBe(true);
+  expect(existsSync(join(dir, 'previous-migration'))).toBe(true);
 });
