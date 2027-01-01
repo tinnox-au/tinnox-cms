@@ -4833,7 +4833,9 @@ describe('drawing a room', () => {
     await field(screen, 1, 'east').fill('-11');
     await screen.getByTestId('area-back').click();
     await expect.poll(size(screen)).toContain('7.0 m wide');
-    // A step back leaves no half a number.
+    // A step back leaves no half a number, also of the same corner.
+    await which.selectOptions('North-east');
+    await field(screen, 1, 'east').fill('-6');
     await field(screen, 1, 'north').fill('-');
     await screen.getByTestId('area-back').click();
     await expect.element(field(screen, 1, 'north')).toHaveValue('7.99');
