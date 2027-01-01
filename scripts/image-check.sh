@@ -64,6 +64,7 @@ deploy_compose() {
 }
 
 step() { printf '\n== %s ==\n' "$*"; }
+log() { echo "$*"; }
 fail() { echo "::error::$*" >&2; exit 1; }
 
 finish() {
@@ -136,13 +137,11 @@ echo "$(wc -l <"$work/api.env" | tr -d ' ') settings"
 
 step "the release's own check of the settings"
 # release.sh's function on the real image, as a release runs it before it stops the API. In a
-# subshell, for the two names it reads. What a release does when the check fails is held by
+# subshell, with the two settings passed to the function. What a release does on failure is held by
 # scripts/lib/release-switches.test.ts.
 (
-  log() { echo "$*"; }
-  PARAMETERS=.env API_ENV_FILE="$work/api.env"
   eval "$(sed -n '/^check_api_settings() {$/,/^}$/p' infra/deploy/release.sh)"
-  check_api_settings
+  PARAMETERS=.env API_ENV_FILE="$work/api.env" check_api_settings
 ) | tee "$work/settings-check"
 grep -qx 'TINNOX API configuration is acceptable' "$work/settings-check" ||
   fail 'the check of the settings did not say that they are acceptable'
@@ -227,7 +226,6 @@ esac
 step "the release's own check of the media worker"
 # release.sh's function on the real container, asked for what an environment with documents needs.
 container_of() { deploy_compose ps --quiet "$1"; }
-log() { echo "$*"; }
 eval "$(sed -n '/^check_media_worker() {$/,/^}$/p' infra/deploy/release.sh)"
 MEDIA_DOCUMENTS_ENABLED=true check_media_worker
 

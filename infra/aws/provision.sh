@@ -112,22 +112,22 @@ readonly image
 work=$(mktemp -d)
 readonly work
 forward=''
-cleanup() {
+trap '
   if [ -n "$forward" ]; then
     kill -- "-$forward" 2>/dev/null || true
   fi
   rm -rf -- "$work"
-}
-trap cleanup EXIT
+' EXIT
 
 if (exec 3<>"/dev/tcp/127.0.0.1/$database_port") 2>/dev/null; then
   fail "port $database_port is already in use on this machine"
 fi
 say "Opening a port forward to the database through server $instance ..."
-setsid bash -c 'tail -f /dev/null | aws ssm start-session --target "$1" \
+setsid bash -s -- "$instance" "$database_host" "$database_port" >"$work/forward.log" 2>&1 <<'FORWARD' &
+tail -f /dev/null | aws ssm start-session --target "$1" \
   --document-name AWS-StartPortForwardingSessionToRemoteHost \
-  --parameters "host=$2,portNumber=$3,localPortNumber=$3"' \
-  forward "$instance" "$database_host" "$database_port" >"$work/forward.log" 2>&1 &
+  --parameters "host=$2,portNumber=$3,localPortNumber=$3"
+FORWARD
 forward=$!
 opened=0
 for _ in $(seq 1 30); do

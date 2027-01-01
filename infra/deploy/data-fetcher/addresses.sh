@@ -37,7 +37,7 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 readonly here
-readonly TABLE='inet tinnox_data_fetcher'
+readonly TABLE=(inet tinnox_data_fetcher)
 # The same names as in tinnox-data-fetcher.service and infra/deploy/compose.data-fetcher.yml.
 readonly UNIT=tinnox-data-fetcher.service
 readonly CONTAINER=tinnox-cms-data-fetcher
@@ -74,7 +74,7 @@ fill_sets() {
   local resolvers provider have address
   resolvers=$(awk '$1 == "nameserver" { print $2 }' "$resolver_file" | only_ipv4 | grep -Ev '^127\.' || true)
   provider=$(getent ahostsv4 "$PROVIDER" | awk '{ print $1 }' | only_ipv4 || true)
-  have=$(nft list set $TABLE provider | grep -Eo '([0-9]+\.){3}[0-9]+' | sort -u || true)
+  have=$(nft list set "${TABLE[@]}" provider | grep -Eo '([0-9]+\.){3}[0-9]+' | sort -u || true)
   [ -n "$resolvers" ] || {
     echo "no IPv4 name server in $resolver_file" >&2
     return 1
@@ -82,13 +82,13 @@ fill_sets() {
   # One transaction: a packet never meets a half-written set. An address that is already in
   # "provider" is taken out and put back, which is how its day starts again.
   {
-    echo "flush set $TABLE resolvers"
-    echo "add element $TABLE resolvers { $(echo "$resolvers" | paste -sd, -) }"
+    echo "flush set ${TABLE[*]} resolvers"
+    echo "add element ${TABLE[*]} resolvers { $(echo "$resolvers" | paste -sd, -) }"
     for address in $provider; do
       if echo "$have" | grep -qxF "$address"; then
-        echo "delete element $TABLE provider { $address }"
+        echo "delete element ${TABLE[*]} provider { $address }"
       fi
-      echo "add element $TABLE provider { $address timeout $KEEP }"
+      echo "add element ${TABLE[*]} provider { $address timeout $KEEP }"
     done
   } | nft -f - || return 1
   [ -n "$provider" ] || {
