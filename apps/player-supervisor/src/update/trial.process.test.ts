@@ -67,6 +67,7 @@ import { HOLDING_PAGE } from './repair.ts';
 import {
   changeReleaseFile,
   NEVER_REPAIRED,
+  readsAsRoot,
   replaceReleaseFile,
   withSignatureChanged,
 } from './stage.test-support.ts';
@@ -847,10 +848,7 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     on.host.pointer = { ...on.host.pointer, date: 'Fri, 04 Dec 2026 16:30:00 GMT' };
     return { on, r12, r13, r14, env: { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir } };
   }
-  // A process that runs as root reads a file of mode 000.
-  const kinds = Object.entries(NEVER_REPAIRED).filter(
-    ([name]) => name !== 'a release.json that never reads' || process.getuid?.() !== 0,
-  );
+  const kinds = Object.entries(NEVER_REPAIRED).filter(([name]) => !readsAsRoot(name));
 
   it.each(kinds)(
     '%s, in every release it may fetch: the holding page stays, with a later release offered and after a restart',

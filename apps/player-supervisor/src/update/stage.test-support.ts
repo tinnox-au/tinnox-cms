@@ -290,19 +290,28 @@ export const changeReleaseFile = async (
   change: (whole: Uint8Array) => Buffer,
 ): Promise<void> => replaceReleaseFile(dir, change(await readFile(join(dir, RELEASE_FILE))));
 
+export const LISTED_FILE = 'a listed file that never reads';
+
 /**
  * The damage that staging does not repair: each makes the release directory `dir` one that the
- * launcher never starts and that gives way to nothing (stage.ts, `kept`). A process that runs as
- * root reads a file of mode 000, so the second is none there.
+ * launcher never starts and that gives way to nothing (stage.ts, `kept`). Any file of the copy that
+ * never reads does it: the release.json, or one of the files it lists, which hold far more bytes.
+ * With a listed file (LISTED_FILE), the copy still gives way once its key is revoked: the launcher's
+ * check judges the key before it reads that file.
  */
 export const NEVER_REPAIRED: Readonly<Record<string, (dir: string) => Promise<void>>> = {
   'a changed byte in a key id': (dir) => changeReleaseFile(dir, withKeyIdChanged),
   'a release.json that never reads': (dir) => chmod(join(dir, RELEASE_FILE), 0o000),
+  [LISTED_FILE]: (dir) => chmod(join(dir, 'supervisor/main.js'), 0o000),
   'a file in the place of the directory': async (dir) => {
     await rm(dir, { recursive: true });
     await writeFile(dir, 'not a directory');
   },
 };
+
+/** Whether `damage` of NEVER_REPAIRED is none here: root reads a file of mode 000. */
+export const readsAsRoot = (damage: string): boolean =>
+  damage.endsWith('never reads') && process.getuid?.() === 0;
 
 /** The launcher's paths for a data root of the device's (the trust and factory stay put). */
 export function launcherView(device: Device, dataRoot: string) {

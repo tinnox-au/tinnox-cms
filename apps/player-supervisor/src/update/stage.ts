@@ -38,10 +38,15 @@
 // already staged. Only damage moves it to `.trash-*`: a failure after a signature verified, in its
 // files or its signed manifest (the launcher's FAULT table). Any other failure (a read error, this
 // image's product or environment, the limits of its key) is the device's or the key set's, not the
-// release's (design 13): the directory is kept. Two kinds of copy give way, and only to a copy of the
-// same release that has passed the whole check, which then takes the name (D7): one whose key is
-// revoked (KEY_REFUSED), and one whose release.json is damaged or gone, so that it is this release
-// under no key set (BYTES_REFUSED, neverPasses). Until then each stays where it is.
+// release's (design 13): the directory is kept.
+//
+// A held copy gives way when no key set could ever make it start. Each of these proves it:
+//   - its release.json does not read as a release (BYTES_REFUSED);
+//   - its manifest line is not that of the release its directory is named for (neverPasses);
+//   - every signature was checked with its own key and failed (neverPasses);
+//   - its key is revoked (KEY_REFUSED, which names the one exception: a copy signed by two keys).
+// It gives way only to a copy of the same release that has passed the whole check under the key set
+// held, which then takes the name (D7). Until then it stays where it is.
 //
 // Superseded releases (design section 2): before the space is counted, every release directory
 // that is not the target, not the running release, and not named by either generation of the
@@ -162,7 +167,7 @@ export type TargetState =
   | { readonly kind: 'free' }
   /** The release is installed and passes the check. Nothing to do. */
   | { readonly kind: 'staged' }
-  /** A copy that can never start holds the name, until stageRelease has one that verifies. */
+  /** A copy that gives way holds the name, until stageRelease has one that verifies. */
   | { readonly kind: 'gives_way' }
   /**
    * A directory is there that could not be read now, or fails the check for a reason that is not
@@ -195,15 +200,17 @@ export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
 /**
  * The refusal that makes a copy give way to the same release signed again (CMS-298), which has the
  * same manifest, so the same hash and the same directory name. A revocation is for good: no later
- * key set takes it back (keyset.ts), so the launcher does not start that copy again. It gives way
- * only to a copy that verifies, and stays until that one has passed the whole check in its staging
- * tree.
+ * key set takes it back (keyset.ts), so that key's signature never starts the copy again. Another
+ * signature still could, in one case: the release was signed with two keys at once, and the key set
+ * held revokes one and does not list the other. Under a later set that lists the other, the copy
+ * would be whole again. It gives way all the same, and nothing that starts is lost by it: it gives
+ * way only to a copy that has passed the whole check in its staging tree, under the set held.
  *
  * No other refusal of the key set's is here, as each may pass. Above all not `signature` by itself
  * (neverPasses says which of those copies give way): a key that the key set held does not list may be
- * one that a later set does, when the device has lost its own set and holds the image's. A file host that served an older signature then would cost the device a
- * good copy. A key that staff left out of a set has its own remedy: a next set that lists it as
- * retired (infra/player-image/trust/README.md).
+ * one that a later set does, when the device has lost its own set and holds the image's. A file host
+ * that served an older signature then would cost the device a good copy. A key that staff left out of
+ * a set has its own remedy: a next set that lists it as retired (infra/player-image/trust/README.md).
  */
 export const KEY_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>(['key_revoked']);
 
@@ -245,10 +252,10 @@ export const BYTES_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
  *   (`name_mismatch`, tree-check.ts). Only the name is taken from `key`, which comes from the
  *   server's pointer: a hash made up there, with the digits of the name, changes nothing.
  * - Its manifest line is this release's, and every signature was checked with its own key and failed:
- *   a changed signature. This is the one answer about a release.json that depends on the key set
- *   held; every other depends on the file and the directory's name alone. It is still final: a key
- *   id is the hash of its key, so every later set that lists the id lists the same key, and the
- *   same bytes fail again.
+ *   a changed signature, or an envelope that holds none. This is the one proof about a release.json
+ *   that needs the key set held; for every other, whether the file can ever pass depends on the file
+ *   and the directory's name alone. It is still final: a key id is the hash of its key, so every
+ *   later set that lists the id lists the same key, and the same bytes fail again.
  *
  * A key is usable when the set lists its id with an Ed25519 key, whatever its status and limits. The
  * two kinds that are not keep the copy, as their signature was never checked: an id the set does not
@@ -314,9 +321,8 @@ export type TargetCheck =
   /** The release's own damage, after a signature verified: it may go to the trash. */
   | { readonly kind: 'damaged' }
   /**
-   * It never starts again, whatever key set comes: its key is revoked (KEY_REFUSED), or its
-   * release.json is damaged or gone (BYTES_REFUSED, neverPasses). Kept until a verified copy is
-   * staged.
+   * No key set could ever make it start (the proofs, and the one exception, are at the top of this
+   * file). Kept until a verified copy is staged.
    */
   | { readonly kind: 'gives_way' }
   /**

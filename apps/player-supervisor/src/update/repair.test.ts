@@ -34,9 +34,11 @@ import {
   changeReleaseFile,
   cleanup,
   decideOn,
+  LISTED_FILE,
   makeDevice,
   NEVER_REPAIRED,
   nextFiles,
+  readsAsRoot,
   signedRelease,
   type Device,
   type TestRelease,
@@ -767,6 +769,29 @@ describe('repair mode: every release it may fetch is held in a damaged copy', ()
     return { on, from, r13, r11, dirOf };
   }
 
+  /**
+   * On the file host: a new key set with a new key, and the old key `status` in it, and `releases`
+   * signed again by the new key.
+   */
+  async function publishSignedAgain(
+    on: Device,
+    from: FakeHost,
+    releases: readonly TestRelease[],
+    status: 'retired' | 'revoked',
+  ) {
+    const second = makeKey();
+    const keys = [{ key: second }, { key: on.trust.releaseKey, status }];
+    const [rootA, rootB] = on.trust.rootKeys;
+    await from.publishKeySet(signKeySet(keySetBody({ version: 2, keys }), [rootA!, rootB!]), 2);
+    for (const release of releases) {
+      const line2 = release.release.bytes.toString().split('\n')[1] ?? '';
+      await writeFile(
+        from.pathOf(TEST_PRODUCT, String(release.key.sequence), 'release.json'),
+        signRelease(line2, [second]),
+      );
+    }
+  }
+
   /** What the launcher starts on the files as they are. */
   const startOf = async (on: Device) =>
     (await decideOn(on, on.dataRoot, { kind: 'start' })).decision.action;
@@ -800,17 +825,17 @@ describe('repair mode: every release it may fetch is held in a damaged copy', ()
     ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
   ];
 
-  const unreadableToRoot = (damage: string) =>
-    damage === 'a release.json that never reads' && process.getuid?.() === 0;
-
   it.each(
     Object.entries(NEVER_REPAIRED).flatMap(([name, damage]) =>
-      (['retired', 'revoked'] as const).map((status) => [name, status, damage] as const),
+      // Revoked, the key of a copy with a listed file that never reads ends it: the next test.
+      (name === LISTED_FILE ? (['retired'] as const) : (['retired', 'revoked'] as const)).map(
+        (status) => [name, status, damage] as const,
+      ),
     ),
   )(
     '%s: no round, new release, move of the channel, key set (the old key %s) or restart ends it',
     async (name, status, damage) => {
-      if (unreadableToRoot(name)) return;
+      if (readsAsRoot(name)) return;
       const { on, from, r13, r11, dirOf } = await onLevel5();
       // Whole, the current one starts: the damage alone is what leads here.
       expect(await startOf(on)).toMatchObject({ plan: { release: r13.id, repair: false } });
@@ -841,18 +866,7 @@ describe('repair mode: every release it may fetch is held in a damaged copy', ()
       expect(repairEvents(first.seen)).toEqual(roundUnder(1));
       expect(from.requests.filter((r) => r.path.includes('/14/'))).toEqual([]);
 
-      // A new key set with a new key, and both releases signed again by it on the file host.
-      const second = makeKey();
-      const keys = [{ key: second }, { key: on.trust.releaseKey, status }];
-      const [rootA, rootB] = on.trust.rootKeys;
-      await from.publishKeySet(signKeySet(keySetBody({ version: 2, keys }), [rootA!, rootB!]), 2);
-      for (const release of [r13, r11]) {
-        const line2 = release.release.bytes.toString().split('\n')[1] ?? '';
-        await writeFile(
-          from.pathOf(TEST_PRODUCT, String(release.key.sequence), 'release.json'),
-          signRelease(line2, [second]),
-        );
-      }
+      await publishSignedAgain(on, from, [r13, r11], status);
       first.seen.length = 0;
       await untilRound(clock, first, 1);
       expect(repairEvents(first.seen)).toEqual([
@@ -882,6 +896,18 @@ describe('repair mode: every release it may fetch is held in a damaged copy', ()
     },
     30_000,
   );
+
+  it(`${LISTED_FILE}: a key set that revokes the key, with the releases signed again, ends it`, async () => {
+    if (readsAsRoot(LISTED_FILE)) return;
+    const { on, from, r13, r11, dirOf } = await onLevel5();
+    for (const release of [r13, r11]) await NEVER_REPAIRED[LISTED_FILE]?.(dirOf(release));
+    await publishSignedAgain(on, from, [r13, r11], 'revoked');
+    expect(await startOf(on)).toMatchObject(REPAIR_MODE);
+    const { repair, seen } = repairOf(on, from, { clock: new VirtualClock() });
+    expect(await repair.done).toBe(true);
+    expect(repairEvents(seen).at(-1)).toEqual(['update_repair_requested', { sequence: 13 }]);
+    expect(await startOf(on)).toMatchObject({ plan: { release: r13.id, repair: false } });
+  });
 
   it('a changed byte in a signature: release 13 is fetched and starts again', async () => {
     const { on, from, r13, r11, dirOf } = await onLevel5();
@@ -927,7 +953,7 @@ describe('repair mode: every release it may fetch is held in a damaged copy', ()
   it.each(Object.entries(NEVER_REPAIRED))(
     '%s: a release confirmed before that is not on the disk ends it, when the file host has it',
     async (name, damage) => {
-      if (unreadableToRoot(name)) return;
+      if (readsAsRoot(name)) return;
       const { on, from, r13, r11, dirOf } = await onLevel5();
       await damage(dirOf(r13));
       await rm(dirOf(r11), { recursive: true });
