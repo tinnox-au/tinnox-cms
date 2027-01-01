@@ -130,13 +130,13 @@ None.
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | #505 | 1 Jan |
 | CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | #506 | 1 Jan |
 | CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | #507 | 1 Jan |
-| CMS-297 | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | Michael 1 Jan | #508 | 1 Jan |
 | CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | #509 | 1 Jan |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-297 | 1 Jan | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | #508 |
 | CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
 | CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
@@ -1804,6 +1804,9 @@ merged with every CI job green; guard and workflow shape held by tests (4 plante
 
 ### CMS-297
 from: CMS-296
+
+**Evidence**
+merged with every CI job green; the search and the launcher comparison run in the unit job; no frozen file changed
 
 ### CMS-298
 from: CMS-295
