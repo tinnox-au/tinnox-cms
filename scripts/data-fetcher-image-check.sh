@@ -77,7 +77,7 @@ docker volume create --driver local --opt type=tmpfs --opt device=tmpfs \
 
 hardened=(--read-only --user 10004:10004 --cap-drop ALL --security-opt no-new-privileges:true
   --pids-limit 64 --memory 128m --memory-swap 128m --cpus 0.5 --init
-  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=8m)
+  --tmpfs '/tmp:rw,noexec,nosuid,nodev,size=8m')
 
 docker run --detach --name "$NAME-provider" --network "$NAME" --ip "$PROVIDER_ADDRESS" \
   --read-only --cap-drop ALL --volume "$work:/fixture:ro" --entrypoint node "$IMAGE" \

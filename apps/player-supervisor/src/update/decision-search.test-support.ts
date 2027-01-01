@@ -30,13 +30,16 @@
 // release that never works. A walk sees such a release only where its world names it
 // (`neverWorks`): that one only ever exits soon after its start, on a way back too.
 //
-// Not walked: a release directory that never reads again. Staging keeps one that it cannot read, as
-// the read may pass, and here it does (`#readableAgain`). A release.json that is empty or cut short
+// A release directory that cannot be read reads again later (`#readableAgain`), as staging keeps one
+// that it cannot read, so that the read may pass. In a world with `unreadableForGood` it never does.
+//
+// Not walked: a release.json that is empty or cut short
 // is kept in the same way, and it stays as it is. Nor the launcher's own fallback after an event that
 // failed (launcher.ts, `fail`), a key set's floor, the times between two requests (any wait is taken
 // to pass), and a supervisor that lies (RES-106).
 import { decideDownload } from './download.ts';
 import type { ReleaseManifest } from './release.ts';
+import type { RepairCandidate } from './repair.ts';
 import {
   countsOf,
   decide,
@@ -107,6 +110,8 @@ export interface SearchWorld {
   readonly fresh: SearchRelease | null;
   readonly factory: SearchRelease;
   readonly limits: Limits;
+  /** A directory that cannot be read stays so. Without it, one reads again later (`#readableAgain`). */
+  readonly unreadableForGood?: boolean;
   /** Releases that exit soon after every start: no verdict, no download, no long run. */
   readonly neverWorks?: readonly ReleaseId[];
 }
@@ -187,9 +192,10 @@ export interface DeviceState {
   readonly pointer: ReleaseId;
   readonly left: Faults;
   /**
-   * Not on the device: the releases that a trial confirmed, or that started in the lost-marks case
-   * of the design (section 13: no marks, or marks with no confirmed release and a factory release
-   * that could only run in repair mode), whatever the files still say.
+   * Not on the device: the releases that a trial confirmed, or that the start of the lost-marks
+   * case of the design took, as the current one or behind it (section 13: no marks, or marks with no
+   * confirmed release and a factory release that could only run in repair mode), whatever the files
+   * still say.
    */
   readonly proven: readonly ReleaseId[];
 }
@@ -208,6 +214,7 @@ export interface Step {
 /** The promises the walk checks at every step (decision-search.test.ts says them in words). */
 export type PromiseName =
   | 'way_back'
+  | 'repair_keeps_way_back'
   | 'untried_never_current'
   | 'bad_never_started'
   | 'whole_only'
@@ -251,18 +258,22 @@ const coversMarks = (marks: Marks, others: Marks): boolean =>
   JSON.stringify(mergeMarks(marks, others)) === JSON.stringify(mergeMarks(marks, marks));
 
 /** The releases repair mode tries, in order: repairCandidates of repair.ts on what it read. */
-export function repairOrder(selection: Selection | null, marks: Marks | null): ReleaseKey[] {
+export function repairOrder(selection: Selection | null, marks: Marks | null): RepairCandidate[] {
   const target = selection === null ? null : repairTarget(selection);
+  const demoted = selection?.demoted ?? null;
   const confirmed = (marks?.confirmed ?? [])
     .map((mark) => mark.release)
     .sort((a, b) => b.sequence - a.sequence)
     .filter((key) => !sameKey(key, target));
   const list = target === null ? confirmed : [target, ...confirmed];
   const refused = selection?.last?.result === 'rejected' ? selection.last.sequence : null;
+  const last = demoted === null || list.some((key) => sameKey(key, demoted)) ? [] : [demoted];
   return [
     ...list.filter((key) => key.sequence !== refused),
     ...list.filter((key) => key.sequence === refused),
-  ];
+  ]
+    .map((key): RepairCandidate => ({ key, role: sameKey(key, target) ? 'target' : 'confirmed' }))
+    .concat(last.map((key) => ({ key, role: 'demoted' })));
 }
 
 /** Every release one generation of the selection names, as staging counts them (stage.ts). */
@@ -275,12 +286,14 @@ const namedForStaging = (older: Disk['olderSelection'] | 'torn'): readonly Relea
   return older.ends === null ? ids : [...ids, older.ends.release];
 };
 
-/** Whether the files, as a start reads them, hold a release as confirmed or as the current one. */
-const saysCurrent = (disk: Disk, id: ReleaseId): boolean => {
+/** Whether the files, as a start reads them, name a release as confirmed, current or previous. */
+const saysItRuns = (disk: Disk, id: ReleaseId): boolean => {
   const current = readSelectionOf(disk)?.current ?? null;
   const confirmed = readMarksOf(disk)?.confirmed ?? [];
+  const previous = readSelectionOf(disk)?.previous ?? null;
   return (
     (current !== null && releaseId(current) === id) ||
+    (previous !== null && releaseId(previous) === id) ||
     confirmed.some((mark) => releaseId(mark.release) === id)
   );
 };
@@ -298,6 +311,11 @@ interface WriteEnd {
 export interface Planted {
   /** The decisions of selection.ts with a change to its source. */
   readonly decide?: (input: DecideInput) => ReturnType<typeof decide>;
+  /**
+   * When repair mode tries a demoted release that no mark confirms: never, as before CMS-311, or
+   * after any release that gave way, also for a file host that does not serve it.
+   */
+  readonly demotedRepaired?: 'never' | 'always';
   /** The launcher goes back to the marks it held before a trial that was not written. */
   readonly marksPutBack?: boolean;
 }
@@ -349,6 +367,14 @@ export class DeviceModel {
       left,
       proven: [],
     });
+  }
+
+  /**
+   * A device that is off and has just lost all four files. What is left of its history is the release
+   * directories and the pointer, so walks from every pair of them need none of the ways into it.
+   */
+  afterLostFiles(directories: Directories, pointer: ReleaseId, left: Faults): DeviceState {
+    return this.#settled({ ...this.first(left), directories: sorted(directories), pointer });
   }
 
   release(id: ReleaseId): SearchRelease {
@@ -636,15 +662,17 @@ export class DeviceModel {
       held.selection === null &&
       (held.marks === null || held.marks.confirmed.length === 0) &&
       event.kind === 'start';
+    const { previous } = decision.selection;
     const proved = lostMarks
-      ? wants.plan.release
-      : decision.events.some((e) => e.code === 'trial_confirmed')
-        ? (held.child?.release ?? null)
-        : null;
-    const proven =
-      proved === null || state.proven.includes(proved)
+      ? [wants.plan.release, ...(previous === null ? [] : [releaseId(previous)])]
+      : decision.events.some((e) => e.code === 'trial_confirmed') && held.child !== null
+        ? [held.child.release]
+        : [];
+    const provenWith = (ids: readonly ReleaseId[]): readonly ReleaseId[] =>
+      ids.every((id) => state.proven.includes(id))
         ? state.proven
-        : [...state.proven, proved].sort();
+        : [...new Set([...state.proven, ...ids])].sort();
+    const proven = provenWith(proved);
     if (lostMarks) this.reached.add('lost_marks_current');
     const next = {
       selection: decision.writeSelection
@@ -659,7 +687,7 @@ export class DeviceModel {
       const to = { ...state, disk: end.disk, left: this.#leftAfter(state.left, end) };
       if (end.kind === 'cut') {
         // A cut before the files say so takes the confirmation back: the trial is on the disk still.
-        const said = proved !== null && saysCurrent(end.disk, proved) ? proven : state.proven;
+        const said = provenWith(proved.filter((id) => saysItRuns(end.disk, id)));
         steps.push(
           this.#step(state, step, 'fault', { ...to, launcher: null, proven: said }, broken),
         );
@@ -973,7 +1001,9 @@ export class DeviceModel {
    * The releases the supervisor works on now. Outside repair mode the pointer's, unless it runs,
    * is refused, cannot be read, or rests. In repair mode the first of the list that the decide step
    * takes and the disk lets it install; a later one is tried only when the file host does not
-   * serve the ones before it, which is no healthy step.
+   * serve the ones before it, which is no healthy step. One that cannot be read gives way with no
+   * fault of the host, and only where that one is the repair target is a demoted release that no
+   * mark confirms tried.
    */
   #wanted(
     state: DeviceState,
@@ -991,13 +1021,27 @@ export class DeviceModel {
         : [{ release, kind: 'healthy' }];
     }
     const marks = readMarksOf(state.disk);
-    const name = JSON.stringify([selection?.current, selection?.demoted, selection?.last, marks]);
+    const name = JSON.stringify([
+      selection?.current,
+      selection?.previous,
+      selection?.demoted,
+      selection?.last,
+      marks,
+    ]);
     if (!this.repairs.has(name)) this.repairs.set(name, { selection, marks });
     const wanted: Array<{ release: SearchRelease; kind: StepKind }> = [];
-    for (const key of repairOrder(selection, marks)) {
+    const { demotedRepaired } = this.#planted;
+    let targetUnreadable = false;
+    for (const { key, role } of repairOrder(selection, marks)) {
+      const now = demotedRepaired === undefined ? targetUnreadable : demotedRepaired === 'always';
+      if (role === 'demoted' && !now) continue;
       const release = this.release(releaseId(key));
       const directory = state.directories[release.id];
-      if (keptAsItIs(directory) || !this.#supervisorTakes(state, child, release)) continue;
+      if (!this.#supervisorTakes(state, child, release)) continue;
+      if (keptAsItIs(directory)) {
+        if (role === 'target') targetUnreadable = true;
+        continue;
+      }
       wanted.push({ release, kind: wanted.length === 0 ? 'healthy' : 'fault' });
       // One that is whole on the disk asks nothing of the file host: no other comes after it.
       if (directory === 'whole') break;
@@ -1038,6 +1082,7 @@ export class DeviceModel {
 
   /** A read that failed works again: the fault was the device's, and it passed. */
   #readableAgain(state: DeviceState, steps: Step[]): void {
+    if (this.world.unreadableForGood === true) return;
     if (!Object.values(state.directories).includes('unreadable')) return;
     const again = Object.entries(state.directories).map(([id, directory]): [string, Directory] => [
       id,
@@ -1342,6 +1387,8 @@ export interface WalkOptions {
   /** The most states the walk may hold. A walk that reaches it has proved nothing: it throws. */
   readonly cap: number;
   readonly planted?: Planted;
+  /** The states to start from, by name, in place of a device as flashed. */
+  readonly starts?: (model: DeviceModel) => ReadonlyMap<string, DeviceState>;
 }
 
 export interface BrokenPromise {
@@ -1372,7 +1419,7 @@ export function walk(world: SearchWorld, options: WalkOptions): Walk {
   const broken = new Map<PromiseName, { count: number; example: readonly string[] }>();
   const pathTo = (index: number, last?: string): string[] => {
     const path = last === undefined ? [] : [last];
-    for (let at = index; at > 0; at = parents[at] ?? 0) path.unshift(names[at] ?? '');
+    for (let at = index; at !== -1; at = parents[at] ?? -1) path.unshift(names[at] ?? '');
     return path;
   };
   const breaks = (promise: PromiseName, example: () => readonly string[]): void => {
@@ -1391,17 +1438,21 @@ export function walk(world: SearchWorld, options: WalkOptions): Walk {
     names.push(name);
     parents.push(parent);
   };
-  add(model.first(options.faults), '', 0);
+  const starts = options.starts?.(model) ?? new Map([['as flashed', model.first(options.faults)]]);
+  for (const [name, state] of starts) add(state, name, -1);
   let steps = 0;
+  const repairs: Array<{ readonly at: number; readonly step: Step }> = [];
   for (let at = 0; at < states.length; at += 1) {
     const state = states[at];
     if (state === undefined) break;
+    const inRepair = state.launcher?.child?.repair === true;
     const found = model.steps(state, false, (promise, step) =>
       breaks(promise, () => pathTo(at, step)),
     );
     for (const step of found) {
       steps += 1;
       add(step.to, step.name, at);
+      if (inRepair && /^(fetch|request) /.test(step.name)) repairs.push({ at, step });
     }
   }
   const reached = new Set(model.reached);
@@ -1413,6 +1464,12 @@ export function walk(world: SearchWorld, options: WalkOptions): Walk {
     if (state.launcher === null) continue;
     const name = describeState(model, state);
     if (!deadEnds.has(name)) deadEnds.set(name, pathTo(at));
+  }
+  // A dead end says what is left, not what led there: two ways into one have the same name.
+  for (const { at, step } of repairs) {
+    const state = states[at];
+    if (state === undefined || wayBack.from(step.to) || !wayBack.from(state)) continue;
+    breaks('repair_keeps_way_back', () => pathTo(at, step.name));
   }
   return { states: states.length, steps, broken, deadEnds, reached, repairs: model.repairs };
 }

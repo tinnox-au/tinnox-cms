@@ -1,7 +1,6 @@
-// infra/aws/provision.sh with stand-ins for aws and docker: which database host it goes to. The
-// container run itself needs AWS, and is not tested here.
+// infra/aws/provision.sh with stand-ins for AWS and Docker. No real session or container starts.
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -67,4 +66,75 @@ describe('provision.sh --restored-host (docs/customer-deletion-design.md section
       expect(provision('org-delete', '--restored-host', ...argv).status).toBe(64);
     }
   });
+});
+
+// Only the /dev/tcp probes need replacing in the script itself. The fake port is
+// available once the script has launched its stand-in for the forward.
+const script = join(bin, 'provision.sh');
+writeFileSync(
+  script,
+  readFileSync(join(repoRoot, 'infra/aws/provision.sh'), 'utf8').replaceAll(
+    '(exec 3<>"/dev/tcp/127.0.0.1/$database_port")',
+    '[ -n "$forward" ]',
+  ),
+);
+const stubs = join(bin, 'stubs');
+writeFileSync(
+  stubs,
+  String.raw`
+setsid() { :; }
+kill() { :; }
+aws() {
+  case "$1 $2" in
+    'cloudformation describe-stacks') echo fixture ;;
+    'ssm get-parameter')
+      echo READ >&2
+      case "$FAULT" in
+        failed) return 42 ;;
+        partial) echo fixture; return 42 ;;
+        empty) : ;;
+        missing) echo None ;;
+        *) echo fixture ;;
+      esac ;;
+    'configure export-credentials') echo CREDENTIALS >&2; echo ':' ;;
+    *) exit 45 ;;
+  esac
+}
+docker() {
+  case "$1" in
+    build) echo fixture ;;
+    run) echo CONTAINER >&2; [ "$DATABASE_MIGRATOR_URL" = fixture ] || return 47; return 43 ;;
+    *) exit 46 ;;
+  esac
+}
+`,
+);
+
+function runTool(fault: string) {
+  return spawnSync('bash', [script, 'invented', 'org-feature', '--help'], {
+    encoding: 'utf8',
+    env: { PATH: `${bin}:${process.env.PATH ?? ''}`, TMPDIR: bin, BASH_ENV: stubs, FAULT: fault },
+  });
+}
+
+it.each([
+  ['fails', 'failed'],
+  ['fails after printing a value', 'partial'],
+  ['returns an empty value', 'empty'],
+  ['returns None', 'missing'],
+] as const)(
+  'stops before exporting credentials or running the tool when the migrator lookup %s',
+  (_, fault) => {
+    const { status, stderr } = runTool(fault);
+    expect(stderr).toContain('READ');
+    expect(stderr).toContain('FAILED:');
+    expect(stderr).not.toMatch(/CREDENTIALS|CONTAINER/);
+    expect(status).toBe(1);
+  },
+);
+
+it('returns the tool’s exit status after a successful migrator lookup', () => {
+  const { status, stderr } = runTool('none');
+  expect(stderr).toContain('CONTAINER');
+  expect(status).toBe(43);
 });
