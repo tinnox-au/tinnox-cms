@@ -101,7 +101,7 @@ fail() {
 }
 
 # The EXIT trap runs even if we failed to take the release lock. Only clean up the file this
-# release is working on, first the API's temporary file and later the migrator's file.
+# release is working on, first for the API, then the data fetcher, then the migrator.
 cleanup_file=''
 
 # What is said about the API on failure comes from its real state, not from how far the
@@ -394,8 +394,12 @@ check_data_fetcher_firewall() {
 # how the data fetcher connects (apps/data-fetcher/src/config.ts refuses the same again). The
 # file also names what the self-test must find unreachable: the server's own address, where the
 # edge listens, and the database. With weather off there is no file.
+#
+# The temporary file becomes data-fetcher.env on success. We remove it on a failed write
+# or in the EXIT trap if the release stops. A stop that kills mktemp before it prints the
+# name can leave an empty file with no key. The next release to reach this function removes
+# it and any file left by SIGKILL or power loss, even with weather off.
 write_data_fetcher_settings() {
-  # Whatever an earlier release left, a half-written file included.
   rm -f "$DATA_FETCHER_ENV_FILE" "$SETTINGS_DIR"/data-fetcher.env.*
   [ "$WEATHER" = on ] || return 0
   local prefix="$PARAMETERS/data-fetcher/" listing name value key='' database own tmp
@@ -428,15 +432,22 @@ write_data_fetcher_settings() {
   # The address this server sends from: a look at the routing table, no packet is sent.
   own=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
   [[ $own =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail "could not tell the server's own address"
-  tmp=$(mktemp "$SETTINGS_DIR/data-fetcher.env.XXXXXX")
+  # Bash waits for mktemp, chmod or mv to finish before handling a stop. As in
+  # run_migrations, exit 143 so finish logs the failure and whether the API is running.
+  trap 'exit 143' TERM HUP
+  cleanup_file=$(mktemp "$SETTINGS_DIR/data-fetcher.env.XXXXXX")
+  tmp=$cleanup_file
   if ! {
     printf 'WEATHER_API_KEY=%s\nDATA_FETCHER_MUST_NOT_REACH=%s:443,%s\n' "$key" "$own" "$database" >"$tmp" &&
       chmod 0600 "$tmp" &&
       mv -f "$tmp" "$DATA_FETCHER_ENV_FILE"
   }; then
     rm -f "$tmp"
+    cleanup_file=''
     fail "could not write the data fetcher's settings file"
   fi
+  cleanup_file=''
+  trap - TERM HUP
   log 'wrote the settings for the data fetcher'
 }
 
