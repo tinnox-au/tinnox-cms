@@ -35,6 +35,13 @@ export function stageShellScripts(root: string, destination: string): string[] {
       !SHEBANG.test(content.toString('utf8', 0, 256))
     )
       continue;
+    // A directive before the first command applies to the entire file. ShellCheck
+    // reports a clean file even if such a directive turned off every diagnostic.
+    for (const line of content.toString('utf8').split('\n')) {
+      if (/^\s*#\s*shellcheck\s+[^#]*\bdisable=/.test(line))
+        throw new Error(`${path}: file-wide ShellCheck disables are not allowed.`);
+      if (line.trim() && !line.trimStart().startsWith('#')) break;
+    }
     const target = join(destination, path);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, content);

@@ -19,6 +19,10 @@ try {
       '--network',
       'none',
       '--read-only',
+      // mkdtemp creates a private directory. The image's guest user cannot enter it on Linux.
+      ...(process.getuid && process.getgid
+        ? ['--user', `${process.getuid()}:${process.getgid()}`]
+        : []),
       '--mount',
       `type=bind,source=${directory},target=/repo,readonly`,
       '--workdir',
