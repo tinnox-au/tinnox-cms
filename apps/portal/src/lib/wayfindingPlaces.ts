@@ -51,7 +51,6 @@ import {
   type WayfindingMapPoint,
   wayfindingOnLevel,
   wayfindingOutlineFacts,
-  wayfindingOutlineFixed,
   wayfindingReachV2,
   wayfindingRectangleOf,
   wayfindingRoomFixed,
@@ -731,6 +730,24 @@ export function withOutline(
   return at === -1 ? [...edits, edit] : edits.with(at, edit);
 }
 
+/**
+ * `edits` put on this version. A room that the draft adds may have been drawn again on a version that
+ * had it, where a save whose answer was lost had made it: where it is missing it is added so, since
+ * a new room has one outline.
+ */
+export const onVersion = (checked: CheckedWayfindingMap, edits: Edits): Edits =>
+  edits.filter(isRoomAdd).reduce((all, { ref }) => {
+    const drawn = all.find((edit) => edit.edit === 'area_outline' && sameRef(edit, ref));
+    return drawn?.edit !== 'area_outline' || areaOf(checked.map.areas, ref) !== undefined
+      ? all
+      : withOutline(
+          checked,
+          all.filter((edit) => edit !== drawn),
+          ref,
+          drawn.to,
+        );
+  }, edits);
+
 /** The areas as the draft draws them, one with a change that waits too. Names are as they were. */
 export function draftAreas(areas: Areas, edits: Edits): Areas {
   const drawn = new Map(
@@ -749,16 +766,6 @@ export function draftAreas(areas: Areas, edits: Edits): Areas {
         : { ...area, geometry: { type: 'Polygon', coordinates: [outline] } };
     }),
   };
-}
-
-/** Why the outline of a room can only be looked at, or null when it can be drawn again. */
-export function outlineFixed(
-  checked: CheckedWayfindingMap,
-  edits: Edits,
-  ref: string,
-): string | null {
-  const room = areaOf(withAdded(checked.map.areas, edits), ref);
-  return room === undefined ? null : wayfindingOutlineFixed(room);
 }
 
 /** What is wrong with the outline that `next` gives a room, each in a sentence. */

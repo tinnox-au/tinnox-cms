@@ -32,6 +32,7 @@ import {
   newPlaceEdit,
   newPlaceStart,
   onFoundSave,
+  onVersion,
   openVersion,
   pendingEdits,
   placeRows,
@@ -613,7 +614,10 @@ export function PlaceEditor({
       const found = await api.getWayfindingVersionDocument(map.id, version.id);
       const fresh = openVersion(version, list.length, found);
       // Also after another version was opened: a lost save can arrive late.
-      const left = lost !== null && another ? onFoundSave(fresh.check.checked, edits) : edits;
+      const left = onVersion(
+        fresh.check.checked,
+        lost !== null && another ? onFoundSave(fresh.check.checked, edits) : edits,
+      );
       if (left !== edits) form.edit(left);
       // It is settled now: the server refuses a save that has not seen every version.
       if (another) setLost(null);

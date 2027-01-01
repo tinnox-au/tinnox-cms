@@ -72,18 +72,21 @@ function seen(map: WayfindingMap, area: Area | undefined) {
   };
 }
 
-/** Whether two boxes are within `metres` of each other: never no when they are. */
-function near(one: Bounds, other: Bounds, metres: number): boolean {
+/** A box with `metres` more on every side: what is that near to it meets this one. */
+function around([[west, south], [east, north]]: Bounds, metres: number): Bounds {
   const high = metres / METRES_PER_DEGREE;
-  const lat = Math.max(...[one, other].flat().map(([, y]) => Math.abs(y))) + high;
+  const lat = Math.max(Math.abs(south), Math.abs(north)) + high;
   const wide = high / Math.cos((lat * Math.PI) / 180);
-  return (
-    one[0][0] - wide <= other[1][0] &&
-    other[0][0] - wide <= one[1][0] &&
-    one[0][1] - high <= other[1][1] &&
-    other[0][1] - high <= one[1][1]
-  );
+  return [
+    [west - wide, south - high],
+    [east + wide, north + high],
+  ];
 }
+const meet = (one: Bounds, other: Bounds): boolean =>
+  one[0][0] <= other[1][0] &&
+  other[0][0] <= one[1][0] &&
+  one[0][1] <= other[1][1] &&
+  other[0][1] <= one[1][1];
 /** More than a door may be from its shop, so that rounding leaves nothing out. */
 const NEAR_M = WAYFINDING_SHOP_DOOR_M + 1;
 
@@ -185,7 +188,9 @@ function tapsAndNames(
     const all = areas.filter((area) => area.properties.level === level && shops(area));
     const drawn = [old, now].flatMap((area) => (area === undefined ? [] : [boxOf(area)]));
     // A door between the two may be as far from the one as from the other.
-    const close = all.filter((area) => drawn.some((box) => near(boxOf(area), box, 2 * NEAR_M)));
+    const wide = drawn.map((box) => around(box, 2 * NEAR_M));
+    const close = all.filter((area) => wide.some((box) => meet(boxOf(area), box)));
+    const doors = [...drawn, ...close.map(boxOf)].map((box) => around(box, NEAR_M));
     const at = ({ geometry: { coordinates } }: Place): Bounds => {
       const [lon, lat] = coordinates;
       return [
@@ -194,13 +199,10 @@ function tapsAndNames(
       ];
     };
     const theirs = places.filter(
-      (place) =>
-        place.properties.level === level &&
-        [...drawn, ...close.map(boxOf)].some((box) => near(at(place), box, NEAR_M)),
+      (place) => place.properties.level === level && doors.some((box) => meet(at(place), box)),
     );
-    const others = all.filter((area) =>
-      theirs.some((place) => near(boxOf(area), at(place), NEAR_M)),
-    );
+    const steps = theirs.map((place) => around(at(place), NEAR_M));
+    const others = all.filter((area) => steps.some((box) => meet(boxOf(area), box)));
     return wayfindingShops({
       areas: { ...map.areas, features: others },
       places: { ...map.places, features: theirs },

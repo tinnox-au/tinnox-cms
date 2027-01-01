@@ -37,6 +37,7 @@ import {
   checkDraft as checkHere,
   checkOutline,
   draftAreas,
+  editKey,
   editedRows,
   findPlaces,
   newPlaceEdit,
@@ -44,7 +45,7 @@ import {
   newRoomEdit,
   openVersion,
   onFoundSave,
-  outlineFixed,
+  onVersion,
   outlineNotes,
   pendingEdits,
   placeRows,
@@ -3363,6 +3364,100 @@ describe('a room that the draft changes itself', () => {
       expect(pendingEdits(shop.check.checked, kept)).toEqual(mine);
     });
 
+    it('has one outline, also after a late save, a resize on its version and an older version', () => {
+      const mine = of(shop, [plum], { name: 'Plum' });
+      // Saved after all, and given another name by somebody: the draft keeps all it says of it.
+      const late = after(shop, mine);
+      const theirs = after(late, of(late, [], { name: 'Pear' }, plum.ref));
+      const kept = onVersion(theirs.check.checked, onFoundSave(theirs.check.checked, mine));
+      expect(kept).toEqual(mine);
+      const larger = outline([4, 2, 14, 10]);
+      const both = withOutline(theirs.check.checked, kept, plum.ref, larger);
+      expect(both.map(({ edit }) => edit)).toEqual(['area_add', 'area_name', 'area_outline']);
+      const older = onVersion(shop.check.checked, both);
+      expect(older.map(({ edit }) => edit)).toEqual(['area_add', 'area_name']);
+      expect(refusals(shop, older)).toEqual([]);
+      expect(area(shop, older, plum.ref)).toMatchObject({
+        geometry: { coordinates: [larger] },
+        properties: { name: 'Plum', audience: 'hidden' },
+      });
+      // Nothing else of a draft is touched.
+      const other = [...resized, see('hidden')];
+      expect(onVersion(shop.check.checked, other)).toBe(other);
+    });
+
+    it('has one outline whatever the order of saves, versions, resizes and undos', () => {
+      const sides = [9, 10, 12, 14];
+      const step = fc.oneof(
+        {
+          weight: 3,
+          arbitrary: fc.record({
+            does: fc.constant('resize' as const),
+            to: fc.constantFrom(...sides),
+          }),
+        },
+        {
+          weight: 3,
+          arbitrary: fc.record({ does: fc.constant('open' as const), to: fc.nat(9) }),
+        },
+        {
+          weight: 2,
+          arbitrary: fc.record({
+            does: fc.constant('save' as const),
+            to: fc.constantFrom(false, false, true),
+          }),
+        },
+        fc.record({ does: fc.constant('again' as const), to: fc.constant(0) }),
+        fc.record({ does: fc.constant('name' as const), to: fc.constantFrom('Plum', 'Pear') }),
+        fc.record({ does: fc.constant('undo' as const), to: fc.nat(3) }),
+      );
+      let twice = 0;
+      fc.assert(
+        fc.property(fc.array(step, { minLength: 5, maxLength: 14 }), (steps) => {
+          const versions = [shop];
+          let on = shop;
+          let edits: Draft = [plum];
+          for (const { does, to } of steps) {
+            const { checked } = on.check;
+            if (does === 'resize') {
+              edits = withOutline(checked, edits, plum.ref, outline([4, 2, Number(to), 10]));
+            }
+            if (does === 'name') {
+              if (roomValues(checked, edits, plum.ref) !== null) {
+                edits = of(on, edits, { name: String(to) });
+              }
+            }
+            if (does === 'again') edits = withRoomAgain(checked, edits, plum.ref);
+            if (does === 'undo') {
+              const line = lines(on, edits).length === 0 ? undefined : edits[Number(to)];
+              if (line !== undefined) edits = withoutEdits(edits, new Set([editKey(line)]));
+            }
+            if (does === 'save' && checkDraft(on, edits, NO_USES).ok) {
+              // The answer is lost: the draft stays, and the version is there.
+              versions.push(after(on, edits));
+              if (to === true) {
+                on = versions.at(-1)!;
+                edits = onVersion(on.check.checked, onFoundSave(on.check.checked, edits));
+              }
+            }
+            if (does === 'open') {
+              on = versions[Number(to) % versions.length]!;
+              const given = edits;
+              edits = onVersion(on.check.checked, edits);
+              twice += Number(given !== edits);
+            }
+            expect(refusals(on, edits)).not.toContain('edited_twice');
+            const drawn = draftAreas(on.check.checked.map.areas, edits).features.filter(
+              ({ properties }) => properties.ref === plum.ref,
+            );
+            expect(drawn.length).toBeLessThanOrEqual(1);
+          }
+        }),
+        { numRuns: 150 },
+      );
+      expect(twice).toBeGreaterThan(5);
+    }, 30_000);
+
     it('is drawn as the draft has it, and says at once what is wrong with it', () => {
       const { checked } = shop.check;
       const { areas } = checked.map;
@@ -3370,10 +3465,6 @@ describe('a room that the draft changes itself', () => {
       expect(
         draftAreas(areas, [...resized, plum]).features.map(({ geometry }) => geometry.coordinates),
       ).toEqual([[wide], [expect.any(Array)]]);
-      expect([outlineFixed(checked, [plum], plum.ref), outlineFixed(checked, [], 'room')]).toEqual([
-        null,
-        null,
-      ]);
       const fine = checkOutline(checked, [plum], plum.ref);
       expect([fine.refusals, fine.left.features]).toEqual([[], 19_992]);
       const kite = drawn([8, 4, 20, 8], 'area-kite');
