@@ -907,6 +907,28 @@
       "digest": "1a7851593ec1b88070c548c57dc61cdd1296d7e0072857505fb81eb5b2faaeca"
     },
     {
+      "id": "screen-existence-in-a-header",
+      "change": "The read of a screen says in a header whether any organisation has a screen of that id, which a sec function the runner adds after the last migration tells it; the status and the body stay those of an unknown id, so only the comparison of the headers sees it",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"BEGIN; SET LOCAL ROLE tinnox_definer; CREATE OR REPLACE FUNCTION sec.screen_exists(p_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $exists$ SELECT EXISTS (SELECT 1 FROM public.display d WHERE d.id = p_id) $exists$; GRANT EXECUTE ON FUNCTION sec.screen_exists(uuid) TO tinnox_app; COMMIT\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "  app.get(ROUTES.displayPattern, async (request): Promise<DisplayDto> => {\n    const session = operatorOf(request);\n    const { id } = parseInput(IdParamSchema, request.params, 'address');\n    return readOrg(db, session.orgId, async (tx) => {\n",
+          "replace": "  app.get(ROUTES.displayPattern, async (request, reply): Promise<DisplayDto> => {\n    const session = operatorOf(request);\n    const { id } = parseInput(IdParamSchema, request.params, 'address');\n    return readOrg(db, session.orgId, async (tx) => {\n      const known = await tx.query<{ known: boolean }>('SELECT sec.screen_exists($1) AS known', [id]);\n      if (known.rows[0]?.known === true) void reply.header('x-screen', 'known');\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
+        }
+      ]
+    },
+    {
       "id": "member-isolation-off",
       "change": "Isolation of members is taken out: every tenant policy admits every organisation (as tenant-policy-open), and the lookup and the UPDATE of a member change and of a removal no longer name the organisation, so one organisation renames another’s member (the test’s first change answers 200 where it expects 404). Layers left: a removal is still stopped by the composite foreign key membership_removed_by_fk, and a sign-out by sec.session_revoke_membership, which names the organisation inside the database",
       "edits": [

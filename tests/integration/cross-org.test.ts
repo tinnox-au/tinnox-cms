@@ -2446,14 +2446,20 @@ describe('organisation isolation through the API', () => {
     expect(gaps).toEqual([]);
 
     /**
-     * Status, body without the request id, and the headers that tell a client what to do next:
-     * none of it may depend on the id. Headers that change with every request (the date, the
-     * rate limit's count) are left out (SEC-6 of the group C review).
+     * The headers that differ between any two requests, whatever they ask for, each with its
+     * reason. Every other header is compared, so one that only an existing row causes fails here.
      */
-    const COMPARED_HEADERS = ['cache-control', 'retry-after', 'www-authenticate'];
+    const IGNORED_HEADERS: Readonly<Record<string, string>> = {
+      date: 'the time of the answer',
+      'x-request-id': 'names the request, as error.requestId does, which is left out of the body',
+      'x-ratelimit-remaining': 'counts down with every request of the caller',
+      'x-ratelimit-reset': 'the seconds left of the rate limit window',
+    };
+    const ignoredSeen = new Set<string>();
+    /** Status, body without the request id, and headers: none of it may depend on the id. */
     const answerOf = async (
       response: Response,
-    ): Promise<{ status: number; headers: Record<string, string | null>; body: unknown }> => {
+    ): Promise<{ status: number; headers: Record<string, string>; body: unknown }> => {
       const text = await response.text();
       let body: unknown = text;
       try {
@@ -2464,7 +2470,11 @@ describe('organisation isolation through the API', () => {
         // Not JSON: compared as text.
       }
       const headers = Object.fromEntries(
-        COMPARED_HEADERS.map((name) => [name, response.headers.get(name)]),
+        [...response.headers].filter(([name]) => {
+          if (!Object.hasOwn(IGNORED_HEADERS, name)) return true;
+          ignoredSeen.add(name);
+          return false;
+        }),
       );
       return { status: response.status, headers, body };
     };
@@ -2523,6 +2533,8 @@ describe('organisation isolation through the API', () => {
     }
     expect(wrong).toEqual([]);
     expect(probed).toBeGreaterThan(60);
+    // An entry no answer has any more would only hide a header of that name later.
+    expect([...ignoredSeen].sort()).toEqual(Object.keys(IGNORED_HEADERS).sort());
 
     // Again as an Editor of B, on the operator routes an Editor may use, taken from the roles
     // matrix's oracle (`allowed` in routes.ts), so a route an Editor is later allowed is probed
