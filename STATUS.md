@@ -115,7 +115,6 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
-| CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 | CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 2 Jan |
 | CMS-336 | Frozen readers: a table test where every field of a signed release and key set is removed, replaced by odd values or doubled, against a written specification | Michael 2 Jan | - | 2 Jan |
@@ -143,6 +142,7 @@ None.
 | CMS-326 | 2 Jan | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | #533 |
 | CMS-325 | 2 Jan | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | #530 |
 | CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
+| CMS-323 | 2 Jan | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | #531 |
 | CMS-322 | 2 Jan | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | #529 |
 | CMS-321 | 2 Jan | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | #532 |
 | CMS-320 | 2 Jan | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | #528 |
@@ -2019,6 +2019,11 @@ merged with every CI job green; enterOrg works once (RES-07 closed), cross-org t
 
 **Evidence**
 merged with every CI job green; bootstrap and builder guards fail closed, ShellCheck runs in the required job on scripts outside the image recipe, RES-51 narrowed; reviewed independently; three planted faults of mine caught
+
+### CMS-323
+
+**Evidence**
+merged with every CI job green on a head that includes the tag lock order; a deadlock victim answers 503 with Retry-After 2 on every route with a transaction, sign-out included, and is logged at error; reviewed independently
 
 ### CMS-324
 
