@@ -8,9 +8,12 @@ import type {
   WebPageDto,
 } from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import type { LoadResult } from '../../../hooks/useLoad.ts';
+import portalStyles from '../../../styles/index.css?inline';
+import { heldReads, settle } from '../../../hooks/heldReads.test-support.ts';
+import { useLoad, type LoadResult } from '../../../hooks/useLoad.ts';
 import type { EditorDraft, LibraryEntry } from '../../../lib/playlistEditor.ts';
 import { app, ID, media, wayfindingApp, webPage } from '../../../lib/mediaLibrary.test-support.ts';
 import type { DragSource } from './dragSource.ts';
@@ -40,6 +43,12 @@ const DRAFT: EditorDraft = {
   shuffle: false,
 };
 
+const LIMITS = {
+  minImageItemDurationMs: 1_000,
+  maxImageItemDurationMs: 3_600_000,
+  maxPlaylistItems: 200,
+};
+
 function renderCard(
   webPages: LoadResult<WebPageDto[]> | null = null,
   onAdd: (entry: LibraryEntry) => number | null = () => null,
@@ -60,11 +69,7 @@ function renderCard(
         webPages={webPages}
         maps={maps}
         draft={DRAFT}
-        limits={{
-          minImageItemDurationMs: 1_000,
-          maxImageItemDurationMs: 3_600_000,
-          maxPlaylistItems: 200,
-        }}
+        limits={LIMITS}
         dragSource={dragSource}
         onAdd={onAdd}
         locked={false}
@@ -72,6 +77,196 @@ function renderCard(
     </MemoryRouter>,
   );
 }
+
+describe('LibraryCard: the count while lists are loading', () => {
+  async function open(files: MediaDto[], extras = false) {
+    listTags.mockResolvedValue([]);
+    listFolders.mockResolvedValue([]);
+    const mediaList = heldReads<MediaListResponse>();
+    const apps = heldReads<AppDto[]>();
+    const pages = heldReads<WebPageDto[]>();
+    const maps = heldReads<WayfindingAppDto[]>();
+    const onAdd = vi.fn(() => 0);
+    const dragSource = { current: null };
+    function Library() {
+      const webPages = useLoad(pages.read);
+      const wayfinding = useLoad(maps.read);
+      return (
+        <LibraryCard
+          media={useLoad(mediaList.read)}
+          apps={useLoad(apps.read)}
+          webPages={extras ? webPages : null}
+          maps={extras ? wayfinding : null}
+          draft={DRAFT}
+          limits={LIMITS}
+          dragSource={dragSource}
+          onAdd={onAdd}
+          locked={false}
+        />
+      );
+    }
+    const screen = await render(
+      <MemoryRouter>
+        <Library />
+      </MemoryRouter>,
+    );
+    const card = screen.getByTestId('playlist-editor-library').element();
+    const count = screen.getByTestId('playlist-editor-library-count');
+    const first = count.query();
+    const texts = [first?.textContent ?? ''];
+    const empty = /No ready media or apps|Nothing matches/;
+    expect(card.textContent).not.toMatch(empty);
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        const nodes = record.type === 'characterData' ? [record.target] : record.addedNodes;
+        for (const node of nodes) {
+          if (node.textContent && empty.test(node.textContent)) texts.push(node.textContent);
+        }
+      }
+      const text = count.query()?.textContent ?? '';
+      if (text !== texts.at(-1)) texts.push(text);
+    });
+    observer.observe(card, { childList: true, characterData: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
+
+    mediaList.live()[0]!.answer({ items: files, storage: { usedBytes: 0, limitBytes: 1_000_000 } });
+    await expect.element(screen.getByText('Loading media')).not.toBeInTheDocument();
+    const checkCount = async (label: string) => {
+      await expect.element(count).toHaveTextContent(label);
+      expect(texts).toEqual(['', label]);
+      expect(count.element()).toBe(first);
+      await expect.element(count).toHaveAttribute('aria-live', 'polite');
+    };
+    return { screen, count, checkCount, apps, pages, maps, onAdd, dragSource };
+  }
+
+  // Load the portal styles before the feature styles, just for the tests that measure the card.
+  function loadPortalStyles() {
+    const style = document.createElement('style');
+    style.textContent = portalStyles;
+    document.head.prepend(style);
+    onTestFinished(() => style.remove());
+  }
+
+  it.each([1280, 390])(
+    'keeps the first file in place when the count arrives at %i px',
+    async (width) => {
+      loadPortalStyles();
+      const { innerWidth, innerHeight } = window;
+      onTestFinished(() => page.viewport(innerWidth, innerHeight));
+      await page.viewport(width, 900);
+      expect(window.innerWidth).toBe(width);
+      const { screen, apps, checkCount } = await open([media(3, 'image'), media(4, 'video')]);
+      const first = screen.getByTestId('playlist-editor-library-item').first();
+      await expect.element(first).toBeVisible();
+      await document.fonts.ready;
+      const top = first.element().getBoundingClientRect().top;
+      apps.live()[0]!.answer([app(1)]);
+      await checkCount('3 items');
+      expect(first.element().getBoundingClientRect().top).toBe(top);
+    },
+  );
+
+  it.each([
+    ['no files', 'answer'],
+    ['no files', 'failure'],
+    ['Apps selected', 'answer'],
+    ['Apps selected', 'failure'],
+    ['a search that no file matches', 'answer'],
+    ['a search that no file matches', 'failure'],
+  ])('shows loading with %s until the apps finish (%s)', async (state, result) => {
+    loadPortalStyles();
+    const noFiles = state === 'no files';
+    const { screen, apps, checkCount } = await open(noFiles ? [] : [media(3, 'image')]);
+    if (state === 'Apps selected')
+      await screen.getByRole('button', { name: 'Apps', exact: true }).click();
+    if (state === 'a search that no file matches')
+      await screen.getByTestId('playlist-editor-library-search').fill(app(1).name);
+    const loading = screen.getByRole('status');
+    await expect.element(loading).toHaveTextContent('Loading');
+    await expect.element(loading).toHaveAttribute('aria-busy', 'true');
+    expect(loading.element().querySelector('.tx-skeleton--block')).toBeVisible();
+    expect(screen.getByText(/No ready media or apps|Nothing matches/).query()).toBeNull();
+
+    if (result === 'answer') {
+      apps.live()[0]!.answer([app(1)]);
+      await checkCount(noFiles ? '1 item' : '1 of 2 items');
+    } else {
+      apps.live()[0]!.fail(new Error('offline'));
+      await expect.element(screen.getByText('Apps could not be loaded')).toBeVisible();
+      await expect
+        .element(screen.getByText(noFiles ? 'No ready media or apps' : 'Nothing matches'))
+        .toBeVisible();
+    }
+    await expect.element(loading).not.toBeInTheDocument();
+  });
+
+  it('keeps files searchable, draggable and addable until the apps arrive', async () => {
+    const file = media(3, 'image');
+    const { screen, count, checkCount, apps, onAdd, dragSource } = await open([
+      file,
+      media(4, 'video'),
+    ]);
+    const search = screen.getByTestId('playlist-editor-library-search');
+    await search.fill('file-3');
+    const item = screen.getByTestId('playlist-editor-library-item');
+    await item.click();
+    expect(onAdd).toHaveBeenCalledWith({ kind: 'media', media: file });
+    const dataTransfer = new DataTransfer();
+    item.element().dispatchEvent(new DragEvent('dragstart', { dataTransfer, bubbles: true }));
+    expect(dragSource.current).toEqual({ kind: 'media', media: file });
+    item.element().dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    await search.fill('');
+    expect(count.element().textContent).toBe('');
+    apps.live()[0]!.answer([app(1)]);
+    await checkCount('3 items');
+    await screen.getByTestId('playlist-editor-library-refresh').click();
+    apps.live()[0]!.fail(new Error('offline'));
+    await settle();
+    await checkCount('3 items');
+  });
+
+  it('never announces an empty library when the first app follows an empty media list', async () => {
+    const { apps, checkCount } = await open([]);
+    apps.live()[0]!.answer([app(1)]);
+    await checkCount('1 item');
+  });
+
+  it.each(['Apps', 'Web pages', 'Maps'])('counts what loaded when %s fail', async (kind) => {
+    const { screen, count, apps, pages, maps, checkCount } = await open(
+      [media(3, 'image')],
+      kind !== 'Apps',
+    );
+    if (kind !== 'Apps') {
+      apps.live()[0]!.answer([app(1)]);
+      await expect.element(screen.getByTestId('playlist-editor-library-app')).toBeVisible();
+      if (kind === 'Maps') {
+        pages.live()[0]!.answer([webPage(5)]);
+        await expect.element(screen.getByTestId('playlist-editor-library-web-page')).toBeVisible();
+      } else {
+        maps.live()[0]!.answer([wayfindingApp(6)]);
+        await expect.element(screen.getByTestId('playlist-editor-library-map')).toBeVisible();
+      }
+    }
+    expect(count.element().textContent).toBe('');
+    const last = kind === 'Apps' ? apps : kind === 'Maps' ? maps : pages;
+    last.live()[0]!.fail(new Error('offline'));
+    await expect.element(screen.getByText(`${kind} could not be loaded`)).toBeVisible();
+    await checkCount(kind === 'Apps' ? '1 file' : '3 items');
+  });
+
+  it('waits for a match in the selected kind and for every kind in the count', async () => {
+    const { screen, count, apps, pages, maps, checkCount } = await open([media(3, 'image')], true);
+    await screen.getByRole('button', { name: 'Wayfinding', exact: true }).click();
+    apps.live()[0]!.answer([app(1)]);
+    await expect.element(screen.getByTestId('playlist-editor-library-apps-note')).toBeVisible();
+    maps.live()[0]!.answer([wayfindingApp(6)]);
+    await expect.element(screen.getByTestId('playlist-editor-library-map')).toBeVisible();
+    expect(count.element().textContent).toBe('');
+    pages.live()[0]!.answer([webPage(5)]);
+    await checkCount('1 of 4 items');
+  });
+});
 
 describe('LibraryCard: the Apps chip', () => {
   it('says why the folder and tag filters are off, and ties the note to both', async () => {
