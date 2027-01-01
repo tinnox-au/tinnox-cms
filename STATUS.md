@@ -1883,3 +1883,4 @@ from: CMS-195
 
 **Notes**
 - 1 Jan: Seen in main's CI right after PR 507, which changes only portal words. VACUUM kept every deleted row, as when another transaction is open; likely the server's own autovacuum or analyze (not proven). The command's message was right, the test is too strict.
+- 1 Jan: Cause proven in a throwaway database: while PostgreSQL's automatic ANALYZE of another table runs, VACUUM keeps every deleted play row; a second VACUUM clears them. Failed twice on main. Suggested fix: repeat the clean-up a few times before warning; the test stays strict.
