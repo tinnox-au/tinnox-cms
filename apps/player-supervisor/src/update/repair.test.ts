@@ -31,6 +31,7 @@ import {
 import { realFileOps } from './fs-ops.ts';
 import { installRelease } from './stage.ts';
 import {
+  changeReleaseFile,
   cleanup,
   decideOn,
   makeDevice,
@@ -39,6 +40,7 @@ import {
   signedRelease,
   type Device,
   type TestRelease,
+  withSignatureChanged,
 } from './stage.test-support.ts';
 import {
   candidateEndOf,
@@ -717,12 +719,12 @@ describe('repair mode: the releases it tries', () => {
 // The damage that staging does not repair (CMS-312), where repair mode is all there is: the factory
 // release cannot read the recorded state, and every release repair mode may fetch is held in such a
 // copy. Each thing that could change it is run here, and the launcher's own choice at each start.
-describe('repair mode: every release it may fetch is held in a copy that is never repaired', () => {
+// With a changed signature instead, the copy gives way, and release 13 starts again.
+describe('repair mode: every release it may fetch is held in a damaged copy', () => {
   const LEVEL_5 = { state: { reads: [5], writes: 5 } };
 
   /** Release 13, current, and 11, previous: both confirmed, on level 5, and installed by staging. */
-  async function onLevel5(damage: ((dir: string) => Promise<void>) | undefined) {
-    if (damage === undefined) throw new Error('no such damage');
+  async function onLevel5() {
     const on = await makeDevice();
     device = on;
     const from = await startFakeHost();
@@ -762,7 +764,7 @@ describe('repair mode: every release it may fetch is held in a copy that is neve
       expect(installed.kind).toBe('staged');
     }
     const dirOf = (release: TestRelease) => join(on.paths.releasesDir, release.id);
-    return { on, from, r13, r11, dirOf, damage };
+    return { on, from, r13, r11, dirOf };
   }
 
   /** What the launcher starts on the files as they are. */
@@ -802,14 +804,14 @@ describe('repair mode: every release it may fetch is held in a copy that is neve
     damage === 'a release.json that never reads' && process.getuid?.() === 0;
 
   it.each(
-    Object.keys(NEVER_REPAIRED).flatMap((damage) =>
-      (['retired', 'revoked'] as const).map((status) => [damage, status] as const),
+    Object.entries(NEVER_REPAIRED).flatMap(([name, damage]) =>
+      (['retired', 'revoked'] as const).map((status) => [name, status, damage] as const),
     ),
   )(
     '%s: no round, new release, move of the channel, key set (the old key %s) or restart ends it',
-    async (name, status) => {
+    async (name, status, damage) => {
       if (unreadableToRoot(name)) return;
-      const { on, from, r13, r11, dirOf, damage } = await onLevel5(NEVER_REPAIRED[name]);
+      const { on, from, r13, r11, dirOf } = await onLevel5();
       // Whole, the current one starts: the damage alone is what leads here.
       expect(await startOf(on)).toMatchObject({ plan: { release: r13.id, repair: false } });
       for (const release of [r13, r11]) await damage(dirOf(release));
@@ -881,11 +883,52 @@ describe('repair mode: every release it may fetch is held in a copy that is neve
     30_000,
   );
 
-  it.each(Object.keys(NEVER_REPAIRED))(
+  it('a changed byte in a signature: release 13 is fetched and starts again', async () => {
+    const { on, from, r13, r11, dirOf } = await onLevel5();
+    for (const release of [r13, r11]) {
+      await changeReleaseFile(dirOf(release), withSignatureChanged);
+    }
+    expect(await startOf(on)).toMatchObject(REPAIR_MODE);
+    const { repair, seen } = repairOf(on, from, { clock: new VirtualClock() });
+    expect(await repair.done).toBe(true);
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      ['update_repair_requested', { sequence: 13 }],
+    ]);
+    expect(await requested(on)).toEqual(requestFor(r13.key));
+    expect(await startOf(on)).toMatchObject({ plan: { release: r13.id, repair: false } });
+  });
+
+  // The copy is kept under the image's set, which does not list its key, and gives way once the probe
+  // has brought the set that does.
+  it('a changed byte in a signature, by a key of a key set the device lost: release 13 starts again once that set is fetched', async () => {
+    const { on, from, r13, r11, dirOf } = await onLevel5();
+    const second = makeKey();
+    const keys = [{ key: second }, { key: on.trust.releaseKey, status: 'retired' as const }];
+    const [rootA, rootB] = on.trust.rootKeys;
+    await from.publishKeySet(signKeySet(keySetBody({ version: 2, keys }), [rootA!, rootB!]), 2);
+    const signed = signRelease(r13.release.bytes.toString().split('\n')[1] ?? '', [second]);
+    await writeFile(from.pathOf(TEST_PRODUCT, '13', 'release.json'), signed);
+    await changeReleaseFile(dirOf(r13), () => withSignatureChanged(signed));
+    await changeReleaseFile(dirOf(r11), withSignatureChanged);
+    expect(await startOf(on)).toMatchObject(REPAIR_MODE);
+    const { repair, seen } = repairOf(on, from, { clock: new VirtualClock() });
+    expect(await repair.done).toBe(true);
+    expect(repairEvents(seen).map(([event]) => event)).toEqual([
+      'update_repair_started',
+      'update_repair_keyset_probe',
+      'update_repair_started',
+      'update_repair_requested',
+    ]);
+    expect(await requested(on)).toEqual(requestFor(r13.key));
+    expect(await startOf(on)).toMatchObject({ plan: { release: r13.id, repair: false } });
+  });
+
+  it.each(Object.entries(NEVER_REPAIRED))(
     '%s: a release confirmed before that is not on the disk ends it, when the file host has it',
-    async (name) => {
+    async (name, damage) => {
       if (unreadableToRoot(name)) return;
-      const { on, from, r13, r11, dirOf, damage } = await onLevel5(NEVER_REPAIRED[name]);
+      const { on, from, r13, r11, dirOf } = await onLevel5();
       await damage(dirOf(r13));
       await rm(dirOf(r11), { recursive: true });
       expect(await startOf(on)).toMatchObject(REPAIR_MODE);

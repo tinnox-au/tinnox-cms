@@ -235,8 +235,8 @@ function withSignatures(whole: Buffer, count: number): Buffer {
 /**
  * What a card can leave of the `release.json` of an installed release (null: no such file), with the
  * reason the launcher's check then gives under every key set. All of them are judged by stage.ts
- * from the bytes alone (BYTES_REFUSED, and the manifest line against the directory's name). The last
- * two take more than a changed byte; they are refused by the same reading of the envelope.
+ * from the bytes alone (BYTES_REFUSED, and the manifest line against the directory's name); a changed
+ * signature is not here, as the key set held has a part in it (neverPasses). The last two take more than a changed byte; they are refused by the same reading of the envelope.
  */
 export const CARD_DAMAGE: Readonly<
   Record<string, { readonly reason: TreeRefusal; readonly of: (whole: Buffer) => Buffer | null }>
@@ -268,13 +268,27 @@ export async function replaceReleaseFile(dir: string, bytes: Uint8Array | null):
   if (bytes !== null) await writeFile(file, bytes, { mode: 0o444 });
 }
 
-/** `release.json` with one character of its first signature changed to another that base64 has. */
-export function withSignatureChanged(whole: Uint8Array): Buffer {
-  const changed = Buffer.from(whole);
-  const at = changed.indexOf('"sig":"') + 20;
+/** One character of `bytes` changed to another that a key id and a signature may both hold. */
+function withCharacterChanged(bytes: Uint8Array, after: string, plus: number): Buffer {
+  const changed = Buffer.from(bytes);
+  const at = changed.indexOf(after) + after.length + plus;
   changed[at] = changed[at] === 0x61 ? 0x62 : 0x61;
   return changed;
 }
+
+/** `release.json` with its first signature changed, and its envelope still one that reads. */
+export const withSignatureChanged = (whole: Uint8Array): Buffer =>
+  withCharacterChanged(whole, '"sig":"', 13);
+
+/** `release.json` with its first key id changed to another that reads. */
+export const withKeyIdChanged = (whole: Uint8Array): Buffer =>
+  withCharacterChanged(whole, '"keyId":"', 0);
+
+/** Does `change` to the `release.json` of the release directory `dir`. */
+export const changeReleaseFile = async (
+  dir: string,
+  change: (whole: Uint8Array) => Buffer,
+): Promise<void> => replaceReleaseFile(dir, change(await readFile(join(dir, RELEASE_FILE))));
 
 /**
  * The damage that staging does not repair: each makes the release directory `dir` one that the
@@ -282,8 +296,7 @@ export function withSignatureChanged(whole: Uint8Array): Buffer {
  * root reads a file of mode 000, so the second is none there.
  */
 export const NEVER_REPAIRED: Readonly<Record<string, (dir: string) => Promise<void>>> = {
-  'a changed byte in a signature': async (dir) =>
-    replaceReleaseFile(dir, withSignatureChanged(await readFile(join(dir, RELEASE_FILE)))),
+  'a changed byte in a key id': (dir) => changeReleaseFile(dir, withKeyIdChanged),
   'a release.json that never reads': (dir) => chmod(join(dir, RELEASE_FILE), 0o000),
   'a file in the place of the directory': async (dir) => {
     await rm(dir, { recursive: true });

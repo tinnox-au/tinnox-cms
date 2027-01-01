@@ -41,7 +41,7 @@
 // release's (design 13): the directory is kept. Two kinds of copy give way, and only to a copy of the
 // same release that has passed the whole check, which then takes the name (D7): one whose key is
 // revoked (KEY_REFUSED), and one whose release.json is damaged or gone, so that it is this release
-// under no key set (BYTES_REFUSED, holdsOtherManifest). Until then each stays where it is.
+// under no key set (BYTES_REFUSED, neverPasses). Until then each stays where it is.
 //
 // Superseded releases (design section 2): before the space is counted, every release directory
 // that is not the target, not the running release, and not named by either generation of the
@@ -68,6 +68,7 @@ import {
   type ReleaseContext,
   type ReleaseFile,
   type ReleaseManifest,
+  verifyRelease,
 } from './release.ts';
 import {
   PREVIOUS_SUFFIX,
@@ -198,9 +199,9 @@ export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
  * only to a copy that verifies, and stays until that one has passed the whole check in its staging
  * tree.
  *
- * No other refusal of the key set's is here, as each may pass. Above all not `signature`: a key that
- * the key set held does not list may be one that a later set does, when the device has lost its own
- * set and holds the image's. A file host that served an older signature then would cost the device a
+ * No other refusal of the key set's is here, as each may pass. Above all not `signature` by itself
+ * (neverPasses says which of those copies give way): a key that the key set held does not list may be
+ * one that a later set does, when the device has lost its own set and holds the image's. A file host that served an older signature then would cost the device a
  * good copy. A key that staff left out of a set has its own remedy: a next set that lists it as
  * retired (infra/player-image/trust/README.md).
  */
@@ -222,12 +223,8 @@ export const KEY_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>(['key_
  *   too_many_signatures  more signatures than the envelope may hold;
  *   duplicate_key_id     one key id twice.
  *
- * `signature` is the key set's refusal, not the file's: holdsOtherManifest says which of those copies
- * give way. One whose manifest line is intact is kept. With a changed key id it cannot be told from
- * a copy under a key that the key set held does not list (KEY_REFUSED says why that one is kept).
- * With a changed signature it could be, when the set lists every key id of the envelope with a usable
- * key: no later set makes it pass. That case is left out by choice: a later release has another name,
- * so it still installs, except in repair mode, which asks for no later release (repair.ts).
+ * `signature` is the key set's refusal, not the file's, so it is not here: neverPasses says which of
+ * those copies give way.
  */
 export const BYTES_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
   'missing',
@@ -240,21 +237,42 @@ export const BYTES_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
 ]);
 
 /**
- * Whether the release.json in `dir`, which no key verifies, frames and holds a manifest line that
- * does not hash to the name of the directory, the name of release `key`. Were a key to verify it, the
- * launcher's own check would still refuse it, by that rule at the latest (`name_mismatch`,
- * tree-check.ts). Only the name is taken from `key`, which comes from the server's pointer: a hash
- * made up there, with the digits of the name, changes nothing.
+ * Whether the release.json in `dir`, which no key of the key set held verified, can pass under no
+ * later key set either. It frames, and one of two things holds:
  *
- * This is a second read of the file. When it fails or does not frame, the answer is false: the first
- * read framed, so the file reads differently now, and nothing was learnt of its manifest line. The
- * copy is kept, and the next check judges it anew.
+ * - Its manifest line does not hash to the name of the directory, the name of release `key`. Were a
+ *   key to verify it, the launcher's own check would still refuse it, by that rule at the latest
+ *   (`name_mismatch`, tree-check.ts). Only the name is taken from `key`, which comes from the
+ *   server's pointer: a hash made up there, with the digits of the name, changes nothing.
+ * - Its manifest line is this release's, and every signature was checked with its own key and failed:
+ *   a changed signature. This is the one answer about a release.json that depends on the key set
+ *   held; every other depends on the file and the directory's name alone. It is still final: a key
+ *   id is the hash of its key, so every later set that lists the id lists the same key, and the
+ *   same bytes fail again.
+ *
+ * A key is usable when the set lists its id with an Ed25519 key, whatever its status and limits. The
+ * two kinds that are not keep the copy, as their signature was never checked: an id the set does not
+ * list may be a good key of a later set (KEY_REFUSED), or a changed id, which looks the same; and a
+ * key of an algorithm this code does not know may verify in a release that knows it.
+ *
+ * This is a second read of the file, and only these bytes are judged, so their signatures are checked
+ * again. When it fails, does not frame or verifies, the answer is false: the file reads differently
+ * now. The copy is kept, and the next check judges it anew.
  */
-async function holdsOtherManifest(dir: string, key: ReleaseKey): Promise<boolean> {
+async function neverPasses(
+  dir: string,
+  key: ReleaseKey,
+  context: ReleaseContext,
+): Promise<boolean> {
   const read = await readBoundedFile(join(dir, RELEASE_FILE), maxSignedFileBytes(RELEASE_KIND));
   if (!read.ok) return false;
   const framed = frameSignedFile(read.bytes, RELEASE_KIND);
-  return framed.ok && releaseId({ ...key, manifestHash: framed.file.bodyHash }) !== releaseId(key);
+  if (!framed.ok) return false;
+  if (releaseId({ ...key, manifestHash: framed.file.bodyHash }) !== releaseId(key)) return true;
+  const judged = verifyRelease(read.bytes, context);
+  if (judged.ok || judged.reason !== 'signature') return false;
+  const { keys } = context.keySet;
+  return framed.file.signatures.every(({ keyId }) => (keys.get(keyId)?.publicKey ?? null) !== null);
 }
 
 /** Renames a release directory to a new `.trash-*` name and returns its path. Syncs nothing. */
@@ -297,8 +315,8 @@ export type TargetCheck =
   | { readonly kind: 'damaged' }
   /**
    * It never starts again, whatever key set comes: its key is revoked (KEY_REFUSED), or its
-   * release.json is not this release's any more (BYTES_REFUSED, holdsOtherManifest). Kept until a
-   * verified copy is staged.
+   * release.json is damaged or gone (BYTES_REFUSED, neverPasses). Kept until a verified copy is
+   * staged.
    */
   | { readonly kind: 'gives_way' }
   /**
@@ -328,7 +346,8 @@ export async function inspectTarget(
   if (entry === null) return { kind: 'absent' };
   // As the launcher checks a release it starts: a key retired since the release was signed still
   // counts, so a release re-signed after a rotation (design 3.2) keeps the copy it has.
-  const tree = await checkReleaseTree(dir, { ...context, purpose: 'start' });
+  const starting: ReleaseContext = { ...context, purpose: 'start' };
+  const tree = await checkReleaseTree(dir, starting);
   if (tree.ok) {
     // Another manifest under this name passes as the launcher sees it: not damage, kept.
     return tree.manifestHash === key.manifestHash && tree.manifest.sequence === key.sequence
@@ -339,7 +358,7 @@ export async function inspectTarget(
   const givesWay =
     KEY_REFUSED.has(tree.reason) ||
     BYTES_REFUSED.has(tree.reason) ||
-    (tree.reason === 'signature' && (await holdsOtherManifest(dir, key)));
+    (tree.reason === 'signature' && (await neverPasses(dir, key, starting)));
   return { kind: givesWay ? 'gives_way' : 'kept' };
 }
 

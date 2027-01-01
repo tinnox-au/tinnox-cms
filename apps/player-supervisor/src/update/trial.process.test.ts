@@ -64,7 +64,12 @@ import { releaseDirectoryName } from './release.ts';
 import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 import { readMarks, readSelection } from './selection-files.ts';
 import { HOLDING_PAGE } from './repair.ts';
-import { NEVER_REPAIRED, replaceReleaseFile } from './stage.test-support.ts';
+import {
+  changeReleaseFile,
+  NEVER_REPAIRED,
+  replaceReleaseFile,
+  withSignatureChanged,
+} from './stage.test-support.ts';
 import type { Baseline, ReleaseKey } from './selection.ts';
 
 /** The release's meta element in a page, as a browser would find it. */
@@ -825,7 +830,7 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
   });
 
   /**
-   * Releases 13, current, and 12, both confirmed and both held in a copy that is never repaired
+   * Releases 13, current, and 12, both confirmed and both held in a copy with `damage` done to it
    * (CMS-312), and whole on the file host; release 14 published, and the channel offers it at
    * 02:30 in Brisbane, inside the night window.
    */
@@ -872,6 +877,20 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
       expect(on.host.requests.filter((r) => r.server === 'api')).toEqual([]);
     },
   );
+
+  it('a changed byte in a signature, in every release it may fetch: release 13 is fetched and starts again', async () => {
+    const damage = (dir: string) => changeReleaseFile(dir, withSignatureChanged);
+    const { on, r12, r13, env } = await heldDamaged(damage, level5);
+    await writeState(on.rig, { current: r13.key, previous: r12.key, level: 5 }, [r12.key, r13.key]);
+    const launched = start(on, env);
+    await launched.waitFor(event('repair_mode'), 'repair mode');
+    expect(
+      launched.indexOf(event('release_checked', { sequence: 13, result: 'signature' })),
+    ).not.toBe(-1);
+    await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+    await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
+    expect((await selected(on))?.current).toEqual(r13.key);
+  });
 
   // The same copies where the factory release reads the recorded state: it runs as any release
   // does, so the channel reaches the device. Side by side, as each waits for its first check.
