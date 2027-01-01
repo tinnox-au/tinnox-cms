@@ -20,8 +20,8 @@ import {
   TEST_PRODUCT,
   type TestKey,
 } from './release.test-support.ts';
-import { writeMarks, writeSelection } from './selection-files.ts';
-import type { ReleaseKey } from './selection.ts';
+import { MARKS_FILE, writeMarks, writeSelection } from './selection-files.ts';
+import { EMPTY_MARKS, type Marks, type ReleaseKey, type Selection } from './selection.ts';
 import {
   cleanup,
   makeDevice,
@@ -370,10 +370,22 @@ describe('repair mode: every hold is tried again', () => {
 });
 
 describe('repair mode: the releases it tries', () => {
+  const r10 = { sequence: 10, manifestHash: 'd'.repeat(64) };
+  const r11 = { sequence: 11, manifestHash: 'c'.repeat(64) };
+  const target = (key: ReleaseKey) => ({ key, role: 'target' });
+  const confirmed = (key: ReleaseKey) => ({ key, role: 'confirmed' });
+  const demotedOne = (key: ReleaseKey) => ({ key, role: 'demoted' });
+
+  // Every list below is exact, and each selection names a release behind the current one (10) that
+  // no mark confirms: that one is never asked for.
   it('the repair target first, then the confirmed releases, highest first', async () => {
     device = await makeDevice();
-    const r11 = { sequence: 11, manifestHash: 'c'.repeat(64) };
-    await damagedCurrent(device);
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: device.next.key,
+      currentDamaged: true,
+      previous: r10,
+    });
     await writeMarks(device.updateDir, {
       ...device.initialMarks,
       confirmed: [
@@ -383,10 +395,270 @@ describe('repair mode: the releases it tries', () => {
       ],
     });
     expect(await repairCandidates(device.updateDir)).toEqual([
-      device.next.key,
-      device.old.key,
-      r11,
+      target(device.next.key),
+      confirmed(device.old.key),
+      confirmed(r11),
     ]);
+  });
+
+  it('a demoted release that no mark confirms last, and marked so; the target marked wherever it stands', async () => {
+    device = await makeDevice();
+    const demoted = (key: ReleaseKey, last: Selection['last'] = null) =>
+      writeSelection(device!.updateDir, {
+        ...device!.initialSelection,
+        current: r11,
+        previous: r10,
+        demoted: key,
+        last,
+      });
+    await demoted(device.next.key);
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      target(r11),
+      confirmed(device.old.key),
+      demotedOne(device.next.key),
+    ]);
+    // Also after a release that goes behind the others, as the launcher refused it.
+    await demoted(device.next.key, {
+      result: 'rejected',
+      sequence: 11,
+      reason: 'state_incompatible',
+    });
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      confirmed(device.old.key),
+      target(r11),
+      demotedOne(device.next.key),
+    ]);
+    // One that a mark confirms is tried as any confirmed one, once.
+    await demoted(device.old.key);
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      target(r11),
+      confirmed(device.old.key),
+    ]);
+    // With the factory release as the current one it is the target itself.
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: null,
+      demoted: device.next.key,
+    });
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      target(device.next.key),
+      confirmed(device.old.key),
+    ]);
+  });
+
+  /** After lost files (CMS-311): 13 took the place of 12, and the marks confirm neither. */
+  async function demotedAfterLostFiles(
+    on: Device,
+    marks: Partial<Marks> = {},
+    last: Selection['last'] = null,
+  ): Promise<void> {
+    await writeSelection(on.updateDir, {
+      ...on.initialSelection,
+      current: on.next.key,
+      demoted: on.old.key,
+      last,
+    });
+    // Without this the older generation would still name 12 as confirmed.
+    await rm(join(on.updateDir, MARKS_FILE));
+    await writeMarks(on.updateDir, { ...EMPTY_MARKS, level: 1, ...marks });
+  }
+
+  /** A release's directory is there and cannot be read. False for root, which reads every file. */
+  async function unreadable(on: Device, release: { readonly id: string }): Promise<boolean> {
+    if (process.getuid?.() === 0) return false;
+    const dir = join(on.paths.releasesDir, release.id);
+    await mkdir(dir);
+    await writeFile(join(dir, 'release.json'), 'there, and no one may read it', { mode: 0 });
+    return true;
+  }
+
+  it('a current release whose directory cannot be read gives way to the demoted one on the disk', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await demotedAfterLostFiles(device);
+    if (!(await unreadable(device, device.next))) return;
+    const { repair, seen } = repairOf(device, host, { clock: new VirtualClock() });
+    expect(await repair.done).toBe(true);
+    expect(
+      seen
+        .filter((r) => r.event === 'update_failed')
+        .map((r) => [r.fields['step'], r.fields['reason']]),
+    ).toEqual(Array.from({ length: REPAIR_FAILURES_BEFORE_NEXT }, () => ['stage', 'unreadable']));
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      ['update_repair_next', { sequence: 13, outcome: 'unreadable' }],
+      ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
+      ['update_repair_requested', { sequence: 12 }],
+    ]);
+    // It is whole on the disk, so the host is not asked for it.
+    expect(host.fileRequests().filter((r) => r.path.includes('/12/'))).toEqual([]);
+    expect(await requested(device)).toEqual(requestFor(device.old.key));
+  });
+
+  /** The downloader's waits pass at once; the one after a whole pass of repair mode is held. */
+  class HeldAtTheEnd extends VirtualClock {
+    override sleep(ms: number, signal?: AbortSignal): Promise<void> {
+      this.holdSleeps = ms === REPAIR_RETRY_MS;
+      return super.sleep(ms, signal);
+    }
+  }
+
+  // The demoted release is on the disk, whole, in each of these: 12 may be one that never works, and
+  // the current release is 13 for as long as a later answer of the host may bring it back.
+  it.each([
+    ['damaged or gone, and not on the host (404)', 'not_served', null],
+    ['damaged or gone, and the host fails (503)', 'not_served', { kind: 'status', status: 503 }],
+    ['damaged or gone, and the host breaks off', 'failing', { kind: 'truncate', afterBytes: 1 }],
+  ] as const)(
+    'the current release is %s: the demoted one is not asked for, and the device waits for the host',
+    async (_what, outcome, fault) => {
+      device = await makeDevice();
+      host = await startFakeHost();
+      if (fault !== null) {
+        await host.publishRelease(device.next);
+        host.fault(fault, { match: (path) => path.includes('/13/') });
+      }
+      await demotedAfterLostFiles(device);
+      const clock = new HeldAtTheEnd();
+      const { repair, seen } = repairOf(device, host, { clock });
+      await clock.untilHeld();
+      expect(repairEvents(seen)).toEqual([
+        ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+        ['update_repair_next', { sequence: 13, outcome }],
+        ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
+      ]);
+      expect(await requested(device)).toEqual({ kind: 'none' });
+      // The host answers again: 13 comes back at the next round.
+      host.clearFaults();
+      await host.publishRelease(device.next);
+      clock.advance(REPAIR_RETRY_MS);
+      expect(await repair.done).toBe(true);
+      expect(await requested(device)).toEqual(requestFor(device.next.key));
+    },
+  );
+
+  // The directory of 13 is there and cannot be read in each of these, and its release.json says no
+  // before that matters. Only the directory's own fault may be one that no later answer ends.
+  it.each([
+    ['the decide step refuses it', 'refused', 'refused'],
+    ['the host serves another release under its number', 'rejected', 'rejected'],
+    ['the host serves it signed by a key no set lists', 'rejected_key', 'rejected_key'],
+  ] as const)(
+    'the current release gives way as %s: the demoted one is not asked for',
+    async (_what, outcome, how) => {
+      device = await makeDevice();
+      host = await startFakeHost();
+      await host.publishRelease(device.next);
+      const served = host.pathOf(TEST_PRODUCT, '13', 'release.json');
+      if (how === 'rejected') await writeFile(served, device.old.release.bytes);
+      if (how === 'rejected_key') {
+        const manifest = device.next.release.bytes.toString().split('\n')[1] ?? '';
+        await writeFile(served, signRelease(manifest, [makeKey()]));
+      }
+      await demotedAfterLostFiles(device, how === 'refused' ? { bad: [device.next.key] } : {});
+      if (!(await unreadable(device, device.next))) return;
+      const clock = new HeldAtTheEnd();
+      const { repair, seen } = repairOf(device, host, { clock });
+      await clock.untilHeld();
+      expect(
+        repairEvents(seen).filter(([event]) => event !== 'update_repair_keyset_probe'),
+      ).toEqual([
+        ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+        ['update_repair_next', { sequence: 13, outcome }],
+        ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
+      ]);
+      await repair.stop();
+      expect(await requested(device)).toEqual({ kind: 'none' });
+    },
+  );
+
+  // 14 is confirmed, 13 is the repair target and 12 the demoted one. The launcher refused 13 at the
+  // last request in the second of each pair, so 13 stands after 14: its place says nothing.
+  const refusedLast = { result: 'rejected', sequence: 13, reason: 'state_incompatible' } as const;
+  it.each([
+    ['first on the list', null, [13, 14]],
+    ['behind the confirmed one, as the launcher refused it', refusedLast, [14, 13]],
+  ])(
+    'a confirmed release that cannot be read opens nothing: the target waits for the host, and the demoted one is not asked for; the target %s',
+    async (_what, last, order) => {
+      device = await makeDevice();
+      host = await startFakeHost();
+      const r14 = signedRelease(device.trust, 14, nextFiles());
+      await host.publishRelease(r14);
+      await demotedAfterLostFiles(
+        device,
+        { confirmed: [{ release: r14.key, minSequence: 9 }] },
+        last,
+      );
+      if (!(await unreadable(device, r14))) return;
+      const clock = new HeldAtTheEnd();
+      const { repair, seen } = repairOf(device, host, { clock });
+      await clock.untilHeld();
+      const outcomes: Record<number, string> = { 13: 'not_served', 14: 'unreadable' };
+      expect(repairEvents(seen)).toEqual([
+        ...order.flatMap((sequence) => [
+          ['update_repair_started', { sequence, keysetVersion: 1 }],
+          ['update_repair_next', { sequence, outcome: outcomes[sequence] }],
+        ]),
+        ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
+      ]);
+      expect(await requested(device)).toEqual({ kind: 'none' });
+      // The host serves 13 at the next round, and it comes back.
+      await host.publishRelease(device.next);
+      clock.advance(REPAIR_RETRY_MS);
+      expect(await repair.done).toBe(true);
+      expect(await requested(device)).toEqual(requestFor(device.next.key));
+    },
+  );
+
+  it.each([
+    ['first on the list', null, [13, 14]],
+    ['behind the confirmed one, as the launcher refused it', refusedLast, [14, 13]],
+  ])(
+    'the target cannot be read and a confirmed release is not served: the demoted one is asked for; the target %s',
+    async (_what, last, order) => {
+      device = await makeDevice();
+      host = await startFakeHost();
+      await host.publishRelease(device.next);
+      const r14 = signedRelease(device.trust, 14, nextFiles());
+      await demotedAfterLostFiles(
+        device,
+        { confirmed: [{ release: r14.key, minSequence: 9 }] },
+        last,
+      );
+      if (!(await unreadable(device, device.next))) return;
+      const { repair, seen } = repairOf(device, host, { clock: new VirtualClock() });
+      expect(await repair.done).toBe(true);
+      const outcomes: Record<number, string> = { 13: 'unreadable', 14: 'not_served' };
+      expect(seen.filter((r) => r.event === 'update_repair_next').map((r) => r.fields)).toEqual(
+        order.map((sequence) => ({ sequence, outcome: outcomes[sequence] })),
+      );
+      expect(await requested(device)).toEqual(requestFor(device.old.key));
+    },
+  );
+
+  it.each([
+    ['marked bad', 'bad', (on: Device): Partial<Marks> => ({ bad: [on.old.key] })],
+    ['below the floor the marks hold', 'below_floor', (): Partial<Marks> => ({ floor: 13 })],
+  ])('a demoted release that is %s is refused, and not asked for', async (_what, reason, marks) => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await demotedAfterLostFiles(device, marks(device));
+    if (!(await unreadable(device, device.next))) return;
+    const clock = new HeldAtTheEnd();
+    const { repair, seen } = repairOf(device, host, { clock });
+    await clock.untilHeld();
+    expect(seen.filter((r) => r.event === 'update_refused').map((r) => r.fields)).toEqual([
+      expect.objectContaining({ sequence: 12, reason }),
+    ]);
+    expect(repairEvents(seen).at(-1)).toEqual([
+      'update_repair_held',
+      { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS },
+    ]);
+    await repair.stop();
+    expect(await requested(device)).toEqual({ kind: 'none' });
   });
 
   it('a release the launcher refused at the last request goes last', async () => {
@@ -397,7 +669,10 @@ describe('repair mode: the releases it tries', () => {
       currentDamaged: true,
       last: { result: 'rejected', sequence: 13, reason: 'state_incompatible' },
     });
-    expect(await repairCandidates(device.updateDir)).toEqual([device.old.key, device.next.key]);
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      confirmed(device.old.key),
+      target(device.next.key),
+    ]);
     // Any other last result leaves the order.
     await writeSelection(device.updateDir, {
       ...device.initialSelection,
@@ -405,7 +680,10 @@ describe('repair mode: the releases it tries', () => {
       currentDamaged: true,
       last: { result: 'demoted', sequence: 13, reason: null },
     });
-    expect(await repairCandidates(device.updateDir)).toEqual([device.next.key, device.old.key]);
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      target(device.next.key),
+      confirmed(device.old.key),
+    ]);
   });
 
   it('asks for the next candidate, not again for the one the launcher refused', async () => {
@@ -551,7 +829,7 @@ describe('repair mode: a key set nothing names', () => {
     }
     expect(repairEvents(seen)).toEqual([
       ['update_repair_started', { sequence: 12, keysetVersion: 2 }],
-      ['update_repair_next', { sequence: 12, outcome: 'failing' }],
+      ['update_repair_next', { sequence: 12, outcome: 'unreadable' }],
       ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
     ]);
     seen.length = 0;
@@ -675,7 +953,7 @@ describe('candidateEndOf: what an attempt means for its candidate', () => {
     ['file', 'not_found'],
     ['file', 'status'],
     ['file', 'hash_mismatch'],
-    ['stage', 'unreadable'],
+    ['stage', 'missing_download'],
     ['space', 'free_space'],
     ['io', 'ENOSPC'],
     ['trust', 'keyset'],
@@ -687,5 +965,16 @@ describe('candidateEndOf: what an attempt means for its candidate', () => {
       why: 'failing',
     });
     expect(REPAIR_FAILURES_BEFORE_NEXT).toBe(3);
+  });
+
+  it('a directory that is there and cannot be read gives way at the third too, by its own name', () => {
+    expect(candidateEndOf(failed('stage', 'unreadable', 1))).toBeNull();
+    expect(
+      candidateEndOf(failed('stage', 'unreadable', REPAIR_FAILURES_BEFORE_NEXT - 1)),
+    ).toBeNull();
+    expect(candidateEndOf(failed('stage', 'unreadable', REPAIR_FAILURES_BEFORE_NEXT))).toEqual({
+      kind: 'next',
+      why: 'unreadable',
+    });
   });
 });

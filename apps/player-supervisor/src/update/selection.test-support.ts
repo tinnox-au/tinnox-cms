@@ -23,6 +23,7 @@ import {
   type Decision,
   type Ending,
   type LauncherEvent,
+  type ManifestFacts,
   type NoteRead,
   type ReleaseFacts,
   type ReleaseId,
@@ -43,14 +44,15 @@ export interface FactsOptions {
   readonly writes?: number;
   readonly minSequence?: number;
 }
+export const manifestOf = (release: ReleaseKey, options: FactsOptions = {}): ManifestFacts => ({
+  sequence: release.sequence,
+  manifestHash: release.manifestHash,
+  minSequence: options.minSequence ?? release.sequence,
+  state: { reads: options.reads ?? [1], writes: options.writes ?? 1 },
+});
 export const ok = (release: ReleaseKey, options: FactsOptions = {}): ReleaseFacts => ({
   check: 'ok',
-  manifest: {
-    sequence: release.sequence,
-    manifestHash: release.manifestHash,
-    minSequence: options.minSequence ?? release.sequence,
-    state: { reads: options.reads ?? [1], writes: options.writes ?? 1 },
-  },
+  manifest: manifestOf(release, options),
 });
 const FACTORY_KEY = key(1, 'factory');
 export const factoryOk = (options: FactsOptions = {}): ReleaseFacts => ok(FACTORY_KEY, options);

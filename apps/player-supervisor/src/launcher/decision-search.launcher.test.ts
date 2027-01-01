@@ -6,11 +6,11 @@
 // release directories, what the launcher holds, the child it runs and the lines it logs of its
 // decision. A model that drifts from launcher.ts fails here, not in silence.
 //
-// Three steps of the walk are not taken here: a directory that cannot be read for now, one that can
-// be read again, and a revoked key. The launcher's own check of a directory finds those
-// (facts.test.ts); the walk gives the decision what that check would say. So what staging does with
-// a copy under a revoked key is not compared here either: stage.test.ts holds that.
-import { readdir, rm, writeFile } from 'node:fs/promises';
+// One step of the walk is not taken here: a revoked key. The launcher's own check of a directory finds
+// it (facts.test.ts); the walk gives the decision what that check would say. So what staging does with
+// a copy under a revoked key is not compared here either: stage.test.ts holds that. A run with a
+// directory that cannot be read is not taken as root, which reads every file.
+import { chmod, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -57,9 +57,12 @@ interface RunWorld {
   readonly eleven: ReleaseState;
   /** With 12 the floor rises once release 12 is confirmed, and release 11 is below it. */
   readonly minimum: 11 | 12;
+  /** One more release, 13, and 12 on the first state level: the last one raises the level. */
+  readonly three?: boolean;
 }
 const FLOOR_STAYS: RunWorld = { factory: FIRST_ONLY, eleven: FIRST_STATE, minimum: 11 };
 const FLOOR_RISES: RunWorld = { ...FLOOR_STAYS, minimum: 12 };
+const THREE: RunWorld = { ...FLOOR_STAYS, three: true };
 /** Release 11 cannot read what 12 writes, and the factory release can. */
 const ELEVEN_READS_LESS: RunWorld = { factory: FIRST_STATE, eleven: FIRST_ONLY, minimum: 11 };
 
@@ -131,12 +134,13 @@ class RealDevice {
     this.releases = releases;
   }
 
-  static async make({ factory, eleven, minimum }: RunWorld): Promise<RealDevice> {
+  static async make({ factory, eleven, minimum, three = false }: RunWorld): Promise<RealDevice> {
     const rig = await makeRig(factory);
     const releases = new Map<number, SearchRelease>();
     for (const [sequence, minSequence, state] of [
       [11, 11, eleven],
-      [12, minimum, NEWER_STATE],
+      [12, minimum, three ? FIRST_STATE : NEWER_STATE],
+      ...(three ? ([[13, 11, NEWER_STATE]] as const) : []),
     ] as const) {
       const { key, id, dir } = await install(rig, sequence, { minSequence, state });
       await rm(dir, { recursive: true });
@@ -255,6 +259,16 @@ class RealDevice {
         const { id } = this.#release(Number(which));
         return writeFile(join(this.rig.releasesDir, id, 'supervisor', 'main.js'), 'other bytes');
       }
+      case 'block': {
+        const { id } = this.#release(Number(which));
+        return chmod(join(this.rig.releasesDir, id, 'release.json'), 0);
+      }
+      case 'readable':
+        for (const id of await readdir(this.rig.releasesDir)) {
+          if (sequenceOfId(id) === null) continue;
+          await chmod(join(this.rig.releasesDir, id, 'release.json'), 0o644);
+        }
+        return;
       case 'remove': {
         const { id } = this.#release(Number(which));
         return rm(join(this.rig.releasesDir, id), { recursive: true });
@@ -535,6 +549,22 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string]> = [
     `${TO_12} > stop > point 11 > tear marks > start > request 11 > verdict failed > verdict confirmed > stop > lose selection > start > stop > start`,
   ],
   [
+    'all files lost with release 12 never tried: it keeps ending, and release 11 takes its place',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start > exited > exited > exited > exited > stop > start`,
+  ],
+  [
+    'the same after a cut in that start',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start, cut marks renamed > start > exited > exited > exited > stop > start`,
+  ],
+  [
+    'the same, and release 11 is gone: repair mode fetches it again',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start > hung > hung > remove 11 > exited > fetch 11 > request 11 > settled > stop > start`,
+  ],
+  [
+    'the same, and release 11 cannot be read: repair mode goes on to release 12, the one demoted, and 11 takes the screen back once it can be read',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start > hung > hung > block 11 > exited > request 12 > exited > exited > exited > readable again > exited > stop > start`,
+  ],
+  [
     'route C: a restored release that is the pending one does not mark itself bad',
     `${TO_12} > exited > exited > request 12 > verdict confirmed > point 11 > request 11 > verdict failed > exited > exited, cut marks renamed > tear selection > start > verdict confirmed > exited`,
   ],
@@ -553,6 +583,13 @@ const RUNS_READS_LESS: ReadonlyArray<readonly [title: string, steps: string]> = 
   ],
 ];
 
+const RUNS_THREE: ReadonlyArray<readonly [title: string, steps: string]> = [
+  [
+    'RES-182: 13 runs after the files are lost, hangs and gives way to 12, which is held',
+    `${TO_11} > point 13 > fetch 13 > request 13 > verdict confirmed > point 12 > fetch 12 > stop > lose both > start > hung > hung > exited > exited > exited > stop > start`,
+  ],
+];
+
 /** Each run in its world. */
 const WORLD_RUNS = [
   ...RUNS.map(([title, steps]) => ({ title, steps, of: FLOOR_STAYS })),
@@ -562,6 +599,7 @@ const WORLD_RUNS = [
     of: FLOOR_RISES,
   })),
   ...RUNS_READS_LESS.map(([title, steps]) => ({ title, steps, of: ELEVEN_READS_LESS })),
+  ...RUNS_THREE.map(([title, steps]) => ({ title, steps, of: THREE })),
 ];
 
 /** The real launcher and the model take the same steps; after each one both must say the same. */
@@ -593,7 +631,10 @@ async function takeBoth(of: RunWorld, steps: string) {
   for (const name of steps.split(' > ')) {
     done.push(name);
     const so = done.join(' > ');
-    const step = model.steps(state, false).find((one) => one.name === name);
+    // The steps of a way back have one that the others have not: a directory that reads again.
+    const step = [...model.steps(state, false), ...model.steps(state, true)].find(
+      (one) => one.name === name,
+    );
     if (step === undefined) throw new Error(`the model has no such step: ${so}`);
     state = step.to;
     const logged = await device.take(name);
@@ -605,6 +646,7 @@ async function takeBoth(of: RunWorld, steps: string) {
 
 describe('the launcher of the search does what the real one does, over real files', () => {
   it.each(WORLD_RUNS)('$title', { timeout: 60_000 }, async ({ steps, of }) => {
+    if (steps.includes(' > block ') && process.getuid?.() === 0) return;
     await takeBoth(of, steps);
   });
 
@@ -624,7 +666,7 @@ describe('the launcher of the search does what the real one does, over real file
     },
   );
 
-  it('the runs take every step of the walk but the three named at the top of this file', () => {
+  it('the runs take every step of the walk but the one named at the top of this file', () => {
     const plain = (name: string): string =>
       name.replace(/ \d+/, '').replace(/^verdict .*/, 'verdict');
     const taken = new Set<string>();
@@ -640,6 +682,7 @@ describe('the launcher of the search does what the real one does, over real file
       [
         ['start', 'stop', 'cut', 'point', 'fetch', 'request', 'verdict', 'no_verdict', 'settled'],
         ['exited', 'hung', 'not_started', 'retry', 'damage', 'remove'],
+        ['block', 'readable again'],
         ['tear selection', 'tear marks', 'lose selection', 'lose marks', 'lose both'],
       ]
         .flat()
