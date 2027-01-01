@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 329
+next_id: 330
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
+| CMS-329 | Audit: tag.delete can record a wrong removedFrom count when a screen edit adds or removes the tag while the delete waits (found in the review of PR 535) | proposed | - | 2 Jan |
 
 ## To do
 
@@ -1996,3 +1997,6 @@ from: CMS-312
 
 **Evidence**
 run by hand, offline: zizmor 1.34.0 on 10 workflows, two cache alerts judged not exploitable; cfn-lint 1.64.0 on 8 templates, none; no gate; report kept
+
+### CMS-329
+from: CMS-327
