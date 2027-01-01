@@ -27,7 +27,10 @@ systemctl() { :; }
 aws() {
   case "$2" in
     get-parameters-by-path) printf '%s\t%s\n' "$PARAMETERS/api/DATABASE_URL" placeholder ;;
-    get-parameter) echo placeholder ;;
+    get-parameter)
+      echo placeholder
+      # This runs in a subshell with stdout redirected to the file. $$ is the release shell.
+      if [[ $FAULT == fetch && -s "$RUN_DIR/tinnox-migrator-url" ]]; then kill -TERM "$$"; fi ;;
   esac
 }
 mktemp() {
@@ -46,10 +49,21 @@ chown() {
   if [[ $FAULT == chown && $2 == "$RUN_DIR/tinnox-migrator-url" && -s $2 ]]; then return 43; fi
 }
 docker() {
+  local file="$RUN_DIR/tinnox-migrator-url"
   case "$*" in
     *tinnox-cms-migrate*)
-      if [[ $FAULT == term && -s "$RUN_DIR/tinnox-migrator-url" ]]; then kill -TERM "$$"; fi ;;
-    compose*) exit 99 ;;
+      while [[ $# -gt 0 && $1 != --mount ]]; do shift; done
+      [[ $# -ge 2 && $2 == "type=bind,source=$file,target=/run/secrets/migrator-url,readonly" && -s $file ]] || exit 44
+      echo 'mounted the migrator file read-only'
+      if [ "$FAULT" = term ]; then kill -TERM "$$"; fi ;;
+    compose*)
+      # Check before the EXIT trap has a chance to remove anything.
+      shopt -s dotglob nullglob
+      set -- "$SETTINGS_DIR"/*
+      [[ $# -eq 1 && $1 == "$API_ENV_FILE" && -f $1 ]] || exit 45
+      [ ! -e "$file" ] || exit 46
+      echo 'only api.env at compose'
+      exit 0 ;;
   esac
 }
 `;
@@ -88,16 +102,29 @@ function release(fault: string) {
 it('removes an interrupted settings write before mktemp and leaves the current api.env untouched', () => {
   const api = join(settings, 'api.env');
   writeFileSync(api, 'current');
-  const before = statSync(api);
+  const { ino, mtimeMs } = statSync(api);
   writeFileSync(join(settings, 'api.env.abcdef'), 'interrupted');
   expect(release('mktemp').status).toBe(41);
   expect(readdirSync(settings)).toEqual(['api.env']);
-  expect(statSync(api)).toEqual(before);
+  expect(readFileSync(api, 'utf8')).toBe('current');
+  expect(statSync(api)).toMatchObject({ ino, mtimeMs });
 });
 
 it.each(['printf', 'chmod'])('removes its temporary API settings file if %s fails', (fault) => {
   expect(release(fault).status).toBe(42);
   expect(readdirSync(settings)).toEqual([]);
+});
+
+it('bind-mounts the migrator file read-only and leaves only api.env when Compose starts', () => {
+  const run = release('none');
+  expect(run.stdout).toContain('mounted the migrator file read-only');
+  expect(run.stdout).toContain('only api.env at compose');
+  expect(run.status).toBe(0);
+});
+
+it('removes the migrator file on TERM while fetching the parameter', () => {
+  expect(release('fetch').signal).toBe('SIGTERM');
+  expect(existsSync(migrator)).toBe(false);
 });
 
 it('removes the migrator file if chown fails after the write', () => {
