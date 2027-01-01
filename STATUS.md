@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 338
+next_id: 339
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -71,6 +71,7 @@ None.
 | CMS-333 | Late tags still move rows or cards: Screens list on a phone, playlist editor library, Media library on a desktop, and after Try again in the library | proposed | - | 2 Jan |
 | CMS-334 | Phone: screens in the picker and the emergency panel move when the text Last report gets longer, for example from 9 to 10 seconds | proposed | - | 2 Jan |
 | CMS-335 | Playlist library: Refresh, Retry and the notice that a list failed still move cards someone is about to press | proposed | - | 2 Jan |
+| CMS-338 | Release tool: refuse the 14 weak Ed25519 key encodings and an off-curve key when it builds or signs a key set or a roots file (found by the table test, PR 541) | proposed | - | 2 Jan |
 
 ## To do
 
@@ -2064,3 +2065,6 @@ from: CMS-315
 
 ### CMS-335
 from: CMS-317
+
+### CMS-338
+from: CMS-336
