@@ -5,34 +5,47 @@ import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { ManifestResponseSchema } from './player.ts';
 import { ROUTE_RESPONSE_SCHEMAS } from './responses.ts';
+import { PLAYER_PREFIX } from './routes.ts';
 
 const RULE =
-  'Never edit a pin. Give the answer a new protocol version or prove that every released reader tolerates the change.';
+  'Never edit a pin. Give a changed answer a new protocol version or prove that every released reader tolerates the change. ' +
+  'Replace pins only in the Zod upgrade that changes how they render. Leave all contracts unchanged. ' +
+  'In the pull request body, explain the replacement and show that the parent commit passed the pin test with the previous Zod.';
 
 // The contracts checked against the JSON the API sends. A device may keep its reader for years.
+const singleAnswers = {
+  'pairing-create-v1': 'POST /player/pairing',
+  'pairing-poll-v1': 'GET /player/pairing/:id',
+  'media-urls-v1': 'POST /player/media-urls',
+  // Other files stream as bytes. The public map omits hours for 0.10.0 and 0.11.0.
+  'media-map-v2': 'GET /player/media/:assetId',
+  'update-v1': 'GET /player/update',
+  'plays-v1': 'POST /player/plays',
+  'closures-v1': 'GET /player/closures',
+};
+const heartbeatRoute = 'POST /player/heartbeat';
+const manifestRoute = 'GET /player/manifest';
+const exempt = {
+  'DELETE /player/registration': 'Registration release returns 204 with no body.',
+};
+
 const reply = (route: string) => ROUTE_RESPONSE_SCHEMAS[route]?.success;
 // In the order of the response union in responses.ts. Version 3 gets the version 2 reply.
-const heartbeat = reply('POST /player/heartbeat');
+const heartbeat = reply(heartbeatRoute);
 const [v1, v2, v4] = heartbeat instanceof z.ZodUnion ? heartbeat.options : [];
 // PlayerHttpApi ignores other fields on the envelope. parseManifest reads the document strictly.
 const manifests = ManifestResponseSchema.shape.manifest.options;
 const answers: Record<string, z.core.$ZodType | null | undefined> = {
-  'pairing-create-v1': reply('POST /player/pairing'),
-  'pairing-poll-v1': reply('GET /player/pairing/:id'),
-  'media-urls-v1': reply('POST /player/media-urls'),
-  // The shared map contract includes hours. wayfindingPublicPart removes it for 0.10.0 and 0.11.0.
-  'media-map-v2': reply('GET /player/media/:assetId'),
+  ...Object.fromEntries(Object.entries(singleAnswers).map(([name, route]) => [name, reply(route)])),
   'heartbeat-v1': v1,
   'heartbeat-v2': v2,
   'heartbeat-v4': v4,
-  'update-v1': reply('GET /player/update'),
-  'plays-v1': reply('POST /player/plays'),
-  'closures-v1': reply('GET /player/closures'),
   ...Object.fromEntries(
     manifests.map((schema) => [`manifest-v${schema.shape.schemaVersion.value}`, schema]),
   ),
 };
 
+const pinnedZod = { major: 4, minor: 6, patch: 7 };
 const pins = {
   'pairing-create-v1': '03232994db838acc0767994effad159fda8c6f65542f9d4d7361f8b97cf95ce3',
   'pairing-poll-v1': 'beb09911e3e1356b0bf288b881ccc6e8c0f3d0d1e675f479026855f2d8991700',
@@ -55,10 +68,29 @@ const pins = {
   'closures-v1': '17ce8a5c468d214b00089a3053368d4926d24a5003f64f4cfd2ba5c50fc5aaaa',
 };
 
+it('every player route has a pinned answer or a reason for its exemption', () => {
+  const routes = Object.keys(ROUTE_RESPONSE_SCHEMAS).filter((route) => {
+    const path = route.slice(route.indexOf(' ') + 1);
+    return path === PLAYER_PREFIX || path.startsWith(`${PLAYER_PREFIX}/`);
+  });
+  const pinned = [...Object.values(singleAnswers), heartbeatRoute, manifestRoute];
+  const rule = 'Pin every strict answer and explain any exemption in wire-pins.test.ts.';
+  expect([...pinned, ...Object.keys(exempt)].sort(), rule).toEqual(routes.sort());
+  for (const [route, reason] of Object.entries(exempt)) {
+    expect(reason.trim(), route).not.toBe('');
+    expect(reply(route) === null, `${route} — ${reason}`).toBe(true);
+  }
+});
+
 it('the pins cover every manifest version and heartbeat reply the API offers', () => {
-  expect(reply('GET /player/manifest') === ManifestResponseSchema, RULE).toBe(true);
+  expect(reply(manifestRoute) === ManifestResponseSchema, RULE).toBe(true);
   expect(heartbeat instanceof z.ZodUnion && heartbeat.options.length, RULE).toBe(3);
   expect(Object.keys(answers).sort(), RULE).toEqual(Object.keys(pins).sort());
+});
+
+it('the pins record the Zod version used to check them', () => {
+  const rule = `If all pins still match, update only pinnedZod. ${RULE}`;
+  expect(z.core.version, rule).toEqual(pinnedZod);
 });
 
 it.each(Object.entries(pins))('the %s answer keeps its pinned schema', async (name, hash) => {
