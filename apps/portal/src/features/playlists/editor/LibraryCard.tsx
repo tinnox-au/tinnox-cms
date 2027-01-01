@@ -447,11 +447,12 @@ export function LibraryCard({
               <p id={hintId} className="tx-visually-hidden">
                 Adds it at the end of the sequence.
               </p>
-              {mediaOnlyFilters(effective) && filters.kind === 'all' && otherCount > 0 && (
+              {/* Use the switches so late lists cannot add or rewrap the note and move the files. */}
+              {mediaOnlyFilters(effective) && filters.kind === 'all' && (
                 <p className="tx-small tx-muted">
-                  {webList.length > 0 || mapList.length > 0
-                    ? 'Apps, web pages and Wayfinding apps have no folder or tags, so they are not listed while those filters are on.'
-                    : 'Apps have no folder or tags, so they are not listed while those filters are on.'}
+                  {webPages === null && maps === null
+                    ? 'Apps have no folder or tags, so they are not listed while those filters are on.'
+                    : 'Apps, web pages and Wayfinding apps have no folder or tags, so they are not listed while those filters are on.'}
                 </p>
               )}
               <ul

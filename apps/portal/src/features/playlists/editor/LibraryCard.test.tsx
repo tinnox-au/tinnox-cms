@@ -167,6 +167,53 @@ describe('LibraryCard: the count while lists are loading', () => {
     },
   );
 
+  describe.each([1280, 390])('with a folder selected at %i px', (width) => {
+    it.each([
+      { lists: 'some made', extras: true, empty: false, count: '2 of 5 items' },
+      { lists: 'none made', extras: true, empty: true, count: '2 files' },
+      { lists: 'web pages and Wayfinding off', extras: false, empty: false, count: '2 of 3 items' },
+    ])('keeps the first file in place ($lists)', async ({ extras, empty, count }) => {
+      loadPortalStyles();
+      const { innerWidth, innerHeight } = window;
+      onTestFinished(() => page.viewport(innerWidth, innerHeight));
+      await page.viewport(width, 900);
+      expect(window.innerWidth).toBe(width);
+      const { screen, apps, pages, maps, checkCount } = await open(
+        [media(3, 'image'), media(4, 'video')],
+        extras,
+      );
+      const folder = screen.getByTestId('playlist-editor-library-folder');
+      await expect.element(folder).toBeEnabled();
+      await folder.selectOptions('root');
+      await expect.element(screen.getByText('Loading tags')).not.toBeInTheDocument();
+      const first = screen.getByTestId('playlist-editor-library-item').first();
+      await expect.element(first).toBeVisible();
+      await document.fonts.ready;
+      const firstTop = () => {
+        expect(window.scrollY).toBe(0);
+        return first.element().getBoundingClientRect().top;
+      };
+      const top = firstTop();
+      apps.live()[0]!.answer(empty ? [] : [app(1)]);
+      await settle();
+      expect(firstTop()).toBe(top);
+      if (extras) {
+        pages.live()[0]!.answer(empty ? [] : [webPage(5)]);
+        await settle();
+        expect(firstTop()).toBe(top);
+        maps.live()[0]!.answer(empty ? [] : [wayfindingApp(6)]);
+        await settle();
+        expect(firstTop()).toBe(top);
+      }
+      await checkCount(count);
+      expect(firstTop()).toBe(top);
+      const note = extras
+        ? 'Apps, web pages and Wayfinding apps have no folder or tags, so they are not listed while those filters are on.'
+        : 'Apps have no folder or tags, so they are not listed while those filters are on.';
+      expect(screen.getByText(note, { exact: true }).element()).toBeVisible();
+    });
+  });
+
   it.each([
     ['no files', 'answer'],
     ['no files', 'failure'],
