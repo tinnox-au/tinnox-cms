@@ -1,0 +1,838 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 2
+    },
+    "levels": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "FeatureCollection"
+        },
+        "features": {
+          "minItems": 1,
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "Feature"
+              },
+              "geometry": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "Polygon"
+                  },
+                  "coordinates": {
+                    "minItems": 1,
+                    "maxItems": 100000,
+                    "type": "array",
+                    "items": {
+                      "minItems": 4,
+                      "maxItems": 100000,
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          },
+                          {
+                            "type": "number",
+                            "minimum": -85,
+                            "maximum": 85
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    }
+                  }
+                },
+                "required": ["type", "coordinates"],
+                "additionalProperties": false
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "ordinal": {
+                    "type": "integer",
+                    "minimum": -20,
+                    "maximum": 200
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$"
+                      }
+                    ]
+                  },
+                  "short_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8,
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$"
+                      }
+                    ]
+                  },
+                  "building": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "outdoor": {
+                    "type": "boolean"
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "hidden"]
+                  }
+                },
+                "required": [
+                  "ref",
+                  "ordinal",
+                  "name",
+                  "short_name",
+                  "building",
+                  "outdoor",
+                  "audience"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "geometry", "properties"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "features"],
+      "additionalProperties": false
+    },
+    "buildings": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "FeatureCollection"
+        },
+        "features": {
+          "minItems": 0,
+          "maxItems": 20000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "Feature"
+              },
+              "geometry": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "Polygon"
+                  },
+                  "coordinates": {
+                    "minItems": 1,
+                    "maxItems": 100000,
+                    "type": "array",
+                    "items": {
+                      "minItems": 4,
+                      "maxItems": 100000,
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          },
+                          {
+                            "type": "number",
+                            "minimum": -85,
+                            "maximum": 85
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    }
+                  }
+                },
+                "required": ["type", "coordinates"],
+                "additionalProperties": false
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120,
+                        "allOf": [
+                          {
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                          },
+                          {
+                            "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "hidden"]
+                  }
+                },
+                "required": ["ref", "name", "audience"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "geometry", "properties"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "features"],
+      "additionalProperties": false
+    },
+    "areas": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "FeatureCollection"
+        },
+        "features": {
+          "minItems": 0,
+          "maxItems": 20000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "Feature"
+              },
+              "geometry": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "Polygon"
+                  },
+                  "coordinates": {
+                    "minItems": 1,
+                    "maxItems": 100000,
+                    "type": "array",
+                    "items": {
+                      "minItems": 4,
+                      "maxItems": 100000,
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          },
+                          {
+                            "type": "number",
+                            "minimum": -85,
+                            "maximum": 85
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    }
+                  }
+                },
+                "required": ["type", "coordinates"],
+                "additionalProperties": false
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "level": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "room",
+                      "shop",
+                      "corridor",
+                      "lobby",
+                      "toilet",
+                      "stairs",
+                      "lift",
+                      "escalator",
+                      "building",
+                      "yard",
+                      "parking",
+                      "other"
+                    ]
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120,
+                        "allOf": [
+                          {
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                          },
+                          {
+                            "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "hidden"]
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "fashion",
+                      "food",
+                      "health",
+                      "services",
+                      "leisure",
+                      "home",
+                      "technology",
+                      "groceries",
+                      "major"
+                    ]
+                  }
+                },
+                "required": ["ref", "level", "kind", "name", "audience"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "geometry", "properties"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "features"],
+      "additionalProperties": false
+    },
+    "places": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "FeatureCollection"
+        },
+        "features": {
+          "minItems": 1,
+          "maxItems": 20000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "Feature"
+              },
+              "geometry": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "Point"
+                  },
+                  "coordinates": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      {
+                        "type": "number",
+                        "minimum": -85,
+                        "maximum": 85
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                },
+                "required": ["type", "coordinates"],
+                "additionalProperties": false
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "level": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "room",
+                      "shop",
+                      "food",
+                      "cafe",
+                      "entrance",
+                      "information",
+                      "toilet",
+                      "accessible_toilet",
+                      "lift",
+                      "stairs",
+                      "escalator",
+                      "atm",
+                      "aed",
+                      "first_aid",
+                      "assembly_point",
+                      "library",
+                      "parking",
+                      "accessible_parking",
+                      "gate",
+                      "dock",
+                      "weighbridge",
+                      "office",
+                      "kiosk"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$"
+                      }
+                    ]
+                  },
+                  "code": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 32,
+                        "allOf": [
+                          {
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                          },
+                          {
+                            "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "hidden"]
+                  },
+                  "category": {
+                    "type": "string",
+                    "enum": [
+                      "fashion",
+                      "food",
+                      "health",
+                      "services",
+                      "leisure",
+                      "home",
+                      "technology",
+                      "groceries",
+                      "major"
+                    ]
+                  },
+                  "logo": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "hours": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$"
+                      }
+                    ]
+                  }
+                },
+                "required": ["ref", "level", "kind", "name", "code", "audience"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "geometry", "properties"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "features"],
+      "additionalProperties": false
+    },
+    "paths": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "FeatureCollection"
+        },
+        "features": {
+          "minItems": 1,
+          "maxItems": 20000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "Feature"
+              },
+              "geometry": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "LineString"
+                  },
+                  "coordinates": {
+                    "minItems": 2,
+                    "maxItems": 100000,
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "minimum": -180,
+                          "maximum": 180
+                        },
+                        {
+                          "type": "number",
+                          "minimum": -85,
+                          "maximum": 85
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
+                },
+                "required": ["type", "coordinates"],
+                "additionalProperties": false
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "level": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120,
+                        "allOf": [
+                          {
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                          },
+                          {
+                            "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "modes": {
+                    "type": "string",
+                    "enum": ["walk", "vehicle", "both"]
+                  },
+                  "step_free": {
+                    "type": "boolean"
+                  },
+                  "oneway": {
+                    "type": "string",
+                    "enum": ["no", "vehicles", "all"]
+                  },
+                  "max_height_m": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "hidden"]
+                  }
+                },
+                "required": [
+                  "ref",
+                  "level",
+                  "name",
+                  "modes",
+                  "step_free",
+                  "oneway",
+                  "max_height_m",
+                  "audience"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "geometry", "properties"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "features"],
+      "additionalProperties": false
+    },
+    "connectors": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "FeatureCollection"
+        },
+        "features": {
+          "minItems": 0,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "Feature"
+              },
+              "geometry": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "MultiPoint"
+                  },
+                  "coordinates": {
+                    "minItems": 2,
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "minimum": -180,
+                          "maximum": 180
+                        },
+                        {
+                          "type": "number",
+                          "minimum": -85,
+                          "maximum": 85
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  }
+                },
+                "required": ["type", "coordinates"],
+                "additionalProperties": false
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": ["lift", "stairs", "escalator", "ramp", "travelator", "entrance"]
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120,
+                        "allOf": [
+                          {
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+                          },
+                          {
+                            "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "levels": {
+                    "minItems": 2,
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+                    }
+                  },
+                  "modes": {
+                    "type": "string",
+                    "enum": ["walk", "vehicle", "both"]
+                  },
+                  "step_free": {
+                    "type": "boolean"
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": ["both", "forward", "backward"]
+                  },
+                  "max_height_m": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": ["public", "hidden"]
+                  }
+                },
+                "required": [
+                  "ref",
+                  "kind",
+                  "name",
+                  "levels",
+                  "modes",
+                  "step_free",
+                  "direction",
+                  "max_height_m",
+                  "audience"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["type", "geometry", "properties"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["type", "features"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["format", "levels", "buildings", "areas", "places", "paths", "connectors"],
+  "additionalProperties": false
+}
