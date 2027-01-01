@@ -35,6 +35,36 @@ function checkWorkflow(text: string) {
   return { setupCount, unsafeJobs };
 }
 
+const SETUP = '      - uses: actions/setup-node@0000 # v7';
+const job = (...steps: string[]) =>
+  checkWorkflow(['jobs:', '  job:', '    steps:', SETUP, ...steps, ''].join('\n')).unsafeJobs;
+const OFF = '          package-manager-cache: false';
+const CACHE_NPM = '          cache: npm';
+const WITH = '        with:';
+
+it.each([
+  ['neither an install nor the switch', []],
+  ['the switch, but cache: npm, which wins over it', [WITH, CACHE_NPM, OFF]],
+  ['cache: npm and no install', [WITH, CACHE_NPM]],
+  ['an install that may be skipped', ['      - if: github.ref_name', '        run: npm ci']],
+  ['an install that is only printed', ['      - run: echo npm ci']],
+])('names a job with %s', (_what, steps) => {
+  expect(job(...steps)).toEqual(['job']);
+});
+
+it.each([
+  ['the switch and no install', [WITH, OFF]],
+  ['an install and the cache by itself', ['      - run: npm ci --ignore-scripts --no-audit']],
+  ['an install and cache: npm', [WITH, CACHE_NPM, '      - run: npm ci']],
+  ['an install and the switch, as the release jobs', [WITH, OFF, '      - run: npm ci']],
+  [
+    'an install on a later line',
+    ['      - run: |', '          node --version', '          npm ci'],
+  ],
+])('accepts a job with %s', (_what, steps) => {
+  expect(job(...steps)).toEqual([]);
+});
+
 it('disables setup-node caching in every job without an unconditional npm ci', () => {
   const dir = join(repoRoot, '.github', 'workflows');
   let setupCount = 0;
