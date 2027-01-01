@@ -19,6 +19,10 @@
 // device's own, each counted against its bound. The way back from a state (`WayBack`) takes healthy
 // and staff steps only.
 //
+// So a way back takes every release that runs to be one that can behave well: it says nothing of a
+// release that never works. A walk sees such a release only where its world names it
+// (`neverWorks`): that one only ever exits soon after its start, on a way back too.
+//
 // Not walked: the launcher's own fallback after an event that failed (launcher.ts, `fail`), a key
 // set's floor, the times between two requests (any wait is taken to pass), and a supervisor that
 // lies (RES-106).
@@ -28,7 +32,9 @@ import {
   countsOf,
   decide,
   EMPTY_MARKS,
+  EMPTY_SELECTION,
   FACTORY,
+  higherLevel,
   isBad,
   isResting,
   LIMITS,
@@ -39,6 +45,7 @@ import {
   sameKey,
   type Action,
   type Child,
+  type DecideInput,
   type Decision,
   type EventCode,
   type LauncherEvent,
@@ -91,6 +98,8 @@ export interface SearchWorld {
   readonly fresh: SearchRelease | null;
   readonly factory: SearchRelease;
   readonly limits: Limits;
+  /** Releases that exit soon after every start: no verdict, no download, no long run. */
+  readonly neverWorks?: readonly ReleaseId[];
 }
 
 /** How many of each fault of the device a walk may still use. */
@@ -166,7 +175,8 @@ export interface DeviceState {
   readonly left: Faults;
   /**
    * Not on the device: the releases that a trial confirmed, or that started in the lost-marks case
-   * of the design (section 13), whatever the files still say.
+   * of the design (section 13: no marks, or marks with no confirmed release and a factory release
+   * that could only run in repair mode), whatever the files still say.
    */
   readonly proven: readonly ReleaseId[];
 }
@@ -271,6 +281,14 @@ interface WriteEnd {
   readonly marksOwed: boolean;
 }
 
+/** A fix taken out of the code, for the tests that show the walk would find what it closed. */
+export interface Planted {
+  /** The decisions of selection.ts with a change to its source. */
+  readonly decide?: (input: DecideInput) => ReturnType<typeof decide>;
+  /** The launcher goes back to the marks it held before a trial that was not written. */
+  readonly marksPutBack?: boolean;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The device.
 
@@ -285,6 +303,7 @@ export class DeviceModel {
   /** Whether the older marks add nothing to the marks of the file, by the two ids. */
   readonly #adds = new Map<string, boolean>();
   readonly #exact: boolean;
+  readonly #planted: Planted;
   /** Every list of repair mode the walk met, with what it was made from. */
   readonly repairs = new Map<string, { selection: Selection | null; marks: Marks | null }>();
   /** Every event code decided, and the states by name that are not a code. */
@@ -294,8 +313,12 @@ export class DeviceModel {
    * `exact` keeps every field as the files hold it, for the comparison with the real launcher. A
    * walk leaves out what no later decision can read (`settled`).
    */
-  constructor(world: SearchWorld, options: { readonly exact?: boolean } = {}) {
+  constructor(
+    world: SearchWorld,
+    options: { readonly exact?: boolean; readonly planted?: Planted } = {},
+  ) {
     this.world = world;
+    this.#planted = options.planted ?? {};
     this.#exact = options.exact ?? false;
     const all = [world.factory, ...world.releases, ...(world.fresh === null ? [] : [world.fresh])];
     this.#byId = new Map(all.map((release) => [release.id, release]));
@@ -463,7 +486,7 @@ export class DeviceModel {
   }
 
   #decide(held: HeldState, directories: Directories, event: LauncherEvent): Decision {
-    const step = decide({
+    const step = (this.#planted.decide ?? decide)({
       selection: held.selection,
       marks: held.marks,
       installed: Object.keys(directories),
@@ -598,7 +621,7 @@ export class DeviceModel {
       wants.plan.judge.kind === 'none' &&
       wants.plan.release !== FACTORY &&
       held.selection === null &&
-      held.marks === null &&
+      (held.marks === null || held.marks.confirmed.length === 0) &&
       event.kind === 'start';
     const proved = lostMarks
       ? wants.plan.release
@@ -645,7 +668,7 @@ export class DeviceModel {
       };
       if (undone) {
         this.reached.add('trial_not_written');
-        after = { ...held, ...this.heldAfterUndo(held) };
+        after = { ...held, ...this.#heldAfterUndo(held, next, end) };
       }
       after = { ...after, child: this.#childAfter(after, action, event) };
       let { directories } = state;
@@ -670,13 +693,24 @@ export class DeviceModel {
 
   /**
    * What the launcher holds after a trial whose selection could not be written (launcher.ts,
-   * `apply`): what it held before, whichever of the two writes failed.
+   * `apply`): the selection it held before, on the trial's level, and the trial's marks.
    */
-  heldAfterUndo(
+  #heldAfterUndo(
     before: HeldState,
+    next: Pick<HeldState, 'marks'>,
+    end: WriteEnd,
   ): Pick<HeldState, 'selection' | 'marks' | 'selectionOwed' | 'marksOwed'> {
     const { selection, marks, selectionOwed, marksOwed } = before;
-    return { selection, marks, selectionOwed, marksOwed };
+    if (this.#planted.marksPutBack === true) return { selection, marks, selectionOwed, marksOwed };
+    return {
+      selection: selection && {
+        ...selection,
+        level: higherLevel(selection.level, next.marks?.level ?? null),
+      },
+      marks: next.marks,
+      selectionOwed,
+      marksOwed: end.marksOwed,
+    };
   }
 
   #childAfter(held: HeldState, action: Action, event: LauncherEvent): RunningChild | null {
@@ -741,8 +775,8 @@ export class DeviceModel {
           note: { release: own, result, reason: result === 'failed' ? 'unpaired' : null },
         },
       });
-    const end = (ending: 'exited' | 'hung' | 'not_started'): void =>
-      send(ending, 'release', {
+    const end = (ending: 'exited' | 'hung' | 'not_started', kind: StepKind = 'release'): void =>
+      send(ending, kind, {
         kind: 'ended',
         child,
         ending: ending === 'exited' ? { kind: ending, code: 1 } : { kind: ending },
@@ -751,7 +785,10 @@ export class DeviceModel {
       });
 
     if (launcher.retrying) steps.push(...this.#retry(state, launcher, broken));
-    if (child.judge.kind === 'none') {
+    const neverWorks = this.world.neverWorks?.includes(child.release) === true;
+    if (neverWorks) {
+      // Its end is all it ever does, so a way back has to get past it.
+    } else if (child.judge.kind === 'none') {
       steps.push(...this.#supervisorSteps(state, launcher, child, broken));
       if (!child.ranLong) send('settled', 'healthy', { kind: 'settled', child });
     } else {
@@ -761,7 +798,7 @@ export class DeviceModel {
       send('no_verdict', 'release', { kind: 'no_verdict', child });
       if (child.judge.kind === 'trial') end('not_started');
     }
-    end('exited');
+    end('exited', neverWorks ? 'healthy' : 'release');
     end('hung');
     send('stop', 'healthy', { kind: 'stop', child });
     this.#staffSteps(state, wayBack, steps);
@@ -1085,9 +1122,10 @@ export class DeviceModel {
     child: RunningChild,
     broken: Broken,
   ): void {
-    const { selection } = held;
-    if (selection === null) return;
+    const selection = held.selection ?? EMPTY_SELECTION;
     const marks = held.marks ?? EMPTY_MARKS;
+    // By both, as the supervisor judges it: without a selection, the marks alone hold the level.
+    const level = higherLevel(selection.level, marks.level);
     for (const id of Object.keys(state.directories)) {
       if (id === child.release) continue;
       const release = this.release(id);
@@ -1102,7 +1140,7 @@ export class DeviceModel {
         state.directories[id] === 'whole' &&
         !isBad(marks, key) &&
         (isCurrent || key.sequence >= marks.floor) &&
-        (selection.level === null || manifest.state.reads.includes(selection.level));
+        (level === null || manifest.state.reads.includes(level));
       const running = this.release(child.release).manifest.state;
       // A failed trial whose rollback was never judged: this end is its deferral (settlePending).
       const deferred = sameKey(selection.pending?.release ?? null, key) ? 1 : 0;
@@ -1287,6 +1325,7 @@ export interface WalkOptions {
   readonly faults: Faults;
   /** The most states the walk may hold. A walk that reaches it has proved nothing: it throws. */
   readonly cap: number;
+  readonly planted?: Planted;
 }
 
 export interface BrokenPromise {
@@ -1307,7 +1346,8 @@ export interface Walk {
 }
 
 export function walk(world: SearchWorld, options: WalkOptions): Walk {
-  const model = new DeviceModel(world);
+  const { planted } = options;
+  const model = new DeviceModel(world, planted === undefined ? {} : { planted });
   model.faults = options.faults;
   const states: DeviceState[] = [];
   const names: string[] = [];

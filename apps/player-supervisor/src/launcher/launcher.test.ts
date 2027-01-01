@@ -307,6 +307,42 @@ describe('the launcher, with a clock of its own', () => {
     expect(await readdir(h.rig.updateDir)).not.toContain('request.json');
   });
 
+  it.each(['failMarks', 'failSelection'] as const)(
+    'a trial not written (%s) still raises the state level: the last release that reads it is not demoted',
+    async (fault) => {
+      // CMS-301. A launcher that held level 1 again gave 12 up for a factory release that the level
+      // in the file, 2, leaves in repair mode with nothing to fetch.
+      const rig = await makeRig({ reads: [1], writes: 1 });
+      rigs.push(rig);
+      const reads = [1, 2];
+      const r12 = await install(rig, 12, { state: { reads, writes: 1 } });
+      const r13 = await install(rig, 13, { minSequence: 12, state: { reads, writes: 2 } });
+      await writeState(rig, { current: r12.key }, [r12.key]);
+      const h = await harness(rig);
+      h.launcher.start();
+      await h.until(() => h.children.length === 1);
+      h[fault] = true;
+      await writeRequest(rig.updateDir, { release: r13.key, baseline: BASELINE });
+      h.child().exit(0);
+      await h.until(() => h.logged('decision_not_written'));
+      h[fault] = false;
+      // 12 runs again and ends far more often than a demotion takes.
+      for (let count = 2; count < 8; count += 1) {
+        // No child runs: the only timer is the wait before the next start.
+        await vi.waitFor(() => expect(h.clock.nextDue()).not.toBeNull(), { timeout: 4_000 });
+        h.clock.advance(TIMING.startGapMaxMs);
+        await h.until(() => h.children.length === count);
+        expect(h.child().plan).toMatchObject({ release: r12.id, repair: false });
+        h.child().exit(1);
+      }
+      await h.until(() => h.logged('demotion_held'));
+      expect(h.logged('release_demoted')).toBe(false);
+      // The marks the trial left are still owed, and the next write brings them to the disk.
+      expect((await readMarks(rig.updateDir)).marks?.level).toBe(2);
+      expect((await readSelection(rig.updateDir)).selection?.level).toBe(2);
+    },
+  );
+
   it('does not count the end of a child it stopped itself', async () => {
     const h = await runningTwelve();
     const trial = await askFor(h, h.r13.key);

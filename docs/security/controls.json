@@ -3010,7 +3010,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which adds his words of 2026-12-18 on the same review); and Michael, 2026-12-18 chat, \"Approve all\" (shared decision 16, which names the copy alerts); and Michael, 2026-12-29 chat, asked \"Do you approve the new wording of the security note about mail, RES-114?\": \"Yes, approve it\" (this text, with its second condition)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:674",
+      "source": "docs/linux-player-update-design.md:675",
       "controls": [
         "B26.8",
         "B26.9"
@@ -3030,7 +3030,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:673",
+      "source": "docs/linux-player-update-design.md:674",
       "threats": [
         "T18"
       ],
@@ -3044,7 +3044,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:673",
+      "source": "docs/linux-player-update-design.md:674",
       "threats": [
         "T18"
       ],
@@ -3072,7 +3072,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:671",
+      "source": "docs/linux-player-update-design.md:672",
       "threats": [
         "T18"
       ],
@@ -3221,7 +3221,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-11 chat, answering the CMS-82 options memo: \"Accept all (Recommended)\"; DEC-47",
       "acceptedOn": "2026-12-11",
-      "source": "docs/linux-player-update-design.md:965",
+      "source": "docs/linux-player-update-design.md:966",
       "controls": [],
       "threats": [
         "T18"
@@ -3432,7 +3432,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
       "acceptedOn": "2026-12-18",
-      "source": "docs/linux-player-update-design.md:1158",
+      "source": "docs/linux-player-update-design.md:1159",
       "controls": [
         "B19.11"
       ],
@@ -4138,6 +4138,23 @@
         "T32"
       ],
       "reviewBy": "2027-03-15"
+    },
+    {
+      "findings": [
+        "RES-181"
+      ],
+      "reason": "After two separate storage faults on a device whose floor was raised, the only good release on the disk can be one below the floor (docs/linux-player-update-design.md 13.2, board card CMS-301). One fault costs the marks a confirmed release, the other both generations of the selection; every confirmed release the marks still name is bad and had raised the floor, and the factory release cannot read the recorded state level. The launcher does not start the release below the floor, and repair mode has nothing it may fetch, so the screen shows the holding page until someone visits it. What bounds it: it takes two storage faults, a release marked bad that had raised both the floor and the level, and no other good release on the disk; the floor is not weakened for it, so no withdrawn release runs. The deeper search of the updater's decisions (npm run test:updater-search, a step of the device image workflow) holds this dead end by name, so a second one fails it. How often the device's card loses a synced file is not verified.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2027-01-01 chat, asked whether the case that stays should be recorded as a residual, with the floor kept as it is: \"Yes to all\"",
+      "acceptedOn": "2027-01-01",
+      "source": "docs/linux-player-update-design.md:426",
+      "controls": [
+        "B19.2"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-04-01"
     }
   ]
 }

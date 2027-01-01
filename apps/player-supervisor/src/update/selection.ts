@@ -813,6 +813,14 @@ function onStart(input: DecideInput): Decision {
   const draft = new Draft(input, input.selection);
   // The selection read may be an older generation than the marks: the level is the higher one.
   draft.raiseLevel(draft.marks.level);
+  // The marks are written first: a cut before the selection leaves a release they call bad named
+  // as the current one. The one before it takes its place, as the decision that was cut had it:
+  // only the current release may run below the floor.
+  if (draft.sel.current !== null && isBad(draft.marks, draft.sel.current)) {
+    draft.set('current', draft.sel.previous);
+    draft.set('currentDamaged', false);
+    draft.set('previous', null);
+  }
   const trial = draft.sel.trial;
   if (trial !== null) {
     // A trial left in the selection: a power cut or a crash of the launcher (7.2). A stop signal
@@ -835,13 +843,64 @@ function skipBroken(draft: Draft, id: ReleaseId, sequence: number, check: string
   }
 }
 
+/** The names of the installed releases at the floor or above, the highest sequence first. */
+const highestFirst = (installed: Iterable<ReleaseId>, floor: number): ReleaseId[] =>
+  [...installed]
+    .filter((name) => (sequenceOfId(name) ?? 0) >= floor)
+    .sort((a, b) => (sequenceOfId(b) ?? 0) - (sequenceOfId(a) ?? 0));
+
+/** The manifest of an installed release that passes its check and is the one its name says. */
+function checkedByName(draft: Draft, name: ReleaseId): ManifestFacts | null {
+  const facts = draft.facts(name);
+  if (facts.check === 'ok' && releaseId(facts.manifest) === name) return facts.manifest;
+  const check = facts.check === 'ok' ? 'damaged' : facts.check;
+  skipBroken(draft, name, sequenceOfId(name) ?? 0, check);
+  return null;
+}
+
+/**
+ * The start for marks that hold a state level the factory release cannot read and name no
+ * confirmed release that is not bad. The marks were lost once: the start below that followed was
+ * cut between its two writes, or the selection was lost again, or the one release confirmed since
+ * was marked bad. The factory release would run in repair mode with nothing to fetch, so the start
+ * below is done again, by what the marks do hold: the highest installed release that passes, is
+ * not bad, is not below the floor and reads the level runs as the current one, not as a trial,
+ * which would have nothing to go back to.
+ *
+ * When none passes, the selection is not written: a start that finds one again looks here again,
+ * where a selection that names nothing would end the search for good.
+ */
+function startInstalled(draft: Draft, installed: Iterable<ReleaseId>): StartPlan {
+  const floor = Math.max(draft.marks.floor, draft.input.keysetFloor ?? 0);
+  for (const name of highestFirst(installed, floor)) {
+    const manifest = checkedByName(draft, name);
+    if (manifest === null) continue;
+    const { sequence, manifestHash } = manifest;
+    if (isBad(draft.marks, { sequence, manifestHash })) {
+      draft.log('release_bad_skipped', { sequence });
+      continue;
+    }
+    if (cannotRead(manifest, draft.sel.level)) {
+      draft.log('release_level_skipped', { sequence, count: draft.sel.level ?? 0 });
+      continue;
+    }
+    draft.set('current', { sequence, manifestHash });
+    draft.raiseLevel(manifest.state.writes);
+    draft.log('started', { sequence, reason: 'marks_lost' });
+    return { release: name, repair: false, judge: NO_JUDGE };
+  }
+  draft.writeSelection = false;
+  return startFactory(draft, NO_JUDGE);
+}
+
 /**
  * Both generations of the selection lost (design section 2). With the marks: the highest
  * confirmed release that passes its check and reads the marks' level, not as a trial; if none
  * does, the highest confirmed release is named current all the same, so the factory release that
- * runs has a target to fetch. Without the marks too: the highest sequence that passes, as a trial
- * judged on rules 1 and 2, with the factory release behind it; or as the current release, not a
- * trial, when the factory release could not read what it writes.
+ * runs has a target to fetch. Marks that name no confirmed release but bad ones, with a factory
+ * release that could only run in repair mode: startInstalled. Without the marks too: the highest
+ * sequence that passes, as a trial judged on rules 1 and 2, with the factory release behind it; or
+ * as the current release, not a trial, when the factory release could not read what it writes.
  */
 function onLostSelection(input: DecideInput): Decision {
   const draft = new Draft(input, EMPTY_SELECTION);
@@ -851,6 +910,12 @@ function onLostSelection(input: DecideInput): Decision {
 
   if (input.marks !== null) {
     draft.raiseLevel(input.marks.level);
+    if (
+      input.marks.confirmed.every((mark) => isBad(draft.marks, mark.release)) &&
+      cannotRead(factoryManifest(draft.facts(FACTORY)), draft.sel.level)
+    ) {
+      return draft.decision(startAction(startInstalled(draft, installed)));
+    }
     const confirmed = keepHighest(input.marks.confirmed, (m) => m.release, MARKS_LIST_MAX)
       .reverse()
       .map((m) => m.release)
@@ -879,21 +944,9 @@ function onLostSelection(input: DecideInput): Decision {
   }
 
   draft.log('marks_lost');
-  const names = [...installed]
-    .filter((name) => (sequenceOfId(name) ?? 0) >= (input.keysetFloor ?? 0))
-    .sort((a, b) => (sequenceOfId(b) ?? 0) - (sequenceOfId(a) ?? 0));
-  for (const name of names) {
-    const facts = draft.facts(name);
-    if (facts.check !== 'ok' || releaseId(facts.manifest) !== name) {
-      skipBroken(
-        draft,
-        name,
-        sequenceOfId(name) ?? 0,
-        facts.check === 'ok' ? 'damaged' : facts.check,
-      );
-      continue;
-    }
-    const { manifest } = facts;
+  for (const name of highestFirst(installed, input.keysetFloor ?? 0)) {
+    const manifest = checkedByName(draft, name);
+    if (manifest === null) continue;
     const release = { sequence: manifest.sequence, manifestHash: manifest.manifestHash };
     draft.raiseLevel(manifest.state.writes);
     if (cannotRead(factoryManifest(draft.facts(FACTORY)), manifest.state.writes)) {
@@ -1017,7 +1070,10 @@ function onVerdict(input: DecideInput, child: Child, read: NoteRead<Verdict>): D
   }
   const named = verdict.release === FACTORY ? FACTORY : releaseId(verdict.release);
   if (child.judge.kind === 'restored' && draft.sel.pending !== null && named === child.release) {
-    settlePending(draft, verdict.result === 'confirmed');
+    // The release that runs in the place of a bad current one may be the one whose failed trial
+    // waits here. Its own healthy verdict says it was the device, and nothing against itself.
+    const own = releaseId(draft.sel.pending.release) === child.release;
+    settlePending(draft, verdict.result === 'confirmed' && !own);
     return draft.decision({ kind: 'continue' });
   }
   draft.log('verdict_ignored', { reason: verdict.result });
@@ -1036,6 +1092,9 @@ function onNoVerdict(input: DecideInput, child: Child): Decision {
 
 function onEnded(input: DecideInput, event: Extract<LauncherEvent, { kind: 'ended' }>): Decision {
   const draft = new Draft(input, input.selection ?? EMPTY_SELECTION);
+  // As at a start: the marks alone hold the level after a trial that could not be written, when
+  // there was no selection to go back to. The supervisor judges a request by the higher one too.
+  draft.raiseLevel(draft.marks.level);
   const { child } = event;
   const trial = isTrialChild(draft, child);
   if (trial !== null) {

@@ -415,12 +415,7 @@ export class Launcher {
   /** Marks, then selection, then the child, then the trash (design section 6). */
   private async apply(decision: Decision): Promise<Action> {
     const { log } = this.deps;
-    const before = {
-      selection: this.selection,
-      marks: this.marks,
-      selectionOwed: this.selectionOwed,
-      marksOwed: this.marksOwed,
-    };
+    const before = { selection: this.selection, selectionOwed: this.selectionOwed };
     this.selection = decision.selection;
     this.marks = decision.marks;
     this.selectionOwed ||= decision.writeSelection;
@@ -431,12 +426,17 @@ export class Launcher {
       log(event.code, { sequence: event.sequence, reason: event.reason, count: event.count });
     }
     if (!written && decision.ifWriteFails.kind === 'instead') {
-      // No trial starts without its selection: the files stay as they were, and so does what
-      // the launcher holds.
-      this.selection = before.selection;
-      this.marks = before.marks;
+      // No trial starts without its selection: the launcher holds the one it held before. Not so
+      // the marks: a write that failed may still have reached the file, and a launcher that went on
+      // at a lower state level than the file's would demote the last release that can read it. So
+      // the trial's marks stay (owed, if they were not written), and their level counts from now
+      // on, as it will at the next start. With no selection to go back to, the marks alone hold it,
+      // and the next decision on a child's end takes it from there.
+      this.selection = before.selection && {
+        ...before.selection,
+        level: higherLevel(before.selection.level, decision.marks.level),
+      };
       this.selectionOwed = before.selectionOwed;
-      this.marksOwed = before.marksOwed;
       log('decision_not_written');
       await this.act(decision.ifWriteFails.action);
       return decision.ifWriteFails.action;

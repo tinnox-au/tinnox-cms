@@ -92,7 +92,13 @@ export function checkLimits(files: readonly ReleaseFile[]): void {
     if (directories.has(lower)) throw new ToolError(`${path} is both a file and a directory`);
   }
   for (const path of REQUIRED_FILES) {
-    if (!folded.has(path)) throw new ToolError(`the release has no ${path}`);
+    const found = folded.get(path);
+    if (found === undefined) throw new ToolError(`the release has no ${path}`);
+    if (found !== path) {
+      throw new ToolError(
+        `the release has ${found}; the device starts only ${path}, in these letters`,
+      );
+    }
   }
 }
 

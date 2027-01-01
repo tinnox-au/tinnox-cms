@@ -282,6 +282,51 @@ describe('section 2: how the running release is chosen at start', () => {
     expect(checked).not.toContain(releaseId(R12));
   });
 
+  it('the release before a bad current one takes its place, so it may come back from damage below the floor', () => {
+    // CMS-301. The power went between the marks that call 12 bad and the selection without it.
+    const LEVEL_2 = { reads: [1, 2], writes: 2 };
+    const marks: Marks = {
+      floor: 12,
+      confirmed: [R11, R12].map((release) => ({ release, minSequence: release.sequence })),
+      bad: [R12],
+      level: 2,
+    };
+    const { decision } = run(world([R12, ok(R12, LEVEL_2)], [R11, ok(R11, LEVEL_2)]), {
+      selection: selection({ level: 2 }),
+      marks,
+      event: { kind: 'start' },
+    });
+    expect(started(decision).release).toBe(releaseId(R11));
+    expect(decision.selection).toMatchObject({ current: R11, previous: null });
+    expect(decision.writeSelection).toBe(true);
+    // Then its directory is damaged: repair mode still has it as its target, and may start it.
+    const damaged = run(world([R11, { check: 'damaged', manifest: null }]), {
+      selection: decision.selection,
+      marks: decision.marks,
+      event: { kind: 'start' },
+    }).decision;
+    expect(started(damaged)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
+    expect(repairTarget(damaged.selection)).toEqual(R11);
+    const again = run(world([R11, ok(R11, LEVEL_2)]), {
+      selection: damaged.selection,
+      marks: damaged.marks,
+      event: ended(REPAIR_CHILD, { request: requestOf(R11) }),
+    }).decision;
+    expect(started(again)).toEqual({ release: releaseId(R11), repair: false, judge: 'none' });
+  });
+
+  it('a bad current release that was damaged too leaves no damage to the one that takes its place', () => {
+    // The mark of a damaged current release is the other one's no more: it is named, so its
+    // directory stays, although it cannot be checked at this start.
+    const { decision } = run(world([R11, { check: 'unusable' }]), {
+      selection: selection({ currentDamaged: true }),
+      marks: { ...MARKS, bad: [R12] },
+      event: { kind: 'start' },
+    });
+    expect(decision.selection).toMatchObject({ current: R11, currentDamaged: false });
+    expect(namedBy(decision.selection)).toEqual(new Set([releaseId(R11)]));
+  });
+
   it('a bad mark matches on the sequence or on the manifest hash alone', () => {
     expect(isBad({ ...EMPTY_MARKS, bad: [key(12, 'x')] }, R12)).toBe(true);
     expect(
@@ -475,6 +520,137 @@ describe('section 2: both generations lost', () => {
     });
     expect(started(decision)).toEqual({ release: FACTORY, repair: false, judge: 'restored' });
     expect(decision.selection.pending).toEqual({ release: R13, reason: 'exited' });
+  });
+
+  // CMS-301: all four files were lost once, and then the selection again before any release was
+  // confirmed. The factory release could only show repair mode, with nothing it may fetch.
+  describe('marks with no confirmed release, above what the factory release reads', () => {
+    const LEVEL_2 = { reads: [1, 2], writes: 2 };
+    const marks: Marks = { ...EMPTY_MARKS, level: 2 };
+    const start = (facts: World, held: Marks = marks, keysetFloor?: number) =>
+      run(facts, {
+        selection: null,
+        marks: held,
+        event: { kind: 'start' },
+        ...(keysetFloor === undefined ? {} : { keysetFloor }),
+      });
+    /** The factory release in repair mode, and no selection written: the next start looks again. */
+    const expectNoneStarted = (decision: Decision): void => {
+      expect(started(decision)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
+      expect(decision.selection.current).toBeNull();
+      expect(decision.writeSelection).toBe(false);
+    };
+
+    it('the highest installed release that passes runs as the current one, not as a trial', () => {
+      const facts = world([R12, ok(R12, LEVEL_2)], [R13, ok(R13, { reads: [1, 2], writes: 3 })]);
+      const { decision } = start(facts);
+      expect(started(decision)).toEqual({ release: releaseId(R13), repair: false, judge: 'none' });
+      expect(decision.selection).toMatchObject({ current: R13, trial: null, level: 3 });
+      expect(decision.marks).toMatchObject({ confirmed: [], level: 3 });
+      expect(decision.writeSelection).toBe(true);
+      expect(decision.writeMarks).toBe(true);
+      expect(decision.trash).toEqual([]);
+      expect(codes(decision)).toEqual(['selection_lost', 'started']);
+    });
+
+    it('confirmed releases that are all marked bad count as none', () => {
+      const facts = world([R12, ok(R12, LEVEL_2)], [R13, ok(R13, LEVEL_2)]);
+      const bad: Marks = { ...marks, confirmed: confirmed(R13).confirmed, bad: [R13] };
+      expect(started(start(facts, bad).decision)).toMatchObject({ release: releaseId(R12) });
+      // One that is not bad is the release to wait for, whether it can be checked now or not.
+      const both: Marks = { ...bad, confirmed: confirmed(R11, R13).confirmed };
+      const { decision, checked } = start(facts, both);
+      expect(started(decision)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
+      expect(decision.selection.current).toEqual(R11);
+      expect(checked).not.toContain(releaseId(R12));
+    });
+
+    // Each of these is refused to every other start of a release.
+    const refused: ReadonlyArray<{
+      readonly why: string;
+      readonly of: ReleaseFacts;
+      readonly held?: Partial<Marks>;
+      readonly keysetFloor?: number;
+    }> = [
+      { why: 'is marked bad', of: ok(R13, LEVEL_2), held: { bad: [R13] } },
+      {
+        why: 'has the manifest of one marked bad',
+        of: ok(R13, LEVEL_2),
+        held: { bad: [{ ...R13, sequence: 9 }] },
+      },
+      { why: 'is below the floor of the marks', of: ok(R13, LEVEL_2), held: { floor: 14 } },
+      { why: 'is below the floor of the key set', of: ok(R13, LEVEL_2), keysetFloor: 14 },
+      { why: 'cannot read the level', of: ok(R13, { reads: [1], writes: 1 }) },
+      { why: 'is damaged', of: { check: 'damaged', manifest: null } },
+      { why: 'is signed by a revoked key', of: { check: 'revoked', manifest: null } },
+      { why: 'cannot be checked now', of: { check: 'unusable' } },
+      { why: 'holds the manifest of another release', of: ok(key(13, 'other'), LEVEL_2) },
+    ];
+    it.each(refused)('never one that $why', ({ of, held = {}, keysetFloor }) => {
+      expectNoneStarted(start(world([R13, of]), { ...marks, ...held }, keysetFloor).decision);
+    });
+
+    it('a higher release that is refused does not keep a lower one from starting', () => {
+      const facts = world([R12, ok(R12, LEVEL_2)], [R13, { check: 'damaged', manifest: null }]);
+      const { decision } = start(facts);
+      expect(started(decision).release).toBe(releaseId(R12));
+      expect(decision.trash).toEqual([releaseId(R13)]);
+    });
+
+    it('a read that failed at one start leaves the release to the next', () => {
+      const first = start(world([R13, { check: 'unusable' }])).decision;
+      expectNoneStarted(first);
+      expect(first.trash).toEqual([]);
+      const next = start(world([R13, ok(R13, LEVEL_2)]), first.marks).decision;
+      expect(started(next).release).toBe(releaseId(R13));
+    });
+
+    it('a confirmed release that cannot be checked now is waited for: no other takes its place', () => {
+      const confirmedOne: Marks = { ...marks, ...confirmed(R12), level: 2 };
+      for (const of of [{ check: 'unusable' }, { check: 'revoked', manifest: null }] as const) {
+        const facts = world([R12, of], [R13, ok(R13, LEVEL_2)]);
+        const { decision, checked } = start(facts, confirmedOne);
+        expect(started(decision)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
+        expect(decision.selection.current).toEqual(R12);
+        expect(checked).not.toContain(releaseId(R13));
+        // Once it can be checked again, it starts.
+        facts.set(releaseId(R12), ok(R12, LEVEL_2));
+        const next = run(facts, {
+          selection: decision.selection,
+          marks: decision.marks,
+          event: { kind: 'start' },
+        });
+        expect(started(next.decision).release).toBe(releaseId(R12));
+      }
+    });
+
+    it('a factory release whose manifest cannot be read counts as one that cannot read the level', () => {
+      // It runs in repair mode at such a start. The check says the same of a read that failed once
+      // and of a manifest broken for good, and for the second no later start would do better.
+      const facts = world([R13, ok(R13, LEVEL_2)]);
+      facts.set(FACTORY, { check: 'damaged', manifest: null });
+      const { decision } = start(facts);
+      expect(started(decision)).toEqual({ release: releaseId(R13), repair: false, judge: 'none' });
+      // If that release keeps ending, a factory release that can be read again and reads the level
+      // takes over.
+      facts.set(FACTORY, factoryOk({ reads: [1, 2] }));
+      let { selection: held } = decision;
+      for (let end = 0; end < LIMITS.endsBeforeDemotion; end += 1) {
+        const next = run(facts, { selection: held, marks, event: ended(child(R13)) }).decision;
+        held = next.selection;
+        if (end < LIMITS.endsBeforeDemotion - 1) continue;
+        expect(started(next)).toEqual({ release: FACTORY, repair: false, judge: 'none' });
+      }
+      expect(held.demoted).toEqual(R13);
+    });
+
+    it('a factory release that reads the level runs, and no installed release is looked at', () => {
+      const facts = world([R13, ok(R13, LEVEL_2)]);
+      facts.set(FACTORY, factoryOk({ reads: [1, 2] }));
+      const { decision, checked } = start(facts);
+      expect(started(decision)).toEqual({ release: FACTORY, repair: false, judge: 'none' });
+      expect(checked).toEqual([FACTORY]);
+    });
   });
 });
 
@@ -883,6 +1059,30 @@ describe('step S2: the checks of a request', () => {
       ...(options.keysetFloor === undefined ? {} : { keysetFloor: options.keysetFloor }),
       event: ended(options.running ?? child(R12), { request: requestOf(release) }),
     }).decision;
+
+  it('judged by the level of the marks too, where the launcher holds no selection', () => {
+    // CMS-301. All four files were lost, and the trial of R12 that followed could not be written:
+    // the launcher holds its marks and no selection. R11 was started as a trial, confirmed, and
+    // given up at the next start for the level it cannot read.
+    const facts = world(
+      [R11, ok(R11, { reads: [1] })],
+      [R12, ok(R12, { reads: [1, 2], writes: 2 })],
+    );
+    facts.set(FACTORY, factoryOk({ reads: [1, 2] }));
+    const ask = (release: ReleaseKey): Decision =>
+      run(facts, {
+        selection: null,
+        marks: { ...EMPTY_MARKS, level: 2 },
+        event: ended(child(null), { request: requestOf(release) }),
+      }).decision;
+    expect(started(ask(R11))).toEqual({ release: FACTORY, repair: false, judge: 'none' });
+    expect(ask(R11).selection).toMatchObject({
+      trial: null,
+      level: 2,
+      last: { result: 'rejected', sequence: 11, reason: 'state_incompatible' },
+    });
+    expect(started(ask(R12))).toEqual({ release: releaseId(R12), repair: false, judge: 'trial' });
+  });
 
   it('a request that passes writes the trial and starts it, judged with the baseline', () => {
     const decision = ask(R13);
@@ -1295,6 +1495,32 @@ describe('section 7.2: how a trial ends', () => {
     expect(healthy.marks.bad).toEqual([R11]);
     expect(healthy.selection).toMatchObject({ current: R12, previous: null });
     expect(healthy.trash).toEqual([releaseId(R11)]);
+  });
+
+  it('a healthy verdict of the release that waits for its mark says nothing against itself', () => {
+    // CMS-301. The selection on the disk is older than the marks, which call its current release
+    // bad: the release that runs in that one's place is the one whose own trial failed.
+    const held: Marks = { ...marks, confirmed: [...marks.confirmed], bad: [R12], level: 1 };
+    const older = selection({ pending: { release: R11, reason: 'unpaired' } });
+    const start = on({ kind: 'start' }, older, held);
+    expect(started(start)).toEqual({ release: releaseId(R11), repair: false, judge: 'restored' });
+    const healthy = on(
+      {
+        kind: 'verdict',
+        child: child(R11, { kind: 'restored' }),
+        verdict: verdictOf(R11, 'confirmed'),
+      },
+      start.selection,
+      held,
+    );
+    expect(healthy.marks.bad).toEqual([R12]);
+    expect(healthy.trash).not.toContain(releaseId(R11));
+    // As when the restored release is not healthy: it was the device, a deferral.
+    expect(healthy.selection).toMatchObject({
+      pending: null,
+      last: { result: 'environment', sequence: 11, reason: 'unpaired' },
+    });
+    expect(countsOf(healthy.selection, R11).deferrals).toBe(1);
   });
 
   it('only rule 3 missing (inconclusive): rolled back, a deferral, nothing pending', () => {

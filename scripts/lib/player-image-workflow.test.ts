@@ -57,4 +57,22 @@ describe('the workflow that releases device images', () => {
       expect(step).not.toHaveProperty('continue-on-error');
     }
   });
+
+  it('runs the deeper search of the updater’s decisions in that job, within its own time limit', () => {
+    // The launcher goes into the image and cannot be changed on a device (CMS-301).
+    const searches = listOf(supervisor['steps'])
+      .map(mapOf)
+      .filter((step) => step['run'] === 'npm run test:updater-search');
+    expect(searches).toHaveLength(1);
+    const limit = Number(searches[0]?.['timeout-minutes']);
+    expect(limit).toBeGreaterThan(0);
+    expect(limit).toBeLessThan(Number(supervisor['timeout-minutes']));
+    // The script is the whole set, not the unit tests' part of it.
+    const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      readonly scripts: Readonly<Record<string, string>>;
+    };
+    expect(scripts['test:updater-search']).toBe(
+      'TINNOX_UPDATER_SEARCH=deep vitest run --project unit apps/player-supervisor/src/update/decision-search.test.ts',
+    );
+  });
 });
