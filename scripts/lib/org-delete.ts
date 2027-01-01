@@ -13,6 +13,7 @@
  * Every transaction writes the audit rows of its own change and no other. They hold the case,
  * staff codes, times, the step and counts: never a name, an address or a path.
  */
+import { setTimeout as sleep } from 'node:timers/promises';
 import type {
   AuditAction,
   AuditEventOf,
@@ -807,18 +808,32 @@ async function empty(run: Run, group: Group): Promise<void> {
   }
 }
 
+const CLEAN_UPS = 5;
+const CLEAN_UP_PAUSE_MS = 2_000;
+
 /**
  * VACUUM and ANALYZE of the play tables (step 6b): each publication deleted looks for its plays
  * among every customer's, which is slow while the entries of the plays just deleted stand in the
  * index. Neither statement can carry a value or run in a transaction, and neither changes data.
+ *
+ * Gives the deleted rows that VACUUM had to leave, and tries a few times first: an automatic
+ * ANALYZE holds rows back for a moment only, and the statistics can get this connection's last
+ * deletes after the VACUUM that cleared them.
  */
-async function cleanUpPlays({ pool }: Run): Promise<void> {
-  await pool.query(
-    'VACUUM public.play_record, public.play_batch, public.play_quarter, public.play_day',
-  );
-  await pool.query(
+async function cleanUpPlays(run: Run): Promise<number> {
+  let left = 0;
+  for (let times = 1; times <= CLEAN_UPS; times += 1) {
+    if (times > 1) await sleep(CLEAN_UP_PAUSE_MS);
+    await run.pool.query(
+      'VACUUM public.play_record, public.play_batch, public.play_quarter, public.play_day',
+    );
+    left = await leftPlays(run);
+    if (left === 0) break;
+  }
+  await run.pool.query(
     'ANALYZE public.play_record, public.play_batch, public.play_quarter, public.play_day',
   );
+  return left;
 }
 
 /** Rows whose delete looks into the play tables. */
@@ -835,8 +850,9 @@ const holdsPublications = (run: Run): Promise<boolean | 'already done'> =>
     audit: unaudited('nothing_changed'),
   }));
 
-const deadPlays = (run: Run): Promise<number | 'already done'> =>
-  inStep(run, async (tx) => ({
+/** As the last VACUUM counted them. ANALYZE also counts the markers VACUUM leaves of a few rows. */
+async function leftPlays(run: Run): Promise<number> {
+  const dead = await inStep(run, async (tx) => ({
     value: first(
       (
         await tx.query<{ dead: number }>(
@@ -847,6 +863,8 @@ const deadPlays = (run: Run): Promise<number | 'already done'> =>
     ).dead,
     audit: unaudited('nothing_changed'),
   }));
+  return dead === 'already done' ? 0 : dead;
+}
 
 /** Why the server's line does not fit this run, whatever the database says; null when it does. */
 function lineProblem(files: FilesResult, call: RunCall, desk: Desk): string | null {
@@ -1027,11 +1045,10 @@ async function carryOn(pool: MigratorPool, call: RunCall, desk: Desk): Promise<v
   }
   for (const group of GROUPS) {
     if (group.step === 'publications' && (await holdsPublications(run)) === true) {
-      await cleanUpPlays(run);
-      const dead = await deadPlays(run);
-      if (dead !== 'already done' && dead > 0) {
+      const left = await cleanUpPlays(run);
+      if (left > 0) {
         desk.log(
-          `${String(dead)} deleted rows still stand in the play tables, held back by an old open transaction or written meanwhile. The next step may be slow; if it stops at its time limit, run again later`,
+          `${String(left)} deleted rows still stand in the play tables, held back by an old open transaction or written meanwhile. The next step may be slow; if it stops at its time limit, run again later`,
         );
       }
     }
