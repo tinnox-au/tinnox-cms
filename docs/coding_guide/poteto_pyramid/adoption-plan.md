@@ -1957,7 +1957,7 @@ Found and fixed by a test this group added:
 
 Added on 2026-11-30: #62 was merged into `main` on 29 November 2026, so step 36 is no longer open, and step 37 waits on card CMS-45 by Michael's ruling of that day (section 7). Of the items left open above, steps 40, 42 and 44a took the dialogs, the phone-width drawer, the phone-width page scans and the Viewer's error and empty states as component cases (section 6.6); the Viewer walk in dark and, of the review of 2026-11-29, FE-1, FE-4, FE-5 with TST-10, CI-5 and SEC-6 stay open (the group E review reuses these prefixes for other findings). Since step 44a the Viewer judge lives in `packages/domain/src/viewer-wording.ts`, and `scripts/lib/viewer-wording.ts` re-exports it.
 
-On 2026-12-28 CMS-45 added pinned actionlint for CI-5. RES-51 still covers workflow shell scripts, including the End-to-end job's last step, and GitHub's runtime behaviour.
+On 2026-12-28 CMS-45 added pinned actionlint for CI-5. CMS-322 enables ShellCheck in actionlint and adds `npm run check:shell` for standalone scripts. RES-51 still covers whether the End-to-end job's last step fails for a failed part and how GitHub runs the workflow. The player image recipe remains unchecked while the CMS-164 branches change the same files. Only `infra/player-image/build-device-app.sh` is checked in that tree.
 
 ### 6.6 As built on 2026-11-30: steps 38 to 44a
 

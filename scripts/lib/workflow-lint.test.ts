@@ -17,6 +17,14 @@ describe('check:workflows', () => {
     expect(checkedWorkflows(0, interleaved.join('\n'))).toBe(2);
   });
 
+  it('fails when actionlint completes every file but disables ShellCheck', () => {
+    for (const reason of [' since shellcheck command name was empty', ': exec: file not found']) {
+      expect(
+        checkedWorkflows(0, `verbose: Rule "shellcheck" was disabled${reason}\n${complete}`),
+      ).toBe(0);
+    }
+  });
+
   it('fails a lint error, a Docker failure or an interrupted run even with a complete log', () => {
     for (const status of [1, 125, null]) expect(checkedWorkflows(status, complete)).toBe(0);
   });
