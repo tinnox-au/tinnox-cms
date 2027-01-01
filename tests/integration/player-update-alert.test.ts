@@ -62,6 +62,7 @@ describe('[B17] the rollback alert of a player update (UPD-03)', () => {
       product,
       channel: 'pilot',
       sequence: 13,
+      firstChannel: true,
       keysetVersion: 1,
       confirmKeysetRaise: false,
       executedBy: STAFF,

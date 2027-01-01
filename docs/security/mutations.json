@@ -3391,8 +3391,8 @@
           "title": "[B17] the rollback alert of a player update (UPD-03)"
         }
       ],
-      "failedOn": "2026-12-11",
-      "digest": "0324b0ba15554c33352d26080804616f0f875cc991607611b2ffe7b026d26283"
+      "failedOn": "2027-01-02",
+      "digest": "b8c2d43b469b0135460627c97a129bb33eb3f4971cf853e463229338405dd104"
     },
     {
       "id": "update-alert-without-hour",
@@ -3410,8 +3410,8 @@
           "title": "[B17] the rollback alert of a player update (UPD-03)"
         }
       ],
-      "failedOn": "2026-12-11",
-      "digest": "996698de83d8257a9e88d97c8b1a72a730b020b27c943bea99ecd8effee643f1"
+      "failedOn": "2027-01-02",
+      "digest": "452f39f55cb395a35a2ecca403b8f90a40c23c720b8fb2b41e5d013882c11f64"
     },
     {
       "id": "channel-keyset-lowered",
@@ -3429,8 +3429,8 @@
           "title": "[B19.8] creates and moves a channel, never lowers its key set version, and audits each move"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "49dd941a4c7240845eb55ecac9d83fd6b56bf854b18f2d2fba9dc1f7e3df5af0"
+      "failedOn": "2027-01-02",
+      "digest": "f37d0e49935a8f541689d814e0fee69b9885dbf021f6cdf38fca1cedd9dcb1df"
     },
     {
       "id": "emergency-open-to-every-member",
