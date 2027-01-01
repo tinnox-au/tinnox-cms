@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 321
+next_id: 322
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -116,6 +116,7 @@ None.
 | CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | Michael 2 Jan | - | 2 Jan |
 | CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | Michael 2 Jan | - | 2 Jan |
 | CMS-320 | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | Michael 2 Jan | - | 2 Jan |
+| CMS-321 | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
