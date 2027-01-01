@@ -7,6 +7,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 import { app } from './mediaLibrary.test-support.ts';
 import { patchOf } from './patchOf.ts';
+import { PLANNED_REASON } from './planned.ts';
 import {
   AssignedReadError,
   assignedContent,
@@ -33,7 +34,6 @@ import {
   screenDetailSearch,
   screenDetailsDirty,
   screenDetailTabOf,
-  plannedTabReason,
   STATUS_DISCLAIMER,
   tagsSavedText,
   screenDetailsFieldsOf,
@@ -133,11 +133,11 @@ describe('tabs', () => {
     expect(screenDetailSearch('tab=canvas&a=1', 'overview')).toBe('?a=1');
   });
 
-  it('lists the planned tabs with their stage', () => {
-    const planned = SCREEN_DETAIL_TABS.filter((tab) => tab.plannedStage !== null);
+  it('marks only Advanced as planned and explains why it cannot open', () => {
+    const planned = SCREEN_DETAIL_TABS.filter((tab) => tab.planned);
     expect(planned.map((tab) => tab.label)).toEqual(['Advanced']);
     expect(screenDetailTabOf('working-hours')).toBe('working-hours');
-    expect(plannedTabReason('B')).toBe('Planned for stage B');
+    expect(PLANNED_REASON).toBe('Planned. Not available yet.');
   });
 
   it('polls the status every 5 s as M0 did', () => {

@@ -12,7 +12,7 @@ export interface TabItem<T extends string> {
   readonly icon?: IconComponent;
   /** A tab that cannot be opened yet. It stays focusable so `disabledReason` can be read. */
   readonly disabled?: boolean;
-  /** Why the tab is disabled, shown as a tooltip and read with its name: "Planned for stage B". */
+  /** Why the tab is disabled, shown as a tooltip and read with its name, e.g. "Planned. Not available yet." */
   readonly disabledReason?: string;
   /**
    * Small text after the label, for example "Planned" or a count. When the tab is disabled
@@ -106,7 +106,7 @@ export function Tabs<T extends string>({
           const selected = tab.id === value;
           const disabled = tab.disabled === true;
           const reason = disabled ? tab.disabledReason : undefined;
-          // "Planned" as the note and "Planned for stage B" as the reason: say it once.
+          // Say "Planned" once when the reason starts with the note.
           const noteInName = !reasonRepeatsNote(tab.note, reason);
           const button = (
             <button

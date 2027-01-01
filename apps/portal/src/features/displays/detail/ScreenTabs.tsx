@@ -6,8 +6,8 @@ import type {
 } from '@tinnox/contracts';
 import type { LoadState } from '../../../hooks/useLoad.ts';
 import { assignedContent } from '../../../lib/assignedContent.ts';
+import { PLANNED_REASON } from '../../../lib/planned.ts';
 import {
-  plannedTabReason,
   SCREEN_DETAIL_TABS,
   type ScreenDetailOpenTabId,
   type ScreenDetailTabId,
@@ -25,15 +25,15 @@ import type { ScreenDrafts } from './useScreenDrafts.ts';
 import { WorkingHoursTab } from './WorkingHoursTab.tsx';
 
 const TAB_ITEMS: readonly TabItem<ScreenDetailTabId>[] = SCREEN_DETAIL_TABS.map((tab) =>
-  tab.plannedStage === null
-    ? { id: tab.id, label: tab.label }
-    : {
+  tab.planned
+    ? {
         id: tab.id,
         label: tab.label,
         disabled: true,
-        disabledReason: plannedTabReason(tab.plannedStage),
+        disabledReason: PLANNED_REASON,
         note: 'Planned',
-      },
+      }
+    : { id: tab.id, label: tab.label },
 );
 
 export interface ScreenTabsProps {
@@ -80,7 +80,7 @@ export interface ScreenTabsProps {
 }
 
 function isOpenTab(id: ScreenDetailTabId): id is ScreenDetailOpenTabId {
-  return SCREEN_DETAIL_TABS.some((tab) => tab.id === id && tab.plannedStage === null);
+  return SCREEN_DETAIL_TABS.some((tab) => tab.id === id && !tab.planned);
 }
 
 /** The screen's settings in tabs; the selected one is kept in the address as `?tab=`. */

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { PLANNED_REASON } from '../../lib/planned.ts';
 import { parseStepperValue } from '../../lib/stepper.ts';
 import {
   Avatar,
@@ -335,8 +336,20 @@ const DISPLAY_TABS: readonly TabItem<DisplayTab>[] = [
   { id: 'canvas', label: 'Canvas' },
   { id: 'pairing', label: 'Pairing' },
   { id: 'tags', label: 'Tags' },
-  { id: 'hours', label: 'Working hours', disabled: true, disabledReason: 'Planned for stage B' },
-  { id: 'alerts', label: 'Alerts', disabled: true, disabledReason: 'Planned for stage C' },
+  {
+    id: 'hours',
+    label: 'Working hours',
+    disabled: true,
+    disabledReason: PLANNED_REASON,
+    note: 'Planned',
+  },
+  {
+    id: 'alerts',
+    label: 'Alerts',
+    disabled: true,
+    disabledReason: PLANNED_REASON,
+    note: 'Planned',
+  },
 ];
 
 const TAB_TEXT: { readonly [K in DisplayTab]: string } = {

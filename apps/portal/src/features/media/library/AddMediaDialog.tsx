@@ -12,6 +12,7 @@ import {
   UPLOAD_WORDS,
   uploadProgressText,
 } from '../../../lib/mediaLibraryUploads.ts';
+import { PLANNED_REASON } from '../../../lib/planned.ts';
 import { isFinished, type UploadEntry } from '../../../lib/uploadQueue.ts';
 import { CloudUpload, RotateCcw, Upload, X } from '../../../ui/icons.ts';
 import {
@@ -56,7 +57,7 @@ const TABS: readonly TabItem<AddTab>[] = [
     id: 'audio',
     label: 'Audio',
     disabled: true,
-    disabledReason: 'Planned for stage C',
+    disabledReason: PLANNED_REASON,
     note: 'Planned',
   },
 ];

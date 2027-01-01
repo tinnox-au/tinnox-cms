@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatBytes } from '../../lib/format.ts';
 import { meterPercentLabel } from '../../lib/meter.ts';
+import { PLANNED_REASON } from '../../lib/planned.ts';
 import {
   BackLink,
   Banner,
@@ -200,11 +201,11 @@ export function SurfaceSection() {
       <Demo
         title="Empty state, inside a card"
         layout="page"
-        note="A planned section says in one sentence what it will do and when. It has no controls."
+        note="A planned section says in one sentence what it will do. It has no controls."
       >
         <Card flush>
-          <EmptyState variant="inline" icon={AudioLines} title="Audio is planned">
-            Audio files will be added and played here in a later stage.
+          <EmptyState variant="inline" icon={AudioLines} title={PLANNED_REASON}>
+            Audio files will be uploaded and kept here, beside images and video.
           </EmptyState>
         </Card>
       </Demo>
