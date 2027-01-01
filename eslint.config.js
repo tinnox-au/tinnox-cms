@@ -534,8 +534,8 @@ const NO_INLINE_CAST = [
 // every file, tests included (no test needs one: they connect through connectMigrator too).
 // packages/db/src/migrate.ts, where connectMigrator makes it, has its own block below. Not seen,
 // and left to review: a value typed `any` assigned to a MigratorPool variable (not a cast), a cast
-// to an alias of the type (`import { type MigratorPool as MP }`, then `as MP`), and `as never`,
-// which this repository's tests use every day and which fits any parameter.
+// to an alias of the type (`import { type MigratorPool as MP }`, then `as MP`), and, in a test
+// file, `as never`, which tests use every day and which fits any parameter (NO_NEVER_CAST below).
 const MIGRATOR_POOL =
   ":matches([typeName.name='MigratorPool'], [typeName.right.name='MigratorPool'])";
 const NO_MIGRATOR_POOL_CAST = [
@@ -559,7 +559,7 @@ const NO_MIGRATOR_POOL_CAST = [
 // OrgReadTx the read-only form of an OrgTx that the callback of readOrg receives (a cast from it
 // to OrgTx would hand a read-only handle to what writes), and DefinerTx the handle asDefiner
 // gives its work. Matched like MigratorPool above, with the same
-// three forms left to review (a value typed `any`, an alias of the type, `as never`), and the
+// three forms left to review (a value typed `any`, an alias of the type, a test's `as never`), and the
 // forms every brand rule but OrgId's leaves (CHK-2): a cast to a type derived from the brand
 // (`as typeof tx`, an indexed access, ReturnType or Parameters), a generic identity helper given
 // the brand as its type argument (`brand<OrgTx>(raw)`), and a constructor's type arguments.
@@ -611,7 +611,7 @@ const NO_SQL_FRAGMENT_CAST = [
 //     the row type the rule above refuses (SEC-4).
 // Not seen, and left to review: the three forms the MigratorPool rule leaves (a value typed
 // `any`, which the no-unsafe-* rules of typescript-eslint report where it is used; an alias of
-// the type; `as never`); a cast to a named type that contains an OrgId (`body as SessionLookup`);
+// the type; a test's `as never`); a cast to a named type that holds an OrgId (`as SessionLookup`);
 // a cast to a type derived from one (`as typeof someOrg`, `as SessionLookup['orgId']`,
 // `as Parameters<typeof readOrg>[1]`, `as ReturnType<...>`); a named row type given to query
 // (`type Row = { org_id: OrgId }`, then `query<Row>`); a generic helper whose `as T` is inferred
@@ -745,6 +745,27 @@ const NO_BRAND_CAST = [
   ...NO_AUDIT_STATEMENT_CAST,
   ...NO_PLANNED_PUBLICATION_CAST,
   ...NO_CHANGED_FIELDS_CAST,
+];
+
+// A value of type `never` is accepted wherever any type is asked for, so `id as never` passes as an
+// OrgId, an OrgTx or any other brand above without naming it, and so do `ids as never[]` and
+// `body as { org: never }`. Refused at any depth of the asserted type, outside test files, which
+// cast fakes with it every day; no product code does. It stands beside NO_NON_NULL in every
+// list, which has the same reach.
+// Not seen, and left to review (RES-05): `never` behind a name (`type N = never`, then `as N`, or a
+// named type with a field typed never) or worked out by the checker (`as string & number`,
+// `as Extract<string, number>`); in a call's type arguments (`brand<never>(id)`, the row type of
+// `query<{ parent: never }>`); a generic helper's inferred `as T`; a predicate (`id is never`,
+// `asserts id is never`); an overload that returns it; and a value typed `any`.
+const NO_NEVER_CAST = [
+  {
+    selector: [
+      ':matches(TSAsExpression, TSTypeAssertion) > TSNeverKeyword.typeAnnotation',
+      ':matches(TSAsExpression, TSTypeAssertion) > .typeAnnotation TSNeverKeyword',
+    ].join(', '),
+    message:
+      'Do not cast to `never`, alone or inside another type: `never` fits every parameter, so the cast passes a plain value as an OrgId, a transaction handle or any other type only its own maker may give (AG-2.3). Get the value from what makes that type (the message of its own cast rule names it), or narrow the value with a check. Only test files may cast to never.',
+  },
 ];
 
 // Adoption plan section 3.2: the API reads the time from one injected clock, so tests can set it.
@@ -3200,6 +3221,7 @@ const NO_MAPLIBRE_SINKS = [
 // id from the request.
 const PRODUCT_SYNTAX = [
   ...NO_NON_NULL,
+  ...NO_NEVER_CAST,
   ...NO_INLINE_CAST,
   ...NO_BRAND_CAST,
   ...NO_CREDENTIAL_NAMES,
@@ -3214,6 +3236,7 @@ const PRODUCT_SYNTAX = [
 const PORTAL_SOURCE_SYNTAX = [
   ...NO_RAW_HTML,
   ...NO_NON_NULL,
+  ...NO_NEVER_CAST,
   ...NO_INLINE_CAST,
   ...NO_BRAND_CAST,
   ...NO_CREDENTIAL_NAMES,
@@ -3232,6 +3255,7 @@ const PATCH_OF_FILE = 'apps/portal/src/lib/patchOf.ts';
 const PLAYER_SYNTAX = [...PRODUCT_SYNTAX, ...NO_LOOSE_PLAYBACK];
 const API_SYNTAX = [
   ...NO_NON_NULL,
+  ...NO_NEVER_CAST,
   ...NO_INLINE_CAST,
   ...NO_BRAND_CAST,
   ...NO_CREDENTIAL_NAMES,
@@ -3263,6 +3287,7 @@ const authSyntax = (file, list) =>
 // the migrator URL get it as it is; every other script also gets NO_MIGRATOR_URL.
 const SCRIPTS_SYNTAX = [
   ...NO_NON_NULL,
+  ...NO_NEVER_CAST,
   ...NO_INLINE_CAST,
   ...NO_BRAND_CAST,
   ...NO_GLOBAL_PROCESS_ENV,
@@ -3529,7 +3554,7 @@ export default tseslint.config(
     files: ['**/*.ts', '**/*.tsx'],
     ignores: TEST_FILES,
     rules: {
-      'no-restricted-syntax': ['error', ...NO_NON_NULL, ...NO_BRAND_CAST],
+      'no-restricted-syntax': ['error', ...NO_NON_NULL, ...NO_NEVER_CAST, ...NO_BRAND_CAST],
     },
   },
   {
@@ -3543,6 +3568,7 @@ export default tseslint.config(
         'error',
         ...NO_RAW_HTML,
         ...NO_NON_NULL,
+        ...NO_NEVER_CAST,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
       ],
@@ -3552,7 +3578,13 @@ export default tseslint.config(
     files: INLINE_CAST_FILES,
     ignores: TEST_FILES,
     rules: {
-      'no-restricted-syntax': ['error', ...NO_NON_NULL, ...NO_INLINE_CAST, ...NO_BRAND_CAST],
+      'no-restricted-syntax': [
+        'error',
+        ...NO_NON_NULL,
+        ...NO_NEVER_CAST,
+        ...NO_INLINE_CAST,
+        ...NO_BRAND_CAST,
+      ],
     },
   },
   {

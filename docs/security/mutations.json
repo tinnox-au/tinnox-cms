@@ -903,8 +903,32 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-30",
-      "digest": "1a7851593ec1b88070c548c57dc61cdd1296d7e0072857505fb81eb5b2faaeca"
+      "failedOn": "2027-01-02",
+      "digest": "f9d7cdf8ac3c0ac623d0bbe3d9cad627bbda80ba1a83e788e6b6ee8a9df052f1"
+    },
+    {
+      "id": "screen-existence-in-a-header",
+      "change": "The read of a screen says in a header whether any organisation has a screen of that id, which a sec function the runner adds after the last migration tells it; the status and the body stay those of an unknown id, so only the comparison of the headers sees it",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"BEGIN; SET LOCAL ROLE tinnox_definer; CREATE OR REPLACE FUNCTION sec.screen_exists(p_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $exists$ SELECT EXISTS (SELECT 1 FROM public.display d WHERE d.id = p_id) $exists$; GRANT EXECUTE ON FUNCTION sec.screen_exists(uuid) TO tinnox_app; COMMIT\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "  app.get(ROUTES.displayPattern, async (request): Promise<DisplayDto> => {\n    const session = operatorOf(request);\n    const { id } = parseInput(IdParamSchema, request.params, 'address');\n    return readOrg(db, session.orgId, async (tx) => {\n",
+          "replace": "  app.get(ROUTES.displayPattern, async (request, reply): Promise<DisplayDto> => {\n    const session = operatorOf(request);\n    const { id } = parseInput(IdParamSchema, request.params, 'address');\n    return readOrg(db, session.orgId, async (tx) => {\n      const known = await tx.query<{ known: boolean }>('SELECT sec.screen_exists($1) AS known', [id]);\n      if (known.rows[0]?.known === true) void reply.header('x-screen', 'known');\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "c309dccf3d7de72241938a6fdbb944812122442f6f901ac48a19fe0dd21af13a"
     },
     {
       "id": "member-isolation-off",
@@ -1455,8 +1479,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-30",
-      "digest": "207c22daa99c1ccf9c8fbc9c6b39bd6c543f7da9c4113728178cd0a255bcd473"
+      "failedOn": "2027-01-02",
+      "digest": "e97d048fd144e95f735634f3b9f80d49d4faf6d2a3114bcf31e0f8f19f966b6b"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -2207,8 +2231,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "604605e9115fdac14578edf472dc801a53aa09cf9ca162657aeff6f60a3ad6ec"
+      "failedOn": "2027-01-02",
+      "digest": "29d704c3f80ee04ca0830a438498da9ebc7813736c01303bff867ac3231d0c5a"
     },
     {
       "id": "schedule-playlist-key-without-org",
