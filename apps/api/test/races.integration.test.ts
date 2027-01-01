@@ -44,8 +44,7 @@
  *     a save of the schedule and against a save of a zone's playlist. These are held before a
  *     write, not before the COMMIT: the describe's comment says why. With them, what the routes
  *     answer when the foreign key does refuse, which only an injected error can reach.
- *  9. Two screen edits swapping tags against both tag deletes, and one edit against one delete
- *     for each of the removed, added and retained tags (CMS-327).
+ *  9. Screen edits that swap or remove tags against tag deletes, edits and renames (CMS-327).
  *
  * Rule 2 (AGENTS.md): three of the races have a bystander in another organisation, sent while the
  * winner still holds its locks; it must answer without waiting, and as if it were alone.
@@ -95,6 +94,7 @@ import {
   switchWayfinding,
   switchWebPages,
   versionOf,
+  waitForLockWait,
   waitForLockWaiters,
   wayfindingClosureBody,
   wayfindingTestMap,
@@ -2271,53 +2271,154 @@ describe('screen edits and tag deletes (CMS-327)', () => {
     return id;
   }
 
+  async function holdRequest(at: string, start: () => Promise<Response>) {
+    const held = faults.hold((text) => text.includes(at));
+    const request = start();
+    const pid = await reachedBefore(held, request, `the request before ${at}`);
+    return { request, pid, release: held.release };
+  }
+  type HeldRequest = Awaited<ReturnType<typeof holdRequest>>;
+
+  // Both edits can hold both tags. PostgreSQL can report the same blocker for both
+  // deletes, so check each delete's own backend before letting the screens go.
+  async function deleteBoth(a: string, b: string, one: HeldRequest, two: HeldRequest) {
+    const deleting: Promise<Response>[] = [];
+    try {
+      for (const tag of [a, b]) {
+        const { request, pid, release } = await holdRequest('FOR UPDATE OF t', () => remove(tag));
+        deleting.push(request);
+        release();
+        await waitForLockWait(sql, pid, 'each tag delete must wait for a screen request', {
+          waiter: request,
+        });
+        const [row] = await administrator<{ blocked: boolean }>(
+          'SELECT pg_blocking_pids($1) && $2::int[] AS blocked',
+          [pid, [one.pid, two.pid]],
+        );
+        expect(row?.blocked, 'a screen request must be blocking the tag delete').toBe(true);
+      }
+    } finally {
+      one.release();
+      two.release();
+      await Promise.allSettled([one.request, two.request, ...deleting]);
+    }
+    const answers = await Promise.all([one.request, two.request, ...deleting] as const);
+    expect(
+      faults.databaseErrors().map((error) => error.sqlstate),
+      'the four requests must avoid deadlock (40P01) and lock timeout (55P03)',
+    ).toEqual([]);
+    expect(answers.slice(2).map((answer) => answer.status)).toEqual([204, 204]);
+    for (const tag of [a, b]) expect(await countOf('tag', 'id', tag)).toBe(0);
+    return [answers[0], answers[1]] as const;
+  }
+
   it('two screens swap tags while both tags are deleted and all four requests finish without a deadlock', async () => {
     const a = await displayTag();
     const b = await displayTag();
     const first = await taggedScreen([a]);
     const second = await taggedScreen([b]);
 
-    // Each edit has deleted its old join and is about to insert the new one.
-    async function swap(id: string, from: string, to: string) {
-      const held = faults.hold((text) => text.includes('INSERT INTO display_tag'));
-      const request = edit(id, { tagChanges: { add: [to], remove: [from] } });
-      const pid = await reachedBefore(held, request, 'the screen edit');
-      return { request, pid, release: held.release };
-    }
-    const one = await swap(first, a, b);
-    const two = await swap(second, b, a);
-    const deleting = [remove(a), remove(b)] as const;
-    const requests = [one.request, two.request, ...deleting] as const;
-    try {
-      // One delete waits behind each edit in both orders. With the lock it waits for the
-      // tag being added. Without it the cascade waits for the old join, holding the tag
-      // the opposite edit needs. Releasing both edits then closes the cycle.
-      const waiter = Promise.race(deleting);
-      await Promise.all(
-        [one, two].map(({ pid }) =>
-          waitForLockWaiters(sql, pid, 1, 'each tag delete must wait for a screen edit', {
-            waiter,
-          }),
-        ),
-      );
-    } finally {
-      one.release();
-      two.release();
-      await Promise.allSettled(requests);
-    }
-    const answers = await Promise.all(requests);
-    expect(
-      faults.databaseErrors().map((error) => error.sqlstate),
-      'the tag swap and deletes must avoid deadlock (40P01) and lock timeout (55P03)',
-    ).toEqual([]);
-    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 204, 204]);
-    // Both edits, then both deletes. Check the swap as well as the empty final state.
-    expect(await answers[0].json()).toMatchObject({ tagIds: [b] });
-    expect(await answers[1].json()).toMatchObject({ tagIds: [a] });
-    for (const tag of [a, b]) expect(await countOf('tag', 'id', tag)).toBe(0);
+    // Both old joins are locked. Without the earlier tag locks, each cascade waits for
+    // an old join while holding the tag the opposite INSERT needs. Release closes the cycle.
+    const one = await holdRequest('INSERT INTO display_tag', () =>
+      edit(first, { tagChanges: { add: [b], remove: [a] } }),
+    );
+    const two = await holdRequest('INSERT INTO display_tag', () =>
+      edit(second, { tagChanges: { add: [a], remove: [b] } }),
+    );
+    const [x, y] = await deleteBoth(a, b, one, two);
+    expect([x.status, y.status]).toEqual([200, 200]);
+    expect(await x.json()).toMatchObject({ tagIds: [b] });
+    expect(await y.json()).toMatchObject({ tagIds: [a] });
     for (const id of [first, second]) {
       expect(await screen(id)).toMatchObject({ deleted: false, tags: 0 });
     }
+  });
+
+  for (const deletingScreen of [false, true]) {
+    const other = deletingScreen ? 'is deleted' : 'clears its tags';
+    it(`both tag deletes wait while one screen drops both tags and the other ${other}`, async () => {
+      // Insert X/B, Y/B, Y/A, X/A. An index scan of X can take A first while a
+      // heap scan of Y takes B first, with a tag cascade between them each way.
+      const tags: [string, string] = [await displayTag(), await displayTag()];
+      const [a, b] = tags.sort();
+      const first = await taggedScreen([b]);
+      const second = await taggedScreen([b, a]);
+      expect((await edit(first, { tagIds: [a, b] })).status).toBe(200);
+
+      // Stop before either plan locks its first row, whatever plan PostgreSQL chose.
+      const one = await holdRequest('DELETE FROM display_tag', () =>
+        edit(first, { tagChanges: { add: [], remove: [a, b] } }),
+      );
+      const two = await holdRequest('DELETE FROM display_tag', () =>
+        deletingScreen
+          ? send(owner, 'DELETE', `/api/displays/${second}`)
+          : edit(second, { tagIds: [] }),
+      );
+      const [x, y] = await deleteBoth(a, b, one, two);
+      expect([x.status, y.status]).toEqual([200, deletingScreen ? 204 : 200]);
+      expect(await screen(first)).toMatchObject({ deleted: false, tags: 0 });
+      expect(await screen(second)).toMatchObject({ deleted: deletingScreen, tags: 0 });
+    });
+  }
+
+  it('a removal waits for a tag delete only if the screen carries the tag', async () => {
+    const tag = await displayTag();
+    const first = await taggedScreen([tag]);
+    const second = await createDisplay(owner, org, 'Untagged screen');
+    // Stop before the cascade can make the removal wait on the join itself.
+    const held = await holdRequest('DELETE FROM tag WHERE', () => remove(tag));
+    const absent = edit(second.id, { tagChanges: { add: [], remove: [tag] } });
+    const requests = [held.request, absent];
+    try {
+      const ignored = await withoutWaitingFor(
+        sql,
+        held.pid,
+        absent,
+        'an absent tag must not block',
+      );
+      expect(ignored.status).toBe(200);
+      const clearing = edit(first, { tagIds: [] });
+      requests.push(clearing);
+      await waitForLockWaiters(sql, held.pid, 1, 'clearing the tag must wait for its delete', {
+        waiter: clearing,
+      });
+    } finally {
+      held.release();
+      await Promise.allSettled(requests);
+    }
+    expect((await Promise.all(requests)).map((r) => r.status)).toEqual([204, 200, 200]);
+    expect(await screen(first)).toMatchObject({ tags: 0 });
+    expect(faults.databaseErrors()).toEqual([]);
+  });
+
+  it('another screen can add the same tag and a rename can finish without waiting for the first edit', async () => {
+    const tag = await displayTag();
+    const first = await createDisplay(owner, org, 'First screen');
+    const second = await createDisplay(owner, org, 'Second screen');
+    const held = await holdRequest('INSERT INTO display_tag', () =>
+      edit(first.id, { tagIds: [tag] }),
+    );
+    const requests = [held.request];
+    try {
+      const adding = edit(second.id, { tagIds: [tag] });
+      requests.push(adding);
+      const added = await withoutWaitingFor(sql, held.pid, adding, 'the second edit must not wait');
+      expect(added.status).toBe(200);
+      expect(await added.json()).toMatchObject({ tagIds: [tag] });
+
+      const name = randomUUID().slice(0, 12);
+      const renaming = send(owner, 'PATCH', `/api/tags/${tag}`, { name });
+      requests.push(renaming);
+      const renamed = await withoutWaitingFor(sql, held.pid, renaming, 'the rename must not wait');
+      expect(renamed.status).toBe(200);
+      expect(await renamed.json()).toMatchObject({ name });
+    } finally {
+      held.release();
+      await Promise.allSettled(requests);
+    }
+    expect((await held.request).status).toBe(200);
+    expect(faults.databaseErrors()).toEqual([]);
   });
 
   it('one tag delete waits for one screen edit that removes, adds or keeps that tag', async () => {
@@ -2330,11 +2431,10 @@ describe('screen edits and tag deletes (CMS-327)', () => {
         const id = await taggedScreen(target === 'kept' ? [a, b] : [a]);
         const patch =
           mode === 'delta' ? { tagChanges: { add: [b], remove: [a] } } : { tagIds: [b] };
-        // The cascade for A must wait after the join DELETE. A delete of B must
-        // already wait before that statement, even if the screen already has B.
+        // Even a tag that is leaving the screen must be locked before the first write.
         const [edited, deleted] = await meet(
           () => edit(id, patch),
-          target === 'removed' ? /INSERT INTO display_tag/ : /DELETE FROM display_tag/,
+          /DELETE FROM display_tag/,
           () => remove(target === 'removed' ? a : b),
           `deleting the ${target} tag must wait for the ${mode} edit`,
         );

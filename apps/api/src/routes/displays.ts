@@ -269,9 +269,9 @@ function assertCanvasWithinLimits(canvas: Canvas, limits: Limits): void {
 }
 
 /**
- * The edit locks a playlist, schedule or layout before assigning it and the requested
- * tags before changing the joins. If a constraint still refuses a reference, give the
- * same answer as for an unknown id.
+ * The edit locks a playlist, schedule or layout before assigning it and the tags it sets
+ * or removes before changing the joins. If a constraint still refuses a reference, give
+ * the same answer as for an unknown id.
  */
 const ASSIGNMENT_GONE = {
   display_assigned_playlist_fk: () => notFound('The playlist'),

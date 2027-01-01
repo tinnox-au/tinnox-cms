@@ -28,9 +28,9 @@ export const UNKNOWN_TAG = {
  * Replaces the tags or applies the requested additions and removals in
  * the caller's transaction. The caller has locked the item. A tag to set or add that does not
  * exist in this organisation, or belongs to the other scope, answers 404, the same as an id
- * that was never issued. A tag to remove is not checked: one that is unknown, of the other
- * scope or of another organisation matches no row, so removing a tag deleted meanwhile is not
- * an error. Answers whether a row of the join table was deleted or inserted.
+ * that was never issued. A removal only matches a tag the item carries. An unknown tag, one
+ * of the other scope or organisation, or one deleted meanwhile is ignored. Answers whether
+ * a row of the join table was deleted or inserted.
  */
 export async function updateTags(
   tx: OrgTx,
@@ -41,23 +41,22 @@ export async function updateTags(
   const join = TAG_JOIN[scope];
   const replace = Array.isArray(update);
   const add = replace ? update : update.add;
-  if (add.length > 0) {
-    // Tag deletion locks the tag before cascading to its joins. Take the insert's
-    // foreign-key lock here, before deleting any joins, in the same order.
-    const known = await tx.query(
-      `SELECT 1 FROM tag
-       WHERE org_id = app_org_id() AND scope = $1 AND id = ANY($2::uuid[])
-       ORDER BY id FOR KEY SHARE`,
-      [scope, add],
-    );
-    if (known.rowCount !== add.length) throw notFound('The tag');
-  }
   const remove = replace ? sql`NOT (tag_id = ANY($2::uuid[]))` : sql`tag_id = ANY($2::uuid[])`;
-  const deleted = await tx.query(
-    `DELETE FROM ${join.table}
-     WHERE ${join.target} = $1 AND org_id = app_org_id() AND ${remove}`,
-    [targetId, replace ? update : update.remove],
+  const toRemove = sql`${join.target} = $1 AND org_id = app_org_id() AND ${remove}`;
+  const removalArgs = [targetId, replace ? update : update.remove];
+
+  // A tag delete locks the tag before cascading to its joins. Lock additions and
+  // actual removals together before either write, whatever order the DELETE visits rows in.
+  const locked = await tx.query<{ wanted: boolean }>(
+    `SELECT id = ANY($3::uuid[]) AS wanted FROM tag
+     WHERE org_id = app_org_id() AND scope = $4
+       AND id = ANY($3::uuid[] || ARRAY(SELECT tag_id FROM ${join.table} WHERE ${toRemove}))
+     ORDER BY id FOR KEY SHARE`,
+    [...removalArgs, add, scope],
   );
+  if (locked.rows.filter((row) => row.wanted).length !== add.length) throw notFound('The tag');
+
+  const deleted = await tx.query(`DELETE FROM ${join.table} WHERE ${toRemove}`, removalArgs);
   let inserted = 0;
   if (add.length > 0) {
     const result = await tx.query(
