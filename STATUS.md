@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 303
+next_id: 304
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -65,6 +65,7 @@ None.
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | proposed | - | 1 Jan |
 | CMS-299 | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | proposed | - | 1 Jan |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
+| CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1813,3 +1814,6 @@ from: CMS-296
 
 ### CMS-302
 from: CMS-296
+
+### CMS-303
+from: CMS-285
