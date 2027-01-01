@@ -118,6 +118,7 @@ Two columns. Left: preview (image, or video with controls), then facts (kind, di
 - List columns: checkbox, name, Status (pill from the delivery summary, plus "last report 12 s ago"), Content (assigned playlist as a link, with a "Changes waiting" marker), Site, Canvas, Tags, actions. Filters: search, status chips, tag chips. Grid view shows a canvas-shaped tile with the status pill. Row menu: Open, Assign content, Push now, Revoke player (Delete added on 2026-11-27, CMS-41). Bulk: Assign content, Add tags, Push (Delete added on 2026-11-27, CMS-41: one `DELETE` per screen, one after another; a screen already gone counts as deleted).
 - Status refreshes every 10 s through `GET /api/displays/status`.
 - Values keep updating while a screen menu is open, but "Revoke player" stays as it was on opening and rows and tiles keep their places until the next refresh that succeeds after the menu closes. A new sort, search, filter or page shows at once.
+- A notice above the list that comes or goes by itself, the first tag chips and the first counts on the status chips wait while a screen menu is open. They show one second after the last one closes, or at once on Refresh. The notice of the person's own assignment or revoke shows at once.
 
 ### 3.7 Add screen wizard
 

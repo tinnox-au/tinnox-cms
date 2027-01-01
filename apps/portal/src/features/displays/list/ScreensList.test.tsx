@@ -6,7 +6,7 @@ import type {
   Role,
   TagDto,
 } from '@tinnox/contracts';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type Locator, userEvent } from 'vitest/browser';
@@ -25,15 +25,17 @@ import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { ScreensList } from './ScreensList.tsx';
 import { useScreensData, type ScreensData } from './useScreensData.ts';
 
-const { patchDisplay, deleteDisplay, getDisplay, listPlaylists, listTags } = vi.hoisted(() => ({
-  patchDisplay: vi.fn<(id: string, patch: unknown) => Promise<DisplayDto>>(),
-  deleteDisplay: vi.fn<(id: string) => Promise<void>>(),
-  getDisplay: vi.fn<(id: string) => Promise<DisplayDto>>(),
-  listPlaylists: vi.fn<() => Promise<PlaylistSummaryDto[]>>(),
-  listTags: vi.fn<() => Promise<TagDto[]>>(),
-}));
+const { patchDisplay, deleteDisplay, getDisplay, listPlaylists, listTags, revokePlayer } =
+  vi.hoisted(() => ({
+    revokePlayer: vi.fn<(id: string) => Promise<unknown>>(),
+    patchDisplay: vi.fn<(id: string, patch: unknown) => Promise<DisplayDto>>(),
+    deleteDisplay: vi.fn<(id: string) => Promise<void>>(),
+    getDisplay: vi.fn<(id: string) => Promise<DisplayDto>>(),
+    listPlaylists: vi.fn<() => Promise<PlaylistSummaryDto[]>>(),
+    listTags: vi.fn<() => Promise<TagDto[]>>(),
+  }));
 vi.mock('../../../api/index.ts', () => ({
-  api: { patchDisplay, deleteDisplay, getDisplay, listPlaylists, listTags },
+  api: { patchDisplay, deleteDisplay, getDisplay, listPlaylists, listTags, revokePlayer },
 }));
 vi.mock('./useScreensData.ts', () => ({ useScreensData: vi.fn() }));
 vi.mock('../../../shell/Page.tsx', () => ({
@@ -1842,5 +1844,283 @@ describe('ScreensList: refreshes while a row menu is open (CMS-310)', () => {
     await screen.getByTestId('screens-delete-dialog-confirm').click();
     await expect.element(actions(3)).toHaveFocus();
     expect(deleteDisplay).toHaveBeenCalledExactlyOnceWith(ID(2));
+  });
+});
+
+describe('ScreensList: notices above the list while a row menu is open (CMS-316)', () => {
+  const offline = new Error('offline');
+  const DROP = { at: '2027-03-02T13:00:00.000Z', limit: 1 };
+  const over: LicenceSummary = {
+    ...ACTIVE_LICENCE,
+    screens: { limit: 2, inUse: 3, drop: null },
+  };
+  const coming: LicenceSummary = {
+    ...ACTIVE_LICENCE,
+    screens: { limit: 3, inUse: 3, drop: DROP },
+  };
+  const ready = screensData([display(1), display(2), display(3)]);
+  const STALE = { ...ready.statuses, refreshError: offline } as ScreensData['statuses'];
+
+  interface Given {
+    readonly data?: Partial<ScreensData>;
+    readonly licence?: LicenceSummary;
+    readonly planError?: unknown;
+  }
+
+  /** The list, and `give`, which changes what it is given without a press in the page. */
+  async function openList(start: Given = {}, address = '/') {
+    // Only the test ends the moment after a menu has closed.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    let give!: (next: Given) => void;
+    let given!: ScreensData;
+    mockedScreensData.mockImplementation(() => given);
+    function Host() {
+      const [state, setState] = useState(start);
+      give = (next) => {
+        setState((current) => ({
+          ...current,
+          ...next,
+          data: { ...current.data, ...next.data },
+        }));
+      };
+      // One object per answer, as in the page: the list is worked out again only for a new one.
+      given = useMemo(() => ({ ...ready, ...state.data }), [state.data]);
+      const push = { ...PUSH, planError: state.planError ?? null };
+      return (
+        <MemoryRouter initialEntries={[address]}>
+          <WithSession role="owner" licence={state.licence ?? ACTIVE_LICENCE}>
+            <ToastProvider>
+              <PushContext value={push}>
+                <ScreensList />
+              </PushContext>
+            </ToastProvider>
+          </WithSession>
+        </MemoryRouter>
+      );
+    }
+    const screen = await render(<Host />);
+    const actions = (n: number) => screen.getByRole('button', { name: `Actions for Screen ${n}` });
+    await expect.element(actions(2)).toBeVisible();
+    const top = () => actions(2).element().getBoundingClientRect().top;
+    const escape = () => userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    return { screen, give, actions, top, escape };
+  }
+
+  const settled = () =>
+    new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+  it.each<[string, Given, Given]>([
+    [
+      'The list could not be refreshed',
+      {},
+      {
+        data: { displays: { ...ready.displays, refreshError: offline } as ScreensData['displays'] },
+      },
+    ],
+    ['The status could not be refreshed', {}, { data: { statuses: STALE } }],
+    [
+      'The status of the screens could not be loaded',
+      { data: { statuses: { status: 'loading' } } },
+      { data: { statuses: { status: 'error', error: offline } } },
+    ],
+    [
+      'The sites could not be loaded',
+      { data: { sites: { status: 'loading' } } },
+      { data: { sites: { status: 'error', error: offline } } },
+    ],
+    ['The push state could not be read', {}, { planError: offline }],
+    ['Screens parked', {}, { licence: over }],
+    [
+      'Fewer screen licences soon',
+      {
+        data: {
+          statuses: {
+            ...ready.statuses,
+            data: [{ ...parkedStatus(ID(3)), parked: false, parkedFrom: DROP.at }],
+          } as ScreensData['statuses'],
+        },
+      },
+      { licence: coming },
+    ],
+  ])('holds back "%s" until the menu has closed', async (title, start, next) => {
+    const { screen, give, actions, top, escape } = await openList(start);
+    await actions(2).click();
+    const before = top();
+    give(next);
+    await settled();
+    expect(screen.getByText(title).query()).toBeNull();
+    expect(top()).toBe(before);
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+
+    await escape();
+    await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByText(title).query()).toBeNull();
+    vi.advanceTimersByTime(1_000);
+    await expect.element(screen.getByText(title)).toBeVisible();
+  });
+
+  it.each(['list', 'grid'])(
+    'keeps a notice that is over until the menu has closed (%s)',
+    async (view) => {
+      const { screen, give, actions, top, escape } = await openList(
+        { data: { statuses: STALE } },
+        `/?view=${view}`,
+      );
+      const notice = screen.getByTestId('screens-status-stale');
+      await actions(2).click();
+      const before = top();
+      give({ data: { statuses: ready.statuses } });
+      await settled();
+      expect(notice.query()).not.toBeNull();
+      expect(top()).toBe(before);
+      // A wrapper would be one more child of the stack, with a gap of its own for ever.
+      expect(notice.element().parentElement?.classList.contains('tx-screens')).toBe(true);
+      await escape();
+      vi.advanceTimersByTime(1_000);
+      await expect.element(notice).not.toBeInTheDocument();
+    },
+  );
+
+  it('lands the closing press where it was aimed, and shows the notice though no read succeeds', async () => {
+    const { screen, give, actions, top } = await openList();
+    const notice = screen.getByTestId('screens-status-stale');
+    const box = screen.getByRole('checkbox', { name: 'Select Screen 1' });
+    await actions(2).click();
+    const before = top();
+    give({ data: { statuses: STALE } });
+    await settled();
+    // A hand holds the button about this long: whatever pointerdown sets off has time to move the row.
+    await box.click({ delay: 100 });
+    expect((box.element() as HTMLInputElement).checked).toBe(true);
+    await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+    // A quick second click must land on the same row too.
+    vi.advanceTimersByTime(500);
+    await settled();
+    expect(notice.query()).toBeNull();
+    expect(top()).toBe(before);
+    vi.advanceTimersByTime(500);
+    await expect.element(notice).toBeVisible();
+  });
+
+  it('holds a notice back from one row menu to the next', async () => {
+    const { screen, give, actions, escape } = await openList();
+    const notice = screen.getByTestId('screens-status-stale');
+    await actions(2).click();
+    give({ data: { statuses: STALE } });
+    await settled();
+    await actions(1).click();
+    await expect.element(screen.getByRole('menu', { name: 'Actions for Screen 1' })).toBeVisible();
+    vi.advanceTimersByTime(5_000);
+    await settled();
+    expect(notice.query()).toBeNull();
+
+    // Switch again at 0 ms. Screen 1's timer would expire at 1,000 ms, but Screen 2
+    // closes at 500 ms, so its closing press must be protected until 1,500 ms.
+    await actions(2).click();
+    await settled();
+    expect(screen.getByRole('menu', { name: 'Actions for Screen 2' }).query()).not.toBeNull();
+    vi.advanceTimersByTime(500);
+    await escape();
+    vi.advanceTimersByTime(600);
+    await settled();
+    expect(notice.query()).toBeNull();
+    vi.advanceTimersByTime(300);
+    await settled();
+    expect(notice.query()).toBeNull();
+    vi.advanceTimersByTime(101);
+    await settled();
+    expect(notice.query()).not.toBeNull();
+  });
+
+  it("shows the notice of the person's own action at once", async () => {
+    listPlaylists.mockResolvedValue([playlist(21)]);
+    patchDisplay.mockRejectedValue(
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'The server could not be reached.',
+        fromApi: false,
+      }),
+    );
+    const { screen, give, actions } = await openList();
+    await actions(2).click();
+    give({ data: { statuses: STALE } });
+    await screen.getByRole('menuitem', { name: 'Assign content' }).click();
+    await screen.getByRole('radio', { name: /Playlist 21/ }).click();
+    await screen.getByRole('button', { name: 'Assign only' }).click();
+    await expect.element(screen.getByTestId('screens-assign-failures')).toBeVisible();
+    expect(screen.getByTestId('screens-status-stale').query()).toBeNull();
+  });
+
+  it('keeps the tag filter as it was while the tags are still to come', async () => {
+    let fail!: (error: Error) => void;
+    listTags.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const { screen, actions, escape } = await openList();
+    await actions(2).click();
+    fail(offline);
+    await settled();
+    expect(screen.getByText('Loading tags').query()).not.toBeNull();
+    expect(screen.getByText('The tags could not be loaded.').query()).toBeNull();
+    await escape();
+    await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+    vi.advanceTimersByTime(900);
+    await settled();
+    expect(screen.getByText('The tags could not be loaded.').query()).toBeNull();
+    vi.advanceTimersByTime(100);
+    await expect.element(screen.getByText('The tags could not be loaded.')).toBeVisible();
+  });
+
+  it.each([
+    ['result', ['The status could not be refreshed', 'Screen 2']],
+    ['refusal', ['The player of Screen 2 was not revoked']],
+  ])("shows the %s of the person's own revoke at once", async (answer, notices) => {
+    if (answer === 'result') {
+      revokePlayer.mockResolvedValue({ revokedRegistrationId: ID(5), cancelledPairingCount: 0 });
+    } else {
+      revokePlayer.mockRejectedValue(
+        new ApiRequestError({ status: 409, code: 'conflict', message: 'Not now.', fromApi: true }),
+      );
+    }
+    const paired = { ...parkedStatus(ID(2)), parked: false };
+    const { screen, give, actions } = await openList({
+      data: { statuses: { ...ready.statuses, data: [paired] } as ScreensData['statuses'] },
+    });
+    await actions(2).click();
+    give({ data: { statuses: { ...STALE, data: [paired] } as ScreensData['statuses'] } });
+    await screen.getByRole('menuitem', { name: 'Revoke player' }).click();
+    const dialog = screen.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Revoke player' }).click();
+    // No `expect.element` here: it would let the time of the hold pass.
+    await settled();
+    const titles = [...document.querySelectorAll('.tx-banner__title')].map((e) => e.textContent);
+    expect(titles).toEqual(notices);
+  });
+
+  it('shows what waits at once when the person presses Refresh', async () => {
+    const { screen, give, actions } = await openList();
+    await actions(2).click();
+    give({ data: { statuses: STALE } });
+    await settled();
+    await screen.getByRole('button', { name: 'Refresh' }).click();
+    // No `expect.element` here: it would let the time of the hold pass.
+    await settled();
+    expect(screen.getByTestId('screens-status-stale').query()).not.toBeNull();
+  });
+
+  it('keeps the status chips as they were while the first statuses are still to come', async () => {
+    const { screen, give, actions, escape } = await openList({
+      data: { statuses: { status: 'loading' } },
+    });
+    const all = screen.getByTestId('screens-status-all');
+    await actions(2).click();
+    give({ data: { statuses: ready.statuses } });
+    await settled();
+    expect(all.element().textContent).toBe('All');
+    await escape();
+    vi.advanceTimersByTime(1_000);
+    await expect.poll(() => all.element().textContent).toBe('All, 3');
   });
 });

@@ -1,3 +1,4 @@
+import type { LicenceSummary } from '@tinnox/contracts';
 import {
   parkedNotice,
   parkingSoonNotice,
@@ -34,8 +35,13 @@ export function ScreenLicencesLine() {
  * screen can be paired (decision 22, point 1). Nothing otherwise. Part of the page, not an
  * announcement, like the licence banner.
  */
-export function OverScreenLimitNotice({ held }: { readonly held: number | null }) {
-  const { licence } = useSession();
+export function OverScreenLimitNotice({
+  licence,
+  held,
+}: {
+  readonly licence: LicenceSummary;
+  readonly held: number | null;
+}) {
   const words = parkedNotice(licence, held);
   if (words === null) return null;
   return (
@@ -55,8 +61,13 @@ export function OverScreenLimitNotice({ held }: { readonly held: number | null }
  * announces no drop, or the status views name no screen yet. `soon` null: the statuses could not
  * be loaded, so the notice gives the session's count without names rather than nothing.
  */
-export function ParkingSoonNotice({ soon }: { readonly soon: readonly ParkingSoon[] | null }) {
-  const { licence } = useSession();
+export function ParkingSoonNotice({
+  licence,
+  soon,
+}: {
+  readonly licence: LicenceSummary;
+  readonly soon: readonly ParkingSoon[] | null;
+}) {
   const words =
     soon === null ? parkingSoonSummary(licence, true) : parkingSoonNotice(licence, soon);
   if (words === null) return null;
