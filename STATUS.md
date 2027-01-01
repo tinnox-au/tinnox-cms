@@ -77,7 +77,6 @@ None.
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
-| CMS-300 | Deploy script: the data fetcher's temporary settings file (it holds the weather key) is removed after an interrupted release, as the API's now is | Michael 1 Jan | - | 1 Jan |
 
 ## In progress
 
@@ -112,6 +111,7 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-311 | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-312 | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | Michael 1 Jan | - | 1 Jan |
+| CMS-300 | Deploy script: the data fetcher's temporary settings file (it holds the weather key) is removed after an interrupted release, as the API's now is | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
