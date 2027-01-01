@@ -1,6 +1,6 @@
 // Check direct setup-node steps only. This misses actions/cache and setup-node inside
 // composite actions or reusable workflows. It also counts npm ci in a subfolder or
-// with continue-on-error as an install.
+// with continue-on-error as an install, and one that an earlier line of its script may skip.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -14,7 +14,9 @@ function checkWorkflow(text: string) {
   for (const [name, job] of Object.entries(mapOf(workflow['jobs']))) {
     const steps = listOf(mapOf(job)['steps']).map(mapOf);
     const setups = steps.filter(
-      (step) => typeof step['uses'] === 'string' && step['uses'].startsWith('actions/setup-node@'),
+      (step) =>
+        typeof step['uses'] === 'string' &&
+        step['uses'].toLowerCase().startsWith('actions/setup-node@'),
     );
     setupCount += setups.length;
     const installs = steps.some(
@@ -46,6 +48,9 @@ it.each([
   ['neither an install nor the switch', []],
   ['the switch, but cache: npm, which wins over it', [WITH, CACHE_NPM, OFF]],
   ['cache: npm and no install', [WITH, CACHE_NPM]],
+  ['the switch set to true', [WITH, OFF.replace('false', 'true')]],
+  ['the switch on only one of two setup steps', [WITH, OFF, SETUP]],
+  ['the action in capitals', [WITH, OFF, SETUP.replace('setup-node', 'Setup-Node')]],
   ['an install that may be skipped', ['      - if: github.ref_name', '        run: npm ci']],
   ['an install that is only printed', ['      - run: echo npm ci']],
 ])('names a job with %s', (_what, steps) => {
