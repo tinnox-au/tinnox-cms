@@ -118,7 +118,6 @@ None.
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 | CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 2 Jan |
 | CMS-336 | Frozen readers: a table test where every field of a signed release and key set is removed, replaced by odd values or doubled, against a written specification | Michael 2 Jan | - | 2 Jan |
-| CMS-337 | Release gates: recorded planted faults for deploy-guard and the workflow shape checks; the image tag's test job runs without the npm cache | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
@@ -137,6 +136,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-337 | 2 Jan | Release gates: recorded planted faults for deploy-guard and the workflow shape checks; the image tag's test job runs without the npm cache | #542 |
 | CMS-328 | 2 Jan | Update tool: channel-move refuses, unless confirmed, when no other channel already offers that release | #534 |
 | CMS-327 | 2 Jan | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | #535 |
 | CMS-326 | 2 Jan | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | #533 |
@@ -2070,6 +2070,11 @@ from: CMS-315
 
 ### CMS-335
 from: CMS-317
+
+### CMS-337
+
+**Evidence**
+merged with every CI job green; 92 recorded planted faults for the deploy guard and the workflow shape tests under the new control S14.1; the npm cache is off on every release path; three planted faults of mine caught
 
 ### CMS-338
 from: CMS-336
