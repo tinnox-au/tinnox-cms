@@ -1786,6 +1786,11 @@ from: CMS-264
 **Evidence**
 The guide explains an event's first and last day and a heading's size, weight and alignment, each statement checked against the code. Every check was green. The picture of an event does not show the date fields yet
 
+### CMS-295
+
+**Notes**
+- 1 Jan: Michael, 1 Jan 2027: the revocation order is the rule. Retire first; revoke only when every screen reports a release first published under a key the new set keeps.
+
 ### CMS-297
 from: CMS-296
 
