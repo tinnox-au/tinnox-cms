@@ -172,11 +172,16 @@ describe('LibraryCard: the count while lists are loading', () => {
     ['no files', 'failure'],
     ['Apps selected', 'answer'],
     ['Apps selected', 'failure'],
+    ['a search that no file matches', 'answer'],
+    ['a search that no file matches', 'failure'],
   ])('shows loading with %s until the apps finish (%s)', async (state, result) => {
     loadPortalStyles();
     const noFiles = state === 'no files';
     const { screen, apps, checkCount } = await open(noFiles ? [] : [media(3, 'image')]);
-    if (!noFiles) await screen.getByRole('button', { name: 'Apps', exact: true }).click();
+    if (state === 'Apps selected')
+      await screen.getByRole('button', { name: 'Apps', exact: true }).click();
+    if (state === 'a search that no file matches')
+      await screen.getByTestId('playlist-editor-library-search').fill(app(1).name);
     const loading = screen.getByRole('status');
     await expect.element(loading).toHaveTextContent('Loading');
     await expect.element(loading).toHaveAttribute('aria-busy', 'true');
