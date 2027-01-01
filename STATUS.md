@@ -128,7 +128,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | #538 | 2 Jan |
 
 ## Done, last 14 days
 
@@ -147,6 +146,7 @@ None.
 | CMS-320 | 2 Jan | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | #528 |
 | CMS-317 | 2 Jan | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | #537 |
 | CMS-316 | 2 Jan | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | #536 |
+| CMS-315 | 2 Jan | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | #538 |
 | CMS-314 | 2 Jan | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | #539 |
 | CMS-312 | 2 Jan | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | #523 |
 | CMS-311 | 2 Jan | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | #522 |
@@ -1997,6 +1997,9 @@ Merged after independent reviews, a second check of each finding and a recheck o
 
 ### CMS-315
 from: CMS-308
+
+**Evidence**
+Merged after independent reviews, a second check of each finding and a recheck of the lead's fixes; all CI checks passed. Late tags no longer move screens in the emergency panel and the screen picker. Not deployed yet.
 
 ### CMS-316
 from: CMS-310
