@@ -20,6 +20,13 @@ import type pg from 'pg';
 
 const RUNTIME_ROLE = 'tinnox_app';
 const DEFINER_ROLE = 'tinnox_definer';
+/**
+ * The exact prosrc from 0001_schema.sql, including the spaces inside the dollar quotes. The
+ * runner checks it after every file, from 0001 on, so a migration that changes the function on
+ * purpose needs more than a new text here: the pin must then depend on the migration level.
+ */
+const APP_ORG_ID_SOURCE =
+  " SELECT NULLIF(pg_catalog.current_setting('app.org_id', true), '')::pg_catalog.uuid ";
 /** The one setting every sec.* function carries, as pg_proc.proconfig stores it. */
 const PINNED_SEARCH_PATH = 'search_path=pg_catalog, pg_temp';
 /** The search_path readSchemaFacts needs: PostgreSQL then prints every name with its schema. */
@@ -65,6 +72,19 @@ export interface SecFunctionFacts {
   readonly executors: readonly string[];
 }
 
+/** A routine named public.app_org_id, including any overload with default arguments. */
+interface AppOrgIdFacts {
+  readonly kind: string;
+  readonly arguments: string;
+  readonly result: string | null;
+  readonly language: string;
+  readonly volatility: string;
+  readonly parallel: string;
+  readonly settings: readonly string[] | null;
+  readonly owner: string;
+  readonly source: string;
+}
+
 /** An object owned by tinnox_app or tinnox_definer. */
 export interface OwnedObjectFacts {
   readonly owner: string;
@@ -93,6 +113,7 @@ export interface TableFacts {
 /** What readSchemaFacts reads from the catalogue. */
 export interface SchemaFacts {
   readonly secFunctions: readonly SecFunctionFacts[];
+  readonly appOrgIdFunctions: readonly AppOrgIdFacts[];
   /** In this database, and shared objects (databases, tablespaces). */
   readonly owned: readonly OwnedObjectFacts[];
   /** SECURITY DEFINER functions outside schema sec, as regprocedure prints them. */
@@ -183,6 +204,36 @@ export function rowSecurityProblems(facts: SchemaFacts): string[] {
 }
 
 /**
+ * CREATE OR REPLACE can make app_org_id() read another setting without changing any policy.
+ * ownershipProblems already refuses SECURITY DEFINER on every function outside sec.
+ */
+function appOrgIdProblems(facts: SchemaFacts): string[] {
+  const functions = facts.appOrgIdFunctions;
+  const [fn] = functions;
+  // Before 0001 and in a schema with no tenant tables, the helper need not exist yet.
+  if (fn === undefined && !facts.tables.some((table) => table.runtimePrivileges.length > 0)) {
+    return [];
+  }
+  if (fn === undefined || functions.length !== 1) {
+    return [
+      `public must have exactly one function named app_org_id but has ${functions.length}. Keep only public.app_org_id() from db/migrations/0001_schema.sql.`,
+    ];
+  }
+  const changed: string[] = [];
+  if (fn.kind !== 'f' || fn.arguments !== '' || fn.result !== 'uuid') changed.push('signature');
+  if (fn.language !== 'sql') changed.push('language');
+  if (fn.volatility !== 's') changed.push('volatility');
+  if (fn.parallel !== 's') changed.push('parallel safety');
+  if (fn.settings !== null) changed.push('configuration');
+  if (fn.owner !== 'tinnox_migrator') changed.push('owner');
+  if (fn.source !== APP_ORG_ID_SOURCE) changed.push('body');
+  if (changed.length === 0) return [];
+  return [
+    `public.app_org_id() differs from db/migrations/0001_schema.sql in its ${changed.join(', ')}. Restore that definition so every tenant policy reads only the transaction's app.org_id.`,
+  ];
+}
+
+/**
  * AG-2.5: a table the runtime role can use anything on (granted to it, to PUBLIC or to a role
  * it is a member of) is a tenant table and has exactly the tenant policy. A table without such
  * a grant is reached through sec.* functions only.
@@ -214,6 +265,7 @@ export function schemaInvariantProblems(facts: SchemaFacts): string[] {
     ...secFunctionProblems(facts),
     ...ownershipProblems(facts),
     ...rowSecurityProblems(facts),
+    ...appOrgIdProblems(facts),
     ...tenantPolicyProblems(facts),
     ...triggerProblems(facts),
   ];
@@ -285,6 +337,16 @@ export async function readSchemaFacts(client: pg.ClientBase): Promise<SchemaFact
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE ${OURS} AND n.nspname <> 'sec' AND p.prosecdef ORDER BY 1`,
   );
+  // Look up the name so the count includes overloads as well as the zero-argument signature.
+  const appOrgIdFunctions = await client.query<AppOrgIdFacts>(
+    `SELECT p.prokind AS kind, pg_get_function_arguments(p.oid) AS arguments,
+            pg_get_function_result(p.oid) AS result, l.lanname AS language,
+            p.provolatile AS volatility, p.proparallel AS parallel, p.proconfig AS settings,
+            pg_get_userbyid(p.proowner) AS owner, p.prosrc AS source
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     JOIN pg_language l ON l.oid = p.prolang
+     WHERE n.nspname = 'public' AND p.proname = 'app_org_id'`,
+  );
   // public.schema_migrations is the runner's own table: it is created before the first
   // migration, without row-level security, and holds no tenant data. A table whose ACL is NULL
   // has PostgreSQL's default, everything for its owner: hence acldefault(), as above.
@@ -327,6 +389,7 @@ export async function readSchemaFacts(client: pg.ClientBase): Promise<SchemaFact
      WHERE ${OURS} AND NOT g.tgisinternal AND g.tgenabled <> 'O' ORDER BY 1`,
   );
   return {
+    appOrgIdFunctions: appOrgIdFunctions.rows,
     secFunctions: secFunctions.rows.map((row) => ({
       name: row.name,
       securityDefiner: row.security_definer,
