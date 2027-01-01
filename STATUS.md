@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 307
+next_id: 308
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -63,6 +63,7 @@ None.
 | CMS-263 | Wayfinding phone page: when a closure makes another defibrillator or first aid point the nearest, say so and keep naming the one behind the closed path | proposed | - | 30 Dec 2026 |
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
+| CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
 
 ## To do
 
@@ -1889,3 +1890,6 @@ from: CMS-195
 - 1 Jan: Seen in main's CI right after PR 507, which changes only portal words. VACUUM kept every deleted row, as when another transaction is open; likely the server's own autovacuum or analyze (not proven). The command's message was right, the test is too strict.
 - 1 Jan: Cause proven in a throwaway database: while PostgreSQL's automatic ANALYZE of another table runs, VACUUM keeps every deleted play row; a second VACUUM clears them. Failed twice on main. Suggested fix: repeat the clean-up a few times before warning; the test stays strict.
 - 1 Jan: Correction: caught in a real run, the rows are gone; the count is wrong. The statistics add the last second's deletes after the VACUUM, so the warning is false. An automatic ANALYZE can hold rows back too, but was not the cause. The agreed fix covers both: clean up again before warning.
+
+### CMS-307
+from: CMS-299
