@@ -699,6 +699,32 @@ class Draft {
     this.log('release_marked_bad', { sequence: key.sequence, reason });
   }
 
+  /** The floor in force: no trial, no restore and no fallback below it. */
+  floor(): number {
+    return Math.max(this.marks.floor, this.input.keysetFloor ?? 0);
+  }
+
+  /**
+   * A release below the floor was withdrawn: it is not kept behind the current one, and its
+   * directory goes (CMS-313). Asked wherever the previous release could start or take the place of
+   * the current one, and where a confirmation raises the floor.
+   */
+  dropWithdrawn(floor: number = this.floor()): void {
+    const { previous } = this.sel;
+    if (previous === null || previous.sequence >= floor) return;
+    this.set('previous', null);
+    this.trash.add(releaseId(previous));
+    this.log('release_skipped', { sequence: previous.sequence, reason: 'below_floor' });
+  }
+
+  /** The release behind the current one takes its place, unless it was withdrawn. */
+  promotePrevious(floor: number = this.floor()): void {
+    this.dropWithdrawn(floor);
+    this.set('current', this.sel.previous);
+    this.set('currentDamaged', false);
+    this.set('previous', null);
+  }
+
   decision(action: Action, ifWriteFails: IfWriteFails = { kind: 'proceed' }): Decision {
     const selection: Selection = { ...this.sel };
     // A directory the next selection still names is never trashed, nor the factory release.
@@ -728,6 +754,7 @@ const NO_JUDGE: Judge = { kind: 'none' };
  * is skipped and kept. The level is raised to that of the release started.
  */
 function chooseStart(draft: Draft, judge: Judge): StartPlan {
+  draft.dropWithdrawn();
   const roles: Array<'current' | 'previous'> = ['current', 'previous'];
   for (const role of roles) {
     const key = draft.sel[role];
@@ -809,17 +836,27 @@ function startCurrent(draft: Draft): Action {
 // --- the launcher's start (design section 2, steps 1 to 4; section 6's power-cut table) --------
 
 function onStart(input: DecideInput): Decision {
-  if (input.selection === null) return onLostSelection(input);
-  const draft = new Draft(input, input.selection);
+  const { selection, marks } = input;
+  const current = selection?.current ?? null;
+  // The marks are written first, and every release that became the current one was at their floor or
+  // above. So a selection with one below it is older than the marks: a cut came between the two
+  // writes of a confirmation, or the newer generation is lost. It says no more than a lost one.
+  if (selection === null || (current !== null && current.sequence < (marks?.floor ?? 0))) {
+    return onLostSelection(input);
+  }
+  const draft = new Draft(input, selection);
   // The selection read may be an older generation than the marks: the level is the higher one.
   draft.raiseLevel(draft.marks.level);
   // The marks are written first: a cut before the selection leaves a release they call bad named
-  // as the current one. The one before it takes its place, as the decision that was cut had it:
-  // only the current release may run below the floor.
+  // as the current one. The one before it takes its place, as the decision that was cut had it. With
+  // nothing but repair mode after it, that demotion was not held, so the one before it did run as
+  // the current one: a key set that raised its floor since does not stop it, as with any other
+  // current release.
   if (draft.sel.current !== null && isBad(draft.marks, draft.sel.current)) {
-    draft.set('current', draft.sel.previous);
-    draft.set('currentDamaged', false);
-    draft.set('previous', null);
+    const next = draft.fork();
+    next.promotePrevious();
+    const held = chooseStart(next, NO_JUDGE).repair;
+    draft.promotePrevious(held ? draft.marks.floor : draft.floor());
   }
   const trial = draft.sel.trial;
   if (trial !== null) {
@@ -900,7 +937,7 @@ function nextThatRuns(draft: Draft, names: ReleaseId[]): ManifestFacts | null {
  * where a selection that names nothing would end the search for good.
  */
 function startInstalled(draft: Draft, installed: Iterable<ReleaseId>): StartPlan {
-  const names = highestFirst(installed, Math.max(draft.marks.floor, draft.input.keysetFloor ?? 0));
+  const names = highestFirst(installed, draft.floor());
   const current = nextThatRuns(draft, names);
   if (current === null) {
     draft.writeSelection = false;
@@ -929,23 +966,27 @@ function startUntried(draft: Draft, current: ManifestFacts, names: ReleaseId[]):
  * as the current release, not a trial, when the factory release could not read what it writes.
  */
 function onLostSelection(input: DecideInput): Decision {
-  const draft = new Draft(input, EMPTY_SELECTION);
+  const draft = new Draft(input, { ...EMPTY_SELECTION, level: input.selection?.level ?? null });
   draft.writeSelection = true;
   draft.log('selection_lost');
   const installed = new Set(input.installed.filter((name) => sequenceOfId(name) !== null));
 
   if (input.marks !== null) {
     draft.raiseLevel(input.marks.level);
+    // The highest one stands for the current release that was lost, which a key set's floor does not
+    // stop. The others would run in its place, so the floor in force holds for them.
+    const { floor } = input.marks;
+    const confirmed = keepHighest(input.marks.confirmed, (m) => m.release, MARKS_LIST_MAX)
+      .reverse()
+      .map((m) => m.release)
+      .filter((key) => key.sequence >= floor && !isBad(draft.marks, key))
+      .filter((key, index) => index === 0 || key.sequence >= draft.floor());
     if (
-      input.marks.confirmed.every((mark) => isBad(draft.marks, mark.release)) &&
+      confirmed.length === 0 &&
       cannotRead(factoryManifest(draft.facts(FACTORY)), draft.sel.level)
     ) {
       return draft.decision(startAction(startInstalled(draft, installed)));
     }
-    const confirmed = keepHighest(input.marks.confirmed, (m) => m.release, MARKS_LIST_MAX)
-      .reverse()
-      .map((m) => m.release)
-      .filter((key) => !isBad(draft.marks, key));
     const candidates = confirmed.filter((key) => installed.has(releaseId(key)));
     for (const [index, key] of candidates.entries()) {
       const facts = draft.verified(key);
@@ -1059,6 +1100,7 @@ function onConfirmed(draft: Draft, trial: Trial): Decision {
   draft.set('current', trial.release);
   draft.set('currentDamaged', false);
   draft.set('previous', trial.from);
+  draft.dropWithdrawn();
   draft.set('demoted', null);
   draft.set('trial', null);
   draft.set('ends', null);
@@ -1220,9 +1262,7 @@ function demote(draft: Draft, id: ReleaseId, deviceFault: boolean): 'demoted' | 
   let key: ReleaseKey;
   const apply = (on: Draft): void => {
     if (on.sel.current !== null && releaseId(on.sel.current) === id) {
-      on.set('current', on.sel.previous);
-      on.set('currentDamaged', false);
-      on.set('previous', null);
+      on.promotePrevious();
     } else {
       on.set('previous', null);
     }
@@ -1273,7 +1313,7 @@ function onRequest(draft: Draft, end: Ended, request: TrialRequest): Decision {
     countEnd(draft, end);
     return draft.decision(startCurrent(draft));
   };
-  const floor = Math.max(draft.marks.floor, draft.input.keysetFloor ?? 0);
+  const floor = draft.floor();
 
   /**
    * A release that was confirmed before, asked for again: the current release by a fallback

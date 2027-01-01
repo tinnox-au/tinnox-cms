@@ -626,6 +626,7 @@ async function takeBoth(of: RunWorld, steps: string) {
     wipes: 0,
     directories: 9,
     revocations: 0,
+    keysets: 0,
   });
   const done: string[] = [];
   for (const name of steps.split(' > ')) {
