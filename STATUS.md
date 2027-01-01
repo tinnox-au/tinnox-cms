@@ -1893,3 +1893,6 @@ from: CMS-195
 
 ### CMS-307
 from: CMS-299
+
+**Notes**
+- 1 Jan: Taken out of CMS-299: these T24 tests guard a privacy rule, so they get their own review. On a slow computer a tap can come after the half second in which taps are refused, and then counts as a yes. Wait for PR 496 and 510, which change the same file.
