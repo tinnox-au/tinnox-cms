@@ -1817,3 +1817,6 @@ from: CMS-296
 
 ### CMS-303
 from: CMS-285
+
+**Notes**
+- 1 Jan: Read in the code, not seen in a run: map-view.ts bringIntoSight leaves the map box scrolled until MapLibre's scroll event, so a key held on a slow computer measures shifted buttons. Likely fix: set the map box's scrollLeft and scrollTop to 0 right after scrollIntoView.
