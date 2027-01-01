@@ -120,7 +120,6 @@ None.
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | - | 2 Jan |
 | CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | Michael 2 Jan | - | 2 Jan |
 | CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | Michael 2 Jan | - | 2 Jan |
-| CMS-321 | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | Michael 2 Jan | - | 2 Jan |
 | CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
 | CMS-325 | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | Michael 2 Jan | - | 2 Jan |
 | CMS-326 | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | Michael 2 Jan | - | 2 Jan |
@@ -143,6 +142,7 @@ None.
 |---|---|---|---|
 | CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
 | CMS-322 | 2 Jan | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | #529 |
+| CMS-321 | 2 Jan | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | #532 |
 | CMS-320 | 2 Jan | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | #528 |
 | CMS-311 | 2 Jan | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | #522 |
 | CMS-310 | 2 Jan | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | #526 |
@@ -2003,6 +2003,11 @@ from: CMS-312
 
 **Evidence**
 merged with every CI job green; 19 pinned answers of released players, every player route pinned or exempt with a reason, a stated rule for a Zod upgrade; five planted faults of mine and 34 of the worker's caught
+
+### CMS-321
+
+**Evidence**
+merged with every CI job green; enterOrg works once (RES-07 closed), cross-org test compares headers, no cast to never outside tests, the crossOrg flag is checked; reviewed twice; two planted faults of mine caught
 
 ### CMS-322
 
