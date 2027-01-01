@@ -9,6 +9,8 @@
 //   way_back                   from every state, some run of ordinary events and staff's own actions
 //                              (the pointer moved, a good release published) ends with a confirmed
 //                              release that plays;
+//   repair_keeps_way_back      no download and no request of repair mode takes the last way back: where
+//                              the device had one before the step, it has one after it;
 //   untried_never_current      a release no trial confirmed runs only as a trial, but for the
 //                              lost-marks case of the design (section 13);
 //   bad_never_started          a release on the bad list is not started;
@@ -29,9 +31,10 @@
 //   trash_for_cause            a release leaves the disk only when it is damaged, bad or superseded.
 //
 // What `way_back` does not say: a way back takes every release that runs to be one that can behave
-// well, so it holds for a release that in truth never works. Two walks below have such a release.
+// well, so it holds for a release that in truth never works. Some walks below have such a release.
 // The one where it is the newest asks that it does not hold the screen for good while a good one is
-// on the disk. The one where it is behind the newest shows that there it does (RES-182).
+// on the disk. The one where it is behind the newest shows that there it does (RES-182). Two more
+// join it with a fault of a release directory, for what repair mode does then.
 //
 // `npm run test:updater-search` walks further: two faults of one kind, three releases, a factory
 // release that reads every level. It takes some minutes, so the unit tests do not.
@@ -48,6 +51,7 @@ import {
   searchRelease,
   SHORT_LIMITS,
   walk,
+  type DeviceState,
   type Faults,
   type NamedState,
   type Planted,
@@ -308,7 +312,7 @@ const DEEP_CASES: readonly Case[] = [
       'the keys revoked, all four files lost and one release directory damaged, unreadable or gone',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
     faults: { revocations: 1, wipes: 1, directories: 1 },
-    states: 469_904,
+    states: 385_774,
     reaches: [],
   },
   {
@@ -492,6 +496,9 @@ const LOWER_NEVER_WORKS = world({ three: true, twelveNeverWorks: true, limits: T
 /** Release 12 shows nothing of use, but its supervisor runs long enough to ask for another one. */
 const LOWER_CAN_ASK = world({ three: true, limits: THREE_ENDS });
 
+/** Release 12, downloaded and never tried, does not work. */
+const NEWEST_NEVER_WORKS = world({ twelveNeverWorks: true, limits: THREE_ENDS });
+
 /** Release 12 raises the floor to itself, so 11 is below it. */
 const FLOOR_RISES = world({ minimum: 12, limits: THREE_ENDS });
 
@@ -508,6 +515,11 @@ const FILES_LOST_AFTER_13 =
 const HELD_BY_12 = `${FILES_LOST_AFTER_13} > hung > hung > hung`;
 const ON_12 =
   '12, level 2, current 12, demoted 13, confirmed none, bad none, whole on the disk 11+12+13';
+
+/** Release 12 never works and ended three times, and the good 11 runs in its place. */
+const ON_11 = `${FILES_LOST} > exited > exited > exited`;
+const HELD_BY_THE_NEWEST =
+  '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12';
 
 /** Runs of steps by name, and where each one ends. */
 const BEHIND: ReadonlyArray<
@@ -587,6 +599,24 @@ const BEHIND: ReadonlyArray<
     '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12',
   ],
   [
+    'RES-182: 11 cannot be read for a while, and 12, which never works, runs in its place',
+    NEWEST_NEVER_WORKS,
+    `${ON_11} > block 11 > exited > request 12 > exited > exited > exited > exited`,
+    HELD_BY_THE_NEWEST,
+  ],
+  [
+    'RES-182: and once 11 can be read, it takes the screen back at the next end of 12',
+    NEWEST_NEVER_WORKS,
+    `${ON_11} > block 11 > exited > request 12 > exited > exited > exited > exited > readable again > exited`,
+    '11, level 2, current 11, demoted none, confirmed none, bad 12, whole on the disk 11',
+  ],
+  [
+    'RES-182: but not where 11 was damaged and fetched again just before: nothing names it any more',
+    NEWEST_NEVER_WORKS,
+    `${ON_11} > damage 11 > exited > fetch 11 > block 11 > request 12 > readable again > exited > exited > exited > exited > stop > start`,
+    '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
     'RES-182: out, where 12 runs long enough to ask and the channel names another release',
     LOWER_CAN_ASK,
     `${HELD_BY_12} > point 13 > request 13 > verdict confirmed`,
@@ -614,7 +644,7 @@ const UNREADABLE: readonly UnreadableCase[] = [
       unreadableForGood: true,
       limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
     }),
-    states: 75_974,
+    states: 71_956,
   },
   ...(DEEP
     ? [
@@ -624,22 +654,44 @@ const UNREADABLE: readonly UnreadableCase[] = [
             unreadableForGood: true,
             limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
           }),
-          states: 280_778,
+          states: 276_760,
         },
       ]
     : []),
 ];
 
-/** Where one run of steps ends, in the words of a dead end. A step that is not there throws. */
-function endOf(of: SearchWorld, steps: string): string {
-  const model = new DeviceModel(of);
-  let state = model.first({ ...NO_FAULTS, wipes: 2, directories: 1, revocations: 1 });
+/**
+ * Release 12 never works, the files are lost once, and one release directory is damaged, gone or not
+ * readable. Where the read may pass, and where it never does.
+ */
+const NEVER_WORKS_AND_A_DIRECTORY = [false, true].map((unreadableForGood) => ({
+  title: unreadableForGood ? 'the read never passes' : 'the read may pass',
+  world: world({
+    twelveNeverWorks: true,
+    unreadableForGood,
+    limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+  }),
+  states: 12_052,
+}));
+
+/** The state one run of steps leads to. A step that is not there throws. */
+function follow(model: DeviceModel, steps: string): DeviceState {
+  let state = model.first({ ...NO_FAULTS, wipes: 2, directories: 2, revocations: 1 });
   for (const name of steps.split(' > ')) {
-    const step = model.steps(state, false).find((one) => one.name === name);
+    // The steps of a way back have one that the others have not: a directory that reads again.
+    const step = [...model.steps(state, false), ...model.steps(state, true)].find(
+      (one) => one.name === name,
+    );
     if (step === undefined) throw new Error(`no step "${name}" in: ${steps}`);
     state = step.to;
   }
-  return describeState(model, state);
+  return state;
+}
+
+/** Where one run of steps ends, in the words of a dead end. */
+function endOf(of: SearchWorld, steps: string): string {
+  const model = new DeviceModel(of);
+  return describeState(model, follow(model, steps));
 }
 
 const inOrder = (names: Iterable<string>): string[] => [...names].sort();
@@ -702,7 +754,7 @@ describe('every state the updater can come to', () => {
       ]);
       expect(found.states).toBe(states);
       // Without the demoted release on the list two more, and the same others.
-      const without = walk(of, { ...options, planted: { demotedNotRepaired: true } });
+      const without = walk(of, { ...options, planted: { demotedRepaired: 'never' } });
       expect(inOrder(without.deadEnds.keys())).toEqual(
         inOrder([
           ...ends,
@@ -710,6 +762,54 @@ describe('every state the updater can come to', () => {
           `${IN_REPAIR} current 11, demoted 12, confirmed none, bad none, whole on the disk 12`,
         ]),
       );
+    },
+  );
+
+  // Repair mode that goes on to the demoted release after any failure takes the last way back: 11 is
+  // damaged or gone, the host does not serve it once, and 12, which never works, becomes the current
+  // release with nothing behind it. The dead end it leads to has the name of one that other faults
+  // lead to as well, so only the promise on the step tells them apart.
+  it.each(NEVER_WORKS_AND_A_DIRECTORY)(
+    'a release that never works and a directory fault: no step of repair mode takes the last way back; $title ($states states)',
+    { timeout: TIMEOUT_MS },
+    ({ world: of, states }) => {
+      const options = { faults: { ...NO_FAULTS, wipes: 1, directories: 1 }, cap: CAP };
+      const found = walk(of, options);
+      const examples = JSON.stringify(Object.fromEntries(found.broken), null, 2);
+      expect(inOrder(found.broken.keys()), examples).toEqual(['way_back']);
+      expect(found.states).toBe(states);
+      const ends = inOrder(found.deadEnds.keys());
+      const never = walk(of, { ...options, planted: { demotedRepaired: 'never' } });
+      expect(inOrder(never.deadEnds.keys())).toEqual(ends);
+      const always = walk(of, { ...options, planted: { demotedRepaired: 'always' } });
+      expect(inOrder(always.deadEnds.keys())).toEqual(ends);
+      expect(inOrder(always.broken.keys())).toEqual(['repair_keeps_way_back', 'way_back']);
+      expect(always.broken.get('repair_keeps_way_back')?.example.at(-1)).toBe('request 12');
+    },
+  );
+
+  // What repair mode asks for when 11 took the place of 12 after lost files. `fault`: only when the
+  // file host does not serve the release before it. That a good 12 which only hung waits for the
+  // host too is what the rule costs (RES-182): the model cannot tell the two apart, nor can a device.
+  it.each([
+    ['damaged', 'damage 11', ['healthy: fetch 11']],
+    ['gone', 'remove 11', ['healthy: fetch 11']],
+    ['there and cannot be read', 'block 11', ['healthy: request 12']],
+  ])(
+    'RES-182: release 11 is %s, and release 12 never works or only hung: what repair mode asks for',
+    (_what, fault, asked) => {
+      for (const [of, before] of [
+        [NEWEST_NEVER_WORKS, ON_11],
+        [TWO_GOOD, `${FILES_LOST} > hung > hung > hung`],
+      ] as const) {
+        const model = new DeviceModel(of);
+        const steps = model.steps(follow(model, `${before} > ${fault} > exited`), false);
+        expect(
+          steps
+            .filter(({ name }) => /^(fetch|request) /.test(name))
+            .map(({ kind, name }) => `${kind}: ${name}`),
+        ).toEqual(asked);
+      }
     },
   );
 

@@ -39,6 +39,7 @@
 // to pass), and a supervisor that lies (RES-106).
 import { decideDownload } from './download.ts';
 import type { ReleaseManifest } from './release.ts';
+import type { RepairCandidate } from './repair.ts';
 import {
   countsOf,
   decide,
@@ -213,6 +214,7 @@ export interface Step {
 /** The promises the walk checks at every step (decision-search.test.ts says them in words). */
 export type PromiseName =
   | 'way_back'
+  | 'repair_keeps_way_back'
   | 'untried_never_current'
   | 'bad_never_started'
   | 'whole_only'
@@ -256,7 +258,7 @@ const coversMarks = (marks: Marks, others: Marks): boolean =>
   JSON.stringify(mergeMarks(marks, others)) === JSON.stringify(mergeMarks(marks, marks));
 
 /** The releases repair mode tries, in order: repairCandidates of repair.ts on what it read. */
-export function repairOrder(selection: Selection | null, marks: Marks | null): ReleaseKey[] {
+export function repairOrder(selection: Selection | null, marks: Marks | null): RepairCandidate[] {
   const target = selection === null ? null : repairTarget(selection);
   const demoted = selection?.demoted ?? null;
   const confirmed = (marks?.confirmed ?? [])
@@ -264,12 +266,14 @@ export function repairOrder(selection: Selection | null, marks: Marks | null): R
     .sort((a, b) => b.sequence - a.sequence)
     .filter((key) => !sameKey(key, target));
   const list = target === null ? confirmed : [target, ...confirmed];
-  if (demoted !== null && !list.some((key) => sameKey(key, demoted))) list.push(demoted);
   const refused = selection?.last?.result === 'rejected' ? selection.last.sequence : null;
+  const last = demoted === null || list.some((key) => sameKey(key, demoted)) ? [] : [demoted];
   return [
     ...list.filter((key) => key.sequence !== refused),
     ...list.filter((key) => key.sequence === refused),
-  ];
+  ]
+    .map((key) => ({ key, onlyAfterUnreadable: false }))
+    .concat(last.map((key) => ({ key, onlyAfterUnreadable: true })));
 }
 
 /** Every release one generation of the selection names, as staging counts them (stage.ts). */
@@ -294,9 +298,6 @@ const saysItRuns = (disk: Disk, id: ReleaseId): boolean => {
   );
 };
 
-const isConfirmed = (marks: Marks | null, key: ReleaseKey): boolean =>
-  marks?.confirmed.some((mark) => sameKey(mark.release, key)) === true;
-
 /** How the writes of one event ended. */
 interface WriteEnd {
   readonly kind: 'written' | 'failed' | 'cut';
@@ -310,8 +311,11 @@ interface WriteEnd {
 export interface Planted {
   /** The decisions of selection.ts with a change to its source. */
   readonly decide?: (input: DecideInput) => ReturnType<typeof decide>;
-  /** Repair mode leaves out a demoted release that the marks do not name as confirmed. */
-  readonly demotedNotRepaired?: boolean;
+  /**
+   * When repair mode tries a demoted release that no mark confirms: never, as before CMS-311, or
+   * after any release that gave way, also for a file host that does not serve it.
+   */
+  readonly demotedRepaired?: 'never' | 'always';
   /** The launcher goes back to the marks it held before a trial that was not written. */
   readonly marksPutBack?: boolean;
 }
@@ -989,7 +993,8 @@ export class DeviceModel {
    * The releases the supervisor works on now. Outside repair mode the pointer's, unless it runs,
    * is refused, cannot be read, or rests. In repair mode the first of the list that the decide step
    * takes and the disk lets it install; a later one is tried only when the file host does not
-   * serve the ones before it, which is no healthy step.
+   * serve the ones before it, which is no healthy step. One that cannot be read gives way with no
+   * fault of the host, and only then is a demoted release that no mark confirms tried.
    */
   #wanted(
     state: DeviceState,
@@ -1007,15 +1012,27 @@ export class DeviceModel {
         : [{ release, kind: 'healthy' }];
     }
     const marks = readMarksOf(state.disk);
-    const name = JSON.stringify([selection?.current, selection?.demoted, selection?.last, marks]);
+    const name = JSON.stringify([
+      selection?.current,
+      selection?.previous,
+      selection?.demoted,
+      selection?.last,
+      marks,
+    ]);
     if (!this.repairs.has(name)) this.repairs.set(name, { selection, marks });
     const wanted: Array<{ release: SearchRelease; kind: StepKind }> = [];
-    const left = this.#planted.demotedNotRepaired === true ? (selection?.demoted ?? null) : null;
-    for (const key of repairOrder(selection, marks)) {
-      if (sameKey(key, left) && selection?.current !== null && !isConfirmed(marks, key)) continue;
+    const { demotedRepaired } = this.#planted;
+    let unreadable = false;
+    for (const { key, onlyAfterUnreadable } of repairOrder(selection, marks)) {
+      const now = demotedRepaired === undefined ? unreadable : demotedRepaired === 'always';
+      if (onlyAfterUnreadable && !now) continue;
       const release = this.release(releaseId(key));
       const directory = state.directories[release.id];
-      if (keptAsItIs(directory) || !this.#supervisorTakes(state, child, release)) continue;
+      if (!this.#supervisorTakes(state, child, release)) continue;
+      if (keptAsItIs(directory)) {
+        unreadable = true;
+        continue;
+      }
       wanted.push({ release, kind: wanted.length === 0 ? 'healthy' : 'fault' });
       // One that is whole on the disk asks nothing of the file host: no other comes after it.
       if (directory === 'whole') break;
@@ -1412,15 +1429,18 @@ export function walk(world: SearchWorld, options: WalkOptions): Walk {
   };
   add(model.first(options.faults), '', 0);
   let steps = 0;
+  const repairs: Array<{ readonly at: number; readonly step: Step }> = [];
   for (let at = 0; at < states.length; at += 1) {
     const state = states[at];
     if (state === undefined) break;
+    const inRepair = state.launcher?.child?.repair === true;
     const found = model.steps(state, false, (promise, step) =>
       breaks(promise, () => pathTo(at, step)),
     );
     for (const step of found) {
       steps += 1;
       add(step.to, step.name, at);
+      if (inRepair && /^(fetch|request) /.test(step.name)) repairs.push({ at, step });
     }
   }
   const reached = new Set(model.reached);
@@ -1432,6 +1452,12 @@ export function walk(world: SearchWorld, options: WalkOptions): Walk {
     if (state.launcher === null) continue;
     const name = describeState(model, state);
     if (!deadEnds.has(name)) deadEnds.set(name, pathTo(at));
+  }
+  // A dead end says what is left, not what led there: two ways into one have the same name.
+  for (const { at, step } of repairs) {
+    const state = states[at];
+    if (state === undefined || wayBack.from(step.to) || !wayBack.from(state)) continue;
+    breaks('repair_keeps_way_back', () => pathTo(at, step.name));
   }
   return { states: states.length, steps, broken, deadEnds, reached, repairs: model.repairs };
 }
