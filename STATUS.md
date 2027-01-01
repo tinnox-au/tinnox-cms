@@ -939,6 +939,7 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
 - 28 Dec: PR 404 (part 1) merged. Michael, 28 Dec: finish the running lanes on Opus 5.6, then pause; resume when the Fable allowance resets on 3 Jan.
 - 29 Dec: paused. All lanes finished, on local branches. Next: Fable reviews, join, documents, part 2 PR, bench run. Order in the build ledger.
+- 1 Jan: 1 Jan: PRs 502 and 512 changed .github/workflows/player-image.yml on main (ci-guard job; deep updater search step). Five shrink lanes change that file: when joining, keep both.
 
 ### CMS-165
 from: CMS-161
