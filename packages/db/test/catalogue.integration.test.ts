@@ -45,9 +45,11 @@ import {
   appPool,
   asDefiner,
   createOrg,
+  hash,
   licenceNumber,
   migratorClient,
   migratorUrl,
+  pairingCode,
   superuserUrl,
   type TestOrg,
 } from './support.ts';
@@ -153,6 +155,9 @@ let arrange: pg.Client;
 let catalogue: pg.Client;
 /** The superuser, for the changes of the last block, each of which is rolled back. */
 let admin: pg.Client;
+/** Two organisations for the crossOrg rule: the one a function runs for, and another. */
+let mine: TestOrg;
+let theirs: TestOrg;
 
 beforeAll(async () => {
   // This file describes the schema the migrations produce. The audit-debt guard is a test-only
@@ -168,6 +173,17 @@ beforeAll(async () => {
   // With nothing but pg_catalog on the path, PostgreSQL prints every name of ours with its
   // schema, whatever the reader's own search_path is.
   for (const reader of [catalogue, admin]) await reader.query('SET search_path = pg_catalog');
+  mine = await createOrg(arrange, 'Catalogue mine');
+  theirs = await createOrg(arrange, 'Catalogue theirs');
+  // A claim whose player has not collected its credential, which three of the functions look for.
+  await asDefiner(
+    arrange,
+    `INSERT INTO pairing_session
+       (code, polling_token_hash, client_key, status, org_id, display_id, claimed_at,
+        claimed_by_membership, expires_at)
+     VALUES ($1, $2, 'catalogue', 'claimed', $3, $4, now(), $5, now() + interval '1 hour')`,
+    [pairingCode(), hash(), theirs.orgId, theirs.displayId, theirs.membershipId],
+  );
 });
 afterAll(async () => {
   await pool.end();
@@ -626,6 +642,152 @@ async function secRegisterProblems(db: pg.Client): Promise<string[]> {
     }
     if (entry.why.trim().length < 20) {
       problems.push(`${name} has no reason in ${SEC_FILE}: say why it must run as tinnox_definer.`);
+    }
+  }
+  return problems;
+}
+
+/** A sec function as the crossOrg rule calls it. */
+interface SecCall {
+  /** As the register names it. */
+  readonly name: string;
+  /** Without its schema, as its own refusal names it. */
+  readonly short: string;
+  /** The types of its arguments, in order. */
+  readonly types: readonly string[];
+}
+
+function secCalls(db: pg.Client): Promise<SecCall[]> {
+  return rows<SecCall & pg.QueryResultRow>(
+    db,
+    `SELECT p.oid::regprocedure::text AS name, p.proname AS short,
+            ARRAY(SELECT format_type(t.type, NULL)
+                  FROM unnest(p.proargtypes) WITH ORDINALITY AS t (type, n) ORDER BY t.n) AS types
+     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'sec' ORDER BY 1`,
+  );
+}
+
+/**
+ * What each call answers, as JSON text, or the SQLSTATE and message it raises, with `org` as the
+ * organisation of the transaction (null for none). Each call is undone before the next, whether
+ * or not the caller has a transaction open, so a purge removes nothing.
+ */
+async function secAnswers(
+  db: pg.Client,
+  org: string | null,
+  calls: readonly string[],
+): Promise<string[]> {
+  await db.query(`DO $probe$
+    DECLARE
+      call text;
+      answer text;
+      answers text[] := '{}';
+    BEGIN
+      SET LOCAL ROLE tinnox_definer;
+      PERFORM set_config('app.org_id', ${pg.escapeLiteral(org ?? '')}, true);
+      FOREACH call IN ARRAY ARRAY[${calls.map((call) => pg.escapeLiteral(call)).join(', ')}]::text[] LOOP
+        BEGIN
+          EXECUTE 'SELECT coalesce(jsonb_agg(to_jsonb(t)), ''[]'')::text FROM ' || call || ' AS t' INTO answer;
+          RAISE EXCEPTION USING ERRCODE = 'P0001', MESSAGE = 'undo';
+        EXCEPTION
+          WHEN raise_exception THEN answers := answers || answer;
+          WHEN OTHERS THEN answers := answers || (SQLSTATE || ' ' || SQLERRM);
+        END;
+      END LOOP;
+      PERFORM set_config('app.org_id', '', true);
+      RESET ROLE;
+      PERFORM set_config('catalogue.answers', to_jsonb(answers)::text, false);
+    END $probe$`);
+  const [read] = await rows<{ answers: string[] }>(
+    db,
+    "SELECT current_setting('catalogue.answers')::jsonb AS answers",
+  );
+  return read?.answers ?? [];
+}
+
+/**
+ * The register's crossOrg flag, first half: false says the function refuses to run without an
+ * organisation context, true that it does not. Each is called with no organisation and NULL for
+ * every argument. Not seen: a function that refuses an argument before it looks for the
+ * organisation, which is reported when it says false and passes when it says true.
+ */
+async function secContextProblems(db: pg.Client): Promise<string[]> {
+  const calls = await secCalls(db);
+  const answers = await secAnswers(
+    db,
+    null,
+    calls.map(({ short, types }) => `sec.${short}(${types.map((t) => `NULL::${t}`).join(', ')})`),
+  );
+  return calls.flatMap(({ name, short }, n) => {
+    const entry = SEC_FUNCTIONS[name];
+    if (entry === undefined) return [];
+    const refuses = answers[n] === `42501 ${short} requires an organisation context`;
+    if (refuses === !entry.crossOrg) return [];
+    return refuses
+      ? [
+          `${name} refuses to run without an organisation context, and ${SEC_FILE} says crossOrg: true: say false if it also stays inside that organisation.`,
+        ]
+      : [
+          `${name} did not refuse a call without an organisation context (it gave ${String(answers[n])}), and ${SEC_FILE} says crossOrg: false: raise '${short} requires an organisation context' as insufficient_privilege before anything else, or say crossOrg: true, which is a cross-organisation function and High until justified (AGENTS.md section 1).`,
+        ];
+  });
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** A value for each argument that is not an id, by type. A new type is added here. */
+const SEC_ARGUMENTS: Readonly<Record<string, string>> = {
+  text: "'x'",
+  integer: '1',
+  bigint: '1',
+  bytea: "decode('00', 'hex')",
+};
+
+/**
+ * The flag's second half: a function marked false stays inside the organisation of the context.
+ * Each id argument in turn is given every id `theirs` has, next to every id `mine` has in the
+ * others, and must answer as it does for an id never issued; and no answer names an id of
+ * `theirs`. Not seen: a row it changes without its answer showing it, and a statement these
+ * arguments do not reach (sec.licence_grant_paid refuses the payment method first;
+ * licence-grant-paid.integration.test.ts holds its organisation).
+ */
+async function secInsideProblems(db: pg.Client): Promise<string[]> {
+  const ids = (org: TestOrg): string[] => Object.values(org).filter((value) => UUID.test(value));
+  const problems: string[] = [];
+  for (const { name, short, types } of await secCalls(db)) {
+    if (SEC_FUNCTIONS[name]?.crossOrg !== false) continue;
+    const unknown = types.filter((type) => type !== 'uuid' && !Object.hasOwn(SEC_ARGUMENTS, type));
+    if (unknown.length > 0) {
+      problems.push(`${name} takes ${unknown.join(', ')}: add a value to SEC_ARGUMENTS (${HERE}).`);
+      continue;
+    }
+    const call = (given: number, id: string, other: string): string =>
+      `sec.${short}(${types
+        .map((type, n) =>
+          type === 'uuid'
+            ? `'${n === given ? id : other}'::uuid`
+            : `${SEC_ARGUMENTS[type] ?? ''}::${type}`,
+        )
+        .join(', ')})`;
+    const never = randomUUID();
+    const places = types.flatMap((type, n) => (type === 'uuid' ? [n] : []));
+    const pairs = places.flatMap((given) =>
+      (places.length > 1 ? ids(mine) : [never]).flatMap((other) =>
+        ids(theirs).map((id) => [call(given, id, other), call(given, never, other)] as const),
+      ),
+    );
+    const asked = pairs.length > 0 ? pairs.flat() : [call(-1, never, never)];
+    const answers = await secAnswers(db, mine.orgId, asked);
+    const differs = pairs.findIndex((_, n) => answers[2 * n] !== answers[2 * n + 1]);
+    if (differs !== -1) {
+      problems.push(
+        `${name} answered an id of another organisation with ${String(answers[2 * differs])} and an id never issued with ${String(answers[2 * differs + 1])}, and ${SEC_FILE} says crossOrg: false: name the organisation of the context in every statement (org_id = v_org).`,
+      );
+    }
+    if (answers.some((answer) => ids(theirs).some((id) => answer.includes(id)))) {
+      problems.push(
+        `${name} named an id of another organisation, and ${SEC_FILE} says crossOrg: false: name the organisation of the context in every statement (org_id = v_org).`,
+      );
     }
   }
   return problems;
@@ -1398,6 +1560,14 @@ describe('the sec functions', () => {
     );
   });
 
+  it('refuse to run without an organisation context when the register says crossOrg: false, and only then', async () => {
+    expect(await secContextProblems(catalogue)).toEqual([]);
+  });
+
+  it("answer another organisation's id like an id never issued, and name none of its ids, when the register says crossOrg: false", async () => {
+    expect(await secInsideProblems(catalogue)).toEqual([]);
+  });
+
   it('never name member_invite (AG-1.19)', async () => {
     expect(await inviteReaderProblems(catalogue)).toEqual([]);
   });
@@ -1813,6 +1983,61 @@ describe('each rule fails when its subject is wrong (every change is rolled back
     ).toEqual([
       expect.stringMatching(/^sec\.pairing_purge\(integer\) is in .* and not in schema sec/),
     ]);
+  });
+
+  /** `name` with `find` replaced wherever its body has it. */
+  async function rewritten(name: string, find: RegExp, replace: string): Promise<string[]> {
+    const [fn] = await rows<{ body: string }>(
+      admin,
+      `SELECT pg_get_functiondef('${name}'::regprocedure) AS body`,
+    );
+    const body = fn?.body ?? '';
+    expect(body).toMatch(find);
+    return asDefiner(body.replace(find, replace));
+  }
+
+  it('a sec function that runs without an organisation context where the register says it refuses, and the reverse', async () => {
+    expect(
+      await caused(
+        await rewritten('sec.displays_in_use()', /IF v_org IS NULL THEN/, 'IF false THEN'),
+        secContextProblems,
+      ),
+    ).toEqual([
+      expect.stringMatching(
+        /^sec\.displays_in_use\(\) did not refuse a call without an organisation context \(it gave \[\]\)/,
+      ),
+    ]);
+    expect(
+      await caused(
+        await rewritten(
+          'sec.pairing_purge(integer)',
+          /BEGIN/,
+          "BEGIN RAISE EXCEPTION 'pairing_purge requires an organisation context' USING ERRCODE = 'insufficient_privilege';",
+        ),
+        secContextProblems,
+      ),
+    ).toEqual([
+      expect.stringMatching(
+        /^sec\.pairing_purge\(integer\) refuses to run without an organisation context, and .* says crossOrg: true/,
+      ),
+    ]);
+  });
+
+  it('a sec function marked crossOrg: false whose statements no longer name the organisation', async () => {
+    const inside = Object.keys(SEC_FUNCTIONS).filter((name) => !SEC_FUNCTIONS[name]?.crossOrg);
+    const unseen: string[] = [];
+    for (const name of inside) {
+      const problems = await caused(
+        await rewritten(name, /\b\w+\.org_id = v_org\b/g, 'true'),
+        secInsideProblems,
+      );
+      if (problems.length === 0) unseen.push(name);
+      for (const problem of problems) {
+        expect(problem).toMatch(/ (answered|named) an id of another organisation/);
+      }
+    }
+    // The one the rule's comment says it does not reach.
+    expect(unseen).toEqual(['sec.licence_grant_paid(uuid,text,text,text,bigint,text,text,text)']);
   });
 
   it('a sec function that is not hardened: no SET clause, another owner, not a definer, or executable by anyone else (AG-1.13, AG-1.15, EAX-12)', async () => {
