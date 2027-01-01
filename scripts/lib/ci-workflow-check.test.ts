@@ -221,7 +221,7 @@ describe('checkCiWorkflow (the quality job in parts, 19 December 2026; the integ
     );
   });
 
-  it('passes the repository workflow', () => {
+  it('[S14.1] CI runs every part and its two summaries require every result the release guard relies on', () => {
     expect(checkCiWorkflow(readFileSync(join(repoRoot, CI_WORKFLOW), 'utf8'))).toEqual([]);
   });
 });

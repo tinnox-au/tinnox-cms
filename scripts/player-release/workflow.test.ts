@@ -7,7 +7,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from './build.ts';
-import { isMap, mapOf, parseWorkflowYaml, type Yaml } from '../lib/workflow-yaml.ts';
+import {
+  isMap,
+  listOf,
+  mapOf,
+  needsOf,
+  parseWorkflowYaml,
+  type Yaml,
+} from '../lib/workflow-yaml.ts';
 
 const WORKFLOWS = join(REPO_ROOT, '.github', 'workflows');
 const ENVIRONMENT = 'player-release-signing';
@@ -26,7 +33,7 @@ const environmentOf = (job: Yaml | undefined): string | null => {
 const workflowFiles = readdirSync(WORKFLOWS).filter((name) => /\.ya?ml$/.test(name));
 
 describe('the workflow that signs production releases', () => {
-  it('is the only workflow that names the signing environment or its role, in one job', () => {
+  it('[B19.10] only the sign job names the signing environment and no other workflow names its role', () => {
     const naming: string[] = [];
     for (const file of workflowFiles) {
       const text = readFileSync(join(WORKFLOWS, file), 'utf8');
@@ -42,7 +49,7 @@ describe('the workflow that signs production releases', () => {
     expect(naming).toEqual([`${SIGNING} sign`]);
   });
 
-  it('starts by hand only, and only its sign job may ask for a token', () => {
+  it('[S14.1] starts by hand only, and only its sign job may ask for a token', () => {
     const workflow = read(SIGNING);
     expect(Object.keys(mapOf(workflow['on']))).toEqual(['workflow_dispatch']);
     expect(workflow['permissions']).toEqual({});
@@ -60,10 +67,27 @@ describe('the workflow that signs production releases', () => {
     }
   });
 
-  it('signs only after the CI guard and a build that held no credential', () => {
+  it('[S14.1] runs the main branch guard first and lets it fail the signing run', () => {
+    const guard = mapOf(mapOf(read(SIGNING)['jobs'])['ci-guard']);
+    expect(needsOf(guard)).toEqual([]);
+    expect(guard['if']).toBe("${{ github.ref == 'refs/heads/main' }}");
+    expect(guard).not.toHaveProperty('continue-on-error');
+    const steps = listOf(guard['steps']).map(mapOf);
+    for (const step of steps) {
+      expect(step).not.toHaveProperty('if');
+      expect(step).not.toHaveProperty('continue-on-error');
+    }
+    expect(steps.at(-1)?.['run']).toBe('node scripts/deploy-guard.ts');
+  });
+
+  it('[S14.1] signs only after the main branch guard and a successful build', () => {
     const jobs = mapOf(read(SIGNING)['jobs']);
     expect(mapOf(jobs['build'])['needs']).toBe('ci-guard');
     expect(mapOf(jobs['sign'])['needs']).toBe('build');
-    expect(mapOf(jobs['ci-guard'])['if']).toBe("${{ github.ref == 'refs/heads/main' }}");
+    for (const name of ['build', 'sign']) {
+      // An always() or failure() here could bypass a failed or skipped prerequisite.
+      expect(mapOf(jobs[name]), name).not.toHaveProperty('if');
+      expect(mapOf(jobs[name]), name).not.toHaveProperty('continue-on-error');
+    }
   });
 });

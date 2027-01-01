@@ -902,6 +902,14 @@
       "reviewBy": "2027-02-28"
     },
     {
+      "id": "S14.1",
+      "title": "A deploy, a signing run and a device image release proceed only when the shared guard passes for that code, the release jobs need the guard, and the jobs on a release path run without the package cache",
+      "threats": [
+        "T13"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "S15",
       "title": "Software and cryptographic bills of materials; build provenance",
       "threats": [],
