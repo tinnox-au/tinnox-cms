@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { PLAYER_UPDATE_PATH, PlayerUpdatePointerSchema, type Role } from '@tinnox/contracts';
 import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
+import { backendPid, waitForLockWaiters } from '@tinnox/db/testing';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -194,6 +195,8 @@ describe('player-update release-publish and channel-move', () => {
     await publish(product, 1);
     await move(product, 'pilot', null);
     expect(await refusal(() => move(product, 'pilot', 1))).toContain('--first-channel');
+    const raise = { keysetVersion: 3, confirmKeysetRaise: true };
+    expect(await refusal(() => move(product, 'pilot', 1, raise))).toContain('--first-channel');
     expect(await channelOf(product, 'pilot')).toEqual({ sequence: null, keyset_version: 1 });
     expect(await auditsOf(`${product}/pilot`)).toHaveLength(1);
 
@@ -205,14 +208,96 @@ describe('player-update release-publish and channel-move', () => {
     expect(await auditsOf(`${product}/stable`)).toHaveLength(1);
   });
 
-  it("a product's only channel cannot count its own offer when raising its key set version", async () => {
+  it('a repeat and a key set raise need no --first-channel when the channel keeps its release', async () => {
+    const product = newProduct();
+    await publish(product, 1);
+    await publish(product, 2);
+    await move(product, 'pilot', 2, { firstChannel: true });
+    await move(product, 'stable', 1, { firstChannel: true });
+
+    expect((await move(product, 'stable', 1)).lines).toEqual([
+      `Channel ${product}/stable already offers release 1, key set version 1; nothing changed.`,
+    ]);
+    expect(await auditsOf(`${product}/stable`)).toHaveLength(1);
+    expect((await move(product, 'stable', 1, { keysetVersion: 2 })).lines).toEqual([
+      `Channel ${product}/stable offers release 1, key set version 2 (was 1).`,
+    ]);
+    expect(await channelOf(product, 'stable')).toEqual({ sequence: 1, keyset_version: 2 });
+    expect(await auditsOf(`${product}/stable`)).toHaveLength(2);
+  });
+
+  it('reports --first-channel only when it confirmed a first offer', async () => {
+    const product = newProduct();
+    await publish(product, 1);
+    const flag = { firstChannel: true };
+    expect((await move(product, 'pilot', 1, flag)).lines[0]).toContain(
+      'Confirmed with --first-channel.',
+    );
+    expect((await move(product, 'pilot', 1, flag)).lines).toEqual([
+      `Channel ${product}/pilot already offers release 1, key set version 1; nothing changed.`,
+    ]);
+    expect((await move(product, 'pilot', 1, { ...flag, keysetVersion: 2 })).lines).toEqual([
+      `Channel ${product}/pilot offers release 1, key set version 2 (was 1).`,
+    ]);
+    expect((await move(product, 'stable', 1, flag)).lines).toEqual([
+      `Channel ${product}/stable offers release 1, key set version 2 (a new channel).`,
+    ]);
+  });
+
+  it('a promotion waits for the pilot to withdraw its offer and then refuses without writing', async () => {
     const product = newProduct();
     await publish(product, 1);
     await move(product, 'pilot', 1, { firstChannel: true });
-    const raise = { keysetVersion: 3, confirmKeysetRaise: true };
-    expect(await refusal(() => move(product, 'pilot', 1, raise))).toContain('--first-channel');
-    expect(await channelOf(product, 'pilot')).toEqual({ sequence: 1, keyset_version: 1 });
-    expect(await auditsOf(`${product}/pilot`)).toHaveLength(1);
+
+    // Each tool command has a pool of one. Hold the pilot row until both commands are queued.
+    const other = await connectMigrator(migratorUrl(), { applicationName: 'tinnox-player-update' });
+    const holder = new pg.Client({ connectionString: migratorUrl() });
+    const locks = t.testSql('reads the lock waits of the two channel moves');
+    let withdrawal: Promise<unknown> | undefined;
+    let promotion: Promise<string> | undefined;
+    try {
+      await holder.connect();
+      await holder.query('BEGIN');
+      await holder.query('SET LOCAL ROLE tinnox_definer');
+      await holder.query(
+        "SELECT 1 FROM player_channel WHERE product = $1 AND name = 'pilot' FOR UPDATE",
+        [product],
+      );
+      withdrawal = move(product, 'pilot', null);
+      const [pilot = 0] = await waitForLockWaiters(
+        locks,
+        backendPid(holder),
+        1,
+        'pilot withdrawal',
+        { waiter: withdrawal },
+      );
+      // The old offer is still visible. Stable must wait for the withdrawal before checking it.
+      promotion = refusal(() =>
+        channelMove(other, {
+          product,
+          channel: 'stable',
+          sequence: 1,
+          firstChannel: false,
+          keysetVersion: null,
+          confirmKeysetRaise: false,
+          executedBy: STAFF,
+        }),
+      );
+      await waitForLockWaiters(locks, pilot, 1, 'stable promotion behind the pilot withdrawal', {
+        locktype: 'advisory',
+        waiter: promotion,
+      });
+      await holder.query('ROLLBACK');
+      await withdrawal;
+      expect(await promotion).toContain('--first-channel');
+      expect(await channelOf(product, 'pilot')).toEqual({ sequence: null, keyset_version: 1 });
+      expect(await channelOf(product, 'stable')).toBeNull();
+      expect(await auditsOf(`${product}/stable`)).toEqual([]);
+    } finally {
+      await holder.end();
+      await Promise.allSettled([withdrawal, promotion]);
+      await other.end();
+    }
   });
 
   it('the same sequence on another product does not count as an offer', async () => {
@@ -298,7 +383,7 @@ describe('player-update release-publish and channel-move', () => {
     expect((await move(product, 'pilot', 1, { firstChannel: true })).lines).toEqual([
       `Channel ${product}/pilot offers release 1, key set version 2 (a new channel). Confirmed with --first-channel.`,
     ]);
-    await move(product, 'pilot', 1, { firstChannel: true, keysetVersion: 3 });
+    await move(product, 'pilot', 1, { keysetVersion: 3 });
     // ...and here the other channel's.
     await move(product, 'stable', null);
     expect(await channelOf(product, 'stable')).toEqual({ sequence: null, keyset_version: 3 });
@@ -314,9 +399,7 @@ describe('player-update release-publish and channel-move', () => {
     );
     expect(await channelOf(product, 'pilot')).toEqual({ sequence: 1, keyset_version: 3 });
     expect((await move(product, 'pilot', 1, { ...raise, confirmKeysetRaise: true })).lines).toEqual(
-      [
-        `Channel ${product}/pilot offers release 1, key set version 5 (was 3). Confirmed with --first-channel.`,
-      ],
+      [`Channel ${product}/pilot offers release 1, key set version 5 (was 3).`],
     );
     expect(
       (await auditsOf(`${product}/pilot`)).map(
@@ -514,7 +597,7 @@ describe('player-update, the command line', () => {
     const refused = await run(args);
     expect(refused.code).toBe(1);
     expect(refused.stderr.trim()).toBe(
-      `refused: no other channel offers release ${product}/1 in this environment. Add --first-channel to confirm.`,
+      `refused: no other channel offers release ${product}/1 in this environment. Every unpinned screen on pilot will take it at its next check. Move a small channel first. Add --first-channel to confirm this first offer.`,
     );
     expect(refused.stdout).toBe('');
     expect(await channelOf(product, 'pilot')).toBeNull();

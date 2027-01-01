@@ -57,7 +57,7 @@ export const USAGE = `Usage: npm run player-update -- <command> [options]
   display-unpin --display <id> --executed-by <staff>
 Products: a-z, 0-9 and "-", 1 to 31. Channels: the same, 1 to 31. Sequences: 1 to ${String(TOOL_MAX_SEQUENCE)}.
 Record a release only once its files are on the file host. A release record is never changed.
-If no other channel of this product in this environment offers the release, confirm with --first-channel.
+If no channel of this product in this environment offers the release, start with a small channel and confirm with --first-channel.
 A new channel starts at the product's highest key set version. A key set version is never lowered,
 and a raise of more than 1 above the channel's and the product's releases' needs --confirm-keyset-raise.
 --executed-by is a work handle, never a personal e-mail address. A channel name never names a customer.`;
@@ -76,7 +76,7 @@ export interface ChannelMoveArgs {
   readonly channel: string;
   /** null: the channel offers no release (--none). */
   readonly sequence: number | null;
-  /** --first-channel: offer this release even if no other channel currently does. */
+  /** --first-channel: offer this release even if no channel currently does. */
   readonly firstChannel: boolean;
   /**
    * Never lowers the channel's: the statement keeps the greater. null (not given): the channel's
@@ -415,18 +415,20 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
         stored: number | null;
         channels: number | null;
         releases: number | null;
-        offered_elsewhere: boolean;
+        already_offered: boolean;
       }>(
         `SELECT (SELECT keyset_version FROM public.player_channel WHERE product = $1 AND name = $2) AS stored,
                 (SELECT max(keyset_version) FROM public.player_channel WHERE product = $1) AS channels,
                 (SELECT max(keyset_version) FROM public.player_release WHERE product = $1) AS releases,
                 EXISTS (SELECT 1 FROM public.player_channel
-                        WHERE product = $1 AND name <> $2 AND sequence = $3) AS offered_elsewhere`,
+                        WHERE product = $1 AND sequence = $3) AS already_offered`,
         [args.product, args.channel, args.sequence],
       );
-      if (args.sequence !== null && !known[0]?.offered_elsewhere && !args.firstChannel) {
+      // Include this channel. Repeating its sequence or raising only its key set offers nothing new.
+      const firstOffer = args.sequence !== null && !known[0]?.already_offered;
+      if (firstOffer && !args.firstChannel) {
         throw new RefusedError(
-          `no other channel offers release ${args.product}/${String(args.sequence)} in this environment. Add --first-channel to confirm.`,
+          `no other channel offers release ${args.product}/${String(args.sequence)} in this environment. Every unpinned screen on ${args.channel} will take it at its next check. Move a small channel first. Add --first-channel to confirm this first offer.`,
         );
       }
       const stored = known[0]?.stored ?? null;
@@ -468,22 +470,22 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
         'SELECT keyset_version FROM public.player_channel WHERE product = $1 AND name = $2',
         [args.product, args.channel],
       );
-      return { statement, stored, before, keyset: rows[0]?.keyset_version };
+      return { statement, stored, before, firstOffer, keyset: rows[0]?.keyset_version };
     });
     const offers = args.sequence === null ? 'no release' : `release ${String(args.sequence)}`;
-    const confirmation = args.firstChannel ? ' Confirmed with --first-channel.' : '';
     // The channel already offered this, with this key set version or a higher one: the
     // statement changed no row and wrote no audit row.
     if ((moved.statement.rowCount ?? 0) === 0) {
       return {
         value: {
           lines: [
-            `Channel ${args.product}/${args.channel} already offers ${offers}, key set version ${String(moved.keyset)}; nothing changed.${confirmation}`,
+            `Channel ${args.product}/${args.channel} already offers ${offers}, key set version ${String(moved.keyset)}; nothing changed.`,
           ],
         },
         audit: unaudited('nothing_changed'),
       };
     }
+    const confirmation = moved.firstOffer ? ' Confirmed with --first-channel.' : '';
     const was =
       moved.stored !== null
         ? `was ${String(moved.stored)}`
