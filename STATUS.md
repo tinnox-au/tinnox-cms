@@ -112,7 +112,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-311 | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-312 | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | Michael 1 Jan | - | 1 Jan |
-| CMS-300 | Deploy script: the data fetcher's temporary settings file (it holds the weather key) is removed after an interrupted release, as the API's now is | Michael 1 Jan | - | 1 Jan |
 | CMS-309 | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | Michael 1 Jan | - | 1 Jan |
 | CMS-310 | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | Michael 1 Jan | - | 1 Jan |
 | CMS-308 | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | Michael 1 Jan | - | 1 Jan |
@@ -135,6 +134,7 @@ None.
 | CMS-304 | 1 Jan | Menus: when the page cannot scroll, an open menu stays put while its button moves | #517 |
 | CMS-303 | 1 Jan | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | #519 |
 | CMS-301 | 1 Jan | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | #512 |
+| CMS-300 | 1 Jan | Deploy script: the data fetcher's temporary settings file (it holds the weather key) is removed after an interrupted release, as the API's now is | #520 |
 | CMS-299 | 1 Jan | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | #518 |
 | CMS-298 | 1 Jan | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | #514 |
 | CMS-297 | 1 Jan | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | #508 |
@@ -1882,6 +1882,9 @@ Six tests that failed by chance on a busy computer no longer do: each was made t
 
 ### CMS-300
 from: CMS-293
+
+**Evidence**
+merged with every CI job green; the temporary file is removed on a failed write or a stop, and the stop is logged; reviewed independently, nine planted faults caught; first real run at the next server release
 
 ### CMS-301
 from: CMS-296
