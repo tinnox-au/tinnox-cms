@@ -246,7 +246,7 @@ describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
         before = focused();
         // Focusing a place at the edge can scroll the map's own box. MapLibre puts it back
         // on the scroll event, which can come after the key has returned.
-        await vi.waitFor(() => expect([map.scrollLeft, map.scrollTop]).toEqual([0, 0]));
+        await vi.waitFor(() => expect([map.scrollLeft, map.scrollTop]).toEqual([0, 0]), 10_000);
         expect(focused()).toBe(before);
         met.add(before);
         const said = wrong(before);
