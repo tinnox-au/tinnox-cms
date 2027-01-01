@@ -504,12 +504,13 @@ export function ScreensList() {
     sites,
     planError,
     tags,
+    // One more digit in a count can wrap the line of chips.
     statusCounts,
+    total: rows.length,
   });
-  // Of these only the first answer waits. Later ones show at once: a tag that was deleted
+  // Of the tags only the first answer waits. Later ones show at once: a tag that was deleted
   // elsewhere must not stay as a filter.
   const filterTags = above.tags.status === 'loading' ? above.tags : tags;
-  const chipCounts = above.statusCounts === null ? null : statusCounts;
   const onMenuOpenChange = useCallback(
     (open: boolean) => {
       holdRows(open);
@@ -1082,10 +1083,10 @@ export function ScreensList() {
                   }}
                 >
                   All
-                  {chipCounts !== null && (
+                  {above.statusCounts !== null && (
                     <>
                       <span className="tx-visually-hidden">, </span>
-                      <span className="tx-screens-chip__count">{rows.length}</span>
+                      <span className="tx-screens-chip__count">{above.total}</span>
                     </>
                   )}
                 </Chip>
@@ -1105,11 +1106,11 @@ export function ScreensList() {
                     }}
                   >
                     {SCREEN_STATUS_FILTER_LABELS[value]}
-                    {chipCounts !== null && (
+                    {above.statusCounts !== null && (
                       <>
                         {/* Keeps the label and the count apart in the name: "Needs attention, 5". */}
                         <span className="tx-visually-hidden">, </span>
-                        <span className="tx-screens-chip__count">{chipCounts[value]}</span>
+                        <span className="tx-screens-chip__count">{above.statusCounts[value]}</span>
                       </>
                     )}
                   </Chip>

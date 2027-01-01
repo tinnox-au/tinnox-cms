@@ -1869,7 +1869,8 @@ describe('ScreensList: notices above the list while a row menu is open (CMS-316)
 
   /** The list, and `give`, which changes what it is given without a press in the page. */
   async function openList(start: Given = {}, address = '/') {
-    // Only the test ends the moment after a menu has closed.
+    // The second after a menu has closed passes only when a test advances it, or while an
+    // `expect.element` or `expect.poll` has to try again.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     onTestFinished(() => {
       vi.useRealTimers();
@@ -2019,7 +2020,8 @@ describe('ScreensList: notices above the list while a row menu is open (CMS-316)
 
     // Switch again at 0 ms. Screen 1's timer would expire at 1,000 ms, but Screen 2
     // closes at 500 ms, so its closing press must be protected until 1,500 ms.
-    await actions(2).click();
+    // Without the stylesheet the open menu almost covers this button: press its upper edge.
+    await actions(2).click({ position: { x: 5, y: 2 } });
     await settled();
     expect(screen.getByRole('menu', { name: 'Actions for Screen 2' }).query()).not.toBeNull();
     vi.advanceTimersByTime(500);
@@ -2122,5 +2124,134 @@ describe('ScreensList: notices above the list while a row menu is open (CMS-316)
     await escape();
     vi.advanceTimersByTime(1_000);
     await expect.poll(() => all.element().textContent).toBe('All, 3');
+  });
+
+  it('keeps a notice that came before the menu opened', async () => {
+    const { screen, give, actions, top } = await openList();
+    const notice = screen.getByTestId('screens-status-stale');
+    give({ data: { statuses: STALE } });
+    await expect.element(notice).toBeVisible();
+    const before = top();
+    await actions(2).click();
+    await settled();
+    expect(notice.query()).not.toBeNull();
+    expect(top()).toBe(before);
+  });
+
+  it('holds a notice back while one of two open menus is left, and a second after both', async () => {
+    const { screen, give, actions } = await openList();
+    const notice = screen.getByTestId('screens-status-stale');
+    // Without a pointerdown, as an assistive tool presses, the first menu stays open.
+    const clickOnly = (button: Locator) => {
+      (button.element() as HTMLElement).click();
+    };
+    const close = async (n: number) => {
+      const menu = screen.getByRole('menu', { name: `Actions for Screen ${n}` });
+      (menu.element() as HTMLElement).focus();
+      await userEvent.type(menu, '{Escape}', { skipClick: true });
+      await settled();
+      expect(menu.query()).toBeNull();
+    };
+    await actions(2).click();
+    clickOnly(actions(1));
+    await settled();
+    expect(screen.getByRole('menu').elements()).toHaveLength(2);
+    give({ data: { statuses: STALE } });
+    await close(1);
+    vi.advanceTimersByTime(5_000);
+    clickOnly(screen.getByRole('button', { name: 'Refresh' }));
+    await settled();
+    expect(notice.query()).toBeNull();
+
+    clickOnly(actions(1));
+    await settled();
+    await close(1);
+    vi.advanceTimersByTime(500);
+    await close(2);
+    vi.advanceTimersByTime(900);
+    await settled();
+    expect(notice.query()).toBeNull();
+    vi.advanceTimersByTime(101);
+    await settled();
+    expect(notice.query()).not.toBeNull();
+  });
+
+  const withStatuses = (data: readonly DeliveryStatusView[]): Given => ({
+    data: { statuses: { ...ready.statuses, data } as ScreensData['statuses'] },
+  });
+  const soon = (n: number) => ({ ...parkedStatus(ID(n)), parked: false, parkedFrom: DROP.at });
+  it.each<[string, string, Given, Given]>([
+    [
+      'Screens parked',
+      'screens-over-limit',
+      { licence: over, ...withStatuses([parkedStatus(ID(3))]) },
+      withStatuses([
+        {
+          ...parkedStatus(ID(3)),
+          holdFrom: '2026-01-01T00:00:00.000Z',
+          asOf: '2027-01-01T00:00:00.000Z',
+        },
+      ]),
+    ],
+    [
+      'Fewer screen licences soon',
+      'screens-parking-soon',
+      { licence: coming, ...withStatuses([soon(3)]) },
+      withStatuses([soon(1), soon(3)]),
+    ],
+  ])('keeps the words of "%s" when the statuses name more', async (_title, id, start, next) => {
+    const { screen, give, actions, escape } = await openList(start);
+    const words = () => screen.getByTestId(id).element().textContent;
+    await actions(2).click();
+    const before = words();
+    give(next);
+    await settled();
+    expect(screen.getByRole('menu').query()).not.toBeNull();
+    expect(words()).toBe(before);
+    await escape();
+    vi.advanceTimersByTime(1_001);
+    await settled();
+    expect(words()).not.toBe(before);
+  });
+
+  it('keeps the counts on the status chips, which one more digit can wrap', async () => {
+    const stale = [1, 2, 3].map((n) => ({
+      ...parkedStatus(ID(n)),
+      parked: false,
+      summary: 'stale' as const,
+      stale: true,
+    }));
+    const { screen, give, actions, escape } = await openList(withStatuses(stale));
+    const counts = () =>
+      ['all', 'attention'].map(
+        (one) => screen.getByTestId(`screens-status-${one}`).element().textContent,
+      );
+    await actions(2).click();
+    give({
+      data: {
+        displays: { ...ready.displays, data: [display(1), display(2)] } as ScreensData['displays'],
+        statuses: ready.statuses,
+      },
+    });
+    await settled();
+    expect(counts()).toEqual(['All, 3', 'Needs attention, 3']);
+    await escape();
+    vi.advanceTimersByTime(1_001);
+    await settled();
+    expect(counts()).toEqual(['All, 2', 'Needs attention, 0']);
+  });
+
+  it('shows a later answer about the tags at once', async () => {
+    listTags.mockRejectedValue(offline);
+    const { screen, actions } = await openList();
+    await expect.element(screen.getByText('The tags could not be loaded.')).toBeVisible();
+    listTags.mockResolvedValue([
+      { id: ID(50), name: 'Lifts', colour: 'teal', scope: 'display', usageCount: 2 },
+    ]);
+    await actions(2).click();
+    // This press closes the menu.
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await settled();
+    expect(screen.getByRole('button', { name: 'Lifts' }).query()).not.toBeNull();
   });
 });
