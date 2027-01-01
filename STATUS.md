@@ -110,7 +110,6 @@ None.
 | CMS-299 | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | Michael 1 Jan | - | 1 Jan |
 | CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | Michael 1 Jan | - | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | Michael 1 Jan | - | 1 Jan |
-| CMS-305 | Playlist library: files move down when the note about apps appears with a folder or tag filter on | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -123,6 +122,7 @@ None.
 | CMS-301 | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | Michael 1 Jan | #512 | 1 Jan |
 | CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | #514 | 1 Jan |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | Michael 1 Jan | #515 | 1 Jan |
+| CMS-305 | Playlist library: files move down when the note about apps appears with a folder or tag filter on | Michael 1 Jan | #516 | 1 Jan |
 
 ## Done, last 14 days
 
