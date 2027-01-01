@@ -200,32 +200,34 @@ export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
  *
  * No other refusal of the key set's is here, as each may pass. Above all not `signature`: a key that
  * the key set held does not list may be one that a later set does, when the device has lost its own
- * set and holds the image's. A file host that served an older signature then would cost the device a good copy. A key
- * that staff left out of a set has its own remedy: a next set that lists it as retired
- * (infra/player-image/trust/README.md).
+ * set and holds the image's. A file host that served an older signature then would cost the device a
+ * good copy. A key that staff left out of a set has its own remedy: a next set that lists it as
+ * retired (infra/player-image/trust/README.md).
  */
 export const KEY_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>(['key_revoked']);
 
 /**
- * The refusals of a copy's own release.json that make it give way in the same order (CMS-312): the
- * card damaged or lost the file. They come from reading and framing it (readBoundedFile and
- * frameSignedFile, release.ts), where no key set has a part, so no later key set makes this image
- * take those bytes, and the launcher never starts the copy:
- *   missing       the file is gone;
- *   not_regular   a directory, a link or a special file has its name;
- *   framing       not two whole lines: empty, cut short, zeroed, longer than line 1 says, or a
- *                 byte in line 1 that is not printable;
- *   envelope      a changed byte in line 1 that breaks its JSON or one of its fields;
- *   too_large     longer than any release.json, or a line 1 whose line feed was changed, so that
- *                 it runs on into the manifest and past its limit.
- * When the copy frames and no key verifies it (`signature`), the hash of its manifest line decides:
- * holdsOtherManifest.
+ * The refusals of a copy's own release.json that make it give way in the same order (CMS-312): every
+ * refusal of reading and framing that file (readBoundedFile and frameSignedFile, release.ts) except
+ * a read error (`io`), as the next read may pass. No key set has a part in them, so no later one
+ * makes this image take those bytes, and the launcher never starts the copy:
+ *   missing              the file is gone;
+ *   not_regular          a directory, a link or a special file has its name;
+ *   framing              not two whole lines: empty, cut short, zeroed, not as long as line 1 says, a
+ *                        byte in line 1 that is not printable, a carriage return or a byte order
+ *                        mark in line 2;
+ *   envelope             a changed byte in line 1 that breaks its JSON or one of its fields;
+ *   too_large            longer than any release.json, a `bytes` field changed to more than the
+ *                        limit, or a changed line feed, so that line 1 runs on past its own limit;
+ *   too_many_signatures  more signatures than the envelope may hold;
+ *   duplicate_key_id     one key id twice.
  *
- * Not here: `io`, as the next read may pass; and `signature` by itself, for the reason at
- * KEY_REFUSED. So a changed byte in a signature or a key id with the manifest line intact is kept: it
- * cannot be told from a key that the key set held does not list. Nor the envelope's other two
- * refusals (a fifth signature, one key id twice): damage does not make them, in practice, of a file
- * that passed D6.
+ * `signature` is the key set's refusal, not the file's: holdsOtherManifest says which of those copies
+ * give way. One whose manifest line is intact is kept. With a changed key id it cannot be told from
+ * a copy under a key that the key set held does not list (KEY_REFUSED says why that one is kept).
+ * With a changed signature it could be, when the set lists every key id of the envelope with a usable
+ * key: no later set makes it pass. That case is left out by choice: a later release has another name,
+ * so it still installs, except in repair mode, which asks for no later release (repair.ts).
  */
 export const BYTES_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
   'missing',
@@ -233,20 +235,26 @@ export const BYTES_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
   'framing',
   'envelope',
   'too_large',
+  'too_many_signatures',
+  'duplicate_key_id',
 ]);
 
 /**
- * Whether the release.json in `dir` frames, and its manifest line is not the one of release `key`.
- * Asked only of a copy that no key verifies: the directory has that release's name, so the card
- * changed the line. `key` comes from the server's pointer, and a hash made up there gains nothing:
- * the copy gives way only to one that verifies and has that hash (D6). False when the file does not
- * read or frame this time: the next check names that reason.
+ * Whether the release.json in `dir`, which no key verifies, frames and holds a manifest line that
+ * does not hash to the name of the directory, the name of release `key`. Were a key to verify it, the
+ * launcher's own check would still refuse it, by that rule at the latest (`name_mismatch`,
+ * tree-check.ts). Only the name is taken from `key`, which comes from the server's pointer: a hash
+ * made up there, with the digits of the name, changes nothing.
+ *
+ * This is a second read of the file. When it fails or does not frame, the answer is false: the first
+ * read framed, so the file reads differently now, and nothing was learnt of its manifest line. The
+ * copy is kept, and the next check judges it anew.
  */
 async function holdsOtherManifest(dir: string, key: ReleaseKey): Promise<boolean> {
   const read = await readBoundedFile(join(dir, RELEASE_FILE), maxSignedFileBytes(RELEASE_KIND));
   if (!read.ok) return false;
   const framed = frameSignedFile(read.bytes, RELEASE_KIND);
-  return framed.ok && framed.file.bodyHash !== key.manifestHash;
+  return framed.ok && releaseId({ ...key, manifestHash: framed.file.bodyHash }) !== releaseId(key);
 }
 
 /** Renames a release directory to a new `.trash-*` name and returns its path. Syncs nothing. */

@@ -221,10 +221,22 @@ export function withByteChanged(bytes: Uint8Array, at: number): Buffer {
   return changed;
 }
 
+/** A `release.json` with its first signature in the envelope `count` times. */
+function withSignatures(whole: Buffer, count: number): Buffer {
+  const lineEnd = whole.indexOf(0x0a);
+  const envelope = JSON.parse(whole.toString('utf8', 0, lineEnd)) as { signatures: unknown[] };
+  const signatures = Array.from({ length: count }, () => envelope.signatures[0]);
+  return Buffer.concat([
+    Buffer.from(JSON.stringify({ ...envelope, signatures })),
+    whole.subarray(lineEnd),
+  ]);
+}
+
 /**
  * What a card can leave of the `release.json` of an installed release (null: no such file), with the
  * reason the launcher's check then gives under every key set. All of them are judged by stage.ts
- * from the bytes alone (BYTES_REFUSED, and the hash of the manifest line).
+ * from the bytes alone (BYTES_REFUSED, and the manifest line against the directory's name). The last
+ * two take more than a changed byte; they are refused by the same reading of the envelope.
  */
 export const CARD_DAMAGE: Readonly<
   Record<string, { readonly reason: TreeRefusal; readonly of: (whole: Buffer) => Buffer | null }>
@@ -245,6 +257,8 @@ export const CARD_DAMAGE: Readonly<
     reason: 'signature',
     of: (whole) => withByteChanged(whole, whole.length - 20),
   },
+  'five signatures': { reason: 'too_many_signatures', of: (whole) => withSignatures(whole, 5) },
+  'one key id twice': { reason: 'duplicate_key_id', of: (whole) => withSignatures(whole, 2) },
 };
 
 /** Puts `bytes` in the place of the `release.json` of the release directory `dir` (null: removes it). */
