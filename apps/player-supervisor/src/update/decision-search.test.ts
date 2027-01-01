@@ -29,8 +29,9 @@
 //   trash_for_cause            a release leaves the disk only when it is damaged, bad or superseded.
 //
 // What `way_back` does not say: a way back takes every release that runs to be one that can behave
-// well, so it holds for a release that in truth never works. One walk below has such a release, and
-// asks that it does not hold the screen for good while a good one is on the disk.
+// well, so it holds for a release that in truth never works. Two walks below have such a release.
+// The one where it is the newest asks that it does not hold the screen for good while a good one is
+// on the disk. The one where it is behind the newest shows that there it does (RES-182).
 //
 // `npm run test:updater-search` walks further: two faults of one kind, three releases, a factory
 // release that reads every level. It takes some minutes, so the unit tests do not.
@@ -40,6 +41,8 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  describeState,
+  DeviceModel,
   NO_FAULTS,
   repairOrder,
   searchRelease,
@@ -54,7 +57,7 @@ import {
 } from './decision-search.test-support.ts';
 import { repairCandidates } from './repair.ts';
 import { MARKS_FILE, SELECTION_FILE, writeMarks, writeSelection } from './selection-files.ts';
-import type { EventCode, Limits } from './selection.ts';
+import { LIMITS, type EventCode, type Limits } from './selection.ts';
 
 const DEEP = process.env['TINNOX_UPDATER_SEARCH'] === 'deep';
 
@@ -139,7 +142,7 @@ const UNIT_CASES: readonly Case[] = [
       'one write that fails, one power cut and all four files lost once: a way back from every state',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 236_940,
+    states: 253_944,
     reaches: [
       ...TRIALS,
       ...REPAIR,
@@ -199,19 +202,48 @@ const UNIT_CASES: readonly Case[] = [
     reaches: ['trial_confirmed', 'marks_lost', 'trial_not_written', 'request_refused'],
   },
   {
-    // Not closed: the owner decides (CMS-301). Release 12 was downloaded, never tried and does not
-    // work. After the files are lost it runs as the current release, and the selection names none
-    // before it, so its demotion is held: what comes after it is repair mode. The first dead end
-    // has the good release 11 on the disk, never tried; in the second, 11 is marked bad and gone.
-    title: 'release 12 never works, the files lost and one power cut: it holds the screen for good',
+    // Release 12 was downloaded, never tried and does not work. After the files are lost it runs as
+    // the current release, and release 11, named behind it, takes its place. What is left has no
+    // other release on the disk: 11 is marked bad and gone.
+    title: 'release 12 never works, the files lost and one power cut: release 11 takes its place',
     world: world({ twelveNeverWorks: true }),
     faults: { cuts: 1, wipes: 1 },
-    states: 7_652,
+    states: 8_496,
     reaches: ['demotion_held', 'lost_marks_current', 'release_marked_bad'],
     broken: ['way_back'],
     deadEnds: [
-      `12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 11+12`,
       `12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12`,
+    ],
+  },
+  {
+    // Both releases can work. Where the newest one fails after the files are lost, the other runs:
+    // the run of steps is below ("the release behind an untried one").
+    title: 'two good releases and the files lost: a way back from every state',
+    world: world(),
+    faults: { wipes: 1 },
+    states: 35_948,
+    reaches: ['lost_marks_current', 'release_demoted', 'trial_confirmed'],
+  },
+  {
+    // What the release named behind the newest one costs (RES-182, accepted by Michael, CMS-311).
+    // Release 13 is good and ran; the channel went back to 12, which never works, and it was
+    // downloaded. After the files are lost 13 runs, ends once too often and gives way to 12, whose
+    // demotion is held as nothing is behind it. Without 12 behind it 13 would go on being started.
+    title:
+      'RES-182: the files lost, 13 good, and 12 behind it never works: 12 holds the screen for good',
+    world: world({
+      three: true,
+      twelveNeverWorks: true,
+      limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 },
+    }),
+    faults: { wipes: 1 },
+    states: 196_182,
+    reaches: ['lost_marks_current', 'release_demoted', 'demotion_held'],
+    broken: ['way_back'],
+    deadEnds: [
+      `12, level 2, current 12, demoted 13, confirmed none, bad none, whole on the disk 11+12+13`,
+      `12, level 2, current 12, demoted 13, confirmed none, bad none, whole on the disk 12+13`,
+      `12, level 2, current 12, demoted 13, confirmed none, bad 11, whole on the disk 12+13`,
     ],
   },
 ];
@@ -222,14 +254,14 @@ const DEEP_CASES: readonly Case[] = [
     title: 'the unit walk of the failed write, with a minimum that puts release 11 below the floor',
     world: world({ minimum: 12 }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 139_442,
+    states: 163_512,
     reaches: [],
   },
   {
     title: 'two storage faults',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 2 },
-    states: 851_076,
+    states: 851_166,
     reaches: [],
   },
   {
@@ -240,7 +272,7 @@ const DEEP_CASES: readonly Case[] = [
       'two storage faults, with a minimum that puts release 11 below the floor: one dead end stays',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 2 },
-    states: 331_460,
+    states: 331_550,
     reaches: [],
     broken: ['way_back'],
     deadEnds: [
@@ -251,7 +283,7 @@ const DEEP_CASES: readonly Case[] = [
     title: 'one storage fault and one write that fails',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 1, failedWrites: 1 },
-    states: 734_040,
+    states: 734_048,
     reaches: [],
   },
   {
@@ -273,7 +305,7 @@ const DEEP_CASES: readonly Case[] = [
       'the keys revoked, all four files lost and one release directory damaged, unreadable or gone',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
     faults: { revocations: 1, wipes: 1, directories: 1 },
-    states: 332_756,
+    states: 382_062,
     reaches: [],
   },
   {
@@ -450,6 +482,115 @@ const PLANTED: readonly PlantedCase[] = [
   },
 ];
 
+/** As many ends in a row as a device counts (LIMITS): three. */
+const THREE_ENDS = { endsBeforeDemotion: LIMITS.endsBeforeDemotion };
+const TWO_GOOD = world({ limits: THREE_ENDS });
+const LOWER_NEVER_WORKS = world({ three: true, twelveNeverWorks: true, limits: THREE_ENDS });
+/** Release 12 shows nothing of use, but its supervisor runs long enough to ask for another one. */
+const LOWER_CAN_ASK = world({ three: true, limits: THREE_ENDS });
+
+/** Release 12 raises the floor to itself, so 11 is below it. */
+const FLOOR_RISES = world({ minimum: 12, limits: THREE_ENDS });
+
+/** Release 11 and then 12 are confirmed. */
+const ON_THE_NEWEST =
+  'start > fetch 11 > request 11 > verdict confirmed > point 12 > fetch 12 > request 12 > verdict confirmed';
+/** Release 11 runs, 12 is downloaded and not tried yet, and all four files are lost. */
+const FILES_LOST =
+  'start > fetch 11 > request 11 > verdict confirmed > point 12 > fetch 12 > stop > lose both > start';
+/** Release 13 runs, the channel goes back to 12, which is downloaded, and all four files are lost. */
+const FILES_LOST_AFTER_13 =
+  'start > fetch 11 > request 11 > verdict confirmed > point 13 > fetch 13 > request 13 > verdict confirmed > point 12 > fetch 12 > stop > lose both > start';
+/** The newest release hung three times, and the one behind it runs. */
+const HELD_BY_12 = `${FILES_LOST_AFTER_13} > hung > hung > hung`;
+const ON_12 =
+  '12, level 2, current 12, demoted 13, confirmed none, bad none, whole on the disk 11+12+13';
+
+/** Runs of steps by name, and where each one ends. */
+const BEHIND: ReadonlyArray<
+  readonly [title: string, of: SearchWorld, steps: string, ends: string]
+> = [
+  [
+    'two good ones: the newest hangs three times, and the other takes over',
+    TWO_GOOD,
+    `${FILES_LOST} > hung > hung > hung`,
+    '11, level 2, current 11, demoted 12, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
+    'and the newest comes back as a trial',
+    TWO_GOOD,
+    `${FILES_LOST} > hung > hung > hung > request 12 > verdict confirmed`,
+    '12, level 2, current 12, demoted none, confirmed 12, bad none, whole on the disk 11+12',
+  ],
+  [
+    'RES-182: the lost marks held a floor of 12, and 11 below it is the one that takes over',
+    FLOOR_RISES,
+    `${ON_THE_NEWEST} > stop > lose both > start > hung > hung > hung`,
+    '11, level 2, current 11, demoted 12, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
+    'with its files intact a device goes below the floor in the same way, on an ordinary rollback',
+    FLOOR_RISES,
+    `${ON_THE_NEWEST} > hung > hung > hung`,
+    '11, level 2, current 11, demoted 12, confirmed 11+12, bad none, whole on the disk 11+12',
+  ],
+  ['RES-182: a good one hangs three times, and 12 runs', LOWER_NEVER_WORKS, HELD_BY_12, ON_12],
+  [
+    'RES-182: 12 keeps ending, and keeps being started',
+    LOWER_NEVER_WORKS,
+    `${HELD_BY_12} > exited > exited > exited > exited`,
+    ON_12,
+  ],
+  [
+    'RES-182: a restart does not help',
+    LOWER_NEVER_WORKS,
+    `${HELD_BY_12} > stop > start > exited > exited > exited`,
+    ON_12,
+  ],
+  [
+    'RES-182: the channel moved does not help, as 12 never asks',
+    LOWER_NEVER_WORKS,
+    `${HELD_BY_12} > point 13 > exited > exited > exited > stop > start`,
+    ON_12,
+  ],
+  [
+    'RES-182: a revoked key does not help: repair mode fetches 12 again, and 12 only',
+    LOWER_NEVER_WORKS,
+    `${HELD_BY_12} > point 13 > revoke the key > stop > start > fetch 12 > request 12`,
+    '12, level 2, current 12, demoted 13, confirmed none, bad none, whole on the disk 12',
+  ],
+  [
+    'RES-182: a good one is damaged, and 12 runs in its place where repair mode would fetch it again',
+    LOWER_NEVER_WORKS,
+    `${FILES_LOST_AFTER_13} > damage 13 > hung > exited > exited > exited > stop > start`,
+    '12, level 2, current 13, demoted none, confirmed none, bad none, whole on the disk 11+12',
+  ],
+  [
+    'RES-182: out, where 12 runs long enough to ask and the channel names another release',
+    LOWER_CAN_ASK,
+    `${HELD_BY_12} > point 13 > request 13 > verdict confirmed`,
+    '13, level 2, current 13, demoted none, confirmed 13, bad none, whole on the disk 11+12+13',
+  ],
+  [
+    'RES-182: out, for as long as 13 does not hang, when the files are lost once more',
+    LOWER_NEVER_WORKS,
+    `${HELD_BY_12} > stop > lose both > start`,
+    '13, level 2, current 13, demoted none, confirmed none, bad none, whole on the disk 11+12+13',
+  ],
+];
+
+/** Where one run of steps ends, in the words of a dead end. A step that is not there throws. */
+function endOf(of: SearchWorld, steps: string): string {
+  const model = new DeviceModel(of);
+  let state = model.first({ ...NO_FAULTS, wipes: 2, directories: 1, revocations: 1 });
+  for (const name of steps.split(' > ')) {
+    const step = model.steps(state, false).find((one) => one.name === name);
+    if (step === undefined) throw new Error(`no step "${name}" in: ${steps}`);
+    state = step.to;
+  }
+  return describeState(model, state);
+}
+
 const inOrder = (names: Iterable<string>): string[] => [...names].sort();
 
 /** Far above every walk's count: one that comes near it has changed out of all proportion. */
@@ -489,6 +630,12 @@ describe('every state the updater can come to', () => {
       expect(inOrder(found.deadEnds.keys())).toEqual(inOrder(deadEnds));
     },
   );
+
+  // CMS-311: a release that no trial confirmed runs as the current one after lost files, with the next
+  // installed one behind it.
+  it.each(BEHIND)('the release behind an untried one. %s', (_title, of, steps, ends) => {
+    expect(endOf(of, steps)).toBe(ends);
+  });
 
   it('a walk that reaches its cap fails: it has not seen every state', () => {
     expect(() => walk(world(), { faults: NO_FAULTS, cap: 100 })).toThrow('it proved nothing');

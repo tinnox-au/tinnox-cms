@@ -31,7 +31,7 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
   ['54d2e32a94c1fc61ef43d9dc88bfdb5579997b0283563b614bf1c03685087304', 'update/notes.ts'],
   ['4e9e98fd52b0456f8b8a612027b697032da7d66aff506ca2a0e2fb3dc0973138', 'update/release.ts'],
   ['ab1a7a05f502a354ac009b2db0897eddee8af29e7e573579de5a4cc3fb8289f8', 'update/selection-files.ts'],
-  ['4d7596fd5972d3d459a79118fed5582f49dcc9732ebea554cf86fb84c4e314c3', 'update/selection.ts'],
+  ['acc860a2bff72e576b8995e5180b12df7c071da23e33eb1e8e46e4545a694f27', 'update/selection.ts'],
   ['420c87c81aa20b9c27db36b030b4e9bd0fadcd006a6d4298ad32ad065e657e4d', 'update/tree-check.ts'],
 ];
 // launcher/config.ts, 14 December 2026 (CMS-18 step 5): the web window's four settings joined the
@@ -52,6 +52,15 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
 // changed. That holds only because every device that carries the old launcher is reflashed
 // (CMS-302), since no release can ask which of the two launchers started it. The rulings are in
 // section 1 of the design. The fix reaches a device with a new image only.
+//
+// update/selection.ts, 1 January 2027 (CMS-311): where a release no trial confirmed runs as the
+// current one after lost files, the next installed release that passes the same checks is now named
+// as the previous one. This is so in both starts: with no marks, and with marks that name no
+// confirmed release that is not bad. Before, a release that never works was started for good there,
+// with a good one on the disk. Michael agreed it on 1 January 2027, knowing that it goes past the
+// words of the ruling above: that one let one release no trial confirmed run as the current one, and
+// now a second one may run later, as the fallback. What it costs is RES-182. LAUNCHER_PROTOCOL stays
+// 1 on the same condition as before: every device with an older launcher is reflashed (CMS-302).
 const PINNED: Readonly<Record<string, string>> = Object.fromEntries(
   PINNED_ROWS.map(([hash, file]) => [file, hash]),
 );

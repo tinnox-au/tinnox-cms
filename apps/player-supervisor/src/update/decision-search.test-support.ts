@@ -187,9 +187,10 @@ export interface DeviceState {
   readonly pointer: ReleaseId;
   readonly left: Faults;
   /**
-   * Not on the device: the releases that a trial confirmed, or that started in the lost-marks case
-   * of the design (section 13: no marks, or marks with no confirmed release and a factory release
-   * that could only run in repair mode), whatever the files still say.
+   * Not on the device: the releases that a trial confirmed, or that the start of the lost-marks
+   * case of the design took, as the current one or behind it (section 13: no marks, or marks with no
+   * confirmed release and a factory release that could only run in repair mode), whatever the files
+   * still say.
    */
   readonly proven: readonly ReleaseId[];
 }
@@ -275,12 +276,14 @@ const namedForStaging = (older: Disk['olderSelection'] | 'torn'): readonly Relea
   return older.ends === null ? ids : [...ids, older.ends.release];
 };
 
-/** Whether the files, as a start reads them, hold a release as confirmed or as the current one. */
-const saysCurrent = (disk: Disk, id: ReleaseId): boolean => {
+/** Whether the files, as a start reads them, name a release as confirmed, current or previous. */
+const saysItRuns = (disk: Disk, id: ReleaseId): boolean => {
   const current = readSelectionOf(disk)?.current ?? null;
   const confirmed = readMarksOf(disk)?.confirmed ?? [];
+  const previous = readSelectionOf(disk)?.previous ?? null;
   return (
     (current !== null && releaseId(current) === id) ||
+    (previous !== null && releaseId(previous) === id) ||
     confirmed.some((mark) => releaseId(mark.release) === id)
   );
 };
@@ -636,15 +639,17 @@ export class DeviceModel {
       held.selection === null &&
       (held.marks === null || held.marks.confirmed.length === 0) &&
       event.kind === 'start';
+    const { previous } = decision.selection;
     const proved = lostMarks
-      ? wants.plan.release
-      : decision.events.some((e) => e.code === 'trial_confirmed')
-        ? (held.child?.release ?? null)
-        : null;
-    const proven =
-      proved === null || state.proven.includes(proved)
+      ? [wants.plan.release, ...(previous === null ? [] : [releaseId(previous)])]
+      : decision.events.some((e) => e.code === 'trial_confirmed') && held.child !== null
+        ? [held.child.release]
+        : [];
+    const provenWith = (ids: readonly ReleaseId[]): readonly ReleaseId[] =>
+      ids.every((id) => state.proven.includes(id))
         ? state.proven
-        : [...state.proven, proved].sort();
+        : [...new Set([...state.proven, ...ids])].sort();
+    const proven = provenWith(proved);
     if (lostMarks) this.reached.add('lost_marks_current');
     const next = {
       selection: decision.writeSelection
@@ -659,7 +664,7 @@ export class DeviceModel {
       const to = { ...state, disk: end.disk, left: this.#leftAfter(state.left, end) };
       if (end.kind === 'cut') {
         // A cut before the files say so takes the confirmation back: the trial is on the disk still.
-        const said = proved !== null && saysCurrent(end.disk, proved) ? proven : state.proven;
+        const said = provenWith(proved.filter((id) => saysItRuns(end.disk, id)));
         steps.push(
           this.#step(state, step, 'fault', { ...to, launcher: null, proven: said }, broken),
         );
