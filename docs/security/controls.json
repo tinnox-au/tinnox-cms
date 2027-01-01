@@ -1548,7 +1548,7 @@
       "findings": [
         "RES-05"
       ],
-      "reason": "The forms of OrgId and brand forgery that NO_ORG_ID_FORGERY and the other brand-cast rules do not see (a cast to never, an alias, a named or derived type, a constructor's type arguments, an overload, a generic helper's as T), listed in AGENTS.md section 2 for review. A typed lint rule that compares the brand of a cast's result with its operand's would hold them; it is not given a step (CHK-2 of the group B review).",
+      "reason": "The forms of OrgId and brand forgery that NO_ORG_ID_FORGERY and the other brand-cast rules do not see (a cast to never in a test file or behind another name, an alias, a named or derived type, a constructor's type arguments, an overload, a generic helper's as T), listed in AGENTS.md section 2 for review. A typed lint rule that compares the brand of a cast's result with its operand's would hold them; it is not given a step (CHK-2 of the group B review).",
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
@@ -2437,7 +2437,7 @@
       "findings": [
         "RES-67"
       ],
-      "reason": "The forms of ChangedFields forgery that neither types nor lint see: as never, a value typed any, a spread of a patch with a field written beside it, and the derived-type forms of CHK-2.",
+      "reason": "The forms of ChangedFields forgery that neither types nor lint see: as never in a test file or behind another name, a value typed any, a spread of a patch with a field written beside it, and the derived-type forms of CHK-2.",
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",

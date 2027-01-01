@@ -13,7 +13,7 @@
 // renameFolder) takes nothing else,
 // so a body written by hand does not compile; the API client's PATCH request takes no other body
 // (RequestOptions, api/client.ts), so neither does an endpoint added later. A cast to ChangedFields is refused by lint (NO_BRAND_CAST in
-// eslint.config.js) everywhere but here. Not seen: `as never`, a value typed `any`, and a spread
+// eslint.config.js) everywhere but here. Not seen: a test's `as never`, a value typed `any`, and a spread
 // of a patch with a field written beside it (`{ ...patch, name }`), as for the other brands of
 // the repository (AGENTS.md section 2).
 // Residual RES-67 in docs/security/controls.json.

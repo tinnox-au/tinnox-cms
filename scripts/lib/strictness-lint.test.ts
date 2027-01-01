@@ -471,6 +471,80 @@ describe('casts to a transaction handle (D2, CX-01, AG-2.1)', { timeout: 30_000 
   });
 });
 
+// A cast to `never` fits every parameter, so it forges any brand without naming it (RES-05).
+describe('casts to never outside tests (AG-2.3)', { timeout: 30_000 }, () => {
+  const NEVER_CAST = /^Do not cast to `never`, alone or inside another type: /;
+  const neverCasts = async (path: string, code: string): Promise<number> =>
+    (await flagged(path, code, [SYNTAX])).filter((message) => NEVER_CAST.test(message)).length;
+
+  it.each([
+    ['alone', 'export const r = await readOrg(db, id as never, read);'],
+    ['after a cast to unknown', 'export const o: OrgId = id as unknown as never;'],
+    ['as an angle-bracket assertion', 'export const o: OrgId = <never>id;'],
+    ['in an array', 'orgs.push(...(ids as never[]));'],
+    ['in a tuple', 'read(...(args as [never]));'],
+    ['in an object type', 'export const s: Session = body as { id: string; orgId: never };'],
+    ['in a type argument', 'export const p: Promise<OrgId> = load() as Promise<never>;'],
+    ['in a union', 'export const o = id as never | null;'],
+    ['in a function type', 'export const f: () => OrgId = read as () => never;'],
+    ['three levels deep', 'export const m = raw as Map<string, readonly { org: never }[]>;'],
+  ])('refuses never %s', async (_name, code) => {
+    expect(await neverCasts('apps/api/src/fixture.ts', code)).toBe(1);
+  });
+
+  // One path for each block of eslint.config.js that gives a file its own list.
+  it.each([
+    'apps/api/src/fixture.ts',
+    'apps/api/src/main.ts',
+    'apps/api/src/auth/fixture.ts',
+    'apps/api/src/auth/refusal.ts',
+    'apps/api/src/errors.ts',
+    'apps/data-fetcher/src/fixture.ts',
+    'apps/media-worker/src/fixture.ts',
+    'apps/player-supervisor/src/fixture.ts',
+    'apps/player-web/src/core/fixture.ts',
+    'apps/player-web/src/core/session.ts',
+    'apps/player-web/sw/sw.ts',
+    'apps/portal/src/features/fixture.tsx',
+    'apps/portal/src/lib/patchOf.ts',
+    'apps/portal/vite.config.ts',
+    'apps/wayfinding-web/src/fixture.ts',
+    'packages/contracts/src/fixture.ts',
+    'packages/db/src/fixture.ts',
+    'packages/db/src/migrate.ts',
+    'packages/db/src/org-id.ts',
+    'packages/db/src/sql.ts',
+    'packages/domain/src/planned.ts',
+    'packages/domain/src/wayfinding-fixture.ts',
+    'scripts/lib/fixture.ts',
+    'scripts/seed.ts',
+    'vitest.config.ts',
+  ])('refuses it in %s', async (path) => {
+    expect(await neverCasts(path, 'export const o: OrgId = id as never;')).toBe(1);
+  });
+
+  it('leaves never alone where nothing is cast to it', async () => {
+    const code = [
+      'export function fail(message: string): never { throw new Error(message); }',
+      'export const rest = (value: never): void => { void value; };',
+      'export type Without<T> = { [K in keyof T]?: never };',
+      'export const none = {} satisfies Record<string, never>;',
+      // Only the cast's type is searched, not the expression being cast.
+      'export const q = load<never>() as Promise<Result>;',
+    ].join('\n');
+    expect(await flagged('apps/api/src/fixture.ts', code, [SYNTAX])).toEqual([]);
+  });
+
+  it.each([
+    'apps/api/src/fixture.test.ts',
+    'apps/portal/src/fixture.test.tsx',
+    'packages/db/test/fixture.ts',
+    'tests/integration/fixture.test.ts',
+  ])('leaves the test file %s alone', async (path) => {
+    expect(await neverCasts(path, 'export const o: OrgId = id as never;')).toBe(0);
+  });
+});
+
 // AG-2.3 (adoption plan step 18, D25): withOrg and enterOrg take an OrgId, and the type checker
 // refuses a string there (packages/db/src/tx.test.ts, apps/api/src/org-from-request.test.ts).
 // This is the other half: nothing outside packages/db/src/org-id.ts says that a value is one.
