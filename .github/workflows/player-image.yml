@@ -157,6 +157,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.pin.outputs.node }}
+          package-manager-cache: false
       - run: test "$(node --version)" = "v$PINNED_NODE"
         env:
           PINNED_NODE: ${{ steps.pin.outputs.node }}
