@@ -129,7 +129,6 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | #538 | 2 Jan |
-| CMS-314 | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | Michael 2 Jan | #539 | 2 Jan |
 
 ## Done, last 14 days
 
@@ -148,6 +147,7 @@ None.
 | CMS-320 | 2 Jan | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | #528 |
 | CMS-317 | 2 Jan | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | #537 |
 | CMS-316 | 2 Jan | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | #536 |
+| CMS-314 | 2 Jan | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | #539 |
 | CMS-312 | 2 Jan | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | #523 |
 | CMS-311 | 2 Jan | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | #522 |
 | CMS-310 | 2 Jan | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | #526 |
@@ -1991,6 +1991,9 @@ from: CMS-311
 
 ### CMS-314
 from: CMS-310
+
+**Evidence**
+Merged after independent reviews, a second check of each finding and a recheck of the lead's fixes; all CI checks passed. The Media library stands still while a file's menu is open and for a second after it closes. Not deployed yet.
 
 ### CMS-315
 from: CMS-308
