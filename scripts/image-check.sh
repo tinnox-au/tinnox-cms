@@ -12,7 +12,8 @@
 # What it does, each step with the images Deploy pushes, built by the same command
 # (infra/deploy/build-image.sh):
 #   1. builds the API, release and media worker images;
-#   2. applies the migrations with the release image, started with release.sh's options;
+#   2. checks the migrations against the database and then applies them, with the release image,
+#      started with release.sh's options;
 #   3. seeds the database and makes the sample media (development tools, on the runner);
 #   4. runs release.sh's own check of the settings on the API image with this run's settings,
 #      which it must pass, and starts the image with them in production mode, which it must
@@ -103,13 +104,17 @@ migrator_url=$(env_value DATABASE_MIGRATOR_URL)
 [ -n "$migrator_url" ] || fail 'DATABASE_MIGRATOR_URL is not in .env'
 printf '%s' "$migrator_url" >"$work/migrator-url"
 chmod 0444 "$work/migrator-url"
-docker run --rm --name tinnox-cms-image-check-migrate --network host \
-  --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
-  --pids-limit 128 --memory 512m \
-  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
-  --mount "type=bind,source=$work/migrator-url,target=/run/secrets/migrator-url,readonly" \
-  --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
-  "$RELEASE_IMAGE"
+run_migrator() { # as release.sh's run_migrator: with --check it applies nothing
+  docker run --rm --name tinnox-cms-image-check-migrate --network host \
+    --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
+    --pids-limit 128 --memory 512m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+    --mount "type=bind,source=$work/migrator-url,target=/run/secrets/migrator-url,readonly" \
+    --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
+    "$RELEASE_IMAGE" "$@"
+}
+run_migrator --check
+run_migrator
 
 step 'seed and sample media (development tools on the runner)'
 npm run --silent db:seed
