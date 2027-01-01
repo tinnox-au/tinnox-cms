@@ -483,6 +483,7 @@ describe('section 2: both generations lost', () => {
     const { decision } = run(facts, { selection: null, marks: null, event: { kind: 'start' } });
     expect(started(decision)).toEqual({ release: releaseId(R13), repair: false, judge: 'none' });
     expect(decision.selection).toMatchObject({ current: R13, trial: null, level: 2 });
+    expect(decision.selection.previous).toBeNull();
     const cut = run(facts, {
       selection: decision.selection,
       marks: decision.marks,
@@ -550,7 +551,64 @@ describe('section 2: both generations lost', () => {
       expect(decision.writeSelection).toBe(true);
       expect(decision.writeMarks).toBe(true);
       expect(decision.trash).toEqual([]);
-      expect(codes(decision)).toEqual(['selection_lost', 'started']);
+      // R12 cannot read level 3, so it is not named as the release to go back to.
+      expect(decision.selection.previous).toBeNull();
+      expect(codes(decision)).toEqual(['selection_lost', 'release_level_skipped', 'started']);
+    });
+
+    // Two starts with one rule: the marks that name no confirmed release, and no marks at all.
+    describe.each([
+      ['marks that name no confirmed release', marks],
+      ['no marks', null],
+    ])('a release that never works, with %s', (_title, held) => {
+      const facts = (...releases: ReleaseKey[]): World =>
+        world(...releases.map((r): [ReleaseKey, ReleaseFacts] => [r, ok(r, LEVEL_2)]));
+      /** What runs after each of `ends` exits in a row, from the start after the lost files. */
+      const runs = (of: World, ends: number): { ran: ReleaseId[]; last: Decision } => {
+        let last = run(of, { selection: null, marks: held, event: { kind: 'start' } }).decision;
+        const ran = [started(last).release];
+        for (let end = 0; end < ends; end += 1) {
+          last = run(of, {
+            selection: last.selection,
+            marks: last.marks,
+            event: ended({
+              release: ran.at(-1) ?? FACTORY,
+              judge: { kind: 'none' },
+              repair: false,
+            }),
+          }).decision;
+          ran.push(started(last).release);
+        }
+        return { ran, last };
+      };
+
+      it('gives way to the next installed one', () => {
+        const { ran, last } = runs(facts(R11, R12), 3);
+        expect(ran).toEqual([R12, R12, R12, R11].map(releaseId));
+        expect(last.selection).toMatchObject({ current: R11, previous: null, demoted: R12 });
+      });
+
+      it('two of them are no loop: the second is held, and a third is not looked at', () => {
+        const { ran, last } = runs(facts(R11, R12, R13), 9);
+        expect(ran.slice(0, 4)).toEqual([R13, R13, R13, R12].map(releaseId));
+        expect(new Set(ran.slice(3))).toEqual(new Set([releaseId(R12)]));
+        expect(codes(last)).toContain('demotion_held');
+        expect(last.marks.bad).toEqual([]);
+      });
+
+      it('the one behind it passes every check of a start, or another one is named', () => {
+        const of = facts(R10, R13);
+        of.set(releaseId(R12), { check: 'damaged', manifest: null });
+        of.set(releaseId(R11), ok(R11, { reads: [1] }));
+        expect(runs(of, 0).last.selection).toMatchObject({ current: R13, previous: R10 });
+        const floor = run(of, {
+          selection: null,
+          marks: held,
+          keysetFloor: 11,
+          event: { kind: 'start' },
+        }).decision;
+        expect(floor.selection).toMatchObject({ current: R13, previous: null });
+      });
     });
 
     it('confirmed releases that are all marked bad count as none', () => {

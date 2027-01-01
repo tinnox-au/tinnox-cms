@@ -534,6 +534,14 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string]> = [
     `${TO_12} > stop > point 11 > tear marks > start > request 11 > verdict failed > verdict confirmed > stop > lose selection > start > stop > start`,
   ],
   [
+    'all files lost with release 12 never tried: it keeps ending, and release 11 takes its place',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start > exited > exited > exited > exited > stop > start`,
+  ],
+  [
+    'the same after a cut in that start',
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start, cut marks renamed > start > exited > exited > exited > stop > start`,
+  ],
+  [
     'route C: a restored release that is the pending one does not mark itself bad',
     `${TO_12} > exited > exited > request 12 > verdict confirmed > point 11 > request 11 > verdict failed > exited > exited, cut marks renamed > tear selection > start > verdict confirmed > exited`,
   ],

@@ -139,7 +139,7 @@ const UNIT_CASES: readonly Case[] = [
       'one write that fails, one power cut and all four files lost once: a way back from every state',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 236_940,
+    states: 253_944,
     reaches: [
       ...TRIALS,
       ...REPAIR,
@@ -209,18 +209,16 @@ const UNIT_CASES: readonly Case[] = [
     reaches: ['trial_confirmed', 'marks_lost', 'trial_not_written', 'request_refused'],
   },
   {
-    // Not closed: the owner decides (CMS-301). Release 12 was downloaded, never tried and does not
-    // work. After the files are lost it runs as the current release, and the selection names none
-    // before it, so its demotion is held: what comes after it is repair mode. The first dead end
-    // has the good release 11 on the disk, never tried; in the second, 11 is marked bad and gone.
-    title: 'release 12 never works, the files lost and one power cut: it holds the screen for good',
+    // Release 12 was downloaded, never tried and does not work. After the files are lost it runs as
+    // the current release, and release 11, named behind it, takes its place. What is left has no
+    // other release on the disk: 11 is marked bad and gone.
+    title: 'release 12 never works, the files lost and one power cut: release 11 takes its place',
     world: world({ twelveNeverWorks: true }),
     faults: { cuts: 1, wipes: 1 },
-    states: 7_652,
+    states: 8_496,
     reaches: ['demotion_held', 'lost_marks_current', 'release_marked_bad'],
     broken: ['way_back'],
     deadEnds: [
-      `12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 11+12`,
       `12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12`,
     ],
   },
@@ -232,14 +230,14 @@ const DEEP_CASES: readonly Case[] = [
     title: 'the unit walk of the failed write, with a minimum that puts release 11 below the floor',
     world: world({ minimum: 12 }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 139_442,
+    states: 163_512,
     reaches: [],
   },
   {
     title: 'two storage faults',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 2 },
-    states: 851_076,
+    states: 851_166,
     reaches: [],
   },
   {
@@ -250,7 +248,7 @@ const DEEP_CASES: readonly Case[] = [
       'two storage faults, with a minimum that puts release 11 below the floor: one dead end stays',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 2 },
-    states: 331_460,
+    states: 331_550,
     reaches: [],
     broken: ['way_back'],
     deadEnds: [
@@ -261,7 +259,7 @@ const DEEP_CASES: readonly Case[] = [
     title: 'one storage fault and one write that fails',
     world: world({ limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 1, failedWrites: 1 },
-    states: 734_040,
+    states: 734_048,
     reaches: [],
   },
   {
