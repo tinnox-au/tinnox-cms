@@ -191,6 +191,18 @@ const ADVISORY_LOCK_KEY = 7_411_660_001;
  */
 export const MIGRATION_LOCK_TIMEOUT = '30s';
 
+/** What checkMigrations found in a database it accepts. */
+export interface MigrationCheck {
+  /** The files a run would apply, in order. None was tried. */
+  readonly pending: readonly string[];
+  readonly alreadyApplied: readonly string[];
+  /**
+   * Invariants the schema breaks now, with files pending (with none pending the check refuses).
+   * A run fails on them unless its first pending file repairs them, which only the run can tell.
+   */
+  readonly schemaProblems: readonly string[];
+}
+
 export type MigrationNameProblem =
   | { readonly kind: 'pattern'; readonly name: string }
   | { readonly kind: 'duplicate'; readonly name: string; readonly number: string };
@@ -243,6 +255,32 @@ export function migrationNameMessage(problem: MigrationNameProblem): string {
  * is made by hand; a repair that sorts after another pending file is never reached.
  */
 export async function runMigrations(options: MigrationOptions): Promise<MigrationResult> {
+  const { applied, alreadyApplied } = await runOrCheck(options, 'run');
+  return { applied, alreadyApplied };
+}
+
+/**
+ * Everything runMigrations checks before it would apply its first file, and nothing after: the
+ * file names, the login, the runner's advisory lock, the recorded history (a missing or changed
+ * file, a new one numbered before an applied one) and, with nothing pending, the schema
+ * invariants. It refuses with the runner's own error and changes nothing: it is the same code,
+ * in a session PostgreSQL holds to read-only transactions. A release asks this while the API
+ * still runs (infra/deploy/release.sh, CMS-325).
+ *
+ * It does not try a pending file. SQL that fails on this database's rows, a lock that is not
+ * free in time, a schema the file would leave outside the invariants, a refusal at COMMIT: those
+ * show only in the run, with the API stopped.
+ */
+export async function checkMigrations(options: MigrationOptions): Promise<MigrationCheck> {
+  const { pending, alreadyApplied, schemaProblems } = await runOrCheck(options, 'check');
+  return { pending, alreadyApplied, schemaProblems };
+}
+
+/** The runner. 'check' stops where 'run' would apply the first pending file. */
+async function runOrCheck(
+  options: MigrationOptions,
+  mode: 'run' | 'check',
+): Promise<MigrationResult & MigrationCheck> {
   const log = options.log ?? (() => undefined);
   const names = (await readdir(options.directory)).filter((n) => n.endsWith('.sql')).sort();
   const [problem] = validateMigrationNames(names);
@@ -258,6 +296,8 @@ export async function runMigrations(options: MigrationOptions): Promise<Migratio
   });
   const applied: string[] = [];
   const alreadyApplied: string[] = [];
+  let toApply: readonly string[];
+  let schemaProblems: readonly string[];
   // A connection whose COMMIT went unanswered is not given back to the pool but destroyed. A
   // connection lost while checked out also emits 'error', which would end the process unheard,
   // as run() of ./tx.ts notes; the statement in flight rejects by itself.
@@ -267,6 +307,8 @@ export async function runMigrations(options: MigrationOptions): Promise<Migratio
   };
   client.on('error', onLost);
   try {
+    // Session level, so it holds for every transaction below; the connection ends with this call.
+    if (mode === 'check') await client.query('SET default_transaction_read_only = on');
     // Before the advisory lock, which a lock_timeout also bounds. Session level (is_local false):
     // each migration's BEGIN and ROLLBACK leave it alone.
     await client.query("SELECT set_config('lock_timeout', $1, false)", [MIGRATION_LOCK_TIMEOUT]);
@@ -281,15 +323,24 @@ export async function runMigrations(options: MigrationOptions): Promise<Migratio
           { cause: error },
         );
       });
-    await client.query(`
+    if (mode === 'run') {
+      await client.query(`
       CREATE TABLE IF NOT EXISTS public.schema_migrations (
         name       text PRIMARY KEY,
         sha256     text NOT NULL,
         applied_at timestamptz NOT NULL DEFAULT now()
       )`);
-    const done = await client.query<{ name: string; sha256: string }>(
-      'SELECT name, sha256 FROM public.schema_migrations',
+    }
+    // A check of a database no run has touched finds no table: nothing is applied there.
+    const table = await client.query<{ found: boolean }>(
+      "SELECT to_regclass('public.schema_migrations') IS NOT NULL AS found",
     );
+    const done =
+      table.rows[0]?.found === true
+        ? await client.query<{ name: string; sha256: string }>(
+            'SELECT name, sha256 FROM public.schema_migrations',
+          )
+        : { rows: [] };
     const doneByName = new Map(done.rows.map((r) => [r.name, r.sha256]));
 
     // Check the whole bundle against the recorded history before anything is applied, so a
@@ -332,7 +383,9 @@ export async function runMigrations(options: MigrationOptions): Promise<Migratio
       await client.query('ROLLBACK');
     }
 
-    for (const { name, sql, digest } of pending) {
+    toApply = pending.map(({ name }) => name);
+    schemaProblems = knownBefore;
+    for (const { name, sql, digest } of mode === 'run' ? pending : []) {
       log(`applying ${name}`);
       await client.query('BEGIN');
       try {
@@ -374,7 +427,7 @@ export async function runMigrations(options: MigrationOptions): Promise<Migratio
     client.release(lost);
     await pool.end();
   }
-  return { applied, alreadyApplied };
+  return { applied, alreadyApplied, pending: toApply, schemaProblems };
 }
 
 /**
