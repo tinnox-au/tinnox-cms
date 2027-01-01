@@ -190,12 +190,26 @@ describe('a release that fails or is stopped at one command', () => {
         ({ at, first }) =>
           first.status === 143 &&
           // finish removes a file and asks Docker about the API; nothing else runs.
-          first.calls
-            .slice(at)
-            .every((call) => call.startsWith('rm -f ') || call.includes('status=running')),
+          first.calls.slice(at).every((call) => /^rm -f |status=running/.test(call)),
       ),
     ).toEqual([]);
   });
+
+  it.each(['TERM', 'HUP'] as const)(
+    'a second stop by %s, while the release reports the first, loses no line of the log',
+    async (again) => {
+      const stop = clean.calls.findIndex((call) => call.startsWith('docker stop ')) + 1;
+      const server = new Server();
+      try {
+        const ending = await server.release('TERM', stop, { againInFinish: again });
+        expect(ending.status).toBe(143);
+        expect(ending.log).toContain('did not finish (exit 143)');
+        expect(ending.log).toContain(' no API container is running');
+      } finally {
+        server.remove();
+      }
+    },
+  );
 
   it('after a migration run that failed: no API runs, neither old nor new, and none is started', () => {
     expect(

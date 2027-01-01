@@ -8,6 +8,7 @@
  * adoption plan, D4). The runner also checks the schema invariants after each file and before
  * its COMMIT, and once when nothing is pending (packages/db/src/schema-invariants.ts, EAX-12).
  */
+import { spawnSync } from 'node:child_process';
 import { appendFile, copyFile, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -544,6 +545,52 @@ describe('the check-only run (checkMigrations), which a release asks before it s
       expect(await schemaSnapshot(reader)).toEqual(before);
     } finally {
       await reader.end();
+      await db.drop();
+    }
+  });
+
+  it('is what the command runs for --check: on an empty database it says so and makes no table', async () => {
+    const db = await createLevelDatabase('tinnox_migrate_command_test');
+    const reader = await db.administrator();
+    try {
+      const command = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', join(MIGRATIONS, '..', '..', 'scripts', 'migrate.ts'), '--check'],
+        {
+          encoding: 'utf8',
+          env: { PATH: process.env['PATH'], DATABASE_MIGRATOR_URL: db.migratorUrl },
+        },
+      );
+      expect(command.status, command.stderr).toBe(0);
+      expect(command.stdout).toMatch(
+        /^Check only, nothing was changed: 0 migrations already applied, /,
+      );
+      const { rows } = await reader.query(
+        "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace",
+      );
+      expect(rows).toEqual([]);
+    } finally {
+      await reader.end();
+      await db.drop();
+    }
+  });
+
+  it('runs in a session that cannot write: PostgreSQL refuses a write hidden in what it reads', async () => {
+    const db = await createLevelDatabase('tinnox_migrate_readonly_test');
+    const owner = await db.migrator();
+    try {
+      // The history the check reads is a view here, and reading it writes a row.
+      await owner.query(`
+        CREATE TABLE public.written (at timestamptz);
+        CREATE FUNCTION public.read_and_write() RETURNS TABLE (name text, sha256 text)
+          LANGUAGE sql AS $$ INSERT INTO public.written VALUES (now()) RETURNING 'x', 'y' $$;
+        CREATE VIEW public.schema_migrations AS SELECT * FROM public.read_and_write()`);
+      await expect(
+        checkMigrations({ connectionString: db.migratorUrl, directory: MIGRATIONS }),
+      ).rejects.toThrow('cannot execute INSERT in a read-only transaction');
+      expect((await owner.query('SELECT at FROM public.written')).rows).toEqual([]);
+    } finally {
+      await owner.end();
       await db.drop();
     }
   });

@@ -17,9 +17,9 @@
 #      ends the release with the running API and data fetcher as they were (see
 #      check_api_settings);
 #      and asks the migration runner whether it would refuse this database before its first
-#      file, such as one that an older commit does not fit, with the same ending; it applies
-#      nothing, so a migration that fails only when applied still fails in step 3 (see
-#      check_migrations);
+#      file, such as one with a migration this commit lacks, with the same ending (a commit from
+#      before CMS-325 runs its own script, which has no such check); it applies nothing, so a
+#      migration that fails only when applied still fails in step 3 (see check_migrations);
 #      and removes the data fetcher if there is one (CMS-3): every release makes it anew or
 #      leaves none, so none runs unproved while a release is under way or after one that
 #      failed; and, where weather is switched on, checks that the rules loaded in the
@@ -112,9 +112,15 @@ fail() {
 cleanup_file=''
 
 # What is said about the API on failure comes from its real state, not from how far the
-# script got. The last lines must not be lost, so the script waits for tee before it ends.
+# script got. The last lines must not be lost, so the script waits for tee before it ends, and a
+# second TERM or HUP is ignored from here on.
+#
+# One line can still be wrong: a TERM to every process of the release during `docker stop` ends our
+# command and not Docker's stop, so "an API container is running" can be true for up to 20 seconds
+# only.
 finish() {
   local status=$?
+  trap '' TERM HUP
   if [ -n "$cleanup_file" ]; then
     rm -f "$cleanup_file" || true
   fi
@@ -532,9 +538,9 @@ run_migrator() {
 
 # Would the migration runner refuse this database before it applies anything? It is asked while
 # the API still runs: its login and role, the recorded history against this release's files (one
-# missing, as in a commit older than the database, one changed, one numbered too low) and, with
-# nothing pending, the schema invariants (checkMigrations, packages/db/src/migrate.ts). It changes
-# nothing and tries no pending file, so passing does not say that a pending migration will apply.
+# missing, one changed, one numbered too low) and, with nothing pending, the schema invariants
+# (checkMigrations, packages/db/src/migrate.ts). It changes nothing and tries no pending file, so
+# passing does not say that a pending migration will apply. It ends by itself within two minutes.
 check_migrations() {
   log 'checking the migrations against the database, before the API stops'
   # As in write_data_fetcher_settings: the container needs its file until Docker returns.

@@ -113,8 +113,14 @@ run_migrator() { # as release.sh's run_migrator: with --check it applies nothing
     --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
     "$RELEASE_IMAGE" "$@"
 }
-run_migrator --check
-run_migrator
+run_migrator --check | tee "$work/checked"
+run_migrator | tee "$work/migrated"
+# The run finds to do exactly what the check named as pending: had the check applied a file, the run
+# would not apply it again.
+grep -q '^Check only, nothing was changed: ' "$work/checked" || fail '--check did not run the check'
+pending=$(sed -n 's/^Check only, .* pending: \(.*\)\.$/\1/p' "$work/checked")
+applied=$(sed -n 's/^Applied [0-9]* migration(s): //p' "$work/migrated")
+[ "$pending" = "$applied" ] || fail 'the run did not apply the files the check named as pending'
 
 step 'seed and sample media (development tools on the runner)'
 npm run --silent db:seed

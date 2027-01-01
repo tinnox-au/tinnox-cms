@@ -32,7 +32,19 @@ const options = {
   log: (message: string) => console.log(message),
 };
 
+/** Well over the runner's 30 s wait for its lock. */
+const CHECK_LIMIT_SECONDS = 120;
+
 async function check(): Promise<void> {
+  // A database that takes the connection and never answers would hold the release, and its lock.
+  // The check changes nothing, so it can end anywhere. A run has no such limit: it waits for the
+  // connection and for each answer as long as it takes, and only a wait for a lock ends by itself.
+  setTimeout(() => {
+    console.error(
+      `the check had no answer from the database within ${CHECK_LIMIT_SECONDS} seconds`,
+    );
+    process.exit(1);
+  }, CHECK_LIMIT_SECONDS * 1000).unref();
   const { pending, alreadyApplied, schemaProblems } = await checkMigrations(options);
   console.log(
     `Check only, nothing was changed: ${alreadyApplied.length} migrations already applied, ` +

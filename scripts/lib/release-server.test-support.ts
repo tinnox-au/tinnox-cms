@@ -83,6 +83,8 @@ migration=no
 
 fault=
 [ "$n" != "$AT" ] || fault=$FAULT
+# A second stop, while finish asks Docker about the API. A command that ignores it carries on.
+if [[ -n $AGAIN && $call == *status=running* ]]; then kill -s "$AGAIN" -- "-$shell"; sleep 0.05; fi
 if [ $migration = yes ]; then
   # Docker refuses a name that is taken, and a bind mount whose source is missing.
   if [ -e migrate-container ]; then echo 'the name is in use'; exit 125; fi
@@ -98,6 +100,7 @@ case "$fault" in
     fi
     exit 1 ;;
   TERM | HUP) kill -s "$fault" "$shell"; sleep 0.05 ;;
+  # Not as the real docker stop: there Docker finishes the stop (finish, in release.sh, says so).
   'TERM to all') kill -TERM -- "-$shell"; sleep 5 ;;
   'KILL before') kill -KILL -- "-$shell"; sleep 5 ;;
 esac
@@ -184,8 +187,15 @@ export class Server {
     if (options.databaseIsAhead === true) this.#write('ahead', '');
   }
 
-  /** Releases NEW. `at` is the number of the command, from 1, at which `fault` happens. */
-  async release(fault?: Fault, at?: number): Promise<Ending> {
+  /**
+   * Releases NEW. `at` is the number of the command, from 1, at which `fault` happens.
+   * `againInFinish`: this second signal reaches every process while finish looks at the API.
+   */
+  async release(
+    fault?: Fault,
+    at?: number,
+    options: { readonly againInFinish?: 'TERM' | 'HUP' } = {},
+  ): Promise<Ending> {
     this.#write('n', '0\n');
     this.#write('calls', '');
     this.#write('forbidden', '');
@@ -204,6 +214,7 @@ export class Server {
           SERVER: this.#dir,
           FAULT: fault ?? '',
           AT: String(at ?? 0),
+          AGAIN: options.againInFinish ?? '',
           TINNOX_ENV: 'test',
           TINNOX_REGION: 'test',
           TINNOX_REGISTRY: 'registry.example',

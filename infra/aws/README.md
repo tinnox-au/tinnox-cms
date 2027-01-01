@@ -746,20 +746,30 @@ The check opens no connection and no file, so a database that does not answer, a
 missing certificate file still shows only when the new API starts.
 
 Next, still before anything stops, the release image's migration runner checks the database and applies nothing
-(`scripts/migrate.ts --check`). It refuses what a real run refuses before its first file: a connection or a role that
-is not the migrator's, an applied migration that this commit lacks (an older commit than the database) or has
-changed, a new one numbered too low, another run that holds the runner's lock, and, with no migration pending, a schema
-changed outside the migrations. The release then fails with the reason in the output, and the API and the data fetcher
-run on. **It does not try the pending migrations**: one that fails on this database's rows, waits too long for a lock or
-breaks a schema invariant still fails with the API stopped. A migration that could do so is rehearsed on a copy of the
-data first, as section 8.1 of `docs/security/operations-and-release-checklist.md` asks for migration 0016.
+(`scripts/migrate.ts --check`). It refuses what a real run refuses before its first file: a connection or a role that is
+not the migrator's, an applied migration that this commit lacks (an older commit than the database) or has changed, a
+new one numbered too low, another run that holds the runner's lock, and, with no migration pending, a schema changed
+outside the migrations. It also refuses when it has no answer within two minutes. The release then fails with the reason
+in the output, and the API and the data fetcher run on. When the schema breaks an invariant and a migration is pending,
+the check writes a `WARNING:` and passes, because that migration may be the repair; if it is not, it fails with the API
+stopped. **It does not try the pending migrations**: one that fails on this database's rows, waits too long for a lock
+or breaks a schema invariant still fails with the API stopped. A migration that could do so is rehearsed on a copy of
+the data first, as section 8.1 of `docs/security/operations-and-release-checklist.md` asks for migration 0016.
 
-If a migration fails the API stays stopped
-until a release succeeds. A `TERM` or `HUP` between the stop of the API and the new API's first answer ends the release
-with exit 143 once the command that is running has returned, and the output says whether an API container runs then; the
-next release can start at once, and puts right what the stopped one left. After `SIGKILL` or a power loss nothing is
-logged, and the next release puts that right too; it refuses to go on while a migration of the killed one still runs. If only the worker's check fails, the new release is live and the worker probably refuses
-every upload: the output says what did not hold. Its output is in the workflow run and in `/var/log/tinnox-release.log`.
+**The check protects only a release whose own commit has it.** The server runs the `release.sh` of the commit being
+released. One from before CMS-325, which is every commit whose last migration is below 0044, stops the API first; the
+runner then refuses the database, and no API runs until a release that has every migration succeeds.
+
+If a migration fails the API stays stopped until a release succeeds. The run of the migrations has no time limit of its
+own: a database that takes the connection and never answers holds it, with the API stopped, until Systems Manager ends
+the release after 25 minutes. A `TERM` or `HUP` between the stop of the API and the new API's first answer ends the
+release with exit 143 once the command that is running has returned, and the output says whether an API container runs
+then; the next release can start at once, and puts right what the stopped one left. One case is wrong for a moment: when
+the stop also ends the `docker stop` of the API, Docker finishes it all the same, so the log can say `an API container
+is running` up to 20 seconds before the API goes down. After `SIGKILL` or a power loss nothing is logged, and the next
+release puts that right too; it refuses to go on while a migration of the killed one still runs. If only the worker's
+check fails, the new release is live and the worker probably refuses every upload: the output says what did not hold.
+Its output is in the workflow run and in `/var/log/tinnox-release.log`.
 After `SIGKILL` or a power loss, a partial `/etc/tinnox/api.env.XXXXXX` containing API secrets can remain
 on disk across restarts until a later release reaches the step that writes the API settings.
 
