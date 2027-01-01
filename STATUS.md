@@ -1919,3 +1919,8 @@ from: CMS-299
 
 ### CMS-308
 from: CMS-305
+
+### CMS-309
+
+**Notes**
+- 1 Jan: Seen on PR 517: a job failed on a lost connection while it installed packages, before any test. Cause: setup-node in the secret scan jobs keeps a cache by default but installs nothing. Likely fix: package-manager-cache: false in the jobs without npm ci (ci.yml, secret-scan.yml).
