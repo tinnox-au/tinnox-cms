@@ -959,9 +959,8 @@ from: CMS-155
 - 30 Dec: Michael agreed ('Okay') to two kiosk sentences: 'This route leads to another one.' and 'A path on it was closed.'
 - 30 Dec ('Accept all four') and 31 Dec ('allow'): 'Done clears this route from the screen.' may stand after the last step while a path is closed, or while the kiosk can't be sure. The Done button stays on every page; the lawyer is told.
 - 30 Dec: Also accepted: 15.6 inches upright stays the smallest touch screen. Where page 1 shows no step, its button says 'Show the way'.
-- 1 Jan: Steps 0 to 6 (450, 451, 452, 461, 468, 490) are merged with all checks green. The player asks about once a minute, and the device remembers the last answer over a restart of the page. Nothing is released.
-- 1 Jan: Next is step 7: tests on the bench Pi and the device release. The Pi needs Michael's yes first.
-- 1 Jan: 495 is merged: a failed read of the device's memory is made again. The plan for the Pi tests and the device release is written; the measuring scripts are being made on the Mac. The Pi has not been touched.
+- 1 Jan: Steps 0 to 6 (450, 451, 452, 461, 468, 490, 495) are merged and on the test site. The player asks about once a minute; the device remembers the last answer over a restart of the page.
+- 1 Jan: Michael agreed to step 7 ('Yes, use this plan'): A speed and video, C the touch test image, both on a spare card; then D, the device release, which he signs. Waits for his word that the card is ready.
 
 ### CMS-169
 
