@@ -2069,6 +2069,9 @@ from: CMS-316
 ### CMS-333
 from: CMS-315
 
+**Notes**
+- 2 Jan: Found in the review of CMS-315: in the screen picker a tag that was already chosen can stay on while the tags fail to load, so screens stay hidden with no chip to show why.
+
 ### CMS-334
 from: CMS-315
 
