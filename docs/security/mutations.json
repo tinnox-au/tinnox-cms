@@ -904,7 +904,7 @@
         }
       ],
       "failedOn": "2027-01-02",
-      "digest": "a3bb894cbb449b512615566cef10163bc790efc75a10b24769616c343b855b5e"
+      "digest": "f9d7cdf8ac3c0ac623d0bbe3d9cad627bbda80ba1a83e788e6b6ee8a9df052f1"
     },
     {
       "id": "screen-existence-in-a-header",
@@ -928,7 +928,7 @@
         }
       ],
       "failedOn": "2027-01-02",
-      "digest": "986116d61a56d722c0f20de5d1abbd122bf6f6d258d94156d9d973717e038203"
+      "digest": "c309dccf3d7de72241938a6fdbb944812122442f6f901ac48a19fe0dd21af13a"
     },
     {
       "id": "member-isolation-off",
@@ -1480,7 +1480,7 @@
         }
       ],
       "failedOn": "2027-01-02",
-      "digest": "ec2397795fccb53b9ae46e8a4de4a5df6084ddb3e17bdf73374a2f80f200303b"
+      "digest": "e97d048fd144e95f735634f3b9f80d49d4faf6d2a3114bcf31e0f8f19f966b6b"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -2231,8 +2231,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-27",
-      "digest": "604605e9115fdac14578edf472dc801a53aa09cf9ca162657aeff6f60a3ad6ec"
+      "failedOn": "2027-01-02",
+      "digest": "29d704c3f80ee04ca0830a438498da9ebc7813736c01303bff867ac3231d0c5a"
     },
     {
       "id": "schedule-playlist-key-without-org",
