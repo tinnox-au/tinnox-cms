@@ -3010,7 +3010,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which adds his words of 2026-12-18 on the same review); and Michael, 2026-12-18 chat, \"Approve all\" (shared decision 16, which names the copy alerts); and Michael, 2026-12-29 chat, asked \"Do you approve the new wording of the security note about mail, RES-114?\": \"Yes, approve it\" (this text, with its second condition)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:683",
+      "source": "docs/linux-player-update-design.md:684",
       "controls": [
         "B26.8",
         "B26.9"
@@ -3030,7 +3030,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:682",
+      "source": "docs/linux-player-update-design.md:683",
       "threats": [
         "T18"
       ],
@@ -3044,7 +3044,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:682",
+      "source": "docs/linux-player-update-design.md:683",
       "threats": [
         "T18"
       ],
@@ -3072,7 +3072,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:680",
+      "source": "docs/linux-player-update-design.md:681",
       "threats": [
         "T18"
       ],
@@ -3221,7 +3221,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-11 chat, answering the CMS-82 options memo: \"Accept all (Recommended)\"; DEC-47",
       "acceptedOn": "2026-12-11",
-      "source": "docs/linux-player-update-design.md:974",
+      "source": "docs/linux-player-update-design.md:975",
       "controls": [],
       "threats": [
         "T18"
@@ -3432,7 +3432,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
       "acceptedOn": "2026-12-18",
-      "source": "docs/linux-player-update-design.md:1167",
+      "source": "docs/linux-player-update-design.md:1168",
       "controls": [
         "B19.11"
       ],
@@ -4160,7 +4160,7 @@
       "findings": [
         "RES-182"
       ],
-      "reason": "After the selection and marks files of a Linux device are lost, a release no trial confirmed runs as the current one, with the next installed release that passes the same checks behind it (docs/linux-player-update-design.md section 2 and 13.2, board card CMS-311). This happens only where the factory release cannot read what the newest release writes; where it can, lost files lead to a trial instead. Today's source reads levels 1 to 3 and writes 3, so an image whose factory release is built from it comes here only once a release writes level 4. Which factory release goes into the image is not verified. The worse case: staff moved the channel back to a lower release, it was downloaded, the files were then lost, and the newest release hangs three times in a row (a card that stalls for a while is enough), or is damaged or gone, or its key is revoked while the lower one's is not. The device then goes to the lower release. If that one never works, the device goes on starting it for good, although a good release is on the disk or on the file host; without the rule the newest would go on being started, or be fetched again. What gets the device out: the lower release's own supervisor, if it runs long enough to check in and to ask, inside the update window, for another release the channel names; or a visit to flash the card again. Files lost once more would start the newest again, which nobody can cause from outside. What does not: a restart; a move of the channel or a new release while the lower one ends before it can ask; a revoked key, as a device gets a new key set only from a supervisor's check or from repair mode, and a release that ends before its check reaches neither. The floor: with the marks lost only the key set's floor is known, so the release behind can be below the floor the lost marks held. It never lowers a floor the marks still hold, and a device with its files intact goes below its floor in the same way on an ordinary rollback. What bounds it: it takes lost files, a lower release that does not work and is on the disk, and one more fault of the newest. The search of the updater's decisions (decision-search.test.ts, a unit test) holds this case by name, so a change of it fails. How often a device's card loses these files or stalls is not verified.",
+      "reason": "After the selection and marks files of a Linux device are lost, a release no trial confirmed runs as the current one, with the next installed release that passes the same checks behind it (docs/linux-player-update-design.md section 2 and 13.2, board card CMS-311). This happens only where the factory release cannot read what the newest release writes; where it can, lost files lead to a trial instead. Today's source reads levels 1 to 3 and writes 3, so an image whose factory release is built from it comes here only once a release writes level 4. Which factory release goes into the image is not verified. The worse case: staff moved the channel back to a lower release, it was downloaded, the files were then lost, and the newest release hangs three times in a row (a card that stalls for a while is enough), or is damaged or gone, or its key is revoked while the lower one's is not. The device then goes to the lower release. If that one never works, the device goes on starting it for good, although a good release is on the disk or on the file host; without the rule the newest would go on being started, or be fetched again. What gets the device out: the lower release's own supervisor, if it runs long enough to check in and to ask, inside the update window, for another release the channel names; or a visit to flash the card again. Files lost once more would start the newest again, which nobody can cause from outside. What does not: a restart; a move of the channel or a new release while the lower one ends before it can ask; a revoked key, as a device gets a new key set only from a supervisor's check or from repair mode, and a release that ends before its check reaches neither. What repair mode adds, once the lower release runs in the newest one's place and cannot be started either: it goes on to the newest one only where the lower one's directory is there and cannot be read or checked. So a newest release that never works holds the screen while such a read error lasts, and until a visit if the lower one had been damaged and fetched again just before; and a good newest release that only hung waits on the holding page for the file host while the lower one is damaged or gone. The floor: with the marks lost only the key set's floor is known, so the release behind can be below the floor the lost marks held. It never lowers a floor the marks still hold, and a device with its files intact goes below its floor in the same way on an ordinary rollback. What bounds it: it takes lost files, a lower release that does not work and is on the disk, and one more fault of the newest. The search of the updater's decisions (decision-search.test.ts, a unit test) holds this case by name, so a change of it fails. How often a device's card loses these files or stalls is not verified.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2027-01-01 chat, asked \"The fallback behind an untried release. Yes, with its worse case recorded as a residual (recommended by the reviewer and by me), or no\": \"agree\"",
       "acceptedOn": "2027-01-01",
