@@ -2063,6 +2063,9 @@ from: CMS-315
 ### CMS-332
 from: CMS-316
 
+**Notes**
+- 2 Jan: Found in the review of CMS-316: a waiting notice on the Screens list can also push the open More tags menu, and the line under the page title can wrap to a second row while a menu is open (18 px).
+
 ### CMS-333
 from: CMS-315
 
