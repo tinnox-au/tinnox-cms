@@ -585,9 +585,15 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
         ],
       ];
     };
-    const redrawn = (entry: Entry, by: number) => {
-      const outlines = new Map([[wayfindingRefKey(entry.room.properties.ref), round(by)]]);
-      return roomsFollowing(map, [entry], undefined, outlines).map(({ message }) => message);
+    const redrawn = (entry: Entry, by: number, name = entry.room.properties.name) => {
+      const { geometry, properties } = entry.room;
+      const now = {
+        ...entry.room,
+        geometry: { ...geometry, coordinates: round(by) },
+        properties: { ...properties, name },
+      };
+      const drafted = new Map([[wayfindingRefKey(properties.ref), now]]);
+      return roomsFollowing(map, [entry], undefined, drafted).map(({ message }) => message);
     };
     const [its, away] = [0, 1];
     const holds = {
@@ -645,6 +651,16 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
     expect(redrawn(hiddenBefore, away)).toEqual([
       'The room “Store” (Ground) stays on the visitors’ map, although “Kiosk” is hidden: visitors still see it and its name. The place was hidden before, so it does not hide the room now.',
     ]);
+    // The line after this one says the name that the draft gives it.
+    const plain = { ...hiddenBefore, room: room(null) };
+    for (const [entry, name] of [
+      [hiddenBefore, 'Finch'],
+      [hiddenBefore, null],
+      [plain, 'Finch'],
+    ] as const) {
+      expect(redrawn(entry, its, name)[0]).toContain('visitors still see it. The place was');
+    }
+    expect(redrawn(plain, its)[0]).toContain('visitors still see that a room is there. The place');
     const otherName = { ...hiddenBefore, why: 'other_name' } as const;
     expect([its, away].flatMap((by) => redrawn(otherName, by))).toEqual([
       'The room “Store” keeps its name on the visitors’ map (Ground), although its place is now “Kiosk”.',

@@ -206,7 +206,7 @@ function tapsAndNames(
       places: { ...map.places, features: theirs },
     });
   };
-  // What visitors see today: a hidden room is not in it yet.
+  // The draft without this outline, as visitors would get it: a room that is hidden is not in it.
   const [was, is] = [ask(before, undefined), ask(after, now)];
   const places = new Map(after.places.features.map((place) => [place.properties.ref, place]));
   // By reference: a room that the draft changes is another object in each of the two.

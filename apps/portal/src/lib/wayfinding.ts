@@ -489,15 +489,15 @@ const SHARED_AREA_WORDS: { readonly [kind: string]: string } = {
  * What a save does to the rooms of the places it hides, removes, shows again or renames, each in a
  * sentence (docs/wayfinding-plan.md 14.53; threat T24): `rooms` is what
  * `applyWayfindingPlaceEdits` or `wayfindingRoomsFollowing` answered for the map. A room follows by
- * the outline it had: `outlines`, by its reference's key, are those that the same draft gives, and
- * no reason speaks of the old one as if it held. A place may be new or moved, so that it is in the
+ * the outline it had: `drafted`, by its reference's key, are the rooms as the same draft leaves
+ * them, and no reason speaks of an old outline or name as if it held. A place may be new or moved, so that it is in the
  * old outline does not say that it ever stood in the room.
  */
 export function roomsFollowing(
   map: CheckedWayfindingMap['map'],
   rooms: readonly WayfindingRoomFollows[],
   removed?: ReadonlySet<string>,
-  outlines?: ReadonlyMap<string, Room['geometry']['coordinates']>,
+  drafted?: ReadonlyMap<string, Room>,
 ): RoomLine[] {
   const levels = new Map(
     map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
@@ -508,7 +508,8 @@ export function roomsFollowing(
     const level = levels.get(room.properties.level) ?? room.properties.level;
     const its = place.properties.name;
     const word = SHARED_AREA_WORDS[kind] ?? 'room';
-    const outline = outlines?.get(wayfindingRefKey(room.properties.ref));
+    const draft = drafted?.get(wayfindingRefKey(room.properties.ref));
+    const outline = draft?.geometry.coordinates;
     /** Whether a place is in the room as the draft leaves it, when it was in it, or was not, before. */
     const isIn = ({ geometry }: RoomPlace, was: boolean) =>
       outline === undefined ? was : inPolygon(geometry.coordinates, outline);
@@ -564,8 +565,14 @@ export function roomsFollowing(
           if (removing) {
             return `${here} stays on the visitors’ map${whenRemoved}. In the version you started from, the ${word} is public although the place is hidden.`;
           }
-          if (outline !== undefined) {
-            return `${here} stays on the visitors’ map, although “${its}” is hidden: visitors still see ${name === null ? 'that a room is there' : 'it and its name'}. The place was hidden before, so it does not hide the room now.`;
+          if (draft !== undefined) {
+            const see =
+              draft.properties.name !== name
+                ? 'it'
+                : name === null
+                  ? 'that a room is there'
+                  : 'it and its name';
+            return `${here} stays on the visitors’ map, although “${its}” is hidden: visitors still see ${see}. The place was hidden before, so it does not hide the room now.`;
           }
           return `${leftPublic('hidden', name, level, its, 'stays')} The place was hidden before, so its room is not changed now.`;
       }

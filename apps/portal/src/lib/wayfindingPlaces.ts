@@ -812,8 +812,14 @@ export function outlineNotes(
   const level = after.levels.features.find(
     ({ properties }) => properties.ref === room.properties.level,
   );
-  const quoted = (list: readonly { readonly properties: { readonly name: string } }[]) => {
-    const names = list.slice(0, LISTED_NAMES).map(({ properties }) => `“${properties.name}”`);
+  const rows = editedRows(checked.map, next);
+  const quoted = (
+    list: readonly { readonly properties: { readonly ref: string; readonly name: string } }[],
+  ) => {
+    const names = list.slice(0, LISTED_NAMES).map(({ properties: { ref, name } }) => {
+      const row = rowOf(rows, ref);
+      return `“${row === undefined ? name : nameApart(row, rows)}”`;
+    });
     const more = list.length - names.length;
     return `${names.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}`;
   };
@@ -865,9 +871,17 @@ export function outlineNotes(
   }
   for (const { area, before: was, after: is } of facts.taps) {
     const did = was === is ? 'still ' : '';
+    // Nothing tells some places of one name apart.
+    const twin = was !== null && is !== null && quoted([was]) === quoted([is]);
     const old =
-      was === is ? '' : was === null ? ', and opens nothing now' : `, not ${quoted([was])}`;
-    notes.push(once(`A tap in ${the(area)} ${did}${opens(is)}${old}.`));
+      was === is
+        ? '.'
+        : was === null
+          ? '. Before this change it opens nothing.'
+          : twin
+            ? ', another one than before this change.'
+            : `, not ${quoted([was])}.`;
+    notes.push(once(`A tap in ${the(area)} ${did}${opens(is)}${old}`));
   }
   const its = facts.names.filter(({ area }) => area === room).map(({ place }) => place);
   if (its.length > 0) {
@@ -1254,10 +1268,8 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
     const row = rowOf(rows, ref);
     const place = row === undefined ? its : nameApart(row, rows);
     const outline = outlines.get(wayfindingRefKey(one.room.properties.ref));
-    const stands =
-      outline === undefined || inPolygon(one.place.geometry.coordinates, outline)
-        ? `which “${place}” stands in`
-        : `whose old outline has “${place}” in it`;
+    const inside = outline === undefined || inPolygon(one.place.geometry.coordinates, outline);
+    const was = `whose old outline has “${place}” in it`;
     return [
       [
         key,
@@ -1267,9 +1279,9 @@ export function roomsShown({ opened, edits }: DraftOn, accepted: RoomsShown): Ro
           name,
           renames: false,
           message:
-            name === null
-              ? `Visitors would also see that a room is around “${place}” (${level}). It has no name.`
-              : `Visitors would also see the room “${name}” (${level}), ${stands}.`,
+            name !== null
+              ? `Visitors would also see the room “${name}” (${level}), ${inside ? `which “${place}” stands in` : was}.`
+              : `Visitors would also see that a room is ${inside ? `around “${place}” (${level})` : `there (${level}), ${was}`}. It has no name.`,
         },
       ],
     ];
@@ -1568,17 +1580,14 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
 
   // A room follows its place (T24): what the save does to each, and why not to the others, of
   // every place the draft changes, also one the version opened had hidden already.
-  const outlines = new Map(
-    result.changes.map(({ now: { properties, geometry } }) => [
-      wayfindingRefKey(properties.ref),
-      geometry.coordinates,
-    ]),
+  const drafted = new Map(
+    result.changes.map(({ now: room }) => [wayfindingRefKey(room.properties.ref), room]),
   );
   for (const { key, message, does, roomRef } of roomsFollowing(
     base.checked.map,
     result.rooms,
     removed,
-    outlines,
+    drafted,
   )) {
     effects.push({
       key: `room:${key}`,
@@ -1606,15 +1615,11 @@ export function checkDraft(opened: OpenedVersion, edits: Edits, uses: DraftUses)
     const key = `room:${wayfindingRefKey(old.ref)}`;
     if (audience === 'hidden') {
       if (old.audience === 'hidden' || followed.has(old.ref)) continue;
+      const { name: its } = old;
       const still =
-        name !== null &&
+        its !== null &&
         after.some(
-          (row) =>
-            shown(row) &&
-            [old.name, name].some(
-              (one) =>
-                one !== null && wayfindingPlaceNameKey(one) === wayfindingPlaceNameKey(row.name),
-            ),
+          (row) => shown(row) && wayfindingPlaceNameKey(row.name) === wayfindingPlaceNameKey(its),
         );
       const message = `Visitors will no longer see ${the(old.name)}. The places in it are not hidden with it${still ? ', so visitors still see a place of that name' : ''}.`;
       effects.push({ key, tone: 'warning', message });
