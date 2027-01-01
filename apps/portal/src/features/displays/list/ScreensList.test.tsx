@@ -9,7 +9,7 @@ import type {
 import { useState, type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { type Locator, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError, errorFromResponse, type ClientErrorCode } from '../../../api/client.ts';
 import { parkedStatus, playlist } from '../../../dialogScans.test-support.tsx';
@@ -1556,5 +1556,291 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(viewer.getByTestId('screens-over-limit'))
       .toMatchTextContent(/it is parked\. No other screen can be paired\.$/);
+  });
+});
+
+describe('ScreensList: refreshes while a row menu is open (CMS-310)', () => {
+  const report = (n: number, summary: DeliveryStatusView['summary']): DeliveryStatusView => ({
+    ...parkedStatus(ID(n)),
+    parked: false,
+    paired: summary !== 'unpaired',
+    stale: summary === 'stale',
+    summary,
+  });
+  const attention = [report(1, 'stale'), report(2, 'stale'), report(3, 'stale')];
+  const filtered = '/screens?status=attention';
+  const original = ['Screen 1', 'Screen 2', 'Screen 3'];
+
+  // Like useLoad, keep the arrays between answers. Clicking Refresh would dismiss the menu.
+  async function polling(
+    views: DeliveryStatusView[],
+    address = '/screens',
+    displays = [display(1), display(2), display(3)],
+  ) {
+    let answer!: (statuses: DeliveryStatusView[], displays?: DisplayDto[]) => void;
+    mockedScreensData.mockImplementation(function usePollingScreens() {
+      const [data, setData] = useState<ScreensData>(() => ({
+        ...screensData(displays),
+        statuses: { status: 'ready', data: views, refreshError: null, fetchedAt: 0 },
+        reloadDisplays,
+      }));
+      answer = (statuses, displays) => {
+        setData((current) => ({
+          ...current,
+          displays: displays === undefined ? current.displays : screensData(displays).displays,
+          statuses: { status: 'ready', data: [...statuses], refreshError: null, fetchedAt: 0 },
+        }));
+      };
+      return data;
+    });
+    const screen = await render(listPage('owner', undefined, address));
+    const actions = (n: number) => screen.getByRole('button', { name: `Actions for Screen ${n}` });
+    const order = () =>
+      screen
+        .getByRole('link', { name: /^Screen / })
+        .elements()
+        .map((link) => link.textContent);
+    return { screen, answer, actions, order };
+  }
+
+  const changed = [report(1, 'in_sync'), report(2, 'updating'), report(3, 'in_sync')];
+  const reordered = ['Screen 2', 'Screen 1', 'Screen 3'];
+
+  async function sorted(view = 'list') {
+    const page = await polling([report(1, 'stale'), report(2, 'updating'), report(3, 'in_sync')]);
+    const { screen, actions, answer, order } = page;
+    await screen.getByRole('button', { name: 'Status', exact: true }).click();
+    if (view === 'grid') await screen.getByRole('radio', { name: 'Grid' }).click();
+    expect(order()).toEqual(original);
+    await actions(2).click();
+    answer(changed);
+    const first = screen.getByTestId(`screens-${view === 'grid' ? 'tile' : 'row'}-${ID(1)}`);
+    await expect.element(first.getByTestId('screens-status')).toMatchTextContent(/In sync/);
+    return page;
+  }
+
+  it.each(['list', 'grid'])(
+    'updates statuses in place in the %s until the answer after Escape',
+    async (view) => {
+      const { screen, actions, answer, order } = await sorted(view);
+      expect(order()).toEqual(original);
+      await expect
+        .element(screen.getByRole('menu', { name: 'Actions for Screen 2' }))
+        .toBeVisible();
+      await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+      await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+      await expect.element(actions(2)).toHaveFocus();
+      expect(order()).toEqual(original);
+      answer(changed);
+      await expect.poll(order).toEqual(reordered);
+    },
+  );
+
+  it('keeps a row that left the filter with its new status and counts only matches', async () => {
+    const { screen, actions, answer, order } = await polling(attention, filtered);
+    await actions(2).click();
+    const next = [report(1, 'in_sync'), report(2, 'stale'), report(3, 'stale')];
+    answer(next);
+    await expect.element(screen.getByTestId('screens-count')).toMatchTextContent(/2 of 3 screens/);
+    expect(order()).toEqual(original);
+    await expect.element(screen.getByTestId(`screens-row-${ID(1)}`)).toMatchTextContent(/In sync/);
+    await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    answer(next);
+    await expect.poll(order).toEqual(['Screen 2', 'Screen 3']);
+  });
+
+  it('keeps the grid and its open menu even when no screen still matches', async () => {
+    const { screen, actions, answer, order } = await polling(attention, filtered + '&view=grid');
+    await actions(2).click();
+    answer(changed);
+    await expect.element(screen.getByTestId('screens-count')).toMatchTextContent(/0 of 3 screens/);
+    expect(order()).toEqual(original);
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+    await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    answer(changed);
+    await expect.element(screen.getByText('No screen matches')).toBeVisible();
+  });
+
+  it('defers removals and additions above the menu when the list is read again', async () => {
+    const { screen, actions, answer, order } = await polling(attention);
+    await actions(2).click();
+    const next = [report(0, 'stale'), report(2, 'in_sync'), report(3, 'stale')];
+    answer(next, [display(0), display(2), display(3)]);
+    await expect.element(screen.getByTestId(`screens-row-${ID(2)}`)).toMatchTextContent(/In sync/);
+    // No old report with a new age for a screen that is gone.
+    await expect
+      .element(screen.getByTestId(`screens-row-${ID(1)}`))
+      .toMatchTextContent(/Status not loaded/);
+    expect(order()).toEqual(original);
+    await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    answer(next);
+    await expect.poll(order).toEqual(['Screen 0', 'Screen 2', 'Screen 3']);
+  });
+
+  it('releases the rows when the empty state removes an open menu', async () => {
+    const { screen, actions, answer, order } = await polling(attention);
+    await actions(2).click();
+    answer([], []);
+    await expect.element(screen.getByTestId('screens-empty')).toBeVisible();
+    answer([report(4, 'stale')], [display(4)]);
+    await expect.poll(order).toEqual(['Screen 4']);
+  });
+
+  it.each([true, false])('keeps the menu items as opened with paired = %s', async (paired) => {
+    const statuses = (on: boolean) => [
+      report(1, 'stale'),
+      report(2, on ? 'in_sync' : 'unpaired'),
+      report(3, 'stale'),
+    ];
+    const { screen, actions, answer } = await polling(statuses(paired));
+    const items = () =>
+      screen
+        .getByRole('menuitem')
+        .elements()
+        .map((item) => item.textContent);
+    await actions(2).click();
+    const before = items();
+    expect(before.includes('Revoke player')).toBe(paired);
+    answer(statuses(!paired));
+    await expect
+      .element(screen.getByTestId(`screens-row-${ID(2)}`))
+      .toMatchTextContent(paired ? /Not paired/ : /In sync/);
+    expect(items()).toEqual(before);
+    await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    await actions(2).click();
+    expect(items().includes('Revoke player')).toBe(!paired);
+  });
+
+  it('ticks the intended row on the closing press and keeps the order until the next answer', async () => {
+    const { screen, answer, order } = await sorted();
+    const box = screen.getByRole('checkbox', { name: 'Select Screen 1' });
+    await box.click();
+    await expect.element(box).toBeChecked();
+    await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
+    // Long enough for a quick second click, which must land on the same row.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(order()).toEqual(original);
+    answer(changed);
+    await expect.poll(order).toEqual(reordered);
+  });
+
+  it('sorts at once when the press on the column header closes the menu', async () => {
+    const { screen, order } = await sorted();
+    await screen.getByRole('button', { name: 'Status', exact: true }).click();
+    await expect.poll(order).toEqual(['Screen 1', 'Screen 3', 'Screen 2']);
+  });
+
+  // A click without a pointerdown leaves the menu open, like a filter that Back brings back.
+  const clickOnly = (target: Locator) => {
+    (target.element() as HTMLElement).click();
+  };
+
+  it('applies a filter at once if it changes while the menu is open, then keeps its rows', async () => {
+    const { screen, answer, order } = await sorted();
+    clickOnly(screen.getByTestId('screens-status-updating').getByRole('button'));
+    await expect.poll(order).toEqual(['Screen 2']);
+    answer([report(1, 'updating'), report(2, 'in_sync'), report(3, 'in_sync')]);
+    await expect.element(screen.getByTestId(`screens-row-${ID(2)}`)).toMatchTextContent(/In sync/);
+    expect(order()).toEqual(['Screen 2']);
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+  });
+
+  it('keeps the rows when the tag they are filtered by was deleted elsewhere', async () => {
+    const tag: TagDto = {
+      id: ID(50),
+      name: 'Lifts',
+      colour: 'teal',
+      scope: 'display',
+      usageCount: 2,
+    };
+    listTags.mockResolvedValue([tag]);
+    const tagged = [display(1), display(2, { tagIds: [tag.id] }), display(3, { tagIds: [tag.id] })];
+    const { screen, actions, answer, order } = await polling(attention, '/screens', tagged);
+    const chip = screen.getByRole('button', { name: 'Lifts' });
+    await chip.click();
+    await expect.poll(order).toEqual(['Screen 2', 'Screen 3']);
+
+    let answerTags!: (tags: TagDto[]) => void;
+    listTags.mockReturnValue(new Promise((resolve) => (answerTags = resolve)));
+    await screen.getByTestId('screens-refresh').click();
+    await actions(3).click();
+    answerTags([]);
+    await expect.element(chip).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('menu')).toBeVisible();
+    expect(order()).toEqual(['Screen 2', 'Screen 3']);
+    await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    answer(attention);
+    await expect.poll(order).toEqual(original);
+  });
+
+  it('keeps the rows while one of two open menus is left', async () => {
+    const { screen, actions, answer, order } = await sorted();
+    clickOnly(actions(1));
+    await expect.poll(() => screen.getByRole('menu').elements().length).toBe(2);
+    await userEvent.type(screen.getByRole('menu', { name: 'Actions for Screen 1' }), '{Escape}', {
+      skipClick: true,
+    });
+    await expect.poll(() => screen.getByRole('menu').elements().length).toBe(1);
+    answer([report(1, 'in_sync'), report(2, 'error'), report(3, 'in_sync')]);
+    await expect.element(screen.getByTestId(`screens-row-${ID(2)}`)).toMatchTextContent(/Error/);
+    expect(order()).toEqual(original);
+  });
+
+  it.each(['list', 'grid'])(
+    'takes a %s row that no longer matches out of the selection',
+    async (view) => {
+      const { screen, actions, answer, order } = await polling(
+        attention,
+        `${filtered}&view=${view}`,
+      );
+      const box = (n: number) => screen.getByRole('checkbox', { name: `Select Screen ${n}` });
+      await box(1).click();
+      await actions(2).click();
+      answer([report(1, 'in_sync'), report(2, 'stale'), report(3, 'stale')]);
+      await expect.element(box(1)).not.toBeInTheDocument();
+      const bar = screen.getByRole('region', { name: 'Selected screens' });
+      await expect.element(bar).not.toBeInTheDocument();
+      expect(order()).toEqual(original);
+      if (view === 'grid') return;
+      const all = screen.getByRole('checkbox', { name: 'Select all rows on this page' });
+      await all.click();
+      await expect.element(all).toBeChecked();
+      await expect.element(box(2)).toBeChecked();
+      await all.click();
+      await expect.element(all).not.toBeChecked();
+      await expect.element(box(2)).not.toBeChecked();
+      expect(order()).toEqual(original);
+    },
+  );
+
+  it('opens another row menu without moving rows until the answer after that menu closes', async () => {
+    const { screen, actions, answer, order } = await sorted();
+    await actions(1).click();
+    await expect.element(screen.getByRole('menu', { name: 'Actions for Screen 1' })).toBeVisible();
+    expect(order()).toEqual(original);
+    const next = [report(1, 'in_sync'), report(2, 'error'), report(3, 'in_sync')];
+    answer(next);
+    await expect.element(screen.getByTestId(`screens-row-${ID(2)}`)).toMatchTextContent(/Error/);
+    expect(order()).toEqual(original);
+    await userEvent.type(screen.getByRole('menu'), '{Escape}', { skipClick: true });
+    expect(order()).toEqual(original);
+    answer(next);
+    await expect.poll(order).toEqual(reordered);
+  });
+
+  it('returns focus to the next visible row after deleting a screen that left the filter', async () => {
+    const { screen, actions, answer } = await polling(attention, filtered);
+    deleteDisplay.mockResolvedValue();
+    reloadDisplays.mockImplementation(() => {
+      answer([report(1, 'stale'), report(3, 'stale')], [display(1), display(3)]);
+    });
+    await actions(2).click();
+    answer([report(1, 'stale'), report(2, 'in_sync'), report(3, 'stale')]);
+    await expect.element(screen.getByTestId('screens-count')).toMatchTextContent(/2 of 3 screens/);
+    expect(actions(2).query()?.getAttribute('aria-expanded')).toBe('true');
+    await screen.getByRole('menuitem', { name: 'Delete' }).click();
+    await screen.getByTestId('screens-delete-dialog-confirm').click();
+    await expect.element(actions(3)).toHaveFocus();
+    expect(deleteDisplay).toHaveBeenCalledExactlyOnceWith(ID(2));
   });
 });

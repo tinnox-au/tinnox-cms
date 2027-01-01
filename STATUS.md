@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 320
+next_id: 326
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,10 +64,6 @@ None.
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
-| CMS-314 | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | proposed | - | 1 Jan |
-| CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | proposed | - | 1 Jan |
-| CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | proposed | - | 1 Jan |
-| CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | proposed | - | 1 Jan |
 
 ## To do
 
@@ -115,6 +111,15 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-311 | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-312 | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | Michael 1 Jan | - | 1 Jan |
+| CMS-314 | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | Michael 2 Jan | - | 2 Jan |
+| CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | - | 2 Jan |
+| CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | Michael 2 Jan | - | 2 Jan |
+| CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | Michael 2 Jan | - | 2 Jan |
+| CMS-320 | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | Michael 2 Jan | - | 2 Jan |
+| CMS-321 | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | Michael 2 Jan | - | 2 Jan |
+| CMS-322 | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | Michael 2 Jan | - | 2 Jan |
+| CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
+| CMS-325 | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
@@ -124,12 +129,13 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-310 | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | Michael 1 Jan | #526 | 1 Jan |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
+| CMS-310 | 2 Jan | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | #526 |
 | CMS-309 | 1 Jan | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | #524 |
 | CMS-308 | 1 Jan | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | #525 |
 | CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
@@ -279,8 +285,6 @@ None.
 | CMS-105 | 20 Dec 2026 | Open sign-up phase 1: licences set by staff and enforced, with the holding-screen code and a staff licence tool; build spec first | #206 |
 | CMS-64 | 20 Dec 2026 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | #231 |
 | CMS-120 | 19 Dec 2026 | Quality job in three parallel parts behind a summary of the same name (about 6 minutes instead of 12 to 14) | #218 |
-| CMS-115 | 18 Dec 2026 | Wayfinding look step: shops by category, logos, the approved mockup, tap a place to choose it | #207 |
-| CMS-110 | 18 Dec 2026 | Portal phone and tablet pass: audit every page and dialog at 320-1180 px, then fix the overflow and layout gaps found | #210 |
 
 ## Parked
 
@@ -596,11 +600,6 @@ from: CMS-20
 ### CMS-108
 from: CMS-20
 
-### CMS-110
-
-**Evidence**
-Deployed to test 18 Dec; test's portal serves the new phone and tablet rules (chip rail, table squeeze, edge fade, list summary). Tested in Chromium on macOS and CI Linux; not yet seen on a real iPhone or iPad (CMS-111 holds the follow-ups).
-
 ### CMS-111
 from: CMS-110
 
@@ -624,9 +623,6 @@ merged to main 23 Dec
 from: CMS-112
 
 ### CMS-114
-from: CMS-112
-
-### CMS-115
 from: CMS-112
 
 ### CMS-116
@@ -1957,6 +1953,9 @@ The five CI jobs that install nothing no longer keep an npm cache; both secret s
 ### CMS-310
 from: CMS-304
 
+**Evidence**
+While a screen's menu is open, and until the next answer after it closes, rows and tiles keep their places and still show new values. Every planted fault turned a test red, and a random test found no row that an answer moved. All checks green, independent reviews done.
+
 ### CMS-311
 from: CMS-301
 
@@ -1983,3 +1982,8 @@ from: CMS-296
 
 ### CMS-319
 from: CMS-312
+
+### CMS-324
+
+**Evidence**
+run by hand, offline: zizmor 1.34.0 on 10 workflows, two cache alerts judged not exploitable; cfn-lint 1.64.0 on 8 templates, none; no gate; report kept

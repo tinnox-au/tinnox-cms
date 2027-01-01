@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { useHeldRows } from '../../../hooks/useHeldRows.ts';
 import { SCREENS_EMPTY } from '../../../lib/guidance.ts';
 import {
   anyHasOtherContent,
@@ -242,6 +243,11 @@ function rowId(row: ScreenRow): string {
   return row.display.id;
 }
 
+/** A deleted screen that an open menu keeps on view: nothing is known of its status any more. */
+function statusUnknown(row: ScreenRow): ScreenRow {
+  return { ...row, view: null, statusKind: null };
+}
+
 /** What the delete dialogs need of a row; `paired` also counts the latest status. */
 function toDelete(row: ScreenRow): ScreenToDelete {
   return { id: row.display.id, name: row.display.name, paired: row.paired };
@@ -452,15 +458,21 @@ export function ScreensList() {
       }),
     [rows, query, statusFilter, tagFilter, sort, page, pageSize],
   );
+  // The ticked tags, not the ones left of them: an answer about the tags is no choice.
+  const choices = useMemo(
+    () => ({ query, statusFilter, tagFilterRaw, sort, page, pageSize }),
+    [query, statusFilter, tagFilterRaw, sort, page, pageSize],
+  );
+  const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId, choices, statusUnknown);
 
   // Screens that are no longer listed (gone, or hidden by the search, status or tag filter)
   // leave the selection, as in the media library: the selection bar and every bulk action
   // only ever count and act on screens the operator can see. Ticks on other pages stay,
   // because `matched` covers every page.
+  const matchedIds = useMemo(() => new Set(list.matched.map(rowId)), [list.matched]);
   const selected = useMemo(
-    () =>
-      displayList === null ? selectedRaw : pruneSelection(selectedRaw, list.matched.map(rowId)),
-    [selectedRaw, displayList, list.matched],
+    () => (displayList === null ? selectedRaw : pruneSelection(selectedRaw, matchedIds)),
+    [selectedRaw, displayList, matchedIds],
   );
 
   const statusCounts = useMemo(
@@ -664,6 +676,7 @@ export function ScreensList() {
   const menuFor = (row: ScreenRow) => (
     <ScreenRowMenu
       row={row}
+      onMenuOpenChange={onMenuOpenChange}
       onAssign={
         canAssign
           ? (display) => {
@@ -712,7 +725,7 @@ export function ScreensList() {
       onUnsure={refreshScreens}
       rowFocus={{
         mode: 'row',
-        order: list.rows.map(rowId),
+        order: shownRows.map(rowId),
         row: rowByTestId('screens-row-', 'screens-tile-'),
         primary: elementByTestId('screens-add'),
       }}
@@ -732,7 +745,7 @@ export function ScreensList() {
       }}
       rowFocus={{
         mode: 'bulk',
-        order: list.rows.map(rowId),
+        order: shownRows.map(rowId),
         row: rowByTestId('screens-row-', 'screens-tile-'),
         primary: elementByTestId('screens-add'),
       }}
@@ -1101,7 +1114,7 @@ export function ScreensList() {
           <DataTable
             caption="Screens"
             columns={columns}
-            rows={list.rows}
+            rows={shownRows}
             rowId={rowId}
             sort={sort}
             onSortChange={(next) => {
@@ -1114,6 +1127,8 @@ export function ScreensList() {
                     selected,
                     onChange: setSelected,
                     rowLabel: (row) => row.display.name,
+                    // A row kept in place under an open menu may no longer match.
+                    isSelectable: (row) => matchedIds.has(rowId(row)),
                   }
                 : undefined
             }
@@ -1131,12 +1146,12 @@ export function ScreensList() {
               ))}
             </TileGrid>
           </SkeletonGroup>
-        ) : list.rows.length === 0 ? (
+        ) : shownRows.length === 0 ? (
           <div className="tx-card tx-card--flush">{empty}</div>
         ) : (
           <>
             <TileGrid label="Screens" minTileWidth={240} className="tx-screens-grid">
-              {list.rows.map((row) => (
+              {shownRows.map((row) => (
                 <Tile
                   key={row.display.id}
                   name={row.display.name}
@@ -1152,7 +1167,7 @@ export function ScreensList() {
                   }
                   actions={hasRowMenu ? menuFor(row) : undefined}
                   selection={
-                    canSelect
+                    canSelect && matchedIds.has(row.display.id)
                       ? {
                           selected: selected.has(row.display.id),
                           label: row.display.name,
