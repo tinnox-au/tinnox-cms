@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { useHeldRows } from '../../../hooks/useHeldRows.ts';
 import { SCREENS_EMPTY } from '../../../lib/guidance.ts';
 import {
   anyHasOtherContent,
@@ -452,6 +453,7 @@ export function ScreensList() {
       }),
     [rows, query, statusFilter, tagFilter, sort, page, pageSize],
   );
+  const { shownRows, onMenuOpenChange } = useHeldRows(rows, list, rowId);
 
   // Screens that are no longer listed (gone, or hidden by the search, status or tag filter)
   // leave the selection, as in the media library: the selection bar and every bulk action
@@ -664,6 +666,7 @@ export function ScreensList() {
   const menuFor = (row: ScreenRow) => (
     <ScreenRowMenu
       row={row}
+      onMenuOpenChange={onMenuOpenChange}
       onAssign={
         canAssign
           ? (display) => {
@@ -712,7 +715,7 @@ export function ScreensList() {
       onUnsure={refreshScreens}
       rowFocus={{
         mode: 'row',
-        order: list.rows.map(rowId),
+        order: shownRows.map(rowId),
         row: rowByTestId('screens-row-', 'screens-tile-'),
         primary: elementByTestId('screens-add'),
       }}
@@ -732,7 +735,7 @@ export function ScreensList() {
       }}
       rowFocus={{
         mode: 'bulk',
-        order: list.rows.map(rowId),
+        order: shownRows.map(rowId),
         row: rowByTestId('screens-row-', 'screens-tile-'),
         primary: elementByTestId('screens-add'),
       }}
@@ -1101,7 +1104,7 @@ export function ScreensList() {
           <DataTable
             caption="Screens"
             columns={columns}
-            rows={list.rows}
+            rows={shownRows}
             rowId={rowId}
             sort={sort}
             onSortChange={(next) => {
@@ -1131,12 +1134,12 @@ export function ScreensList() {
               ))}
             </TileGrid>
           </SkeletonGroup>
-        ) : list.rows.length === 0 ? (
+        ) : shownRows.length === 0 ? (
           <div className="tx-card tx-card--flush">{empty}</div>
         ) : (
           <>
             <TileGrid label="Screens" minTileWidth={240} className="tx-screens-grid">
-              {list.rows.map((row) => (
+              {shownRows.map((row) => (
                 <Tile
                   key={row.display.id}
                   name={row.display.name}
