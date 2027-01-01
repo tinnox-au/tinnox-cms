@@ -108,7 +108,6 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
-| CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
@@ -128,6 +127,7 @@ None.
 | CMS-285 | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | Michael 1 Jan | #506 | 1 Jan |
 | CMS-288 | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | Michael 1 Jan | #507 | 1 Jan |
 | CMS-297 | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | Michael 1 Jan | #508 | 1 Jan |
+| CMS-292 | Web player: complete the clean-up when a screen is unregistered (detail in the pull request once merged) | Michael 1 Jan | #509 | 1 Jan |
 
 ## Done, last 14 days
 
