@@ -172,6 +172,16 @@ it('bind-mounts the migrator file read-only and leaves only api.env when Compose
   expect(run.status).toBe(0);
 });
 
+it('uses the same read-only bind mount for migrations in the shipped-image check', () => {
+  const migration = readFileSync(new URL('../image-check.sh', import.meta.url), 'utf8')
+    .replaceAll('\\\n', ' ')
+    .split('\n')
+    .find((line) => line.startsWith('docker run --rm --name tinnox-cms-image-check-migrate '));
+  expect(migration).toContain(
+    '--mount "type=bind,source=$work/migrator-url,target=/run/secrets/migrator-url,readonly"',
+  );
+});
+
 it('removes the migrator file on TERM while fetching the parameter', () => {
   expect(release('fetch').signal).toBe('SIGTERM');
   expect(existsSync(migrator)).toBe(false);
