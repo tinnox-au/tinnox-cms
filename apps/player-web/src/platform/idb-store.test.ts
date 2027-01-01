@@ -100,6 +100,10 @@ describe('IdbStateStore (against fake-indexeddb)', () => {
     await store.replaceRegistration(makeRegistration());
     await store.putStaging(staging);
     expect(await store.getStaging()).toEqual(staging);
+    await Promise.all([store.putStaging(staging), store.markRevoked(staging.startedAt)]);
+    expect(await store.getStaging()).toBeNull();
+
+    await store.replaceRegistration(makeRegistration());
     await Promise.all([store.markRevoked(staging.startedAt), store.putStaging(staging)]);
     expect(await store.getStaging()).toBeNull();
 

@@ -1141,6 +1141,8 @@ export class PlayerApp {
         }
       },
       purgeMedia: () => this.#purgeMedia(null),
+    }).catch((err: unknown) => {
+      console.error('player: could not show revocation', sanitiseMessage(describeError(err)));
     });
   }
 

@@ -1,5 +1,11 @@
+// Explore one successful update with one missing file and a 401 on the heartbeat.
+// A separate run returns the 401 from sync's final manifest check.
 import { nextTick } from 'node:process';
-import { contractManifest, contractScheduledManifest } from '@tinnox/player-state/testing';
+import {
+  contractManifest,
+  contractScheduledManifest,
+  contractStaging,
+} from '@tinnox/player-state/testing';
 import { expect, it } from 'vitest';
 import { PlayerHttpApi } from '../platform/api.ts';
 import { CacheAssetStore, deleteAllMediaCaches, mediaCacheName } from '../platform/cache-assets.ts';
@@ -27,7 +33,7 @@ async function everyOrder(scenario: (step: Step) => Promise<void>): Promise<numb
   const unexplored: string[][] = [[]];
   let count = 0;
   while (unexplored.length > 0) {
-    if (++count > 2_000) throw new Error('too many orders');
+    if (++count > 10_000) throw new Error('too many orders');
     const prefix = unexplored.pop()!;
     const order: string[] = [];
     const pending = new Map<string, () => void>();
@@ -174,19 +180,26 @@ async function mediaStore(step: Step, onWrite: () => void) {
   };
 }
 
-async function run(step: Step): Promise<void> {
+async function run(step: Step, source: 'heartbeat' | 'sync'): Promise<void> {
   const abort = new AbortController();
   const state = stateStore(step);
   const after401: string[] = [];
   let revoked = false;
+  const putStaging = state.putStaging.bind(state);
+  state.putStaging = (record) => {
+    if (revoked) after401.push('state.putStaging');
+    return putStaging(record);
+  };
   const { assets, stores, purgeMedia } = await mediaStore(step, () => {
     if (revoked) after401.push('assets.put');
   });
+  let manifestChecks = 0;
   const api = new PlayerHttpApi(API_ORIGIN, async (url, init) => {
     const path = new URL(url).pathname;
     if (revoked) after401.push(path);
     await step(path, init?.signal);
-    if (path === '/player/heartbeat') {
+    const recheck = path === '/player/manifest' && ++manifestChecks === 2;
+    if (path === '/player/heartbeat' || (source === 'sync' && recheck)) {
       revoked = true;
       return new Response(null, { status: 401 });
     }
@@ -214,6 +227,17 @@ async function run(step: Step): Promise<void> {
     sleep: () =>
       new Promise<void>((resolve) => abort.signal.addEventListener('abort', () => resolve())),
   };
+  let cleanup: Promise<void> | undefined;
+  const onRevoked = () => {
+    cleanup = revokeSession(
+      { abort, sync },
+      {
+        showRevoked: () => undefined,
+        markRevoked: () => state.markRevoked(at),
+        purgeMedia,
+      },
+    );
+  };
   const sync = new SyncLoop(
     {
       ...common,
@@ -231,10 +255,10 @@ async function run(step: Step): Promise<void> {
       repaired: new Set(),
       report: () => undefined,
     },
-    { onRevoked: () => undefined, onActivated: () => undefined },
+    { onRevoked, onActivated: () => undefined },
   );
   sync.start();
-  const cleanup = new Promise<void>((resolve, reject) => {
+  if (source === 'heartbeat') {
     new HeartbeatLoop({
       ...common,
       run: '6c0e7d4b-1a2f-4c3d-8e9f-0a1b2c3d4e5f',
@@ -252,20 +276,12 @@ async function run(step: Step): Promise<void> {
         sound: 'muted',
       }),
       send: api.heartbeat,
-      onSendFailure: (error) => reject(new Error(error.message)),
-      onRevoked: () => {
-        void revokeSession(
-          { abort, sync },
-          {
-            showRevoked: () => undefined,
-            markRevoked: () => state.markRevoked(at),
-            purgeMedia,
-          },
-        ).then(resolve, reject);
-      },
+      onRevoked,
     }).start();
-  });
-  await Promise.all([sync.stopped, cleanup]);
+  }
+  await sync.stopped;
+  if (!cleanup) throw new Error('expected a 401');
+  await cleanup;
   expect({
     staged: state.staging !== null,
     active: state.active !== null,
@@ -284,36 +300,102 @@ async function run(step: Step): Promise<void> {
 }
 
 it(
-  'no cache writes or requests after a 401 in all 629 orders',
+  'one successful update with one missing file and a 401 on the heartbeat in all 4,405 orders',
   { timeout: 10_000, retry: 0 },
   async () => {
-    expect(await everyOrder(run)).toBe(629);
+    expect(await everyOrder((step) => run(step, 'heartbeat'))).toBe(4_405);
   },
 );
 
-it('marks and purges on a 401 without waiting for sync, then purges again when it stops', async () => {
-  const abort = new AbortController();
-  let stop!: () => void;
-  const stopped = new Promise<void>((resolve) => {
-    stop = resolve;
+it(
+  'one update with one missing file and a 401 on the final sync manifest check in all 6 orders',
+  { retry: 0 },
+  async () => {
+    expect(await everyOrder((step) => run(step, 'sync'))).toBe(6);
+  },
+);
+
+function hold() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
   });
+  return { pending, release };
+}
+
+it.each(['mark', 'purge', 'sync'])(
+  'starts both cleanups immediately and waits for %s before repeating them',
+  async (held) => {
+    const abort = new AbortController();
+    const { pending, release } = hold();
+    const stopped = held === 'sync' ? pending : Promise.resolve();
+    const calls: string[] = [];
+    const record = (name: string) => {
+      calls.push(name);
+      return held === name ? pending : Promise.resolve();
+    };
+    abort.signal.addEventListener('abort', () => calls.push('abort'));
+    const done = revokeSession(
+      { abort, sync: { stopped } },
+      {
+        showRevoked: () => calls.push('show'),
+        markRevoked: () => record('mark'),
+        purgeMedia: () => record('purge'),
+      },
+    );
+    expect(calls).toEqual(['abort', 'show', 'mark', 'purge']);
+    await drain();
+    expect(calls).toEqual(['abort', 'show', 'mark', 'purge']);
+    release();
+    await done;
+    expect(calls).toEqual(['abort', 'show', 'mark', 'purge', 'mark', 'purge']);
+  },
+);
+
+it('runs both cleanups again even if marking throws and purging rejects', async () => {
   const calls: string[] = [];
-  abort.signal.addEventListener('abort', () => calls.push('abort'));
-  const done = revokeSession(
-    { abort, sync: { stopped } },
+  await revokeSession(
+    { abort: new AbortController(), sync: { stopped: Promise.resolve() } },
     {
-      showRevoked: () => calls.push('show'),
-      markRevoked: async () => {
+      showRevoked: () => undefined,
+      markRevoked: () => {
         calls.push('mark');
+        throw new Error('mark failed');
       },
       purgeMedia: async () => {
         calls.push('purge');
+        throw new Error('purge failed');
       },
     },
   );
+  expect(calls).toEqual(['mark', 'purge', 'mark', 'purge']);
+});
+
+it('clears state and media twice even if showing the revoked screen throws', async () => {
+  const state = new MemoryStateStore();
+  const { assets, stores, purgeMedia } = await mediaStore(
+    async () => undefined,
+    () => undefined,
+  );
+  const { pending, release } = hold();
+  const done = revokeSession(
+    { abort: new AbortController(), sync: { stopped: pending } },
+    {
+      showRevoked: () => {
+        throw new Error('screen failed');
+      },
+      markRevoked: () => state.markRevoked(at),
+      purgeMedia,
+    },
+  );
+  const failed = expect(done).rejects.toThrow('screen failed');
   await drain();
-  expect(calls).toEqual(['abort', 'show', 'mark', 'purge']);
-  stop();
-  await done;
-  expect(calls).toEqual(['abort', 'show', 'mark', 'purge', 'purge']);
+  expect(state.registration?.deviceToken).toBeNull();
+  expect(stores.size).toBe(0);
+  await state.putStaging(contractStaging(update));
+  await assets.put(newFile.sha256, newFile.mediaType, new Blob([new Uint8Array(newFile.bytes)]));
+  release();
+  await failed;
+  expect(state.staging).toBeNull();
+  expect(stores.size).toBe(0);
 });

@@ -7,9 +7,15 @@ export async function revokeSession(
     purgeMedia(): Promise<void>;
   },
 ): Promise<void> {
+  // Start both operations in order, even if one throws before returning a promise.
+  const mark = async () => steps.markRevoked();
+  const purge = async () => steps.purgeMedia();
+
   session.abort.abort();
-  steps.showRevoked();
-  await steps.markRevoked();
-  await steps.purgeMedia();
-  await session.sync.stopped.finally(() => steps.purgeMedia());
+  try {
+    steps.showRevoked();
+  } finally {
+    await Promise.allSettled([mark(), purge(), session.sync.stopped]);
+    await Promise.allSettled([mark(), purge()]);
+  }
 }
