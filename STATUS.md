@@ -118,7 +118,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | #514 | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | Michael 1 Jan | #517 | 1 Jan |
 | CMS-299 | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | Michael 1 Jan | #518 | 1 Jan |
 
@@ -129,6 +128,7 @@ None.
 | CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
 | CMS-305 | 1 Jan | Playlist library: files move down when the note about apps appears with a folder or tag filter on | #516 |
 | CMS-301 | 1 Jan | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | #512 |
+| CMS-298 | 1 Jan | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | #514 |
 | CMS-297 | 1 Jan | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | #508 |
 | CMS-295 | 1 Jan | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | #501 |
 | CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
@@ -1856,6 +1856,9 @@ merged with every CI job green; the search and the launcher comparison run in th
 
 ### CMS-298
 from: CMS-295
+
+**Evidence**
+merged with every CI job green; a copy under a revoked key gives way only to a verified copy of the same release; reviewed twice, five planted faults caught; needs a new image, unproven on a device
 
 ### CMS-299
 from: CMS-285
