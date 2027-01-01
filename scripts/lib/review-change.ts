@@ -2,15 +2,18 @@
 // for the paths a change touches, the local checks to run, the sections of AGENTS.md to review
 // it against, and the judgements no check makes. It routes only: AGENTS.md stays the one place
 // the rules are written, and its tests (review-change.test.ts) fail when a section it names is
-// no longer a heading there or a script it names is gone from package.json. Server CI stays the
-// source of truth; the plan says what CI alone runs.
+// no longer a heading there, a script is gone from package.json or a command is no longer a
+// workflow step. Server CI stays the source of truth; the plan says what CI alone runs.
+import packageJson from '../../package.json' with { type: 'json' };
 
 export interface Rule {
   /** What the matching paths are. */
   readonly name: string;
   readonly paths: readonly RegExp[];
-  /** Commands to run on this machine. */
+  /** Commands to run on this machine, as the workflow runs them. */
   readonly checks?: readonly string[];
+  /** Unit tests to run individually by hand. CI runs them together in npm test. */
+  readonly unitTests?: readonly string[];
   /** What only CI runs, or what needs a database or browser this command does not start. */
   readonly ciOnly?: readonly string[];
   /** Headings of AGENTS.md to review the change against. */
@@ -20,6 +23,45 @@ export interface Rule {
 }
 
 const SKILLS = '6. Skills for each kind of round';
+const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
+const WIRE_PINS = /^packages\/contracts\/src\/wire-pins(\/|\.test\.ts$)/;
+
+/** The script and its CI step can land on either side of the router change. */
+export function shellRules(scripts: Readonly<Record<string, string>>): readonly Rule[] {
+  // Hooks have no .sh suffix. The installed helpers in libexec mix shell and Python.
+  const recipe = [
+    /^infra\/player-image\/recipe\/(.*\/)?hooks\/(.*\/)?[^/.]+$/,
+    /^infra\/player-image\/recipe\/.*\/initramfs-tools\/scripts\/init-bottom\/[^/.]+$/,
+    /^infra\/player-image\/recipe\/.*\/libexec\/tinnox\/(browser-nightly-restart|device-setup|grow-data-partition|kiosk-browser|nm-known-profiles|trim-journal|web-memory|web-window|wifi-backstop|wifi-driver)$/,
+  ];
+  const shell: Rule = {
+    name: 'Shell scripts, image hooks and deployment',
+    paths: [/\.sh$/, /^infra\/deploy\//, ...recipe],
+    judgements: [
+      'Can a guard pass when the command that feeds it fails, even after producing output?',
+    ],
+  };
+  if (!Object.hasOwn(scripts, 'check:shell')) {
+    return [
+      {
+        ...shell,
+        warnings: [
+          'Run ShellCheck by hand on the changed shell scripts. CI has no check:shell step.',
+        ],
+      },
+    ];
+  }
+  return [
+    { ...shell, checks: ['npm run check:shell'] },
+    {
+      name: 'Image scripts outside check:shell',
+      paths: [/^infra\/player-image\/(?!build-device-app\.sh$).*\.sh$/, ...recipe],
+      warnings: [
+        'Run ShellCheck by hand on the changed image scripts and hooks. Until the image shrink (CMS-164) lands, check:shell skips everything under infra/player-image except build-device-app.sh.',
+      ],
+    },
+  ];
+}
 
 export const RULES: readonly Rule[] = [
   {
@@ -32,11 +74,52 @@ export const RULES: readonly Rule[] = [
   },
   {
     name: 'Tests',
-    paths: [/\.test\.(ts|tsx)$/, /\.test-support\.(ts|tsx)$/, /^tests\//],
+    paths: [TEST_FILE, /\.test-support\.(ts|tsx)$/, /^tests\//],
     // A recorded mutation's digest covers the test's code (docs/security/mutations.json).
     checks: ['npm run check:controls'],
     judgements: [
+      'If a test edit only removes or loosens an expectation, which fault can now pass?',
       'Does a changed test still fail when the safeguard it proves is taken out? A test that carries a control id needs its mutation recorded again (npm run mutations -- --record <id>).',
+    ],
+  },
+  {
+    name: 'Device player, release tool and image',
+    paths: [
+      /^apps\/player-supervisor\//,
+      /^scripts\/player-release\//,
+      /^packages\/player-state\//,
+      /^infra\/player-image\//,
+      /^\.github\/workflows\/player-image\.yml$/,
+    ],
+    checks: [
+      'npx vitest run --project unit --project process apps/player-supervisor scripts/player-release packages/player-state',
+    ],
+    unitTests: ['scripts/lib/player-image-workflow.test.ts'],
+    ciOnly: [
+      'Player image (.github/workflows/player-image.yml) repeats the device suites on arm64 with the image’s Node, including scripts/player-release/build.test.ts for build-device-app.sh.',
+      'The image build exercises test-guards.sh, test-boot.sh, test-kiosk.sh, test-wifi-backstop.sh and test-web-units.sh.',
+    ],
+    judgements: [
+      'Does a frozen file change (apps/player-supervisor/src/launcher/frozen.test.ts)? Does this need a new device image? What happens on a device that already holds the old version?',
+    ],
+  },
+  {
+    name: 'Updater and launcher',
+    paths: [/^apps\/player-supervisor\/src\/(update|launcher)\//],
+    checks: ['npm run test:updater-search'],
+  },
+  {
+    name: 'Frozen device pins',
+    paths: [/^apps\/player-supervisor\/src\/launcher\/frozen\.test\.ts$/],
+    judgements: [
+      'Which decision does each moved pin record on LAUNCHER_PROTOCOL (launcher and frozen updater files) or FETCHER_PROTOCOL (fetcher)? Is every device with the old image being reflashed?',
+    ],
+  },
+  {
+    name: 'Player wire pins',
+    paths: [WIRE_PINS],
+    judgements: [
+      'Which decision on the wire version does the pin record? Is this a new version or an edit to an existing pin? Can every released player still read its answer? Is every device with the old image being reflashed?',
     ],
   },
   {
@@ -114,20 +197,65 @@ export const RULES: readonly Rule[] = [
       'Does a tool connect as tinnox_migrator only from a controlled host?',
     ],
   },
+  ...shellRules(packageJson.scripts),
+  {
+    name: 'Release switches and data fetcher',
+    paths: [/^infra\/deploy\/release\.sh$/],
+    unitTests: ['scripts/lib/release-switches.test.ts', 'scripts/lib/release-data-fetcher.test.ts'],
+  },
+  {
+    name: 'Release cleanup',
+    paths: [/^infra\/deploy\/release\.sh$/, /^scripts\/image-check\.sh$/],
+    unitTests: ['scripts/lib/release-cleanup.test.ts'],
+  },
+  {
+    name: 'Provisioning script',
+    paths: [/^infra\/aws\/provision\.sh$/],
+    unitTests: ['scripts/lib/provision-shell.test.ts'],
+  },
+  {
+    name: 'Map host in deployment',
+    paths: [/^infra\/aws\/bootstrap\.sh$/, /^infra\/deploy\/(release\.sh|compose\.yml)$/],
+    unitTests: ['apps/wayfinding-web/src/build-checks.test.ts'],
+  },
+  {
+    name: 'Data fetcher deployment',
+    paths: [/^infra\/deploy\/(data-fetcher\/|compose(\.data-fetcher)?\.yml$)/],
+    unitTests: ['apps/data-fetcher/src/deploy-files.test.ts'],
+  },
+  {
+    name: 'Backup and restore script',
+    paths: [/^scripts\/backup-restore-check\.sh$/],
+    ciOnly: ['tests/integration/backup-restore-check.test.ts needs PostgreSQL and Docker.'],
+  },
+  {
+    name: 'Database role setup',
+    paths: [/^infra\/postgres\/init\/01-roles\.sh$/],
+    ciOnly: ['packages/db/test/catalogue.integration.test.ts checks the roles in PostgreSQL.'],
+  },
   {
     name: 'Checks, baselines, allow-lists and registers',
     paths: [
+      TEST_FILE,
       /^eslint\.config\.js$/,
       /^scripts\/eslint-rules\//,
+      /^scripts\/lib\/(deploy-guard|review-change|[^/]+-(check|lint|scan))\.ts$/,
+      /^scripts\/(check-[^/]+|deploy-guard)\.ts$/,
+      /^apps\/player-supervisor\/src\/update\/state-level-pins\//,
+      WIRE_PINS,
+      /^infra\/player-image\/recipe\/policy\//,
+      /\.pin$/,
       /^docs\/shortcuts\.json$/,
       /^docs\/security\/(controls|mutations|sast-baseline)\.json$/,
       /^scripts\/audit-exceptions\.json$/,
-      /^tests\/(test-counts|skip-allowlist)\.json$/,
+      /^tests\/test-counts\.json$/,
+      /(^|\/)[^/]*allow-?list\.json$/,
       /^packages\/db\/test\/catalogue\/grants\.json$/,
       /^\.github\/codeql\//,
+      /^\.claude\//,
     ],
     judgements: [
-      'A check, baseline, allow-list or register changed: does it now hold less? When a check is red, fix the code, not the check; a new entry needs who accepted it, an owner and a date.',
+      'What did the check hold before the change and what does it hold now? Does it now hold less? When a check is red, fix the code, not the check. For a new entry, name who accepted it, its owner and the date.',
     ],
   },
   {
@@ -150,11 +278,8 @@ export const RULES: readonly Rule[] = [
   {
     name: 'Workflows',
     paths: [/^\.github\/workflows\//],
-    checks: [
-      'npm run check:controls',
-      'npx vitest run --project unit scripts/lib/deploy-guard.test.ts',
-      'npx vitest run --project unit scripts/lib/setup-node-cache.test.ts',
-    ],
+    checks: ['npm run check:controls'],
+    unitTests: ['scripts/lib/deploy-guard.test.ts', 'scripts/lib/setup-node-cache.test.ts'],
     judgements: [
       'Does each required check keep its name and run on every pull request with no filter, and does each job get only the permissions and secrets it needs?',
     ],
@@ -162,7 +287,7 @@ export const RULES: readonly Rule[] = [
   {
     name: 'Semantic SAST',
     paths: [/^\.github\/codeql\//, /^docs\/security\/sast-baseline\.json$/],
-    checks: ['npx vitest run --project unit scripts/lib/sast-baseline.test.ts'],
+    unitTests: ['scripts/lib/sast-baseline.test.ts'],
     ciOnly: [
       'The Semantic SAST job of ci.yml: the CodeQL analysis, check:sast against the baseline and the tests of TINNOX queries',
     ],
@@ -170,7 +295,8 @@ export const RULES: readonly Rule[] = [
   {
     name: 'Dependencies',
     paths: [/(^|\/)package\.json$/, /^package-lock\.json$/],
-    checks: ['npm run audit', 'npx vitest run --project unit scripts/lib/workspace-deps.test.ts'],
+    checks: ['npm run audit'],
+    unitTests: ['scripts/lib/workspace-deps.test.ts'],
     judgements: [
       'A new dependency: is it needed, pinned exactly, and maintained? npm audit only knows published advisories.',
     ],
@@ -225,6 +351,12 @@ export function planReview(
     matched.push({ rule: rule.name, files: hits });
     for (const hit of hits) named.add(hit);
     for (const c of rule.checks ?? []) checks.add(c);
+    for (const file of rule.unitTests ?? []) {
+      checks.add(`npx vitest run --project unit ${file}`);
+      warnings.add(
+        'Run the named unit files by hand for a focused result. CI runs them together in `npm test`.',
+      );
+    }
     for (const c of rule.ciOnly ?? []) ciOnly.add(c);
     for (const s of rule.sections ?? []) sections.add(s);
     for (const j of rule.judgements ?? []) judgements.add(j);
