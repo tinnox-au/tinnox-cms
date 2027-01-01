@@ -13,6 +13,13 @@
 // the real Launcher over real files with the same steps; the order of the repair list (repairCandidates of
 // repair.ts), by decision-search.test.ts, which asks the real one about every list the walk met.
 //
+// What staging makes of a release directory (stage.ts) is a model too, and no walk tests it: the
+// model states the rule itself (`keptAsItIs`, `#installed`), and the comparison with the launcher
+// takes no step with a revoked key. With the rule from before CMS-298 put back in stage.ts every
+// walk still passes. stage.test.ts ("each release directory the search of the decisions knows")
+// asks the real staging about each directory the model has, and trial.process.test.ts runs the
+// whole of it.
+//
 // A step is one of four kinds. `healthy`: what a device with nothing wrong does (a start, a stop,
 // a download, a request, a release that judges itself well). `release`: a release that fails, hangs
 // or ends. `staff`: TINNOX moves the pointer, publishes a release or revokes a key. `fault`: the
@@ -23,9 +30,11 @@
 // release that never works. A walk sees such a release only where its world names it
 // (`neverWorks`): that one only ever exits soon after its start, on a way back too.
 //
-// Not walked: the launcher's own fallback after an event that failed (launcher.ts, `fail`), a key
-// set's floor, the times between two requests (any wait is taken to pass), and a supervisor that
-// lies (RES-106).
+// Not walked: a release directory that never reads again. Staging keeps one that it cannot read, as
+// the read may pass, and here it does (`#readableAgain`). A release.json that is empty or cut short
+// is kept in the same way, and it stays as it is. Nor the launcher's own fallback after an event that
+// failed (launcher.ts, `fail`), a key set's floor, the times between two requests (any wait is taken
+// to pass), and a supervisor that lies (RES-106).
 import { decideDownload } from './download.ts';
 import type { ReleaseManifest } from './release.ts';
 import {
@@ -136,8 +145,12 @@ export const NO_FAULTS: Faults = {
 // ---------------------------------------------------------------------------------------------
 // One state of the device.
 
-/** What the launcher's check finds in a release directory. No entry: no directory. */
-type Directory = 'whole' | 'damaged' | 'unreadable' | 'revoked';
+/**
+ * What the launcher's check finds in a release directory. No entry: no directory. What staging makes
+ * of each one is the model's own rule (`keptAsItIs`, `#installed`), so a fault in stage.ts shows in
+ * no walk: stage.test.ts drives the real staging over each of these, and holds the two together.
+ */
+export type Directory = 'whole' | 'damaged' | 'unreadable' | 'revoked';
 type Directories = Readonly<Record<ReleaseId, Directory>>;
 
 /** The four files. `torn`: there, and not readable. */
@@ -1205,7 +1218,7 @@ export type NamedState =
  * A directory staging neither takes as installed nor replaces (inspectTarget of stage.ts, `kept`).
  * One under a revoked key is none: the same release signed again takes its place (`key_refused`).
  */
-const keptAsItIs = (directory: Directory | undefined): boolean => directory === 'unreadable';
+export const keptAsItIs = (directory: Directory | undefined): boolean => directory === 'unreadable';
 
 /** Whether the launcher can read the manifest of a release: a trial is judged against the one that asks. */
 const manifestReadable = (directories: Directories, id: ReleaseId): boolean =>

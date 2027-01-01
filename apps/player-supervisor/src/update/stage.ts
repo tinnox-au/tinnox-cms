@@ -29,16 +29,17 @@
 // launcher's own function (tree-check.ts, without the name check), and one rename gives it its
 // final name; then releases/ is synced and the download directory removed. A power cut before
 // that sync leaves the tree under its final name or not (design 6, row D7); the launcher checks
-// every release it starts in any case.
+// every release it starts in any case. A copy that gives way (next paragraph) is renamed to
+// `.trash-*` just before that rename, so the name is free between the two and no longer, and is
+// deleted after the sync.
 //
 // The decide step's part (section 5.1, step 3): a target directory that exists is checked as the
 // launcher checks a release it starts (launcher/facts.ts, purpose `start`). One that passes is
 // already staged. Only damage moves it to `.trash-*`: a failure after a signature verified, in its
 // files or its signed manifest (the launcher's FAULT table). Any other failure (a read error, this
 // image's product or environment, the limits of its key) is the device's or the key set's, not the
-// release's (design 13): the directory is kept. One whose key is revoked, or unknown to the key set
-// held, is kept too, until the same release signed again has passed the whole check: that copy
-// then takes its name (D7).
+// release's (design 13): the directory is kept. One whose key is revoked is kept too, until the same
+// release signed again has passed the whole check: that copy then takes its name (D7).
 //
 // Superseded releases (design section 2): before the space is counted, every release directory
 // that is not the target, not the running release, and not named by either generation of the
@@ -156,7 +157,7 @@ export type TargetState =
   | { readonly kind: 'free' }
   /** The release is installed and passes the check. Nothing to do. */
   | { readonly kind: 'staged' }
-  /** A copy whose key is refused holds the name, until stageRelease has one that verifies. */
+  /** A copy whose key is revoked holds the name, until stageRelease has one that verifies. */
   | { readonly kind: 'key_refused' }
   /**
    * A directory is there that could not be read now, or fails the check for a reason that is not
@@ -187,14 +188,31 @@ export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
 ]);
 
 /**
- * The refusals that say no key of the key set held stands for the copy: its key is revoked, or the
- * set no longer lists it. The launcher never starts such a copy under this set, and the same
- * release signed again has the same manifest, so the same hash and the same directory name. So the
- * copy gives way to one that verifies (CMS-298), and only to that: it stays until the new one has
- * passed the whole check in its staging tree, since a key set the device lost for now refuses a
- * good copy too. No other refusal is here: what the device or the image may have caused passes.
+ * The refusal that makes a copy give way to the same release signed again (CMS-298), which has the
+ * same manifest, so the same hash and the same directory name. A revocation is for good: no later
+ * key set takes it back (keyset.ts), so the launcher does not start that copy again. It gives way
+ * only to a copy that verifies, and stays until that one has passed the whole check in its staging
+ * tree.
+ *
+ * No other refusal is here, as each may pass. Above all not `signature`: a key that the key set held
+ * does not list may be one that a later set does, when the device has lost its own set and holds the
+ * image's. A file host that served an older signature then would cost the device a good copy. A key
+ * that staff left out of a set has its own remedy: a next set that lists it as retired
+ * (infra/player-image/trust/README.md).
  */
-const KEY_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>(['key_revoked', 'signature']);
+export const KEY_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>(['key_revoked']);
+
+/** Renames a release directory to a new `.trash-*` name and returns its path. Syncs nothing. */
+async function renameToTrash(
+  fs: FileOps,
+  paths: UpdatePaths,
+  name: string,
+  random: () => string,
+): Promise<string> {
+  const trash = join(paths.releasesDir, `${TRASH_PREFIX}${random()}`);
+  await fs.rename(join(paths.releasesDir, name), trash);
+  return trash;
+}
 
 /** Renames each of `names` in releases/ to `.trash-*`, syncs releases/ once, then removes them. */
 async function trashReleases(
@@ -205,11 +223,7 @@ async function trashReleases(
 ): Promise<void> {
   if (names.length === 0) return;
   const trashed: string[] = [];
-  for (const name of names) {
-    const trash = join(paths.releasesDir, `${TRASH_PREFIX}${random()}`);
-    await fs.rename(join(paths.releasesDir, name), trash);
-    trashed.push(trash);
-  }
+  for (const name of names) trashed.push(await renameToTrash(fs, paths, name, random));
   await fs.syncDirectory(paths.releasesDir);
   for (const trash of trashed) await removeTree(fs, trash);
 }
@@ -226,11 +240,12 @@ export type TargetCheck =
   | { readonly kind: 'whole'; readonly manifest: ReleaseManifest }
   /** The release's own damage, after a signature verified: it may go to the trash. */
   | { readonly kind: 'damaged' }
-  /** No key of the key set held stands for it (KEY_REFUSED): kept until a verified copy is staged. */
+  /** Its key is revoked (KEY_REFUSED): kept until a verified copy is staged. */
   | { readonly kind: 'key_refused' }
   /**
    * A directory that could not be read now, one that holds another manifest under this name, or
-   * one that fails for another reason that is not the release's (the image, its key's limits): kept.
+   * one that fails for another reason that is not the release's (the image, its key's limits, a key
+   * the key set held does not list): kept.
    */
   | { readonly kind: 'kept' };
 
@@ -268,7 +283,7 @@ export async function inspectTarget(
 /**
  * The final name of a release, made free (design 5.1, step 3). A directory there that passes the
  * launcher's check is already staged; one that is damaged is renamed to `.trash-*`, releases/
- * synced, and then removed; any other is kept, one whose key is refused until stageRelease puts the
+ * synced, and then removed; any other is kept, one whose key is revoked until stageRelease puts the
  * new copy in its place. `found` is what inspectTarget said of it a moment ago, when the caller
  * already asked. Never call it for the release that runs (installRelease refuses that).
  */
@@ -732,14 +747,19 @@ export async function stageRelease(
   const key = keyOf(release);
   const target = releaseDirOf(paths, key);
   const held = await inspectTarget(fs, paths, key, context);
+  let trash: string | null = null;
   if (held.kind === 'key_refused') {
-    await trashReleases(fs, paths, [releaseId(key)], random);
+    // No sync between the two renames: after a cut the name holds the old copy, the new one, or
+    // nothing, and the launcher checks what it starts.
+    trash = await renameToTrash(fs, paths, releaseId(key), random);
   } else if (held.kind !== 'absent') {
     await removeTree(fs, staging);
     return { ok: false, reason: 'target_exists' };
   }
   await fs.rename(staging, target);
   await fs.syncDirectory(paths.releasesDir);
+  // The release is installed by now: what cannot be deleted, the launcher deletes at its start.
+  if (trash !== null) await removeTree(fs, trash).catch(() => undefined);
   await removeDownload(fs, paths, manifestHash);
   return { ok: true, dir: target };
 }

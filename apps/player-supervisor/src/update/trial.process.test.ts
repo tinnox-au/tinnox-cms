@@ -748,4 +748,53 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
     expect((await selected(on))?.current).toEqual(r13.key);
   });
+
+  // A key left out of a key set counts as unknown, so the held copy it signed is kept (stage.ts,
+  // KEY_REFUSED). The remedy needs no visit: a following set that lists the key again as retired.
+  it('a held copy whose key a key set left out starts again once the next set lists that key as retired', async () => {
+    const on = await device();
+    const factoryDir = await realFactory(on);
+    // Release 13, current, wrote level 5 and is whole on the disk. The file host serves its
+    // release.json as first published, and its files are not there: nothing but the held copy can
+    // start.
+    const r13 = await installFake(on, 13, level5);
+    await writeState(on.rig, { current: r13.key, level: 5 }, [r13.key]);
+    await mkdir(on.host.pathOf(TEST_PRODUCT, '13'), { recursive: true });
+    await writeFile(
+      join(on.host.pathOf(TEST_PRODUCT, '13'), 'release.json'),
+      await readFile(join(r13.dir, 'release.json')),
+    );
+    // Key set 2, which the device holds, leaves the key out; set 3 lists it as retired.
+    const newKey = makeKey();
+    const active = { key: newKey, environments: [on.apiOrigin] };
+    await writeDataKeySet(on.rig, 2, [active]);
+    const [first, second] = on.rig.trust.rootKeys;
+    if (first === undefined || second === undefined) throw new Error('makeTrust gives three roots');
+    await on.host.publishKeySet(
+      signKeySet(
+        keySetBody({
+          version: 3,
+          keys: [
+            active,
+            { key: on.rig.trust.releaseKey, status: 'retired', environments: [on.apiOrigin] },
+          ],
+        }),
+        [first, second],
+      ),
+      3,
+    );
+
+    const launched = start(on, { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir });
+    await launched.waitFor(event('repair_mode'), 'repair mode');
+    expect(
+      launched.indexOf(event('release_checked', { sequence: 13, result: 'signature' })),
+    ).not.toBe(-1);
+    await launched.waitFor(
+      event('update_repair_keyset_probe', { sequence: 13, version: 3, accepted: 1 }),
+      'the probe for key sets',
+    );
+    await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+    await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
+    expect((await selected(on))?.current).toEqual(r13.key);
+  });
 });
