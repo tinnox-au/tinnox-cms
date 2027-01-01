@@ -474,107 +474,169 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
     expect(window.scrollY).toBe(0);
   });
 
-  it.each(['preview', 'status', 'push plan', 'licence', 'notice'] as const)(
-    'CMS-286: keeps Change usable when the %s arrives after opening',
-    async (answer) => {
-      const { innerWidth, innerHeight } = window;
-      onTestFinished(() => page.viewport(innerWidth, innerHeight));
-      await page.viewport(1280, 720);
-      answers();
-      const layout = heldReads<LayoutDto>();
-      const status = heldReads<DeliveryStatusView>();
-      const build = heldReads<string>();
-      getLayout.mockImplementation(layout.read);
-      const { screen, view } = await renderDetail('owner', {
-        display: LAID_OUT,
-        status: status.read(),
-        notice: (
-          <>
-            <NoticeStrip>
-              <NewBuildNotice source={{ own: '0123456789ab', load: build.read }} />
-            </NoticeStrip>
-            <LicenceBanner />
-          </>
-        ),
-      });
-      const change = screen.getByTestId('screen-detail-change-content');
-      const button = change.element();
-      button.scrollIntoView({ block: 'end' });
-      await change.click();
-      const choose = screen.getByRole('menuitem', { name: 'Choose a playlist…' });
-      await expect.element(choose).toBeVisible();
-      // Allow the popover's next placement and any resulting close to run.
-      const afterPlacement = () =>
-        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const notice = async () => {
+  /** Change opened at the foot of the window, with every other answer of the page still to come. */
+  const openChangeBeforeTheAnswers = async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(1280, 720);
+    answers();
+    const layout = heldReads<LayoutDto>();
+    const status = heldReads<DeliveryStatusView>();
+    const build = heldReads<string>();
+    getLayout.mockImplementation(layout.read);
+    const { screen, view } = await renderDetail('owner', {
+      display: LAID_OUT,
+      status: status.read(),
+      notice: (
+        <>
+          <NoticeStrip>
+            <NewBuildNotice source={{ own: '0123456789ab', load: build.read }} />
+          </NoticeStrip>
+          <LicenceBanner />
+        </>
+      ),
+    });
+    const change = screen.getByTestId('screen-detail-change-content');
+    const button = change.element();
+    button.scrollIntoView({ block: 'end' });
+    await change.click();
+    const choose = screen.getByRole('menuitem', { name: 'Choose a playlist…' });
+    await expect.element(choose).toBeVisible();
+    // Allow the popover's next placement and any resulting close to run.
+    const afterPlacement = () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const notice = async () => {
+      build.live().at(-1)?.answer('ba9876543210');
+      await expect.element(screen.getByRole('button', { name: 'Reload page' })).toBeVisible();
+    };
+    const licence = async () => {
+      await screen.rerender(view(PUSH, OVER_LIMIT_LICENCE));
+      await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+    };
+    const preview = async () => {
+      layout.live()[0]?.answer(LAYOUT);
+      await expect.element(screen.getByTestId('screen-detail-preview-zone-0')).toBeVisible();
+    };
+    return {
+      screen,
+      view,
+      change,
+      button,
+      choose,
+      status,
+      build,
+      afterPlacement,
+      notice,
+      licence,
+      preview,
+    };
+  };
+
+  it.each([
+    'preview',
+    'status',
+    'push plan',
+    'licence',
+    'notice',
+    'notice and the preview in one frame',
+  ] as const)('CMS-286: keeps Change usable when the %s arrives after opening', async (answer) => {
+    const opened = await openChangeBeforeTheAnswers();
+    const { screen, view, change, button, choose, status, build } = opened;
+    const { afterPlacement, notice, licence, preview } = opened;
+    switch (answer) {
+      case 'preview':
+        // The preview alone does not make the popover measure Change again: the banner does.
+        await notice();
+        await afterPlacement();
+        await preview();
+        await licence();
+        break;
+      case 'notice and the preview in one frame':
         build.live().at(-1)?.answer('ba9876543210');
-        await expect.element(screen.getByRole('button', { name: 'Reload page' })).toBeVisible();
-      };
-      const licence = async () => {
-        await screen.rerender(view(PUSH, OVER_LIMIT_LICENCE));
-        await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
-      };
-      switch (answer) {
-        case 'preview':
-          // Chrome anchors the page as the strip grows. The preview then moves Change
-          // below the window, and the next banner makes the popover measure it again.
-          await notice();
-          await afterPlacement();
-          layout.live()[0]?.answer(LAYOUT);
-          await expect.element(screen.getByTestId('screen-detail-preview-zone-0')).toBeVisible();
-          await licence();
-          break;
-        case 'status':
-          status.live()[0]?.answer({
-            ...PAIRED_STATUS,
-            paired: false,
-            registrationId: null,
-            summary: 'unpaired',
-          });
-          await expect.element(screen.getByTestId('status-headline')).toBeVisible();
-          break;
-        case 'push plan':
-          await screen.rerender(
-            view({
-              ...PUSH,
-              plan: {
-                items: [
-                  {
-                    display: named(1, 'Lobby'),
-                    playlist: named(20, 'Menu'),
-                    layout: named(40, 'Foyer'),
-                    schedule: null,
-                    state: 'never_pushed',
-                    issues: [],
-                    lastPushedAt: null,
-                  },
-                ],
-                pendingCount: 1,
-              },
-            }),
-          );
-          await expect.element(screen.getByTestId('screen-detail-push-state')).toBeVisible();
-          break;
-        case 'licence':
-          await licence();
-          break;
-        case 'notice':
-          // Without browser anchoring the strip moves Change without rendering the card.
-          document.body.style.overflowAnchor = 'none';
-          onTestFinished(() => {
-            document.body.style.removeProperty('overflow-anchor');
-          });
-          await notice();
-          break;
-      }
-      await afterPlacement();
-      expect(change.element()).toBe(button);
-      expect(button.getAttribute('aria-expanded')).toBe('true');
-      await expect.element(change).toBeInViewport({ ratio: 1 });
-      await choose.click();
-      await expect.element(screen.getByTestId('screen-detail-playlist-picker')).toBeVisible();
-    },
-  );
+        await preview();
+        await licence();
+        break;
+      case 'status':
+        status.live()[0]?.answer({
+          ...PAIRED_STATUS,
+          paired: false,
+          registrationId: null,
+          summary: 'unpaired',
+        });
+        await expect.element(screen.getByTestId('status-headline')).toBeVisible();
+        break;
+      case 'push plan':
+        await screen.rerender(
+          view({
+            ...PUSH,
+            plan: {
+              items: [
+                {
+                  display: named(1, 'Lobby'),
+                  playlist: named(20, 'Menu'),
+                  layout: named(40, 'Foyer'),
+                  schedule: null,
+                  state: 'never_pushed',
+                  issues: [],
+                  lastPushedAt: null,
+                },
+              ],
+              pendingCount: 1,
+            },
+          }),
+        );
+        await expect.element(screen.getByTestId('screen-detail-push-state')).toBeVisible();
+        break;
+      case 'licence':
+        await licence();
+        break;
+      case 'notice':
+        await notice();
+        break;
+    }
+    await afterPlacement();
+    expect(change.element()).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    await expect.element(change).toBeInViewport({ ratio: 1 });
+    await choose.click();
+    await expect.element(screen.getByTestId('screen-detail-playlist-picker')).toBeVisible();
+  });
+
+  it('CMS-286: keeps Change where a small scroll left it when more arrives', async () => {
+    const { change, button, afterPlacement, licence, preview } = await openChangeBeforeTheAnswers();
+    const before = window.scrollY;
+    window.scrollBy(0, 20);
+    await afterPlacement();
+    expect(window.scrollY).toBe(before + 20);
+    const { top } = button.getBoundingClientRect();
+    await preview();
+    await licence();
+    await afterPlacement();
+    expect(Math.abs(button.getBoundingClientRect().top - top)).toBeLessThanOrEqual(1);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    await expect.element(change).toBeInViewport({ ratio: 1 });
+  });
+
+  it('CMS-286: leaves the page alone once the menu is closed', async () => {
+    const { change, button, choose, afterPlacement, preview } = await openChangeBeforeTheAnswers();
+    expect(document.body.style.overflowAnchor).toBe('none');
+    await change.click();
+    await expect.element(choose).not.toBeInTheDocument();
+    expect(document.body.style.overflowAnchor).toBe('');
+    const { scrollY } = window;
+    const { top } = button.getBoundingClientRect();
+    await preview();
+    await afterPlacement();
+    expect(button.getBoundingClientRect().top - top).toBeGreaterThan(1);
+    expect(window.scrollY).toBe(scrollY);
+  });
+
+  it('CMS-286: gives the page back when the card goes with its menu open', async () => {
+    const { screen } = await openChangeBeforeTheAnswers();
+    expect(document.body.style.overflowAnchor).toBe('none');
+    await screen.unmount();
+    expect(document.body.style.overflowAnchor).toBe('');
+  });
 
   it('draws every zone at its place, its first picture as this screen fits it, for a Viewer', async () => {
     usePortalDocument();

@@ -121,30 +121,45 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
     actionsRef.current?.querySelector('button')?.focus();
   }, [hasContent]);
 
-  // A notice can move Change without rendering this card. While open, check its position
-  // before the popover's next frame. Browser scroll anchoring can change scrollY while
-  // keeping Change in place. If scrolling moved the button too, leave the user in control.
-  const menuFrame = useRef(0);
-  useLayoutEffect(() => () => window.cancelAnimationFrame(menuFrame.current), []);
+  // Whatever arrives above an open menu moves Change, also without rendering this card, and the
+  // menu closes once Change is out of the window. So the page follows the button, frame by frame,
+  // before the popover measures it again. The browser's own scroll anchoring is off meanwhile:
+  // then a scroll this did not make is the person's, and is left as it is.
+  const letGo = useRef<() => void>(() => undefined);
+  useLayoutEffect(
+    () => () => {
+      letGo.current();
+    },
+    [],
+  );
   const onMenuChange = (open: boolean) => {
-    window.cancelAnimationFrame(menuFrame.current);
+    letGo.current();
     const button = open ? actionsRef.current?.querySelector('button') : null;
     if (!button) return;
     let top = button.getBoundingClientRect().top;
     let scrollY = window.scrollY;
-    const keepInPlace = () => {
-      if (!button.isConnected) return;
-      const shift = button.getBoundingClientRect().top - top;
-      // Ignore subpixel rounding, and accept the new position at a scroll limit.
-      if (Math.abs(shift) >= 1) {
-        if (window.scrollY !== scrollY) return;
-        window.scrollBy(0, shift);
-        if (window.scrollY === scrollY) top += shift;
-      }
-      scrollY = window.scrollY;
-      menuFrame.current = window.requestAnimationFrame(keepInPlace);
+    let frame = 0;
+    document.body.style.overflowAnchor = 'none';
+    letGo.current = () => {
+      window.cancelAnimationFrame(frame);
+      document.body.style.removeProperty('overflow-anchor');
     };
-    menuFrame.current = window.requestAnimationFrame(keepInPlace);
+    const follow = () => {
+      if (!button.isConnected) {
+        letGo.current();
+        return;
+      }
+      const shift = button.getBoundingClientRect().top - top;
+      const scrolled = window.scrollY !== scrollY;
+      // Less than a pixel is rounding.
+      if (scrolled || Math.abs(shift) >= 1) {
+        if (!scrolled) window.scrollBy(0, shift);
+        top = button.getBoundingClientRect().top;
+        scrollY = window.scrollY;
+      }
+      frame = window.requestAnimationFrame(follow);
+    };
+    frame = window.requestAnimationFrame(follow);
   };
 
   // The save sent from here has answered: a picker closes once it went through, and stays open
