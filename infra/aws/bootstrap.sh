@@ -123,7 +123,13 @@ put_plain() {
   rm -f "$work/value.json"
 }
 
-random_secret() { openssl rand -hex 32; }
+# Call in a separate assignment so a failed command cannot be hidden by a successful write.
+random_secret() {
+  local value
+  value=$(openssl rand -hex 32) || fail 'could not generate a random secret'
+  [[ $value =~ ^[0-9a-f]{64}$ ]] || fail 'expected 32 random bytes in hex'
+  printf '%s' "$value"
+}
 
 # A SCRAM-SHA-256 verifier in PostgreSQL's format, for a password of plain ASCII. The
 # password is read from standard input.
@@ -136,7 +142,7 @@ salted = hashlib.pbkdf2_hmac("sha256", password, salt, rounds)
 stored = hashlib.sha256(hmac.new(salted, b"Client Key", "sha256").digest()).digest()
 server = hmac.new(salted, b"Server Key", "sha256").digest()
 b64 = lambda raw: base64.b64encode(raw).decode()
-print(f"SCRAM-SHA-256${rounds}:{b64(salt)}${b64(stored)}:{b64(server)}")
+print("SCRAM-SHA-256", f"{rounds}:{b64(salt)}", f"{b64(stored)}:{b64(server)}", sep="$")
 '
 }
 
@@ -174,10 +180,13 @@ query="sslmode=verify-full&sslrootcert=$CA_PATH_IN_IMAGES"
 new_passwords=0
 if [ "$rotate" = 1 ] || ! parameter_exists "$APP_PARAMETER" || ! parameter_exists "$MIGRATOR_PARAMETER"; then
   new_passwords=1
+  migrator_password=$(random_secret)
+  app_password=$(random_secret)
   put_secret "$MIGRATOR_PARAMETER" \
-    "postgresql://tinnox_migrator:$(random_secret)@$database_host:$database_port/tinnox?$query"
+    "postgresql://tinnox_migrator:$migrator_password@$database_host:$database_port/tinnox?$query"
   put_secret "$APP_PARAMETER" \
-    "postgresql://tinnox_app:$(random_secret)@$database_host:$database_port/tinnox?$query"
+    "postgresql://tinnox_app:$app_password@$database_host:$database_port/tinnox?$query"
+  unset migrator_password app_password
   say 'Stored new connection strings for tinnox_migrator and tinnox_app.'
 else
   say 'The stored database passwords are kept.'
@@ -188,8 +197,12 @@ app_verifier=$(password_in "$APP_PARAMETER" tinnox_app | scram_verifier)
 [[ $migrator_verifier == SCRAM-SHA-256\$* && $app_verifier == SCRAM-SHA-256\$* ]] ||
   fail 'could not make the password verifiers'
 
-put_secret "$TEMPORARY" "$(aws secretsmanager get-secret-value --secret-id "$master_secret" \
-  --query SecretString --output text | jq -r .password)"
+master_password=$(aws secretsmanager get-secret-value --secret-id "$master_secret" \
+  --query SecretString --output text | jq -er '.password | select(type == "string" and length > 0)') ||
+  fail 'could not read the master password'
+[ -n "$master_password" ] || fail 'the master password is empty'
+put_secret "$TEMPORARY" "$master_password"
+unset master_password
 
 # What runs on the server. It holds no secret: the verifiers are not passwords, and the
 # master password is read on the server from the temporary parameter into a password file
@@ -245,13 +258,20 @@ for name in SESSION_SECRET MEDIA_URL_HMAC_SECRET PAIRING_CLIENT_KEY_SECRET; do
   if parameter_exists "$PARAMETERS/api/$name"; then
     say "Kept api/$name."
   else
-    put_new_secret "$PARAMETERS/api/$name" "$(random_secret)"
+    secret=$(random_secret)
+    put_new_secret "$PARAMETERS/api/$name" "$secret"
+    unset secret
     say "Made api/$name."
   fi
 done
 
-put_secret "$PARAMETERS/api/OIDC_CLIENT_SECRET" "$(aws cognito-idp describe-user-pool-client \
-  --user-pool-id "$user_pool" --client-id "$client_id" --query UserPoolClient.ClientSecret --output text)"
+client_secret=$(aws cognito-idp describe-user-pool-client \
+  --user-pool-id "$user_pool" --client-id "$client_id" --query UserPoolClient.ClientSecret --output text) ||
+  fail 'could not read the sign-in client secret'
+# The API requires at least 16 characters. A missing field in text output can be "None".
+[ "${#client_secret}" -ge 16 ] || fail 'the sign-in client has no usable secret'
+put_secret "$PARAMETERS/api/OIDC_CLIENT_SECRET" "$client_secret"
+unset client_secret
 put_plain "$PARAMETERS/api/OIDC_ISSUER" "$issuer"
 put_plain "$PARAMETERS/api/OIDC_CLIENT_ID" "$client_id"
 put_plain "$PARAMETERS/api/API_PUBLIC_ORIGIN" "$portal_origin"

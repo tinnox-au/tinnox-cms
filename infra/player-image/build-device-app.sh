@@ -72,7 +72,11 @@ grep -Eq "connect-src 'self' ${origin_re}[;\" ]" "$out/player/index.html" ||
 # device's own http origin. The player's own build check holds the whole directive (shell-plugin.mjs).
 [ "$(grep -o 'frame-src[^;"]*' "$out/player/index.html")" = "frame-src https:" ] ||
   fail "the player's Content-Security-Policy does not allow exactly https: to be framed"
-if find "$out/player" ! -type f ! -type d | grep -q .; then
+# Let find stop at its first match. With pipefail a short read by grep -q can
+# turn a match into a failed pipeline, indistinguishable from no match.
+unexpected=$(find "$out/player" ! -type f ! -type d -print -quit) ||
+  fail "could not inspect the player build"
+if [ -n "$unexpected" ]; then
   fail "the player build holds something that is not a file or a directory"
 fi
 
