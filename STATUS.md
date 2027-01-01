@@ -121,7 +121,6 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-301 | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | Michael 1 Jan | #512 | 1 Jan |
-| CMS-306 | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | Michael 1 Jan | #513 | 1 Jan |
 | CMS-298 | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | Michael 1 Jan | #514 | 1 Jan |
 | CMS-283 | Wayfinding: 'sharper left' can turn into 'gentler left' when a path is drawn the other way and two paths share their first points (random test, CMS-272) | Michael 1 Jan | #515 | 1 Jan |
 
@@ -129,6 +128,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
 | CMS-297 | 1 Jan | Linux updater dead end, part 1: the search of the updater's decisions, the missing tests for frozen code, and the candidate fixes with a question sheet | #508 |
 | CMS-295 | 1 Jan | Key revocation: runbook step and tool check, so devices are not stranded until their releases are signed again; due before the first image tag | #501 |
 | CMS-294 | 1 Jan | Device image release waits for green CI on its commit; due before the first image tag | #502 |
@@ -1892,6 +1892,9 @@ from: CMS-195
 - 1 Jan: Seen in main's CI right after PR 507, which changes only portal words. VACUUM kept every deleted row, as when another transaction is open; likely the server's own autovacuum or analyze (not proven). The command's message was right, the test is too strict.
 - 1 Jan: Cause proven in a throwaway database: while PostgreSQL's automatic ANALYZE of another table runs, VACUUM keeps every deleted play row; a second VACUUM clears them. Failed twice on main. Suggested fix: repeat the clean-up a few times before warning; the test stays strict.
 - 1 Jan: Correction: caught in a real run, the rows are gone; the count is wrong. The statistics add the last second's deletes after the VACUUM, so the warning is false. An automatic ANALYZE can hold rows back too, but was not the cause. The agreed fix covers both: clean up again before warning.
+
+**Evidence**
+After a customer's plays are deleted, the clean-up runs again a few times before it warns that rows are left, so the warning is true when it appears. All checks passed, and a test with an old transaction held open proves the warning still comes when rows really stay.
 
 ### CMS-307
 from: CMS-299
