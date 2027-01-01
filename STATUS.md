@@ -122,7 +122,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec 2026 | #129 | 8 Dec 2026 |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
-| CMS-287 | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | Michael 1 Jan | #504 | 1 Jan |
 | CMS-286 | Screen page: the 'Change content' menu can still close by itself (browser test 12-layouts-portal, 'Push to this screen', failed once on PR 494) | Michael 1 Jan | #505 | 1 Jan |
 
 ## Done, last 14 days
@@ -138,6 +137,7 @@ None.
 | CMS-290 | 1 Jan | User guide: explain an event's first and last day, and a heading's text size, weight and alignment (text only) | #497 |
 | CMS-289 | 1 Jan | Portal: buttons with the same name get different names for a screen reader (zone media, Cancel in Move to folder, Dismiss) | #500 |
 | CMS-288 | 1 Jan | Portal: customers no longer read the internal words 'Planned for stage B' and 'stage C' | #507 |
+| CMS-287 | 1 Jan | Screens list and playlist library: no wrong count while the rest is still loading (for example '0 of 5 screens') | #504 |
 | CMS-285 | 1 Jan | Flaky phone map test on a busy Mac: markers.browser.test.ts, 'is not between the line for no internet and the foot of the map', passed on rerun | #506 |
 | CMS-284 | 1 Jan | Media library: a tablet keeps the Kind and Modified columns when files are from last year | #489 |
 | CMS-282 | 1 Jan | LED install guide: add what the bench test on real LED modules found, and correct what is out of date (text only) | #488 |
@@ -1788,6 +1788,11 @@ from: CMS-264
 
 **Notes**
 - 1 Jan: 1 Jan: After a click on Change the item 'Choose a playlist…' did not appear for 15 seconds. PR 494 does not touch this page. First time seen; the test is from CMS-268. Cause not proven: likely the fault of CMS-264 again, by a page movement its repair does not cover
+
+### CMS-287
+
+**Evidence**
+Merged with all checks green, end-to-end included: the screens list and the playlist library say a count only once every list has answered, files stay in place when it comes, and a loading look shows until then. Every planted fault was caught.
 
 ### CMS-288
 
