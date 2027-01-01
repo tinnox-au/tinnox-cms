@@ -117,7 +117,6 @@ None.
 | CMS-314 | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | Michael 2 Jan | - | 2 Jan |
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | - | 2 Jan |
 | CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
-| CMS-327 | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | Michael 2 Jan | - | 2 Jan |
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 | CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 2 Jan |
 | CMS-336 | Frozen readers: a table test where every field of a signed release and key set is removed, replaced by odd values or doubled, against a written specification | Michael 2 Jan | - | 2 Jan |
@@ -139,6 +138,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-328 | 2 Jan | Update tool: channel-move refuses, unless confirmed, when no other channel already offers that release | #534 |
+| CMS-327 | 2 Jan | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | #535 |
 | CMS-326 | 2 Jan | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | #533 |
 | CMS-325 | 2 Jan | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | #530 |
 | CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
@@ -2033,6 +2033,11 @@ merged with every CI job green; release.sh asks the migration runner to check be
 
 **Evidence**
 merged with every CI job green; the review router has rules for device code, frozen and wire pins, shell files and weakened checks, and a test that every command it names is a CI step
+
+### CMS-327
+
+**Evidence**
+merged with every CI job green; an edit locks the tags it adds and removes before it touches join rows, so the reproduced four-request deadlocks are closed; reviewed twice; hard media deletes stay as CMS-330
 
 ### CMS-328
 
