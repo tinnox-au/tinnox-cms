@@ -2089,3 +2089,4 @@ from: CMS-336
 
 **Notes**
 - 2 Jan: Shrunk case: zones [{0,0,3,1},{3,0,9997,1},{0,1,4,9999},{4,1,9996,9999}] as x,y,width,height; zone 0, handle se, area 16x16, one press axis x px -10. Not caused by the pull requests merged that night; none touches the portal.
+- 2 Jan: Main CI after the merge of PR 542: the test "nudged: any run of presses keeps a valid layout" in layoutGeometry.property.test.ts failed once, then passed on retry, which rule U-15 counts as red. It read: expected -1 to be >= 0. The seed is in that run log.
