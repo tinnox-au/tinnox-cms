@@ -2563,6 +2563,16 @@ describe('a room that the draft changes itself', () => {
         'Visitors will no longer see the room “Safe” (Ground). The places in it are not hidden with it.',
       ],
     ]);
+    // Named and hidden in one draft: no visitor ever saw a room of that name.
+    const bare = yard({ name: null, audience: 'public' }, 'public');
+    expect(effects(bare, withRoomTo(bare, [], { name: 'Collection', audience: 'hidden' }))).toEqual(
+      [
+        [
+          'warning',
+          'Visitors will no longer see the room with no name (Ground). The places in it are not hidden with it.',
+        ],
+      ],
+    );
     // Hidden with its place and renamed: said once, as what follows the place.
     expect(effects(shop, withRoomTo(shop, [see('hidden')], { name: 'Finch' }))).toEqual([
       ['warning', 'The room “Collection” (Ground) is hidden with its place “Collection”.'],
@@ -3264,6 +3274,11 @@ describe('a room that the draft changes itself', () => {
       expect(asked(closed, [...away, see('public')])).toEqual([
         `Visitors would also see the room “${SECRET}” (Ground), whose old outline has “Collection” in it.`,
       ]);
+      const bare = yard({ name: null, audience: 'hidden' }, 'hidden');
+      const drew = withOutline(bare.check.checked, [], 'room', outline([31, -5, 36, 2]));
+      expect(asked(bare, [...drew, see('public')])).toEqual([
+        'Visitors would also see that a room is there (Ground), whose old outline has “Collection” in it. It has no name.',
+      ]);
     });
 
     it('gives no reason by the outline that a room had', () => {
@@ -3567,6 +3582,46 @@ describe('a room that the draft changes itself', () => {
         expect.stringMatching(
           /^The name “Till” stands outside it, in the room “Cafe”, halfway between its furthest walls\.$/,
         ),
+      );
+      // Two places of one name: told apart where the map does, and never "this, not this".
+      const twins = (codes: readonly [string, string] | null) =>
+        yard({ name: 'Cafe', audience: 'public' }, 'public', ({ places }) => {
+          const one = places.features[1]!;
+          one.properties['kind'] = 'shop';
+          const other = structuredClone(one);
+          other.properties['ref'] = 'twin';
+          if (codes !== null) [one.properties['code'], other.properties['code']] = codes;
+          Object.assign(other, {
+            geometry: { type: 'Point', coordinates: [135 + 25 / 96_300, -30.00001] },
+          });
+          places.features.push(other);
+        });
+      const corner = drawn([27, -4, 31, 0.5], 'area-two');
+      expect(outlineNotes(twins(null), [], [corner], corner.ref)).toContain(
+        'Once visitors see it, a tap in the room “Cafe” opens “Collection”, another one than before this change.',
+      );
+      expect(outlineNotes(twins(['A1', 'B2']), [], [corner], corner.ref)).toContain(
+        'Once visitors see it, a tap in the room “Cafe” opens “Collection B2”, not “Collection A1”.',
+      );
+      const all = withOutline(twins(null).check.checked, [], 'room', outline([20, -5, 36, 2]));
+      expect(outlineNotes(twins(null), [], all, 'room')).toContain(
+        'The names “Collection”, “Collection” stand in the middle of it.',
+      );
+      // A place comes to the door of the shop beside it, which opens nothing before.
+      const shops = yard({ name: 'Cafe', audience: 'public' }, 'public', ({ places, areas }) => {
+        const one = places.features[1]!;
+        one.properties['kind'] = 'shop';
+        Object.assign(one, {
+          geometry: { type: 'Point', coordinates: [135 + 24 / 96_300, -30.00001] },
+        });
+        const next = structuredClone(areas.features[0]!);
+        Object.assign(next.properties, { ref: 'next', name: 'Next' });
+        next.geometry.coordinates = [outline([18, -5, 23, 1])];
+        areas.features.push(next);
+      });
+      const less = withOutline(shops.check.checked, [], 'room', outline([26, -5, 33, 1]));
+      expect(outlineNotes(shops, [], less, 'room')).toContain(
+        'A tap in the room “Next” opens “Collection”. Before this change it opens nothing.',
       );
       // A kiosk is where a visitor starts, never where one goes to.
       const start = yard({ name: 'Store', audience: 'public' }, 'public', ({ places }) => {

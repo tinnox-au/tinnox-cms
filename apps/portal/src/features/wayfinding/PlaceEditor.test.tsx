@@ -368,6 +368,10 @@ describe('moving a place', () => {
     const screen = await open();
     await choose(screen, /Visitor kiosk/);
     const east = screen.getByTestId('place-east');
+    // The number keys of an iPhone have no minus.
+    for (const way of ['place-east', 'place-north']) {
+      await expect.element(screen.getByTestId(way)).toHaveAttribute('inputmode', 'text');
+    }
     await east.fill('-');
     await expect.element(east).toHaveValue('-');
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();

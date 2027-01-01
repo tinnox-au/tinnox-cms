@@ -262,6 +262,8 @@ export function PlaceFields({
                 {(control) => (
                   <Stepper
                     {...control}
+                    // The number keys of an iPhone have no minus.
+                    inputMode="text"
                     value={text}
                     // A step from an empty or half-typed number starts at 0, not at the far end.
                     min={parseStepperValue(text) === null ? 0 : -FURTHEST_M}
