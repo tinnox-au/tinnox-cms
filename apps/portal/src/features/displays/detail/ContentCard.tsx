@@ -149,14 +149,19 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
         letGo.current();
         return;
       }
+      const { scrollHeight, clientHeight } = document.documentElement;
+      const scrolled = window.scrollY - scrollY;
+      // At the end of a page that got shorter, the browser scrolled back, not the person.
+      const atEnd = window.scrollY > scrollHeight - clientHeight - 1;
+      if (!(scrolled < 0 && atEnd)) top -= scrolled;
       const shift = button.getBoundingClientRect().top - top;
-      const scrolled = window.scrollY !== scrollY;
       // Less than a pixel is rounding.
-      if (scrolled || Math.abs(shift) >= 1) {
-        if (!scrolled) window.scrollBy(0, shift);
+      if (Math.abs(shift) >= 1) {
+        // A button the person scrolled away stays away: the menu closes.
+        if (top < clientHeight && top + button.offsetHeight > 0) window.scrollBy(0, shift);
         top = button.getBoundingClientRect().top;
-        scrollY = window.scrollY;
       }
+      scrollY = window.scrollY;
       frame = window.requestAnimationFrame(follow);
     };
     frame = window.requestAnimationFrame(follow);

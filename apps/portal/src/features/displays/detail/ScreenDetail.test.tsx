@@ -617,6 +617,31 @@ describe('ScreenDetail: the preview of a layout (CMS-256)', () => {
     await expect.element(change).toBeInViewport({ ratio: 1 });
   });
 
+  it('CMS-286: follows what arrives in the same frame as a scroll, and leaves the scroll', async () => {
+    const { screen, view, change, button, afterPlacement } = await openChangeBeforeTheAnswers();
+    const { top } = button.getBoundingClientRect();
+    window.scrollBy(0, 20);
+    await screen.rerender(view(PUSH, OVER_LIMIT_LICENCE));
+    await afterPlacement();
+    expect(Math.abs(button.getBoundingClientRect().top - (top - 20))).toBeLessThanOrEqual(1);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    await expect.element(change).toBeInViewport({ ratio: 1 });
+  });
+
+  it('CMS-286: keeps Change in place when the page gets shorter at its end', async () => {
+    const { screen, view, button, afterPlacement, licence } = await openChangeBeforeTheAnswers();
+    await licence();
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await afterPlacement();
+    const { scrollY } = window;
+    const { top } = button.getBoundingClientRect();
+    await screen.rerender(view(PUSH));
+    await afterPlacement();
+    expect(window.scrollY).toBeLessThan(scrollY);
+    expect(Math.abs(button.getBoundingClientRect().top - top)).toBeLessThanOrEqual(1);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('CMS-286: leaves the page alone once the menu is closed', async () => {
     const { change, button, choose, afterPlacement, preview } = await openChangeBeforeTheAnswers();
     expect(document.body.style.overflowAnchor).toBe('none');
