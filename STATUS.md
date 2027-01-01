@@ -65,7 +65,6 @@ None.
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
 | CMS-308 | Layout dialog: with no filter on, the files move up when apps, web pages or maps arrive late, as the dialog grows from its middle | proposed | - | 1 Jan |
-| CMS-309 | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | proposed | - | 1 Jan |
 | CMS-310 | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | proposed | - | 1 Jan |
 
 ## To do
@@ -112,6 +111,7 @@ None.
 | CMS-311 | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-312 | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | Michael 1 Jan | - | 1 Jan |
 | CMS-300 | Deploy script: the data fetcher's temporary settings file (it holds the weather key) is removed after an interrupted release, as the API's now is | Michael 1 Jan | - | 1 Jan |
+| CMS-309 | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | Michael 1 Jan | - | 1 Jan |
 
 ## In review
 
