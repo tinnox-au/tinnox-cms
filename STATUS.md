@@ -119,7 +119,6 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-304 | Menus: when the page cannot scroll, an open menu stays put while its button moves | Michael 1 Jan | #517 | 1 Jan |
-| CMS-303 | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | Michael 1 Jan | #519 | 1 Jan |
 
 ## Done, last 14 days
 
@@ -127,6 +126,7 @@ None.
 |---|---|---|---|
 | CMS-306 | 1 Jan | Flaky test: org-delete-plays.test.ts expects no deleted play rows left after the clean-up; failed once on main | #513 |
 | CMS-305 | 1 Jan | Playlist library: files move down when the note about apps appears with a folder or tag filter on | #516 |
+| CMS-303 | 1 Jan | Wayfinding web: a quick second arrow press can focus a place hidden under the zoom buttons | #519 |
 | CMS-301 | 1 Jan | Linux updater dead end, part 2: the fix (three changes), the case fault in the release reader, the pin moves; launcher protocol stays 1 | #512 |
 | CMS-299 | 1 Jan | Component tests that fail by chance on a busy Mac: five in four files, seen in one full run for CMS-289 and green in the run before | #518 |
 | CMS-298 | 1 Jan | Device update: a held release refused as revoked gives way to a verified copy of the same release (stage.ts); goes in the new image with the dead-end fix | #514 |
@@ -1893,6 +1893,9 @@ from: CMS-285
 
 **Notes**
 - 1 Jan: Read in the code, not seen in a run: map-view.ts bringIntoSight leaves the map box scrolled until MapLibre's scroll event, so a key held on a slow computer measures shifted buttons. Likely fix: set the map box's scrollLeft and scrollTop to 0 right after scrollIntoView.
+
+**Evidence**
+A quick second arrow press no longer chooses a shop hidden under the zoom buttons: the map goes back to its place at once. An independent review compared many places in seven window sizes and found none less in sight. All checks passed.
 
 ### CMS-304
 from: CMS-286
