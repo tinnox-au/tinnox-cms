@@ -617,7 +617,7 @@ function LateTags({ tags, onShow }: { readonly tags: TagsResource; readonly onSh
           <Skeleton variant="pill" width="104px" height="28px" />
         </SkeletonGroup>
       )}
-      {/* One button for both, so that it keeps the focus when another try works. */}
+      {/* One button for both, so that it keeps the focus when another try finds tags. */}
       {(failed || tags.tags.length > 0) && (
         <Button size="sm" onClick={failed ? tags.reload : onShow}>
           {failed ? 'Tags not loaded. Try again' : 'Filter by tag'}
@@ -715,6 +715,17 @@ function ScreenChooser({
       </EmptyState>
     );
   }
+  const filter = (
+    <TagFilter
+      tags={tags}
+      selected={tagIds}
+      onChange={(next) => {
+        setTagIds(next);
+        setKept(set);
+      }}
+      testId="emergency-send-tags"
+    />
+  );
   return (
     <div className="tx-stack">
       <SearchField
@@ -729,23 +740,24 @@ function ScreenChooser({
         }}
         data-testid="emergency-send-search"
       />
-      {late && !asked ? (
+      {late && !asked && (
         <LateTags
           tags={tags}
           onShow={() => {
             setAsked(true);
           }}
         />
-      ) : (
-        <TagFilter
-          tags={tags}
-          selected={tagIds}
-          onChange={(next) => {
-            setTagIds(next);
-            setKept(set);
+      )}
+      {!late && filter}
+      {asked && (
+        // The second click of a double click on "Filter by tag" lands on a chip: it chooses no tag.
+        <div
+          onClickCapture={(event) => {
+            if (event.detail > 1) event.stopPropagation();
           }}
-          testId="emergency-send-tags"
-        />
+        >
+          {filter}
+        </div>
       )}
       {data.statusById === null && (
         <Banner tone="warn" title="The status of the screens could not be loaded">

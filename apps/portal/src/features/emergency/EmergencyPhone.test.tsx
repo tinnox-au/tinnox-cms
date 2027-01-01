@@ -154,13 +154,17 @@ describe('the tags never hold or move the screens (CMS-315)', () => {
           );
         const before = places();
         expect(before).toHaveLength(3);
-        const gone = () => expect.element(screen.getByText('Loading tags')).not.toBeInTheDocument();
+        const sign = screen.getByText('Loading tags');
+        // Else `gone` could pass before the answer is on the page.
+        if (when !== 'failed before') await expect.element(sign).toBeInTheDocument();
+        const gone = () => expect.element(sign).not.toBeInTheDocument();
         const show = screen.getByRole('button', { name: 'Filter by tag' });
         if (answer === null) {
           if (when === 'failed') tags.live()[0]!.fail(new Error('offline'));
           await gone();
           expect(places()).toEqual(before);
           const again = screen.getByRole('button', { name: 'Tags not loaded. Try again' });
+          expect(again.element().closest('[aria-live="polite"]')).not.toBeNull();
           await again.click();
           tags.live()[0]!.answer(TAGS);
           await expect.element(show).toHaveFocus();
@@ -183,18 +187,42 @@ describe('the tags never hold or move the screens (CMS-315)', () => {
     );
   });
 
-  it('sends to a chosen screen while the tags have not answered', async () => {
+  it.each([
+    ['all screens', 'have not answered'],
+    ['all screens', 'failed'],
+    ['a chosen screen', 'have not answered'],
+    ['a chosen screen', 'failed'],
+  ])('sends to %s while the tags %s', async (target, state) => {
     api.triggerEmergency.mockReturnValue(new Promise(noop));
     const { screen, tags, choose } = await openPanel();
+    if (state === 'failed') tags.live()[0]!.fail(new Error('offline'));
     await screen.getByTestId('emergency-send-heading').fill('Evacuate the building');
-    await choose();
-    await screen.getByRole('checkbox', { name: /Reception/ }).click();
+    if (target === 'a chosen screen') {
+      await choose();
+      await screen.getByRole('checkbox', { name: /Reception/ }).click();
+    }
     await screen.getByTestId('emergency-send-review').click();
-    await screen.getByRole('button', { name: 'Show on 1 screen' }).click();
+    await screen.getByRole('button', { name: /^Show on \d screens?$/ }).click();
     expect(tags.live()).toHaveLength(1);
     expect(api.triggerEmergency.mock.calls[0]?.[0]).toMatchObject({
-      target: { scope: 'screens', displayIds: [display(2).id] },
+      target:
+        target === 'all screens'
+          ? { scope: 'all' }
+          : { scope: 'screens', displayIds: [display(2).id] },
     });
+  });
+
+  it('chooses no tag on a double click of "Filter by tag"', async () => {
+    const { screen, tags, choose } = await openPanel(1280);
+    await choose();
+    tags.live()[0]!.answer(TAGS);
+    await screen.getByRole('button', { name: 'Filter by tag' }).dblClick();
+    const chip = screen.getByRole('button', { name: 'Building 1', exact: true });
+    await expect.element(chip).toHaveFocus();
+    expect(chip.element().getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('emergency-send-option').elements()).toHaveLength(2);
+    await chip.click();
+    await expect.element(chip).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('reads the tags with the screens, so the chips are there at once', async () => {
@@ -205,12 +233,20 @@ describe('the tags never hold or move the screens (CMS-315)', () => {
       .element(screen.getByRole('button', { name: 'Building 1', exact: true }))
       .toBeVisible();
     expect(screen.getByRole('button', { name: 'Filter by tag' }).query()).toBeNull();
-    expect(tags.live()).toHaveLength(1);
+    await expect.element(screen.getByRole('radio', { name: 'Choose screens' })).toHaveFocus();
+    // StrictMode starts the one read twice. Another read could change the chips, and move the rows.
+    expect(tags.all()).toHaveLength(2);
   });
 
-  it('reads no tags while the panel is closed', async () => {
-    await render(panel(false));
+  it('reads no tags while the panel is closed, and reads them when it opens', async () => {
+    const tags = heldReads<TagDto[]>();
+    api.listTags.mockImplementation(tags.read);
+    api.listDisplays.mockResolvedValue([display(1)]);
+    api.listDisplayStatuses.mockResolvedValue([]);
+    const screen = await render(panel(false));
     expect(api.listDisplays).not.toHaveBeenCalled();
     expect(api.listTags).not.toHaveBeenCalled();
+    await screen.rerender(panel());
+    expect(tags.live()).toHaveLength(1);
   });
 });
