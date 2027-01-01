@@ -237,9 +237,9 @@ describe('MediaLibrary: Add to playlist', () => {
     await expect.element(box(documentFile)).toHaveFocus();
     const notices = screen.getByRole('region', { name: 'Notifications' });
     await expect.element(notices).toMatchTextContent('3 files added to Foyer loop');
-    expect(
-      notices.getByRole('button', { name: 'Dismiss: 3 files added to Foyer loop' }).elements(),
-    ).toHaveLength(1);
+    const dismiss = notices.getByRole('button', { name: /^Dismiss/ });
+    expect(dismiss.elements()).toHaveLength(1);
+    await expect.element(dismiss).toHaveAccessibleName('Dismiss: 3 files added to Foyer loop');
     await notices.getByRole('button', { name: 'Open playlist' }).click();
     await expect.element(screen.getByRole('heading', { name: 'Playlist editor' })).toBeVisible();
   });
