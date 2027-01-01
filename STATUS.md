@@ -118,7 +118,6 @@ None.
 | CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | - | 2 Jan |
 | CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | Michael 2 Jan | - | 2 Jan |
 | CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
-| CMS-325 | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | Michael 2 Jan | - | 2 Jan |
 | CMS-327 | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | Michael 2 Jan | - | 2 Jan |
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 | CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 2 Jan |
@@ -141,6 +140,7 @@ None.
 |---|---|---|---|
 | CMS-328 | 2 Jan | Update tool: channel-move refuses, unless confirmed, when no other channel already offers that release | #534 |
 | CMS-326 | 2 Jan | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | #533 |
+| CMS-325 | 2 Jan | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | #530 |
 | CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
 | CMS-322 | 2 Jan | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | #529 |
 | CMS-321 | 2 Jan | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | #532 |
@@ -2023,6 +2023,11 @@ merged with every CI job green; bootstrap and builder guards fail closed, ShellC
 
 **Evidence**
 run by hand, offline: zizmor 1.34.0 on 10 workflows, two cache alerts judged not exploitable; cfn-lint 1.64.0 on 8 templates, none; no gate; report kept
+
+### CMS-325
+
+**Evidence**
+merged with every CI job green; release.sh asks the migration runner to check before the API stops, the outage window is tested, Deploy needs a sweep of the script; reviewed independently; first real release unproven
 
 ### CMS-326
 
