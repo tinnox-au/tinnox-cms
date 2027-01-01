@@ -10,7 +10,7 @@ export interface PopoverOptions {
   readonly placement: Placement;
   readonly gap?: number;
   /**
-   * Called when the anchor is no longer on screen: scrolled out of the viewport, or hidden.
+   * Called when the anchor moves out of the viewport or is hidden.
    * The owner closes the popover, which would otherwise stay pinned to the viewport's edge
    * with nothing beside it to say what it belongs to.
    */
@@ -67,9 +67,27 @@ export function usePopover({
     applied.current = { x: 0, y: 0 };
     showInTopLayer(popover);
 
-    const place = (): void => {
-      const anchor = anchorRef.current;
-      if (anchor === null || !popover.isConnected) return;
+    // Content above the anchor can move it without a scroll or a resize.
+    let seen: DOMRect | undefined;
+    let stale = false;
+    let frame: number;
+    const follow = (): void => {
+      // Queue first so cleanup can cancel the next frame even if placement closes the popover.
+      frame = window.requestAnimationFrame(follow);
+      const anchorBox = anchorRef.current?.getBoundingClientRect();
+      if (anchorBox === undefined || !popover.isConnected) return;
+      if (
+        !stale &&
+        seen?.x === anchorBox.x &&
+        seen.y === anchorBox.y &&
+        seen.width === anchorBox.width &&
+        seen.height === anchorBox.height
+      ) {
+        return;
+      }
+      seen = anchorBox;
+      stale = false;
+
       const box = popover.getBoundingClientRect();
       // Where the wrapper's containing block starts: the viewport in the top layer.
       const originX = box.left - applied.current.x;
@@ -83,7 +101,6 @@ export function usePopover({
           : content.scrollHeight + (content.offsetHeight - content.clientHeight);
       const root = document.documentElement;
       const viewport = { width: root.clientWidth, height: root.clientHeight };
-      const anchorBox = anchor.getBoundingClientRect();
       if (
         anchorBox.bottom <= 0 ||
         anchorBox.right <= 0 ||
@@ -109,26 +126,18 @@ export function usePopover({
       popover.dataset.placed = '';
     };
 
-    place();
+    follow();
 
-    let frame = 0;
-    const schedule = (): void => {
-      if (frame !== 0) return;
-      frame = window.requestAnimationFrame(() => {
-        frame = 0;
-        place();
-      });
+    const markStale = (): void => {
+      stale = true;
     };
-    window.addEventListener('resize', schedule);
-    document.addEventListener('scroll', schedule, { capture: true, passive: true });
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+    window.addEventListener('resize', markStale);
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(markStale) : null;
     observer?.observe(popover);
-    if (anchorRef.current !== null) observer?.observe(anchorRef.current);
 
     return () => {
-      if (frame !== 0) window.cancelAnimationFrame(frame);
-      window.removeEventListener('resize', schedule);
-      document.removeEventListener('scroll', schedule, { capture: true });
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', markStale);
       observer?.disconnect();
       hideFromTopLayer(popover);
     };

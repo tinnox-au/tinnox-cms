@@ -106,8 +106,8 @@ export function Menu({
     setOpenState(false);
   }, [setOpenState]);
 
-  // The trigger was scrolled off the screen: the menu goes with it. Focus returns to the
-  // trigger without scrolling it back into view, which would undo what the person just did.
+  // The trigger left the screen, scrolled away or pushed out by content: the menu goes with it.
+  // Focus returns to the trigger without scrolling it back into view.
   const closeDetached = useCallback(() => {
     triggerRef.current?.focus({ preventScroll: true });
     setOpenState(false);
@@ -126,14 +126,18 @@ export function Menu({
     return menu === null ? [] : Array.from(menu.querySelectorAll<HTMLElement>(ITEM_SELECTOR));
   }, []);
 
+  const focusMenu = useCallback(
+    (target: FocusTarget) => {
+      const item = target === 'menu' ? undefined : items().at(target === 'first' ? 0 : -1);
+      (item ?? menuRef.current)?.focus({ preventScroll: true });
+    },
+    [items],
+  );
+
   // Move focus into the menu once it is in the document.
   useEffect(() => {
-    if (!open) return;
-    const all = items();
-    const target = focusOnOpen.current;
-    const item = target === 'menu' ? undefined : all.at(target === 'first' ? 0 : -1);
-    (item ?? menuRef.current)?.focus({ preventScroll: true });
-  }, [open, items]);
+    if (open) focusMenu(focusOnOpen.current);
+  }, [open, focusMenu]);
 
   // A press anywhere else closes the menu and leaves focus where the press put it.
   useEffect(() => {
@@ -163,7 +167,10 @@ export function Menu({
   const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      openMenu(event.key === 'ArrowDown' ? 'first' : 'last');
+      const target = event.key === 'ArrowDown' ? 'first' : 'last';
+      // An open menu is not opened again: its owner hears of each opening once.
+      if (open) focusMenu(target);
+      else openMenu(target);
     } else if (event.key === 'Escape' && open) {
       event.preventDefault();
       setOpenState(false);
