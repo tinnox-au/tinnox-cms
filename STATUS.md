@@ -115,7 +115,6 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
-| CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 2 Jan |
 | CMS-339 | Layout editor: a nudge of a zone's corner can give a value below zero; the property test found it on main's CI (seed and case in the card's note) | Michael 2 Jan | - | 2 Jan |
 | CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | Michael 2 Jan | - | 2 Jan |
 | CMS-340 | Emergency message on an iPhone: a double tap on Review may send at once, before the confirmation is read; try it on a real iPhone, then guard it | Michael 2 Jan | - | 2 Jan |
@@ -144,6 +143,7 @@ None.
 | CMS-322 | 2 Jan | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | #529 |
 | CMS-321 | 2 Jan | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | #532 |
 | CMS-320 | 2 Jan | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | #528 |
+| CMS-319 | 2 Jan | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | #540 |
 | CMS-317 | 2 Jan | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | #537 |
 | CMS-316 | 2 Jan | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | #536 |
 | CMS-315 | 2 Jan | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | #538 |
@@ -2018,6 +2018,9 @@ from: CMS-296
 
 ### CMS-319
 from: CMS-312
+
+**Evidence**
+merged with every CI job green; option A accepted by Michael in RES-182 and RES-183; two independent reviews, 9 planted faults caught; no frozen file changed; not run on a device
 
 ### CMS-320
 
