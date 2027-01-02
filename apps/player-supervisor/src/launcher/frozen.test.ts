@@ -31,7 +31,7 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
   ['54d2e32a94c1fc61ef43d9dc88bfdb5579997b0283563b614bf1c03685087304', 'update/notes.ts'],
   ['4e9e98fd52b0456f8b8a612027b697032da7d66aff506ca2a0e2fb3dc0973138', 'update/release.ts'],
   ['ab1a7a05f502a354ac009b2db0897eddee8af29e7e573579de5a4cc3fb8289f8', 'update/selection-files.ts'],
-  ['a91bc2f25e6e5bdd8c5da53faea974f564daaf5d56131ff1c68d4893142d1e69', 'update/selection.ts'],
+  ['dd10cfb472f7ac4301598da48dbebe29ad9b245114228fdf9cc3099a50fec020', 'update/selection.ts'],
   ['420c87c81aa20b9c27db36b030b4e9bd0fadcd006a6d4298ad32ad065e657e4d', 'update/tree-check.ts'],
 ];
 // launcher/config.ts, 14 December 2026 (CMS-18 step 5): the web window's four settings joined the
@@ -61,6 +61,20 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
 // words of the ruling above: that one let one release no trial confirmed run as the current one, and
 // now a second one may run later, as the fallback. What it costs is RES-182. LAUNCHER_PROTOCOL stays
 // 1 on the same condition as before: every device with an older launcher is reflashed (CMS-302).
+//
+// update/selection.ts, 2 January 2027 (CMS-313): no decision starts, as the fallback, a release below
+// the floor in force, the higher of the marks' and the key set's. The release before the current one
+// is dropped, and its directory goes, when a confirmed release raises the floor above it, and
+// wherever it could start or become the current one. A selection whose current release is below the
+// marks' floor is older than the marks and counts as lost. The factory release still runs, and so
+// does the current release where only a key set raised the floor over it.
+// On 1 January 2027 Michael was asked to choose between leaving the code and correcting the documents,
+// and this change: "When a confirmed release raises the floor above the release before it, that one is
+// dropped. If the new release later fails, the device keeps restarting it, or shows the holding page
+// while it fetches it again. 'Withdrawn' then means it never runs again on that device." The change was
+// recommended, and he answered: "for other stuff, I agree with your recommendations".
+// LAUNCHER_PROTOCOL stays 1 on the same condition as before: no file's format and no note changed, and
+// every device with an older launcher is reflashed (CMS-302).
 const PINNED: Readonly<Record<string, string>> = Object.fromEntries(
   PINNED_ROWS.map(([hash, file]) => [file, hash]),
 );

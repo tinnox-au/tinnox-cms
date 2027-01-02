@@ -38,7 +38,7 @@
 // Not walked: a release whose release.json is damaged or gone, which the launcher skips as it does an
 // unreadable one, and which gives way like one under a revoked key (CMS-312; stage.test.ts asks the
 // real staging). Nor the launcher's own fallback after an event that
-// failed (launcher.ts, `fail`), a key set's floor, the times between two requests (any wait is taken
+// failed (launcher.ts, `fail`), the times between two requests (any wait is taken
 // to pass), and a supervisor that lies (RES-106).
 import { decideDownload } from './download.ts';
 import type { ReleaseManifest } from './release.ts';
@@ -121,6 +121,8 @@ export interface SearchWorld {
   readonly keptCopies?: boolean;
   /** Releases that exit soon after every start: no verdict, no download, no long run. */
   readonly neverWorks?: readonly ReleaseId[];
+  /** The floor of the key set that TINNOX can sign (`Faults.keysets`). */
+  readonly keysetFloor?: number;
 }
 
 /** How many of each fault of the device a walk may still use. */
@@ -143,6 +145,8 @@ export interface Faults {
    * serves each of them signed again. The copies on the disk keep the old signature.
    */
   readonly revocations: number;
+  /** Not the device's either: TINNOX signs a key set that raises the floor to `keysetFloor`. */
+  readonly keysets: number;
 }
 
 export const NO_FAULTS: Faults = {
@@ -152,6 +156,7 @@ export const NO_FAULTS: Faults = {
   wipes: 0,
   directories: 0,
   revocations: 0,
+  keysets: 0,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -197,6 +202,8 @@ export interface DeviceState {
   readonly launcher: HeldState | null;
   /** The release the API names. */
   readonly pointer: ReleaseId;
+  /** The floor of the key set the device holds. */
+  readonly keysetFloor: number;
   readonly left: Faults;
   /**
    * Not on the device: the releases that a trial confirmed, or that the start of the lost-marks
@@ -224,6 +231,7 @@ export type PromiseName =
   | 'repair_keeps_way_back'
   | 'untried_never_current'
   | 'bad_never_started'
+  | 'withdrawn_never_started'
   | 'whole_only'
   | 'level_readable'
   | 'disk_only_grows'
@@ -374,6 +382,7 @@ export class DeviceModel {
       directories: {},
       launcher: null,
       pointer: release.id,
+      keysetFloor: 0,
       left,
       proven: [],
     });
@@ -418,7 +427,7 @@ export class DeviceModel {
     const { disk, launcher, left } = state;
     const files = `${id(disk.selection)},${id(disk.olderSelection)},${id(disk.marks)},${id(disk.olderMarks)}`;
     const faults = Object.values(left).join('');
-    const outside = `${id(state.directories)};${state.pointer};${faults};${state.proven.join()}`;
+    const outside = `${id(state.directories)};${state.pointer},${state.keysetFloor};${faults};${state.proven.join()}`;
     if (launcher === null) return `${files};${outside}`;
     const { child } = launcher;
     const flags = `${+launcher.selectionOwed}${+launcher.marksOwed}${+launcher.retrying}`;
@@ -534,7 +543,11 @@ export class DeviceModel {
     return facts;
   }
 
-  #decide(held: HeldState, directories: Directories, event: LauncherEvent): Decision {
+  #decide(
+    held: HeldState,
+    { directories, keysetFloor }: Pick<DeviceState, 'directories' | 'keysetFloor'>,
+    event: LauncherEvent,
+  ): Decision {
     const step = (this.#planted.decide ?? decide)({
       selection: held.selection,
       marks: held.marks,
@@ -542,6 +555,7 @@ export class DeviceModel {
       facts: this.#factsOf(directories),
       event,
       limits: this.world.limits,
+      keysetFloor,
     });
     if (step.kind === 'check') throw new Error(`no facts for ${step.release}`);
     return step.decision;
@@ -560,7 +574,7 @@ export class DeviceModel {
         key: child.release === FACTORY ? null : running.key,
         state: running.manifest.state,
       },
-      keySetFloor: 0,
+      keySetFloor: state.keysetFloor,
       repairMode: child.repair,
     });
     return decision.kind === 'install';
@@ -660,7 +674,7 @@ export class DeviceModel {
     kind: StepKind,
     broken: Broken | null,
   ): Step[] {
-    const decision = this.#decide(held, state.directories, event);
+    const decision = this.#decide(held, state, event);
     for (const { code } of decision.events) this.reached.add(code);
     if (broken !== null) this.#checkDecision(state, held, event, decision, name, broken);
     const steps: Step[] = [];
@@ -684,6 +698,9 @@ export class DeviceModel {
         : [...new Set([...state.proven, ...ids])].sort();
     const proven = provenWith(proved);
     if (lostMarks) this.reached.add('lost_marks_current');
+    if (decision.events.some((e) => e.code === 'release_skipped' && e.reason === 'below_floor')) {
+      this.reached.add('withdrawn_dropped');
+    }
     const next = {
       selection: decision.writeSelection
         ? decision.selection
@@ -735,6 +752,7 @@ export class DeviceModel {
           : this.#knownLevel(end.disk, after);
         const now = { ...state, disk: end.disk };
         this.#checkStart(now, action, after, level, lostMarks, step, broken);
+        this.#checkFloor(now, action, held, after, step, broken);
       }
       const done: DeviceState = {
         ...to,
@@ -874,6 +892,14 @@ export class DeviceModel {
         left: { ...left, revocations: left.revocations - 1 },
       };
       steps.push(this.#step(state, 'revoke the key', 'staff', to, broken));
+    }
+    if (left.keysets > 0) {
+      const to = {
+        ...state,
+        keysetFloor: this.world.keysetFloor ?? 0,
+        left: { ...left, keysets: left.keysets - 1 },
+      };
+      steps.push(this.#step(state, 'raise the floor', 'staff', to, broken));
     }
     if (wayBack) this.#readableAgain(state, steps);
     return steps;
@@ -1170,6 +1196,40 @@ export class DeviceModel {
     }
   }
 
+  /**
+   * No release below the floor in force is started, but for the factory's, and for the current one
+   * where only a key set raised the floor over it. Where the selection is lost, or older than the
+   * marks, the highest release that they confirm stands for the current one.
+   */
+  #checkFloor(
+    { disk, keysetFloor }: DeviceState,
+    action: Action,
+    before: HeldState,
+    after: HeldState,
+    step: string,
+    broken: Broken,
+  ): void {
+    if (action.kind !== 'start' || action.plan.release === FACTORY) return;
+    const { key } = this.release(action.plan.release);
+    const all = [before.marks, after.marks, readMarksOf(disk)].filter((marks) => marks !== null);
+    const marks = all.reduce(mergeMarks, EMPTY_MARKS);
+    if (key.sequence >= Math.max(marks.floor, keysetFloor)) return;
+    let named = before.selection?.current ?? null;
+    const lost =
+      before.selection === null || (named !== null && named.sequence < (before.marks?.floor ?? 0));
+    // Bad marks and the selection of before: the one behind it had taken its place.
+    if (named !== null && isBad(marks, named)) named = before.selection?.previous ?? null;
+    const [highest = null] = marks.confirmed
+      .map((mark) => mark.release)
+      .filter((one) => one.sequence >= marks.floor && !isBad(marks, one))
+      .sort((a, b) => b.sequence - a.sequence);
+    if (key.sequence >= marks.floor && sameKey(key, lost ? highest : named)) {
+      this.reached.add('current_below_keyset_floor');
+      return;
+    }
+    broken('withdrawn_never_started', step);
+  }
+
   /** The faults the walk began with: repair mode with all of them left came from none. */
   faults: Faults = NO_FAULTS;
 
@@ -1182,11 +1242,13 @@ export class DeviceModel {
     broken: Broken,
   ): void {
     const confirmed = decision.events.some((e) => e.code === 'trial_confirmed');
+    const floor = Math.max(decision.marks.floor, state.keysetFloor);
     for (const id of decision.trash) {
       const cause =
         state.directories[id] === 'damaged' ||
         state.directories[id] === undefined ||
         confirmed ||
+        this.release(id).key.sequence < floor ||
         isBad(decision.marks, this.release(id).key);
       if (!cause) broken('trash_for_cause', step);
     }
@@ -1218,12 +1280,13 @@ export class DeviceModel {
     const marks = held.marks ?? EMPTY_MARKS;
     // By both, as the supervisor judges it: without a selection, the marks alone hold the level.
     const level = higherLevel(selection.level, marks.level);
+    const floor = Math.max(marks.floor, state.keysetFloor);
     for (const id of Object.keys(state.directories)) {
       if (id === child.release) continue;
       const release = this.release(id);
       const { key, manifest } = release;
       const step = `asked for ${key.sequence}`;
-      const decision = this.#decide(held, state.directories, this.#requestOf(child, release));
+      const decision = this.#decide(held, state, this.#requestOf(child, release));
       const isCurrent = sameKey(key, selection.current);
       const before =
         sameKey(key, selection.demoted) || marks.confirmed.some((m) => sameKey(m.release, key));
@@ -1231,7 +1294,7 @@ export class DeviceModel {
       const allowed =
         state.directories[id] === 'whole' &&
         !isBad(marks, key) &&
-        (isCurrent || key.sequence >= marks.floor) &&
+        (isCurrent || key.sequence >= floor) &&
         (level === null || manifest.state.reads.includes(level));
       const running = this.release(child.release).manifest.state;
       // A failed trial whose rollback was never judged: this end is its deferral (settlePending).
@@ -1256,10 +1319,12 @@ export class DeviceModel {
       const after = decision.selection;
       const old = selection.currentDamaged ? null : selection.current;
       const previous = sameKey(selection.previous, key) ? null : selection.previous;
+      const behind = previous ?? old;
+      const stays = behind !== null && behind.sequence >= floor ? behind : null;
       const kept =
         sameKey(after.current, key) &&
         !after.currentDamaged &&
-        sameKey(after.previous, previous ?? old) &&
+        sameKey(after.previous, stays) &&
         sameKey(after.demoted, sameKey(selection.demoted, key) ? null : selection.demoted) &&
         after.trial === null;
       if (!kept) broken('restore_keeps_roles', step);
@@ -1286,7 +1351,9 @@ export type NamedState =
   | 'trial_not_written'
   | 'write_retried'
   | 'older_selection_read'
-  | 'lost_marks_current';
+  | 'lost_marks_current'
+  | 'withdrawn_dropped'
+  | 'current_below_keyset_floor';
 
 /**
  * A directory staging neither takes as installed nor replaces (inspectTarget of stage.ts, `kept`, and
