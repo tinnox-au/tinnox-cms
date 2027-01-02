@@ -116,7 +116,6 @@ None.
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
 | CMS-339 | Layout editor: a nudge of a zone's corner can give a value below zero; the property test found it on main's CI (seed and case in the card's note) | Michael 2 Jan | - | 2 Jan |
-| CMS-340 | Emergency message on an iPhone: a double tap on Review may send at once, before the confirmation is read; try it on a real iPhone, then guard it | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
@@ -127,6 +126,7 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec 2026 | #356 | 26 Dec 2026 |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec 2026 | #485 | 1 Jan |
 | CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | Michael 2 Jan | #544 | 2 Jan |
+| CMS-340 | Emergency message on an iPhone: a double tap on Review may send at once, before the confirmation is read; try it on a real iPhone, then guard it | Michael 2 Jan | #544 | 2 Jan |
 
 ## Done, last 14 days
 
