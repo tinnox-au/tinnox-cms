@@ -316,10 +316,9 @@ export async function withoutOrg<T>(pool: Pool, fn: (tx: PreOrgTx) => Promise<T>
  * statements on the `OrgTx` that `enterOrg` returns, so the credential change and
  * its audit event commit or roll back together. The same rule as `withOrg`
  * applies: the id is an `OrgId`, from a verified credential, never from request
- * input. Call `enterOrg` once: nothing stops a second call, which would move the
- * transaction, and the handle the first call returned with it, to another
- * organisation.
- * Kept as residual RES-07 in docs/security/controls.json (SEC-8 of the review of 2026-11-24).
+ * input. `enterOrg` works once: a second call is refused before it sends anything,
+ * because it would move the transaction, and the handle the first call returned
+ * with it, to another organisation (SEC-8 of the review of 2026-11-24).
  *
  * `opener` is for `changePreOrg` (./change.ts), as the one of `withOrg` is for `changeOrg`.
  * Not in the runtime entry (./index.ts), for the reason `withOrg` is not; tests reach it from
@@ -334,12 +333,21 @@ export async function withResolvedOrg<T>(
     opener,
     pool,
     async () => undefined,
-    (statements) =>
-      fn(preOrgHandle(statements, pool), async (orgId) => {
+    (statements) => {
+      let entered = false;
+      return fn(preOrgHandle(statements, pool), async (orgId) => {
         requireOrgId('enterOrg', orgId);
+        if (entered) {
+          throw new Error(
+            'enterOrg was called a second time in one transaction: that would move the transaction, and the OrgTx the first call returned, to the organisation of the second. Use the OrgTx of the first call, and change another organisation in a transaction of its own.',
+          );
+        }
+        // Before the statement is sent, so a call made while it is under way is refused too.
+        entered = true;
         await statements.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
         return orgHandle(statements, pool);
-      }),
+      });
+    },
   );
 }
 

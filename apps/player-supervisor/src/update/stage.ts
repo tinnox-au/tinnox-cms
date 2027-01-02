@@ -38,8 +38,24 @@
 // already staged. Only damage moves it to `.trash-*`: a failure after a signature verified, in its
 // files or its signed manifest (the launcher's FAULT table). Any other failure (a read error, this
 // image's product or environment, the limits of its key) is the device's or the key set's, not the
-// release's (design 13): the directory is kept. One whose key is revoked is kept too, until the same
-// release signed again has passed the whole check: that copy then takes its name (D7).
+// release's (design 13): the directory is kept.
+//
+// A held copy gives way when no key set could ever make it start. Each of these proves it:
+//   - its release.json does not read as a release (BYTES_REFUSED);
+//   - its manifest line is not that of the release its directory is named for (neverPasses);
+//   - every signature was checked with its own key and failed (neverPasses);
+//   - its key is revoked (KEY_REFUSED, which names the one exception: a copy signed by two keys).
+// It gives way only to a copy of the same release that has passed the whole check under the key set
+// held, which then takes the name (D7). Until then it stays where it is.
+//
+// In repair mode one more kind of held copy gives way, in the same order: one that cannot be read
+// (UNREADABLE), after the failures that make repair mode give it up (repair.ts, CMS-319). That is no
+// proof, as the read may pass later, so nobody else asks for it (InstallDeps, replaceUnreadable): an
+// ordinary install waits, and the next release has another name, but repair mode has no other name
+// to go to. The copy that takes the name is the same release, whole. What can be lost is a read that
+// would have passed later: a power cut between the two renames of D7 leaves the name empty and the
+// old copy in the trash, which the launcher deletes at its start, and repair mode fetches the release
+// again (design section 13.2).
 //
 // Superseded releases (design section 2): before the space is counted, every release directory
 // that is not the target, not the running release, and not named by either generation of the
@@ -57,13 +73,16 @@ import { join } from 'node:path';
 import { entryOf, removeTree, unlessMissing, type EntryInfo, type FileOps } from './fs-ops.ts';
 import {
   errorCode,
+  frameSignedFile,
   MAX_RELEASE_BYTES,
   maxSignedFileBytes,
+  readBoundedFile,
   RELEASE_FILE,
   RELEASE_KIND,
   type ReleaseContext,
   type ReleaseFile,
   type ReleaseManifest,
+  verifyRelease,
 } from './release.ts';
 import {
   PREVIOUS_SUFFIX,
@@ -77,11 +96,13 @@ import { checkReleaseTree, type TreeRefusal } from './tree-check.ts';
 
 /** A part is synced, and its length recorded, after this many new bytes (design 5.1, step 4). */
 export const PART_SYNC_BYTES = 4 * 1024 * 1024;
+/** The most one release may hold: 64 MiB of files and its release.json. */
+const LARGEST_RELEASE_BYTES = MAX_RELEASE_BYTES + maxSignedFileBytes(RELEASE_KIND);
 /**
- * Three releases and a download, each at most 64 MiB of files and its release.json; the staging
- * tree shares the download's files (section 2).
+ * Three releases and a download, each at its largest; the staging tree shares the download's files
+ * (section 2).
  */
-export const UPDATE_BUDGET_BYTES = 4 * (MAX_RELEASE_BYTES + maxSignedFileBytes(RELEASE_KIND));
+export const UPDATE_BUDGET_BYTES = 4 * LARGEST_RELEASE_BYTES;
 
 export const STAGING_PREFIX = '.staging-';
 export const TRASH_PREFIX = '.trash-';
@@ -157,11 +178,12 @@ export type TargetState =
   | { readonly kind: 'free' }
   /** The release is installed and passes the check. Nothing to do. */
   | { readonly kind: 'staged' }
-  /** A copy whose key is revoked holds the name, until stageRelease has one that verifies. */
-  | { readonly kind: 'key_refused' }
+  /** A copy that gives way holds the name, until stageRelease has one that verifies. */
+  | { readonly kind: 'gives_way' }
   /**
    * A directory is there that could not be read now, or fails the check for a reason that is not
-   * the release's damage (the image, the limits of its key). It is kept; try again later.
+   * the release's damage (the image, the limits of its key). It is kept; try again later. With
+   * `replaceUnreadable`, only the second.
    */
   | { readonly kind: 'unreadable' };
 
@@ -190,17 +212,100 @@ export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
 /**
  * The refusal that makes a copy give way to the same release signed again (CMS-298), which has the
  * same manifest, so the same hash and the same directory name. A revocation is for good: no later
- * key set takes it back (keyset.ts), so the launcher does not start that copy again. It gives way
- * only to a copy that verifies, and stays until that one has passed the whole check in its staging
- * tree.
+ * key set takes it back (keyset.ts), so that key's signature never starts the copy again. Another
+ * signature still could, in one case: the release was signed with two keys at once, and the key set
+ * held revokes one and does not list the other. Under a later set that lists the other, the copy
+ * would be whole again. It gives way all the same, and nothing that starts is lost by it: it gives
+ * way only to a copy that has passed the whole check in its staging tree, under the set held.
  *
- * No other refusal is here, as each may pass. Above all not `signature`: a key that the key set held
- * does not list may be one that a later set does, when the device has lost its own set and holds the
- * image's. A file host that served an older signature then would cost the device a good copy. A key
- * that staff left out of a set has its own remedy: a next set that lists it as retired
- * (infra/player-image/trust/README.md).
+ * No other refusal of the key set's is here, as each may pass. Above all not `signature` by itself
+ * (neverPasses says which of those copies give way): a key that the key set held does not list may be
+ * one that a later set does, when the device has lost its own set and holds the image's. A file host
+ * that served an older signature then would cost the device a good copy. A key that staff left out of
+ * a set has its own remedy: a next set that lists it as retired (infra/player-image/trust/README.md).
  */
 export const KEY_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>(['key_revoked']);
+
+/**
+ * The refusals of a copy's own release.json that make it give way in the same order (CMS-312): every
+ * refusal of reading and framing that file (readBoundedFile and frameSignedFile, release.ts) except
+ * a read error (`io`), as the next read may pass. No key set has a part in them, so no later one
+ * makes this image take those bytes, and the launcher never starts the copy:
+ *   missing              the file is gone;
+ *   not_regular          a directory, a link or a special file has its name;
+ *   framing              not two whole lines: empty, cut short, zeroed, not as long as line 1 says, a
+ *                        byte in line 1 that is not printable, a carriage return or a byte order
+ *                        mark in line 2;
+ *   envelope             a changed byte in line 1 that breaks its JSON or one of its fields;
+ *   too_large            longer than any release.json, a `bytes` field changed to more than the
+ *                        limit, or a changed line feed, so that line 1 runs on past its own limit;
+ *   too_many_signatures  more signatures than the envelope may hold;
+ *   duplicate_key_id     one key id twice.
+ *
+ * `signature` is the key set's refusal, not the file's, so it is not here: neverPasses says which of
+ * those copies give way.
+ */
+export const BYTES_REFUSED: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
+  'missing',
+  'not_regular',
+  'framing',
+  'envelope',
+  'too_large',
+  'too_many_signatures',
+  'duplicate_key_id',
+]);
+
+/**
+ * The refusals of a copy that cannot be read, which gives way in repair mode only (the top of this
+ * file): a read error of its directory, its release.json or a file it lists, and something that is
+ * not a directory under its name.
+ *
+ * Every other copy that is kept can be read, and may be a good one: under a key that a later key set
+ * lists, for another image, or within limits a later set gives its key. None of those gives way, in
+ * repair mode either (KEY_REFUSED says what a file host could do otherwise). A release.json that
+ * cannot be read does not say which key signed it, so that reason cannot hold here: no one can start
+ * the copy either, and if a later key set refuses the new one, repair mode fetches it signed again.
+ */
+export const UNREADABLE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>(['io', 'not_directory']);
+
+/**
+ * Whether the release.json in `dir`, which no key of the key set held verified, can pass under no
+ * later key set either. It frames, and one of two things holds:
+ *
+ * - Its manifest line does not hash to the name of the directory, the name of release `key`. Were a
+ *   key to verify it, the launcher's own check would still refuse it, by that rule at the latest
+ *   (`name_mismatch`, tree-check.ts). Only the name is taken from `key`, which comes from the
+ *   server's pointer: a hash made up there, with the digits of the name, changes nothing.
+ * - Its manifest line is this release's, and every signature was checked with its own key and failed:
+ *   a changed signature, or an envelope that holds none. This is the one proof about a release.json
+ *   that needs the key set held; for every other, whether the file can ever pass depends on the file
+ *   and the directory's name alone. It is still final: a key id is the hash of its key, so every
+ *   later set that lists the id lists the same key, and the same bytes fail again.
+ *
+ * A key is usable when the set lists its id with an Ed25519 key, whatever its status and limits. The
+ * two kinds that are not keep the copy, as their signature was never checked: an id the set does not
+ * list may be a good key of a later set (KEY_REFUSED), or a changed id, which looks the same; and a
+ * key of an algorithm this code does not know may verify in a release that knows it.
+ *
+ * This is a second read of the file, and only these bytes are judged, so their signatures are checked
+ * again. When it fails, does not frame or verifies, the answer is false: the file reads differently
+ * now. The copy is kept, and the next check judges it anew.
+ */
+async function neverPasses(
+  dir: string,
+  key: ReleaseKey,
+  context: ReleaseContext,
+): Promise<boolean> {
+  const read = await readBoundedFile(join(dir, RELEASE_FILE), maxSignedFileBytes(RELEASE_KIND));
+  if (!read.ok) return false;
+  const framed = frameSignedFile(read.bytes, RELEASE_KIND);
+  if (!framed.ok) return false;
+  if (releaseId({ ...key, manifestHash: framed.file.bodyHash }) !== releaseId(key)) return true;
+  const judged = verifyRelease(read.bytes, context);
+  if (judged.ok || judged.reason !== 'signature') return false;
+  const { keys } = context.keySet;
+  return framed.file.signatures.every(({ keyId }) => (keys.get(keyId)?.publicKey ?? null) !== null);
+}
 
 /** Renames a release directory to a new `.trash-*` name and returns its path. Syncs nothing. */
 async function renameToTrash(
@@ -240,14 +345,23 @@ export type TargetCheck =
   | { readonly kind: 'whole'; readonly manifest: ReleaseManifest }
   /** The release's own damage, after a signature verified: it may go to the trash. */
   | { readonly kind: 'damaged' }
-  /** Its key is revoked (KEY_REFUSED): kept until a verified copy is staged. */
-  | { readonly kind: 'key_refused' }
   /**
-   * A directory that could not be read now, one that holds another manifest under this name, or
-   * one that fails for another reason that is not the release's (the image, its key's limits, a key
-   * the key set held does not list): kept.
+   * No key set could ever make it start (the proofs, and the one exception, are at the top of this
+   * file). Kept until a verified copy is staged.
+   */
+  | { readonly kind: 'gives_way' }
+  /** It could not be read now (UNREADABLE): kept, but for repair mode (`replaceUnreadable`). */
+  | { readonly kind: 'unreadable' }
+  /**
+   * One that holds another manifest that passes under this name, or that fails for another reason
+   * that is not the release's (the image, its key's limits, a key the key set held does not list):
+   * kept.
    */
   | { readonly kind: 'kept' };
+
+/** Whether the new copy, once it has passed the whole check, takes the name of what `check` found. */
+const isReplaced = (check: TargetCheck, replaceUnreadable: boolean): boolean =>
+  check.kind === 'gives_way' || (replaceUnreadable && check.kind === 'unreadable');
 
 /**
  * Looks at the final name of release `key` and changes nothing. The one place this is judged:
@@ -264,12 +378,13 @@ export async function inspectTarget(
   try {
     entry = await entryOf(fs, dir);
   } catch {
-    return { kind: 'kept' };
+    return { kind: 'unreadable' };
   }
   if (entry === null) return { kind: 'absent' };
   // As the launcher checks a release it starts: a key retired since the release was signed still
   // counts, so a release re-signed after a rotation (design 3.2) keeps the copy it has.
-  const tree = await checkReleaseTree(dir, { ...context, purpose: 'start' });
+  const starting: ReleaseContext = { ...context, purpose: 'start' };
+  const tree = await checkReleaseTree(dir, starting);
   if (tree.ok) {
     // Another manifest under this name passes as the launcher sees it: not damage, kept.
     return tree.manifestHash === key.manifestHash && tree.manifest.sequence === key.sequence
@@ -277,15 +392,21 @@ export async function inspectTarget(
       : { kind: 'kept' };
   }
   if (tree.signed && TARGET_DAMAGE.has(tree.reason)) return { kind: 'damaged' };
-  return KEY_REFUSED.has(tree.reason) ? { kind: 'key_refused' } : { kind: 'kept' };
+  if (UNREADABLE.has(tree.reason)) return { kind: 'unreadable' };
+  const givesWay =
+    KEY_REFUSED.has(tree.reason) ||
+    BYTES_REFUSED.has(tree.reason) ||
+    (tree.reason === 'signature' && (await neverPasses(dir, key, starting)));
+  return { kind: givesWay ? 'gives_way' : 'kept' };
 }
 
 /**
  * The final name of a release, made free (design 5.1, step 3). A directory there that passes the
  * launcher's check is already staged; one that is damaged is renamed to `.trash-*`, releases/
- * synced, and then removed; any other is kept, one whose key is revoked until stageRelease puts the
- * new copy in its place. `found` is what inspectTarget said of it a moment ago, when the caller
- * already asked. Never call it for the release that runs (installRelease refuses that).
+ * synced, and then removed; any other is kept, one that gives way until stageRelease puts the new
+ * copy in its place. `found` is what inspectTarget said of it a moment ago, when the caller
+ * already asked; `replaceUnreadable` is InstallDeps'. Never call it for the release that runs
+ * (installRelease refuses that).
  */
 export async function prepareTarget(
   fs: FileOps,
@@ -294,16 +415,18 @@ export async function prepareTarget(
   context: ReleaseContext,
   random: () => string = randomName,
   found?: TargetCheck,
+  replaceUnreadable = false,
 ): Promise<TargetState> {
   const key = keyOf(release);
   const check = found ?? (await inspectTarget(fs, paths, key, context));
+  if (isReplaced(check, replaceUnreadable)) return { kind: 'gives_way' };
   switch (check.kind) {
     case 'absent':
       return { kind: 'free' };
     case 'whole':
       return { kind: 'staged' };
-    case 'key_refused':
-      return { kind: 'key_refused' };
+    case 'gives_way':
+    case 'unreadable':
     case 'kept':
       return { kind: 'unreadable' };
     case 'damaged':
@@ -388,6 +511,23 @@ async function treeBytes(fs: FileOps, dir: string, seen: Set<number>): Promise<n
 }
 
 /**
+ * The bytes of every file under releases/, each inode once. A release that cannot be read through
+ * counts as one at its largest: thrown, its read error would stop every install, also the one that
+ * would replace it, for as long as it lasts.
+ */
+async function installedBytes(
+  fs: FileOps,
+  releasesDir: string,
+  seen: Set<number>,
+): Promise<number> {
+  let total = 0;
+  for (const name of await fs.readdir(releasesDir)) {
+    total += await treeBytes(fs, join(releasesDir, name), seen).catch(() => LARGEST_RELEASE_BYTES);
+  }
+  return total;
+}
+
+/**
  * The bytes of the release a download directory holds for the next attempt, each inode once: a
  * part counts only what the resume rule keeps of it (its recorded length, or nothing), since the
  * rest is cut off. The records of synced lengths (a few bytes each) are not the release's.
@@ -426,7 +566,7 @@ export async function checkSpace(
   keepFreeBytes: number,
 ): Promise<SpaceCheck> {
   const seen = new Set<number>();
-  const installed = await treeBytes(fs, paths.releasesDir, seen);
+  const installed = await installedBytes(fs, paths.releasesDir, seen);
   const here = await downloadBytes(fs, downloadDirOf(paths, release.manifestHash), seen);
   const total = release.manifest.totalBytes + release.bytes.byteLength;
   const needBytes = Math.max(0, total - here);
@@ -601,9 +741,21 @@ export async function fetchFile(
     return { ok: false, reason: 'incomplete', resumed };
   }
 
-  if ((await hashOf(fs, part, file.bytes)) !== file.sha256) {
+  const removePart = async (): Promise<void> => {
     await unlessMissing(() => fs.unlink(part));
     await removeTree(fs, record);
+  };
+  let hash: string | null;
+  try {
+    hash = await hashOf(fs, part, file.bytes);
+  } catch (error) {
+    // Kept with its record, a part that gives a read error would fail every later attempt. The error
+    // stays the card's: a hash_mismatch would count against the host.
+    await removePart().catch(() => undefined);
+    throw error;
+  }
+  if (hash !== file.sha256) {
+    await removePart();
     return { ok: false, reason: 'hash_mismatch', resumed };
   }
   await fs.syncFile(part);
@@ -632,16 +784,21 @@ export type StageResult =
         TreeRefusal | 'missing_download' | 'target_exists' | 'wrong_release' | 'cross_device';
       readonly file?: number;
       /**
-       * D6 found a downloaded file damaged (its size or hash) after D1 had checked it: the card
-       * changed it, not the host (design 5.2). The file was deleted, to be fetched again.
+       * D6 found a downloaded file damaged (its size or hash, or a read error) after D1 had checked
+       * it: the card did that, not the host (design 5.2). The file was deleted, to be fetched again.
        */
       readonly card?: true;
     };
 
-/** Removes `.staging-*` trees an earlier stage left (a supervisor that stopped in D2 to D6). */
+/**
+ * Removes `.staging-*` trees an earlier stage left (a supervisor that stopped in D2 to D6). One that
+ * cannot be removed stays, for the launcher to delete at its start: thrown, its error would stop
+ * every install for as long as it lasts.
+ */
 export async function removeStaging(fs: FileOps, paths: UpdatePaths): Promise<void> {
   for (const name of await fs.readdir(paths.releasesDir)) {
-    if (name.startsWith(STAGING_PREFIX)) await removeTree(fs, join(paths.releasesDir, name));
+    if (!name.startsWith(STAGING_PREFIX)) continue;
+    await removeTree(fs, join(paths.releasesDir, name)).catch(() => undefined);
   }
 }
 
@@ -659,16 +816,21 @@ function directoriesOf(files: readonly ReleaseFile[]): string[] {
   );
 }
 
-/** The check's reasons that mean one downloaded file is wrong: it is deleted and fetched again. */
+/**
+ * The check's reasons that mean one downloaded file is wrong: it is deleted and fetched again. A read
+ * error too: kept, a file at its right size would fail every later attempt.
+ */
 const FILE_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
   'size_mismatch',
   'hash_mismatch',
+  'io',
 ]);
 
 /**
  * D2 to D7 for a release whose files are all downloaded (fetchFile). The final name must be free
- * (prepareTarget), or held by a copy whose key is refused: that one goes to the trash once the new
- * one has passed its check. Never call it for the release that runs (installRelease refuses that).
+ * (prepareTarget), or held by a copy that gives way (inspectTarget; with `replaceUnreadable`, also
+ * one that cannot be read): that one goes to the trash once the new one has passed its check. Never
+ * call it for the release that runs (installRelease refuses that).
  */
 export async function stageRelease(
   fs: FileOps,
@@ -676,6 +838,7 @@ export async function stageRelease(
   release: VerifiedReleaseFile,
   context: ReleaseContext,
   random: () => string = randomName,
+  replaceUnreadable = false,
 ): Promise<StageResult> {
   const { manifest, manifestHash } = release;
   const download = downloadDirOf(paths, manifestHash);
@@ -748,7 +911,7 @@ export async function stageRelease(
   const target = releaseDirOf(paths, key);
   const held = await inspectTarget(fs, paths, key, context);
   let trash: string | null = null;
-  if (held.kind === 'key_refused') {
+  if (isReplaced(held, replaceUnreadable)) {
     // No sync between the two renames: after a cut the name holds the old copy, the new one, or
     // nothing, and the launcher checks what it starts.
     trash = await renameToTrash(fs, paths, releaseId(key), random);
@@ -756,7 +919,13 @@ export async function stageRelease(
     await removeTree(fs, staging);
     return { ok: false, reason: 'target_exists' };
   }
-  await fs.rename(staging, target);
+  try {
+    await fs.rename(staging, target);
+  } catch (error) {
+    // The old copy takes its name back: its read may pass later, and the launcher empties the trash.
+    if (trash !== null) await fs.rename(trash, target).catch(() => undefined);
+    throw error;
+  }
   await fs.syncDirectory(paths.releasesDir);
   // The release is installed by now: what cannot be deleted, the launcher deletes at its start.
   if (trash !== null) await removeTree(fs, trash).catch(() => undefined);
@@ -796,6 +965,11 @@ export interface InstallDeps {
   readonly keepFreeBytes: number;
   readonly syncEveryBytes?: number;
   readonly random?: () => string;
+  /**
+   * A held copy that cannot be read (UNREADABLE) gives way too. Only repair mode sets it, for a copy
+   * it gave up as unreadable (repair.ts).
+   */
+  readonly replaceUnreadable?: boolean;
 }
 
 export type InstallResult =
@@ -826,10 +1000,11 @@ export async function installRelease(
 ): Promise<InstallResult> {
   const { fs, paths, context, source } = deps;
   const random = deps.random ?? randomName;
+  const replaceUnreadable = deps.replaceUnreadable === true;
   const key = keyOf(release);
   if (sameKey(key, deps.running))
     throw new Error('stage: the running release is never installed over');
-  const target = await prepareTarget(fs, paths, release, context, random, found);
+  const target = await prepareTarget(fs, paths, release, context, random, found, replaceUnreadable);
   if (target.kind === 'unreadable') return target;
   if (target.kind === 'staged') {
     // A cut after D7 can leave the download behind.
@@ -855,6 +1030,6 @@ export async function installRelease(
     }
     fetched.add(file.sha256);
   }
-  const staged = await stageRelease(fs, paths, release, context, random);
+  const staged = await stageRelease(fs, paths, release, context, random, replaceUnreadable);
   return staged.ok ? { kind: 'staged', already: false } : { kind: 'stage_failed', result: staged };
 }

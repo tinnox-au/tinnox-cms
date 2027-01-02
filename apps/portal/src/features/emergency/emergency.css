@@ -103,6 +103,13 @@
   border-radius: var(--r-sm);
 }
 
+/* The height of a small button, whatever is in it (LateTags). */
+.tx-emergency-late-tags {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--h-sm);
+}
+
 .tx-emergency-target:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;

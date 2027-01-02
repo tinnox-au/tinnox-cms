@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 326
+next_id: 341
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,13 @@ None.
 | CMS-271 | Touch kiosk, 15.6 inches: a route over three or more levels has no room for its steps on the first page | proposed | - | 31 Dec 2026 |
 | CMS-302 | Reflash the bench and pilot devices with the new image once it passes on the bench (each is paired again), before any unattended site | proposed | - | 1 Jan |
 | CMS-307 | Map editor: the tests that stop a hurried tap from showing a hidden room depend on the computer's speed | proposed | - | 1 Jan |
+| CMS-329 | Audit: tag.delete can record a wrong removedFrom count when a screen edit adds or removes the tag while the delete waits (found in the review of PR 535) | proposed | - | 2 Jan |
+| CMS-330 | Tags: two hard media deletes and two tag deletes can still deadlock (reproduced in the work on PR 535); one lock order for a media delete and its tags | proposed | - | 2 Jan |
+| CMS-332 | Portal: a banner above the page (emergency, licence, end of session, new build) pushes an open row menu down, so a click can land on another action | proposed | - | 2 Jan |
+| CMS-333 | Late tags still move rows or cards: Screens list on a phone, playlist editor library, Media library on a desktop, and after Try again in the library | proposed | - | 2 Jan |
+| CMS-334 | Phone: screens in the picker and the emergency panel move when the text Last report gets longer, for example from 9 to 10 seconds | proposed | - | 2 Jan |
+| CMS-335 | Playlist library: Refresh, Retry and the notice that a list failed still move cards someone is about to press | proposed | - | 2 Jan |
+| CMS-338 | Release tool: refuse the 14 weak Ed25519 key encodings and an off-curve key when it builds or signs a key set or a roots file (found by the table test, PR 541) | proposed | - | 2 Jan |
 
 ## To do
 
@@ -74,9 +81,7 @@ None.
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec 2026 | - | 26 Dec 2026 |
 | CMS-260 | After a database restore: update the restored database without starting the service (a migrate-only release), before the first real customer deletion | Michael 30 Dec 2026 | - | 30 Dec 2026 |
-| CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 1 Jan |
 | CMS-318 | Build one new device image after the shrink work (CMS-164): it carries the updater fixes (PRs 512, 514, CMS-311, 312, 313); bench run first, then CMS-302 | Michael 1 Jan | - | 1 Jan |
-| CMS-319 | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | Michael 1 Jan | - | 1 Jan |
 
 ## In progress
 
@@ -109,16 +114,10 @@ None.
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec 2026 | - | 31 Dec 2026 |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec 2026 | - | 31 Dec 2026 |
 | CMS-251 | Listen to the portal with VoiceOver or NVDA before customers rely on it; start with the schedule editor | Michael 28 Dec 2026 | - | 31 Dec 2026 |
-| CMS-312 | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | Michael 1 Jan | - | 1 Jan |
-| CMS-314 | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | Michael 2 Jan | - | 2 Jan |
-| CMS-315 | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | Michael 2 Jan | - | 2 Jan |
-| CMS-316 | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | Michael 2 Jan | - | 2 Jan |
-| CMS-317 | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | Michael 2 Jan | - | 2 Jan |
-| CMS-320 | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | Michael 2 Jan | - | 2 Jan |
-| CMS-321 | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | Michael 2 Jan | - | 2 Jan |
-| CMS-322 | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | Michael 2 Jan | - | 2 Jan |
-| CMS-323 | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | Michael 2 Jan | - | 2 Jan |
-| CMS-325 | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | Michael 2 Jan | - | 2 Jan |
+| CMS-313 | Device update: a release below the floor is never started as the fallback; a withdrawn release does not run again (frozen code, same new image) | Michael 1 Jan | - | 2 Jan |
+| CMS-339 | Layout editor: a nudge of a zone's corner can give a value below zero; the property test found it on main's CI (seed and case in the card's note) | Michael 2 Jan | - | 2 Jan |
+| CMS-331 | Emergency message: a status request that never answers stops every message, even to all screens; Review says the screens are not loaded yet | Michael 2 Jan | - | 2 Jan |
+| CMS-340 | Emergency message on an iPhone: a double tap on Review may send at once, before the confirmation is read; try it on a real iPhone, then guard it | Michael 2 Jan | - | 2 Jan |
 
 ## In review
 
@@ -133,7 +132,23 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-337 | 2 Jan | Release gates: recorded planted faults for deploy-guard and the workflow shape checks; the image tag's test job runs without the npm cache | #542 |
+| CMS-336 | 2 Jan | Frozen readers: a table test where every field of a signed release and key set is removed, replaced by odd values or doubled, against a written specification | #541 |
+| CMS-328 | 2 Jan | Update tool: channel-move refuses, unless confirmed, when no other channel already offers that release | #534 |
+| CMS-327 | 2 Jan | Tags: lock the tags to add before deleting a screen's join rows, so a tag delete and a screen edit cannot deadlock; one example test | #535 |
+| CMS-326 | 2 Jan | Review router: rules for device code, shell files and changed pins; a does-it-hold-less question for checks; a test that every named command runs in CI | #533 |
+| CMS-325 | 2 Jan | Deploy: a check-only migration run before the API stops; kill tests for the outage window; release.sh crash sweep Deploy needs; deploy.yml shape test | #530 |
 | CMS-324 | 2 Jan | One run by hand of zizmor and cfn-lint on the signing and deploy workflows and the templates; a gate only if it finds something | - |
+| CMS-323 | 2 Jan | API: a deadlock victim (40P01) answers 503 with Retry-After, not 500 (reverses one sentence of the step 26 ruling) | #531 |
+| CMS-322 | 2 Jan | Shell: rewrite the fail-open guards and bootstrap.sh:253; ShellCheck on in actionlint; npm run check:shell; narrow RES-51 | #529 |
+| CMS-321 | 2 Jan | Isolation: catalogue test reads the crossOrg flag; cross-org test compares headers; no never in a type assertion; enterOrg once only (closes RES-07) | #532 |
+| CMS-320 | 2 Jan | Wire pins: the JSON Schema of each answer a released player parses strictly, pinned per answer and version, in the unit job | #528 |
+| CMS-319 | 2 Jan | Device update: in repair mode a release folder that stays unreadable is moved aside and fetched again (changes the rule that it is kept); before the new image | #540 |
+| CMS-317 | 2 Jan | Playlist library and layout dialog: a web page or map card moves when apps answer later, so a click can add the wrong item | #537 |
+| CMS-316 | 2 Jan | Screens list: a notice that appears above the table pushes an open row menu down, so a click can land on another action | #536 |
+| CMS-315 | 2 Jan | Screen picker and emergency message: tags that arrive late move the rows of screens while someone is about to tick one | #538 |
+| CMS-314 | 2 Jan | Media library: while files are processed the list sorts itself again every 2 s, so an open row menu moves and a click can land on another action | #539 |
+| CMS-312 | 2 Jan | Device update: a release whose release.json is damaged on the card can be installed again, fixed in the same new image | #523 |
 | CMS-311 | 2 Jan | Device update: a release started after lost files has the next installed release behind it as its fallback, worse case recorded as a residual (new image) | #522 |
 | CMS-310 | 2 Jan | Screens list: rows change places by themselves while a row's menu is open, so a click can land on another action of that row | #526 |
 | CMS-309 | 1 Jan | CI downloads every npm package again in most jobs: the secret scan saves an empty package cache first | #524 |
@@ -1965,20 +1980,38 @@ merged with every CI job green; after lost files the next installed release is b
 ### CMS-312
 from: CMS-298
 
+**Evidence**
+merged with every CI job green; a held copy with a damaged or wrongly signed release.json gives way to a verified one; RES-183 accepted; reviewed twice, planted faults caught; needs a new image, unproven on a device
+
 ### CMS-313
 from: CMS-311
+
+**Notes**
+- 2 Jan: 2 Jan: built on a branch, not merged. The search found a new holding page until a visit when the release that withdrew the others can never be read. Waits for CMS-319, then for Michael on what is left.
 
 ### CMS-314
 from: CMS-310
 
+**Evidence**
+Merged after independent reviews, a second check of each finding and a recheck of the lead's fixes; all CI checks passed. The Media library stands still while a file's menu is open and for a second after it closes. Not deployed yet.
+
 ### CMS-315
 from: CMS-308
+
+**Evidence**
+Merged after independent reviews, a second check of each finding and a recheck of the lead's fixes; all CI checks passed. Late tags no longer move screens in the emergency panel and the screen picker. Not deployed yet.
 
 ### CMS-316
 from: CMS-310
 
+**Evidence**
+Merged after two independent reviews and a second check of each finding; all CI checks passed. Notices, first tag chips and status counts on the Screens list wait while a row menu is open. Not deployed yet.
+
 ### CMS-317
 from: CMS-308
+
+**Evidence**
+Merged after independent reviews, a second check of each finding and a recheck of the lead's fixes; all CI checks passed. Files, web pages and maps in the layout library keep their places while late answers arrive. Not deployed yet.
 
 ### CMS-318
 from: CMS-296
@@ -1986,7 +2019,100 @@ from: CMS-296
 ### CMS-319
 from: CMS-312
 
+**Evidence**
+merged with every CI job green; option A accepted by Michael in RES-182 and RES-183; two independent reviews, 9 planted faults caught; no frozen file changed; not run on a device
+
+### CMS-320
+
+**Evidence**
+merged with every CI job green; 19 pinned answers of released players, every player route pinned or exempt with a reason, a stated rule for a Zod upgrade; five planted faults of mine and 34 of the worker's caught
+
+### CMS-321
+
+**Evidence**
+merged with every CI job green; enterOrg works once (RES-07 closed), cross-org test compares headers, no cast to never outside tests, the crossOrg flag is checked; reviewed twice; two planted faults of mine caught
+
+### CMS-322
+
+**Evidence**
+merged with every CI job green; bootstrap and builder guards fail closed, ShellCheck runs in the required job on scripts outside the image recipe, RES-51 narrowed; reviewed independently; three planted faults of mine caught
+
+### CMS-323
+
+**Evidence**
+merged with every CI job green on a head that includes the tag lock order; a deadlock victim answers 503 with Retry-After 2 on every route with a transaction, sign-out included, and is logged at error; reviewed independently
+
 ### CMS-324
 
 **Evidence**
 run by hand, offline: zizmor 1.34.0 on 10 workflows, two cache alerts judged not exploitable; cfn-lint 1.64.0 on 8 templates, none; no gate; report kept
+
+### CMS-325
+
+**Evidence**
+merged with every CI job green; release.sh asks the migration runner to check before the API stops, the outage window is tested, Deploy needs a sweep of the script; reviewed independently; first real release unproven
+
+### CMS-326
+
+**Evidence**
+merged with every CI job green; the review router has rules for device code, frozen and wire pins, shell files and weakened checks, and a test that every command it names is a CI step
+
+### CMS-327
+
+**Evidence**
+merged with every CI job green; an edit locks the tags it adds and removes before it touches join rows, so the reproduced four-request deadlocks are closed; reviewed twice; hard media deletes stay as CMS-330
+
+### CMS-328
+
+**Evidence**
+merged with every CI job green; channel-move refuses a first offer of a release unless --first-channel confirms, the check and the move share one lock and transaction; reviewed independently; first real use unproven
+
+### CMS-329
+from: CMS-327
+
+### CMS-330
+from: CMS-327
+
+### CMS-331
+from: CMS-315
+
+### CMS-332
+from: CMS-316
+
+**Notes**
+- 2 Jan: Found in the review of CMS-316: a waiting notice on the Screens list can also push the open More tags menu, and the line under the page title can wrap to a second row while a menu is open (18 px).
+
+### CMS-333
+from: CMS-315
+
+**Notes**
+- 2 Jan: Found in the review of CMS-315: in the screen picker a tag that was already chosen can stay on while the tags fail to load, so screens stay hidden with no chip to show why.
+
+### CMS-334
+from: CMS-315
+
+### CMS-335
+from: CMS-317
+
+### CMS-336
+
+**Evidence**
+merged with every CI job green, the image's Node job included; a table test of 1,878 signed but wrong bodies for the frozen readers, a written specification, and a test that the image's Node refuses the 14 weak keys; reviewed independently
+
+### CMS-337
+
+**Evidence**
+merged with every CI job green; 92 recorded planted faults for the deploy guard and the workflow shape tests under the new control S14.1; the npm cache is off on every release path; three planted faults of mine caught
+
+### CMS-338
+from: CMS-336
+
+### CMS-339
+
+**Notes**
+- 2 Jan: Shrunk case: zones [{0,0,3,1},{3,0,9997,1},{0,1,4,9999},{4,1,9996,9999}] as x,y,width,height; zone 0, handle se, area 16x16, one press axis x px -10. Not caused by the pull requests merged that night; none touches the portal.
+- 2 Jan: Main CI after the merge of PR 542: the test "nudged: any run of presses keeps a valid layout" in layoutGeometry.property.test.ts failed once, then passed on retry, which rule U-15 counts as red. It read: expected -1 to be >= 0. The seed is in that run log.
+- 2 Jan: Reproduced on main: the press to the left moves the zone's right edge from 3 to 4, one unit the wrong way. No value goes below zero; the -1 in the log is the test's own direction figure.
+
+### CMS-340
+from: CMS-315

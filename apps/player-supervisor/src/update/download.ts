@@ -197,6 +197,11 @@ export interface DownloadConfig {
    * confirmed before is judged on the recorded level only, as the launcher judges the request.
    */
   readonly repairMode?: boolean;
+  /**
+   * For a copy that repair mode gave up as unreadable: see InstallDeps of stage.ts. Nothing without
+   * `repairMode`: an ordinary install keeps such a copy.
+   */
+  readonly replaceUnreadable?: boolean;
 }
 
 export interface DownloadDeps extends DownloadConfig {
@@ -335,7 +340,7 @@ export type FileAnswerCode =
 /** The code of a system error (errno): ENOSPC, EIO, EACCES. */
 export type SystemErrorCode = `E${string}`;
 const SYSTEM_ERROR_CODE = /^E[A-Z0-9]{1,31}$/;
-const isSystemErrorCode = (code: string | null): code is SystemErrorCode =>
+export const isSystemErrorCode = (code: string | null): code is SystemErrorCode =>
   code !== null && SYSTEM_ERROR_CODE.test(code);
 
 /** Why staging refused (stage.ts, StageResult). */
@@ -897,6 +902,7 @@ async function attempt(
           running: deps.running.key,
           keepFreeBytes: deps.keepFreeBytes,
           ...(deps.syncEveryBytes === undefined ? {} : { syncEveryBytes: deps.syncEveryBytes }),
+          replaceUnreadable: deps.repairMode === true && deps.replaceUnreadable === true,
         },
         release,
         // Only the first try of this attempt: a second one comes after files were removed.

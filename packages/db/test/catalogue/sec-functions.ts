@@ -13,7 +13,10 @@ export interface SecFunction {
   /**
    * True when it reads or writes rows that `app.org_id` does not select: rows of any
    * organisation, or of a table that has no organisation. False when it refuses to run without
-   * an organisation context and stays inside it.
+   * an organisation context and stays inside it. catalogue.integration.test.ts calls every
+   * function: one marked true must not refuse a call with no organisation, and one marked false
+   * must, and must answer as if no other organisation had any row. secInsideProblems there lists
+   * what those calls do not see, so a reviewer still reads the body of a function marked false.
    */
   readonly crossOrg: boolean;
   /** Why it runs as tinnox_definer, and what keeps it narrow. */

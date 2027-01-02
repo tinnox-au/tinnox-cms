@@ -1,5 +1,5 @@
 import type { DeliveryStatusView, DisplayDto } from '@tinnox/contracts';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { isAbort, isApiRequestError } from '../../api/client.ts';
@@ -173,7 +173,11 @@ export function ScreenPickerDialog({
   const groupName = useId();
   const canAddScreen = useCan('screen.setup');
   const { state: loaded, reload } = useLoadWhileOpen(open, loadScreens);
-  const state = ready || loaded.status === 'error' ? loaded : LOADING;
+  // Let the tag filter take its final height before a screen can be pressed.
+  const [tagsSettled, setTagsSettled] = useState(false);
+  // A normal reload keeps the old error visible. Remount on retry so the screens wait again.
+  const [tagsTry, setTagsTry] = useState(0);
+  const state = (ready && tagsSettled) || loaded.status === 'error' ? loaded : LOADING;
   const [selected, setSelected] = useState<ReadonlySet<string>>(NO_IDS);
   // The screens the ticks were last checked against; null until the first read of an opening.
   const [checked, setChecked] = useState<readonly DisplayDto[] | null>(null);
@@ -365,10 +369,15 @@ export function ScreenPickerDialog({
         )}
         {open && (state.status === 'loading' || displays.length > 0) && (
           <PickerTagFilter
+            key={tagsTry}
             selected={tagIds}
             onChange={(next) => {
               setTagIds(next);
               setKept(selected);
+            }}
+            onSettled={setTagsSettled}
+            onRetry={() => {
+              setTagsTry(tagsTry + 1);
             }}
             testId={`${testId}-tags`}
           />
@@ -496,20 +505,37 @@ export function ScreenPickerDialog({
 }
 
 /**
- * The tag filter, mounted only while the dialog is open, so the tags are read only then: beside
- * the screens, so that the list does not move under the pointer when the tags arrive after it.
+ * Mount only while the dialog is open so each opening reads fresh tags alongside the screens.
+ * Tell the dialog when the tags arrive or fail so the filter cannot move rows under the pointer.
  */
 function PickerTagFilter({
   selected,
   onChange,
+  onSettled,
+  onRetry,
   testId,
 }: {
   readonly selected: ReadonlySet<string>;
   readonly onChange: (selected: ReadonlySet<string>) => void;
+  /** Pass a stable state setter. */
+  readonly onSettled: (settled: boolean) => void;
+  readonly onRetry: () => void;
   readonly testId: string;
 }) {
   const tags = useTags('display');
-  return <TagFilter tags={tags} selected={selected} onChange={onChange} testId={testId} />;
+  const settled = tags.status !== 'loading';
+  // On retry the screens may already be visible. Report loading before the next paint.
+  useLayoutEffect(() => {
+    onSettled(settled);
+  }, [onSettled, settled]);
+  return (
+    <TagFilter
+      tags={{ ...tags, reload: onRetry }}
+      selected={selected}
+      onChange={onChange}
+      testId={testId}
+    />
+  );
 }
 
 function ErrorText({ error }: { readonly error: unknown }) {

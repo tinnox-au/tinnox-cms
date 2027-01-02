@@ -21,6 +21,11 @@
 # passed CI (CMS-66, scripts/deploy-guard.ts): the newest commit on main that changed more than
 # STATUS.md must have every job of ci.yml green in a run on main, and the commit being released
 # may differ from it in STATUS.md only.
+#
+# Beside it the release-sweep job stops this commit's release script at every command it runs, on
+# stand-ins for the server, and releases again after each stop (CMS-325,
+# scripts/lib/release-sweep.test.ts). CI runs the part around the outage only, so a fault the whole
+# sweep finds refuses the release here. scripts/lib/deploy-workflow.test.ts holds this file's shape.
 name: Deploy
 
 on:
@@ -58,9 +63,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/deploy-guard.ts
 
+  release-sweep:
+    name: The release script keeps its promises when stopped at any command
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run test:release-sweep
+
   release:
     name: Build, push and release to test
-    needs: ci-guard
+    needs: [ci-guard, release-sweep]
     if: github.ref == 'refs/heads/main'
     # The server is arm64, so the images are built on arm64, with no emulation.
     runs-on: ubuntu-24.04-arm

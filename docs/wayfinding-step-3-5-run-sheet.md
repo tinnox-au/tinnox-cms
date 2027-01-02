@@ -160,10 +160,12 @@ _Write down:_ the commit that was deployed, and the date.
 
    _Expect_ the answer to name the screen and its organisation. Check both. The channel must exist already; step 10 makes a new one, so for a new channel do step 10 first.
 
-10. Offer it. **This reaches every screen on the channel.** Use a channel that holds only the bench's screens.
+10. Make the first offer. **This reaches every unpinned screen on the channel.** Check that the channel holds only the bench's screens before confirming with `--first-channel`. Omit the flag if a channel of this product on the test site already offers the release.
+
+    Every operator must use a checkout that includes CMS-328. An older checkout skips the first-offer check and takes a different lock, so concurrent moves can bypass the safeguard.
 
     ```bash
-    infra/aws/provision.sh test player-update channel-move --product player-device-linux --channel <channel> --sequence <n1> --executed-by <staff>
+    infra/aws/provision.sh test player-update channel-move --product player-device-linux --channel <channel> --sequence <n1> --first-channel --executed-by <staff>
     ```
 
 11. Wait for the night. The Pi asks about every hour, downloads in the background, and switches inside its window. The switch itself should show black for a few seconds only; the last one measured took about 2.1 s.

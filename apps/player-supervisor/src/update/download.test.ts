@@ -997,6 +997,26 @@ describe('a release already on the disk', () => {
     await d.settled();
     expect(d.status()).toMatchObject({ phase: 'refused', last: { reason: 'bad' } });
   });
+
+  // CMS-319. Only repair mode replaces such a copy (repair.test.ts): here the next release has another
+  // name, and the read may pass.
+  it('outside repair mode keeps a copy that cannot be read, also when asked to replace it', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const held = join(device.paths.releasesDir, device.next.id);
+    await writeFile(held, 'not a directory');
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock, { replaceUnreadable: true });
+    await d.check();
+    await clock.untilHeld();
+    expect(named('update_failed')).toHaveLength(1);
+    expect(named('update_failed')[0]?.fields).toMatchObject({
+      step: 'stage',
+      reason: 'unreadable',
+    });
+    expect(await readFile(held, 'utf8')).toBe('not a directory');
+    expect(host.fileRequests().filter((r) => !r.path.endsWith('release.json'))).toEqual([]);
+  });
 });
 
 describe('the backoff across jobs', () => {

@@ -8,13 +8,20 @@
  * adoption plan, D4). The runner also checks the schema invariants after each file and before
  * its COMMIT, and once when nothing is pending (packages/db/src/schema-invariants.ts, EAX-12).
  */
+import { spawnSync } from 'node:child_process';
 import { appendFile, copyFile, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
-import { connectMigrator, resetTestDatabase, runMigrations } from '../src/migrate.ts';
+import {
+  checkMigrations,
+  connectMigrator,
+  resetTestDatabase,
+  runMigrations,
+} from '../src/migrate.ts';
+import { createLevelDatabase, schemaSnapshot } from './levels.ts';
 import { actingAs, migratorClient, migratorUrl, superuserUrl } from './support.ts';
 
 const MIGRATIONS = join(
@@ -43,6 +50,7 @@ async function probeRows(): Promise<number> {
 /** Copies the real migrations, lets `change` damage the copy, and returns the runner's error. */
 async function runWith(
   change: (directory: string, names: string[]) => Promise<void>,
+  runner: typeof runMigrations | typeof checkMigrations = runMigrations,
 ): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'tinnox-migrate-'));
   try {
@@ -50,7 +58,7 @@ async function runWith(
     for (const name of names) await copyFile(join(MIGRATIONS, name), join(directory, name));
     await change(directory, names);
     try {
-      await runMigrations({ connectionString: migratorUrl(), directory });
+      await runner({ connectionString: migratorUrl(), directory });
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
@@ -435,6 +443,165 @@ describe('[B4] the runner owns the schema invariants (plan section 3.3, EAX-12)'
     } finally {
       await clearProbes();
     }
+  });
+});
+
+describe('the check-only run (checkMigrations), which a release asks before it stops the API (CMS-325)', () => {
+  /** A directory with one fault, as the run and as the check judge it. */
+  const bothRefuse = async (
+    change: (directory: string, names: string[]) => Promise<void>,
+  ): Promise<string> => {
+    // The directory's own name differs between the two.
+    const plain = (error: string) => error.replace(/ from \/\S+$/, ' from <directory>');
+    const check = plain(await runWith(change, checkMigrations));
+    expect(check).toBe(plain(await runWith(change)));
+    return check;
+  };
+
+  it('refuses what the run refuses before its first file, with the same words: a file missing, changed or numbered too low', async () => {
+    expect(
+      await bothRefuse(async (directory, names) => {
+        await rm(join(directory, names.at(-1) ?? ''));
+      }),
+    ).toMatch(/^database has migration \S+ that is missing from /);
+    expect(
+      await bothRefuse(async (directory, names) => {
+        await appendFile(join(directory, names.at(-1) ?? ''), '\n-- edited after it was applied\n');
+      }),
+    ).toMatch(/was changed after it was applied/);
+    expect(
+      await bothRefuse(async (directory) => {
+        await writeFile(join(directory, '0000_probe.sql'), PROBE_SQL);
+      }),
+    ).toMatch(/sorts before/);
+  });
+
+  it('refuses every login but tinnox_migrator', async () => {
+    for (const url of [
+      process.env['TEST_DATABASE_URL'] ?? '',
+      superuserUrl(),
+      actingAs(superuserUrl(), 'tinnox_migrator'),
+    ]) {
+      await expect(
+        checkMigrations({ connectionString: url, directory: MIGRATIONS }),
+      ).rejects.toThrow(REFUSED);
+    }
+  });
+
+  it('with nothing pending refuses a database that was changed outside the migrations; with a file pending it says so, since that file may be the repair', async () => {
+    const grant = 'EXECUTE ON FUNCTION sec.display_alert_orgs()';
+    const broken = /sec\.display_alert_orgs\(\) is executable by PUBLIC, tinnox_app/;
+    const admin = new pg.Client({ connectionString: superuserUrl() });
+    await admin.connect();
+    try {
+      await admin.query(`GRANT ${grant} TO PUBLIC`);
+      await expect(
+        checkMigrations({ connectionString: migratorUrl(), directory: MIGRATIONS }),
+      ).rejects.toThrow(broken);
+      let found: readonly string[] = [];
+      const error = await runWith(
+        async (directory) => {
+          await writeFile(join(directory, '9999_probe.sql'), PROBE_SQL);
+        },
+        async (options) => {
+          const check = await checkMigrations(options);
+          found = check.schemaProblems;
+          return check;
+        },
+      );
+      expect(error).toBe('the directory was accepted');
+      expect(found).toEqual([expect.stringMatching(broken)]);
+    } finally {
+      await admin.query(`REVOKE ${grant} FROM PUBLIC`);
+      await admin.end();
+    }
+  });
+
+  it('changes nothing: on an empty database it names every file and makes no table, and on a migrated one it applies no pending file', async () => {
+    const files = (await readdir(MIGRATIONS)).filter((name) => name.endsWith('.sql')).sort();
+    const db = await createLevelDatabase('tinnox_migrate_check_test');
+    const reader = await db.administrator();
+    try {
+      const check = () =>
+        checkMigrations({ connectionString: db.migratorUrl, directory: MIGRATIONS });
+      expect(await check()).toEqual({ pending: files, alreadyApplied: [], schemaProblems: [] });
+      const { rows } = await reader.query(
+        "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace",
+      );
+      expect(rows).toEqual([]);
+
+      const [last] = files.slice(-1);
+      const directory = await mkdtemp(join(tmpdir(), 'tinnox-migrate-'));
+      try {
+        for (const name of files.slice(0, -1)) {
+          await copyFile(join(MIGRATIONS, name), join(directory, name));
+        }
+        await runMigrations({ connectionString: db.migratorUrl, directory });
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+      const before = await schemaSnapshot(reader);
+      expect((await check()).pending).toEqual([last]);
+      expect(await schemaSnapshot(reader)).toEqual(before);
+    } finally {
+      await reader.end();
+      await db.drop();
+    }
+  });
+
+  it('is what the command runs for --check: on an empty database it says so and makes no table', async () => {
+    const db = await createLevelDatabase('tinnox_migrate_command_test');
+    const reader = await db.administrator();
+    try {
+      const command = spawnSync(
+        process.execPath,
+        ['--import', 'tsx', join(MIGRATIONS, '..', '..', 'scripts', 'migrate.ts'), '--check'],
+        {
+          encoding: 'utf8',
+          env: { PATH: process.env['PATH'], DATABASE_MIGRATOR_URL: db.migratorUrl },
+        },
+      );
+      expect(command.status, command.stderr).toBe(0);
+      expect(command.stdout).toMatch(
+        /^Check only, nothing was changed: 0 migrations already applied, /,
+      );
+      const { rows } = await reader.query(
+        "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace",
+      );
+      expect(rows).toEqual([]);
+    } finally {
+      await reader.end();
+      await db.drop();
+    }
+  });
+
+  it('runs in a session that cannot write: PostgreSQL refuses a write hidden in what it reads', async () => {
+    const db = await createLevelDatabase('tinnox_migrate_readonly_test');
+    const owner = await db.migrator();
+    try {
+      // The history the check reads is a view here, and reading it writes a row.
+      await owner.query(`
+        CREATE TABLE public.written (at timestamptz);
+        CREATE FUNCTION public.read_and_write() RETURNS TABLE (name text, sha256 text)
+          LANGUAGE sql AS $$ INSERT INTO public.written VALUES (now()) RETURNING 'x', 'y' $$;
+        CREATE VIEW public.schema_migrations AS SELECT * FROM public.read_and_write()`);
+      await expect(
+        checkMigrations({ connectionString: db.migratorUrl, directory: MIGRATIONS }),
+      ).rejects.toThrow('cannot execute INSERT in a read-only transaction');
+      expect((await owner.query('SELECT at FROM public.written')).rows).toEqual([]);
+    } finally {
+      await owner.end();
+      await db.drop();
+    }
+  });
+
+  it('does not see a migration that fails only when it is applied: it names the file as pending and passes', async () => {
+    const failing = async (directory: string): Promise<void> => {
+      await writeFile(join(directory, '9999_probe.sql'), 'SELECT 1 / 0;\n');
+    };
+    expect(await runWith(failing, checkMigrations)).toBe('the directory was accepted');
+    expect(await runWith(failing)).toMatch(/^migration 9999_probe\.sql failed and was rolled back/);
+    expect(await probeRows()).toBe(0);
   });
 });
 

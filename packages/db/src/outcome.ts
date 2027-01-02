@@ -13,13 +13,15 @@ import { CONSTRAINTS, isConstraintName, type ConstraintName } from './constraint
 
 /** SQLSTATE lock_not_available: a lock wait ran past `lock_timeout`. */
 const LOCK_NOT_AVAILABLE = '55P03';
+/** SQLSTATE deadlock_detected: PostgreSQL chose this transaction as the victim. */
+const DEADLOCK_DETECTED = '40P01';
 /** SQLSTATE query_canceled: a statement ran past `statement_timeout`. */
 const QUERY_CANCELED = '57014';
 
 /** SQLSTATEs after which the same statement may succeed if sent again in a new transaction. */
 const TRANSIENT = [
   '40001', // serialization_failure
-  '40P01', // deadlock_detected
+  DEADLOCK_DETECTED,
   LOCK_NOT_AVAILABLE, // 55P03: lock_timeout ran out
   QUERY_CANCELED, // 57014: statement_timeout ran out
 ] as const;
@@ -86,13 +88,31 @@ export type LockTimeout = Extract<DbFailure, { kind: 'transient' }> & {
 
 /**
  * True when classifyDbError found the server's lock_not_available (55P03): a statement waited
- * for a lock longer than `lock_timeout`. The one transient failure the API answers on its own
- * (503 with Retry-After, lockTimeoutAsUnavailable in apps/api/src/auth/permissions.ts) and the
- * migration runner reports as a busy advisory lock (./migrate.ts), so neither reads the SQLSTATE
- * itself (step 26).
+ * for a lock longer than `lock_timeout`. The migration runner reports it as a busy advisory lock
+ * (./migrate.ts), which a deadlock is not.
  */
 export function isLockTimeout(failure: DbFailure | null): failure is LockTimeout {
   return failure?.kind === 'transient' && failure.sqlstate === LOCK_NOT_AVAILABLE;
+}
+
+type Deadlock = Extract<DbFailure, { kind: 'transient' }> & {
+  readonly sqlstate: typeof DEADLOCK_DETECTED;
+};
+
+/** True when classifyDbError found deadlock_detected (40P01): this transaction was the victim. */
+export function isDeadlock(failure: DbFailure | null): failure is Deadlock {
+  return failure?.kind === 'transient' && failure.sqlstate === DEADLOCK_DETECTED;
+}
+
+/**
+ * True for the two failures the API answers 503 with Retry-After (lockTimeoutAsUnavailable in
+ * apps/api/src/auth/permissions.ts): a lock timeout, and since CMS-323 a deadlock victim. The
+ * other transient failures keep their 500.
+ */
+export function isLockTimeoutOrDeadlock(
+  failure: DbFailure | null,
+): failure is LockTimeout | Deadlock {
+  return isLockTimeout(failure) || isDeadlock(failure);
 }
 
 /** The failure of a statement that ran longer than `statement_timeout`. */

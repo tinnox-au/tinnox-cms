@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "stored": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "dropped": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "duplicate": {
+      "type": "boolean"
+    }
+  },
+  "required": ["stored", "dropped", "duplicate"],
+  "additionalProperties": false
+}

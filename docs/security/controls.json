@@ -633,7 +633,10 @@
     {
       "id": "B28.8",
       "title": "Maps on screens, what the device remembers of it: the supervisor keeps the server's last answer about closures in its memory only, one of at most 1.5 MB, for the registration the device has now and behind the refusals of its other addresses; it is gone after a revocation, a reset, a new pairing or a restart of the supervisor, comes back with its true age, and is never replaced by an older one; the page judges it as an answer of the server, uses it for the map versions it names that the server has not answered for since, and never as proof that the screen knows what is closed",
-      "threats": ["T8", "T9"],
+      "threats": [
+        "T8",
+        "T9"
+      ],
       "proof": "test"
     },
     {
@@ -897,6 +900,14 @@
       "owner": "Michael",
       "lastVerified": "2026-12-03",
       "reviewBy": "2027-02-28"
+    },
+    {
+      "id": "S14.1",
+      "title": "A deploy, a signing run and a device image release proceed only when the shared guard passes for that code, the release jobs need the guard, and the jobs on a release path run without the package cache",
+      "threats": [
+        "T13"
+      ],
+      "proof": "test"
     },
     {
       "id": "S15",
@@ -1548,7 +1559,7 @@
       "findings": [
         "RES-05"
       ],
-      "reason": "The forms of OrgId and brand forgery that NO_ORG_ID_FORGERY and the other brand-cast rules do not see (a cast to never, an alias, a named or derived type, a constructor's type arguments, an overload, a generic helper's as T), listed in AGENTS.md section 2 for review. A typed lint rule that compares the brand of a cast's result with its operand's would hold them; it is not given a step (CHK-2 of the group B review).",
+      "reason": "The forms of OrgId and brand forgery that NO_ORG_ID_FORGERY and the other brand-cast rules do not see: a cast to an alias, a named type that contains one or a derived type, a constructor's type arguments, an overload, a generic helper's as T, a named row type given to query, and a string put in an OrgId array or field by a wider alias; each of these with never in the place of the brand, and never in a predicate or assertion signature, in a call's type arguments (query<{ id: never }>) or in a type the checker works out to it (string & number). AGENTS.md section 2 lists them for review. A plain cast to never is seen everywhere but in test files. A typed lint rule that compares the brand of a cast's result with its operand's would hold them; it is not given a step (CHK-2 of the group B review).",
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
@@ -1577,23 +1588,6 @@
         "file": "packages/db/test/sec.integration.test.ts",
         "title": "MEDIA_PROCESSING_JOBS_CAP is the cap sec.media_processing_jobs applies (SCX-02, RES-06)"
       }
-    },
-    {
-      "findings": [
-        "RES-07"
-      ],
-      "reason": "Nothing stops a second enterOrg in one changePreOrg transaction, which would move the transaction and the handle the first call returned to another organisation (SEC-8 of the group B review). Every caller calls it once today; not given a step.",
-      "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
-      "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/tx.ts:322",
-      "controls": [
-        "B4"
-      ],
-      "threats": [
-        "T2"
-      ],
-      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1716,7 +1710,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; reworded on 2026-12-27 for the seventh list, PAID_LICENCE_FILES, which Michael decided that day with \"Take all nine\" (docs/licence-stripe-design.md section 13)",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1782",
+      "source": "eslint.config.js:1803",
       "controls": [
         "B16"
       ],
@@ -1733,7 +1727,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:3104",
+      "source": "eslint.config.js:3125",
       "controls": [
         "B4"
       ],
@@ -1750,7 +1744,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1295",
+      "source": "eslint.config.js:1316",
       "controls": [
         "B3"
       ],
@@ -1784,7 +1778,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:801",
+      "source": "eslint.config.js:822",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1795,7 +1789,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:833",
+      "source": "eslint.config.js:854",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1806,7 +1800,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1171",
+      "source": "eslint.config.js:1192",
       "controls": [
         "B4",
         "B16"
@@ -1825,7 +1819,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1179",
+      "source": "eslint.config.js:1200",
       "controls": [
         "B4"
       ],
@@ -1842,7 +1836,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1176",
+      "source": "eslint.config.js:1197",
       "controls": [
         "B4"
       ],
@@ -1859,7 +1853,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1229",
+      "source": "eslint.config.js:1250",
       "controls": [
         "B4"
       ],
@@ -1876,7 +1870,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1108",
+      "source": "eslint.config.js:1129",
       "controls": [
         "B11"
       ],
@@ -1893,7 +1887,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1130",
+      "source": "eslint.config.js:1151",
       "threats": [
         "T4"
       ],
@@ -1907,7 +1901,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1042",
+      "source": "eslint.config.js:1063",
       "controls": [
         "B4"
       ],
@@ -1935,7 +1929,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:815",
+      "source": "apps/api/src/auth/permissions.ts:839",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1957,7 +1951,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/test/catalogue.integration.test.ts:836",
+      "source": "packages/db/test/catalogue.integration.test.ts:1088",
       "guard": {
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "fails closed: a body it may have misread is a problem, not fewer guards (U-9, RES-31)"
@@ -1971,7 +1965,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/src/outcome.ts:144",
+      "source": "packages/db/src/outcome.ts:164",
       "controls": [
         "B11"
       ],
@@ -2000,7 +1994,7 @@
       "findings": [
         "RES-34"
       ],
-      "reason": "An attempt at pairing, revocation, upload or publishing, at the trigger or the clear of an emergency message (CMS-14, since 2026-12-06), or at an organisation's payment for an offer (the payment phase, built and not released; Stripe then sends its message again), whose transaction rolled back (a 503 on a lock timeout, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
+      "reason": "An attempt at pairing, revocation, upload or publishing, at the trigger or the clear of an emergency message (CMS-14, since 2026-12-06), or at an organisation's payment for an offer (the payment phase, built and not released; Stripe then sends its message again), whose transaction rolled back (a 503 on a lock timeout or a deadlock, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5; open: plan section 7 item 6; an organisation's payment for an offer was added on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-11-29",
@@ -2021,7 +2015,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:546",
+      "source": "apps/api/src/routes/auth.ts:547",
       "controls": [
         "S24",
         "B2.2"
@@ -2114,7 +2108,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:2031",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:2053",
       "controls": [
         "B2.2"
       ],
@@ -2226,7 +2220,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2983",
+      "source": "eslint.config.js:3004",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2264,7 +2258,7 @@
       "findings": [
         "RES-51"
       ],
-      "reason": "The D14 shape check and check:workflows leave workflow shell scripts unchecked, including the End-to-end job's last step, which could pass even if a part failed. Neither verifies GitHub's runtime behaviour (CI-5).",
+      "reason": "check:workflows runs actionlint with ShellCheck on supported shell steps. Neither it nor the D14 shape check proves that the End-to-end job's last step fails for a failed part or verifies GitHub's runtime behaviour (CI-5). check:shell now checks standalone scripts under infra and scripts. Of the previously unchecked player image tree, only infra/player-image/build-device-app.sh is checked. The recipe stays unchecked until the CMS-164 image shrink lands because its branches change the same files. Shell inside here-documents, infra/aws/environment.yml (UserData and runCommand), Dockerfiles and package.json scripts remains unchecked. ShellCheck's default rules miss guards that pass when a command feeding them fails. Only the specific cases in scripts/lib/build-device-app.test.ts, scripts/lib/bootstrap-shell.test.ts and scripts/lib/provision-shell.test.ts are tested.",
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
@@ -2454,7 +2448,7 @@
       "findings": [
         "RES-67"
       ],
-      "reason": "The forms of ChangedFields forgery that neither types nor lint see: as never, a value typed any, a spread of a patch with a field written beside it, and the derived-type forms of CHK-2.",
+      "reason": "The forms of ChangedFields forgery that neither types nor lint see: as never in a test file or behind another name, a value typed any, a spread of a patch with a field written beside it, and the derived-type forms of CHK-2.",
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
@@ -2502,7 +2496,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1603",
+      "source": "eslint.config.js:1624",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2530,7 +2524,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1569",
+      "source": "eslint.config.js:1590",
       "controls": [
         "B16"
       ],
@@ -2544,7 +2538,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1496",
+      "source": "eslint.config.js:1517",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2727,7 +2721,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:455",
+      "source": "apps/api/src/auth/permissions.ts:457",
       "controls": [
         "B16"
       ],
@@ -2741,7 +2735,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:455",
+      "source": "apps/api/src/auth/permissions.ts:457",
       "controls": [
         "B16"
       ],
@@ -3010,7 +3004,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which adds his words of 2026-12-18 on the same review); and Michael, 2026-12-18 chat, \"Approve all\" (shared decision 16, which names the copy alerts); and Michael, 2026-12-29 chat, asked \"Do you approve the new wording of the security note about mail, RES-114?\": \"Yes, approve it\" (this text, with its second condition)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:686",
+      "source": "docs/linux-player-update-design.md:706",
       "controls": [
         "B26.8",
         "B26.9"
@@ -3030,7 +3024,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:685",
+      "source": "docs/linux-player-update-design.md:705",
       "threats": [
         "T18"
       ],
@@ -3044,7 +3038,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:685",
+      "source": "docs/linux-player-update-design.md:705",
       "threats": [
         "T18"
       ],
@@ -3072,7 +3066,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:683",
+      "source": "docs/linux-player-update-design.md:703",
       "threats": [
         "T18"
       ],
@@ -3221,7 +3215,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-11 chat, answering the CMS-82 options memo: \"Accept all (Recommended)\"; DEC-47",
       "acceptedOn": "2026-12-11",
-      "source": "docs/linux-player-update-design.md:977",
+      "source": "docs/linux-player-update-design.md:997",
       "controls": [],
       "threats": [
         "T18"
@@ -3372,7 +3366,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19); the words on the lock, on payments and on the start of the notice job's run were changed on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:738",
+      "source": "apps/api/src/auth/permissions.ts:740",
       "controls": [
         "B26.1",
         "B26.2",
@@ -3432,7 +3426,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked to accept or refuse RES-139 as worded in docs/linux-player-update-design.md 18.7, with a review by 18 March 2027: \"Accept\"",
       "acceptedOn": "2026-12-18",
-      "source": "docs/linux-player-update-design.md:1170",
+      "source": "docs/linux-player-update-design.md:1190",
       "controls": [
         "B19.11"
       ],
@@ -3869,7 +3863,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-29 chat, told that an AWS administrator can still use the key, disable it or change its policy, and that every backup depends on this one key until Melbourne copies exist, and asked \"Do you accept the data key's limits as a recorded residual?\": \"Accept and record\"",
       "acceptedOn": "2026-12-29",
-      "source": "infra/aws/README.md:1370",
+      "source": "infra/aws/README.md:1398",
       "controls": [
         "B13"
       ],
@@ -4160,13 +4154,30 @@
       "findings": [
         "RES-182"
       ],
-      "reason": "After the selection and marks files of a Linux device are lost, a release no trial confirmed runs as the current one, with the next installed release that passes the same checks behind it (docs/linux-player-update-design.md section 2 and 13.2, board card CMS-311). This happens only where the factory release cannot read what the newest release writes; where it can, lost files lead to a trial instead. Today's source reads levels 1 to 3 and writes 3, so an image whose factory release is built from it comes here only once a release writes level 4. Which factory release goes into the image is not verified. The worse case: staff moved the channel back to a lower release, it was downloaded, the files were then lost, and the newest release hangs three times in a row (a card that stalls for a while is enough), or is damaged or gone, or its key is revoked while the lower one's is not. The device then goes to the lower release. If that one never works, the device goes on starting it for good, although a good release is on the disk or on the file host; without the rule the newest would go on being started, or be fetched again. What gets the device out: the lower release's own supervisor, if it runs long enough to check in and to ask, inside the update window, for another release the channel names; or a visit to flash the card again. Files lost once more would start the newest again, which nobody can cause from outside. What does not: a restart; a move of the channel or a new release while the lower one ends before it can ask; a revoked key, as a device gets a new key set only from a supervisor's check or from repair mode, and a release that ends before its check reaches neither. What repair mode adds, once the lower release runs in the newest one's place and cannot be started either: it goes on to the newest one only where the lower one's directory is there and cannot be read or checked. So a newest release that never works holds the screen while such a read error lasts, and after it until its next end that is the third in a row or a later one. It holds it until a visit in three cases. One: the lower one had been damaged and fetched again just before. Two: the lower one cannot be checked for its key, as a release that ends at once reaches neither the supervisor's check nor repair mode, where a new key set would come from. That takes a device in repair mode after lost files that holds an older key set, a lower release that TINNOX signed twice, and a file host that serves its older genuine signature, by a key the held set lists. Three: one byte of a key id in the lower one's release.json changed on the card, or a file is in the place of its directory: no later read or key set ends either, and it needs no older key set and no hostile file host. And a good newest release that only hung waits on the holding page for the file host while the lower one is damaged, gone, or not readable while the host does not serve it. The floor: with the marks lost only the key set's floor is known, so the release behind can be below the floor the lost marks held. It never lowers a floor the marks still hold, and a device with its files intact goes below its floor in the same way on an ordinary rollback. What bounds it: it takes lost files, a lower release that does not work and is on the disk, and one more fault of the newest. The search of the updater's decisions (decision-search.test.ts, a unit test) holds this case by name, so a change of it fails. How often a device's card loses these files or stalls is not verified.",
+      "reason": "After the selection and marks files of a Linux device are lost, a release no trial confirmed runs as the current one, with the next installed release that passes the same checks behind it (docs/linux-player-update-design.md section 2 and 13.2, board card CMS-311). This happens only where the factory release cannot read what the newest release writes; where it can, lost files lead to a trial instead. Today's source reads levels 1 to 3 and writes 3, so an image whose factory release is built from it comes here only once a release writes level 4. Which factory release goes into the image is not verified. The worse case: staff moved the channel back to a lower release, it was downloaded, the files were then lost, and the newest release hangs three times in a row (a card that stalls for a while is enough), or is damaged or gone, or its key is revoked while the lower one's is not. The device then goes to the lower release. If that one never works, the device goes on starting it for good, although a good release is on the disk or on the file host; without the rule the newest would go on being started, or be fetched again. What gets the device out: the lower release's own supervisor, if it runs long enough to check in and to ask, inside the update window, for another release the channel names; or a visit to flash the card again. Files lost once more would start the newest again, which nobody can cause from outside. What does not: a restart; a move of the channel or a new release while the lower one ends before it can ask; a revoked key, as a device gets a new key set only from a supervisor's check or from repair mode, and a release that ends before its check reaches neither. What repair mode adds, once the lower release runs in the newest one's place and cannot be started either: it fetches the lower one again, also over a copy that cannot be read (board card CMS-319), and goes on to the newest one only where no new copy can take its place, as the copy reads and is never replaced or the card refused the new one three times. So where the card refuses it, a newest release that never works holds the screen while the read error of the old copy lasts, and after it until its next end that is the third in a row or a later one. It holds it until a visit in three cases. One: the lower one had been damaged and fetched again just before, cannot be read then, and the card refuses a new copy. Two: the lower one cannot be checked for its key, as a release that ends at once reaches neither the supervisor's check nor repair mode, where a new key set would come from. That takes a device in repair mode after lost files that holds an older key set, a lower release that TINNOX signed twice, and a file host that serves its older genuine signature, by a key the held set lists. Three: one byte of a key id in the lower one's release.json changed on the card: no later read or key set ends it, and it needs no older key set and no hostile file host. And a good newest release that only hung waits on the holding page for the file host while the lower one is damaged, gone, or not readable while the host does not serve it. Three costs are new with CMS-319 and are accepted with the last answer below. First: the newest one is good and failed once too often, and the lower one never works and then cannot be read; repair mode went on to the newest one, and now fetches the lower one again, which holds the screen for good, as it already did where the lower one is damaged or gone. Second: where the lower one cannot be read and the host serves its release.json and not its other files, a good newest one that only hung waited about 15 minutes, and now waits on the holding page, with a new try every 6 hours, until the host serves them or the read passes; a card that changes bytes as they are written causes the same with a host that serves everything, as each download then fails its hash. Third: where the lower one cannot be read and the card refuses the new copy, the newest one is asked for after about 30 minutes instead of 15, and later still with a slow host; if the host fails one of the three tries that may replace the copy, it is not asked for in that round, and the next round is 6 hours later. The floor: with the marks lost only the key set's floor is known, so the release behind can be below the floor the lost marks held. It never lowers a floor the marks still hold, and a device with its files intact goes below its floor in the same way on an ordinary rollback. What bounds it: it takes lost files, a lower release that does not work and is on the disk, and one more fault of the newest. The search of the updater's decisions (decision-search.test.ts, a unit test) holds this case by name, so a change of it fails. How often a device's card loses these files or stalls is not verified.",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2027-01-01 chat, asked \"The fallback behind an untried release. Yes, with its worse case recorded as a residual (recommended by the reviewer and by me), or no\": \"agree\"; and Michael, 2027-01-01 chat, asked as the third of three decisions \"Accept RES-182 again, with the costs written after your first answer?\", with the costs of repair mode listed (the newest one on the screen while the read fails, and for good in the first two cases; a good newest one that waits for the file host): \"yes to all three\"; and Michael, 2027-01-02 chat, asked \"Accept RES-182 with these three points added?\": \"yes, accept RES-182 with the three points added\" (the newest one gone, or its key revoked, as ways into the worse case, with a revocation that never reaches a release that ends before its check; after the read passes, the newest one on the screen until its next third end in a row; the third case until a visit)",
+      "acceptedBy": "Michael, 2027-01-01 chat, asked \"The fallback behind an untried release. Yes, with its worse case recorded as a residual (recommended by the reviewer and by me), or no\": \"agree\"; and Michael, 2027-01-01 chat, asked as the third of three decisions \"Accept RES-182 again, with the costs written after your first answer?\", with the costs of repair mode listed (the newest one on the screen while the read fails, and for good in the first two cases; a good newest one that waits for the file host): \"yes to all three\"; and Michael, 2027-01-02 chat, asked \"Accept RES-182 with these three points added?\": \"yes, accept RES-182 with the three points added\" (the newest one gone, or its key revoked, as ways into the worse case, with a revocation that never reaches a release that ends before its check; after the read passes, the newest one on the screen until its next third end in a row; the third case until a visit); and Michael, 2027-01-02 chat, shown the six cases of pull request 540 (CMS-319) in plain words, with a question that ended \"If you say \"A\", I record your words as accepting cases 1 to 3 in RES-182 and 4 to 6 in RES-183, then fix the conflict, re-run the checks and merge when green.\": \"choose A\" (cases 1 to 3, the three costs new with CMS-319: the lower one fetched again that never works and holds the screen; the wait on the holding page where the lower one cannot be downloaded; the newest one asked for later where the card refuses the new copy)",
       "acceptedOn": "2027-01-01",
       "source": "docs/linux-player-update-design.md:427",
       "controls": [
         "B19.2"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-04-01"
+    },
+    {
+      "findings": [
+        "RES-183"
+      ],
+      "reason": "A Linux device does not fetch a release again while the copy it holds of it is one of three kinds (docs/linux-player-update-design.md 5.1 step 3 and 13.2, board cards CMS-312 and CMS-319): a copy with any file that never reads again, its release.json or one that it lists; a copy with a key id in its release.json changed into another valid one; and something that is not a directory in the place of the release's directory. Since CMS-319 repair mode replaces the first and the third kind, for the release it repairs and no other, once every confirmed release gave way too, with a copy that passed the whole check, on an image whose factory release has that change. What stays: where the factory release can read the stored state, as with today's levels, it asks the channel, keeps all three kinds, and the device recovers when the next release is published. Where it cannot, and every other release that repair mode may fetch is held in a copy that is kept or is not on the file host, the screen shows the holding page until a visit in three cases: the repair target's copy has a changed key id (a new release, a moved channel, a new key set and a restart do not help); it cannot be read and the card refuses the new copy each time (no space, or a write or a rename that fails); or it cannot be read and the image is from before CMS-319. While it cannot be read and the file host does not serve the release, or the card changes the bytes of each download as it writes them, the device waits with no visit and tries again every 6 hours. Three costs are new with CMS-319 and are accepted with the last answer below. The first two are ways to lose a copy whose read would have passed later. First: the power goes between the two renames, so the name is free and the launcher deletes the old copy at its start; the device then needs the file host for release.json. Second: a release.json that cannot be read for 15 minutes on a device that lost its key set, with a release that TINNOX signed twice, a file host that serves the older signature, and the key of that signature revoked later. Third: a copy that cannot be read again after each install is fetched about every 15 to 20 minutes, up to 64 MiB each time, as a damaged copy already was before CMS-319 (by reading, not run). The one way out without a visit is an older confirmed release that is on the file host and not on the disk. (Where repair mode goes on from such a copy to the release last demoted, RES-182 applies; a changed key id is its third case until a visit.) A copy whose release.json is gone, empty, cut short or changed in a signature (with its key in the key set held) is none of the three: repair mode fetches that release again and does not go on to the demoted one for it. One exception, not practical: a copy with a listed file that never reads gives way once its key is revoked and the release is signed again. It covers two stuck states with a whole release on the disk, both with a factory release that cannot read the stored state and a copy that is kept: release 12 fails its trial while release 11 is held in such a copy, and repair mode tries only 11; and after lost files release 11 was fetched again and not tried yet while release 12 is held in such a copy, and nothing names 11. Where the copy cannot be read, CMS-319 closes both as long as the file host serves the target and the card takes it. What bounds it: it takes a lasting fault of the card in every release repair mode may still fetch, and a factory release that cannot read the stored state; no unsigned release and none marked bad runs because of it. Held by tests: repair.test.ts (\"repair mode: every release it may fetch is held in a damaged copy\"), trial.process.test.ts (\"the holding page stays, with a later release offered and after a restart\", \"the same damage with state the factory release reads\") and, for the two stuck states by name, decision-search.test.ts (\"a directory that stays unreadable on a card that takes no new copy\"); what CMS-319 repairs, by repair.test.ts and trial.process.test.ts (\"into the place of its copy\"). How often a card fails in these ways is not verified.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2027-01-01 chat, asked \"Accept what stays unrepaired in PR 523 as one residual (RES-183)? It covers any file of a held copy that never reads again, a key id changed into another valid-looking one, and a file where the release's folder should be. If the factory release can read the stored state, as with today's levels, the device recovers when you publish the next release. If it cannot, the screen shows the holding page until a visit. One exception, not practical: for an unreadable program file, revoking the key and signing again does repair it.\", the first of three decisions: \"yes to all three\". Asked then whether the two stuck states belong in it or are recorded separately: \"okay, keep the two stuck states in RES-183\"; and Michael, 2027-01-02 chat, shown the six cases of pull request 540 (CMS-319) in plain words, with a question that ended \"If you say \"A\", I record your words as accepting cases 1 to 3 in RES-182 and 4 to 6 in RES-183, then fix the conflict, re-run the checks and merge when green.\": \"choose A\" (cases 4 to 6, the three costs new with CMS-319: a copy lost in a power cut between the two renames; a copy with an older signature in the place of a good one; the repeated download of a copy that cannot be read again after each install)",
+      "acceptedOn": "2027-01-01",
+      "source": "docs/linux-player-update-design.md:442",
+      "controls": [
+        "B19.1"
       ],
       "threats": [
         "T18"

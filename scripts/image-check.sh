@@ -12,7 +12,8 @@
 # What it does, each step with the images Deploy pushes, built by the same command
 # (infra/deploy/build-image.sh):
 #   1. builds the API, release and media worker images;
-#   2. applies the migrations with the release image, started with release.sh's options;
+#   2. checks the migrations against the database and then applies them, with the release image,
+#      started with release.sh's options;
 #   3. seeds the database and makes the sample media (development tools, on the runner);
 #   4. runs release.sh's own check of the settings on the API image with this run's settings,
 #      which it must pass, and starts the image with them in production mode, which it must
@@ -64,6 +65,7 @@ deploy_compose() {
 }
 
 step() { printf '\n== %s ==\n' "$*"; }
+log() { echo "$*"; }
 fail() { echo "::error::$*" >&2; exit 1; }
 
 finish() {
@@ -103,13 +105,23 @@ migrator_url=$(env_value DATABASE_MIGRATOR_URL)
 [ -n "$migrator_url" ] || fail 'DATABASE_MIGRATOR_URL is not in .env'
 printf '%s' "$migrator_url" >"$work/migrator-url"
 chmod 0444 "$work/migrator-url"
-docker run --rm --name tinnox-cms-image-check-migrate --network host \
-  --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
-  --pids-limit 128 --memory 512m \
-  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
-  --mount "type=bind,source=$work/migrator-url,target=/run/secrets/migrator-url,readonly" \
-  --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
-  "$RELEASE_IMAGE"
+run_migrator() { # as release.sh's run_migrator: with --check it applies nothing
+  docker run --rm --name tinnox-cms-image-check-migrate --network host \
+    --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
+    --pids-limit 128 --memory 512m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+    --mount "type=bind,source=$work/migrator-url,target=/run/secrets/migrator-url,readonly" \
+    --env DATABASE_MIGRATOR_URL_FILE=/run/secrets/migrator-url \
+    "$RELEASE_IMAGE" "$@"
+}
+run_migrator --check | tee "$work/checked"
+run_migrator | tee "$work/migrated"
+# The run finds to do exactly what the check named as pending: had the check applied a file, the run
+# would not apply it again.
+grep -q '^Check only, nothing was changed: ' "$work/checked" || fail '--check did not run the check'
+pending=$(sed -n 's/^Check only, .* pending: \(.*\)\.$/\1/p' "$work/checked")
+applied=$(sed -n 's/^Applied [0-9]* migration(s): //p' "$work/migrated")
+[ "$pending" = "$applied" ] || fail 'the run did not apply the files the check named as pending'
 
 step 'seed and sample media (development tools on the runner)'
 npm run --silent db:seed
@@ -136,13 +148,11 @@ echo "$(wc -l <"$work/api.env" | tr -d ' ') settings"
 
 step "the release's own check of the settings"
 # release.sh's function on the real image, as a release runs it before it stops the API. In a
-# subshell, for the two names it reads. What a release does when the check fails is held by
+# subshell, with the two settings passed to the function. What a release does on failure is held by
 # scripts/lib/release-switches.test.ts.
 (
-  log() { echo "$*"; }
-  PARAMETERS=.env API_ENV_FILE="$work/api.env"
   eval "$(sed -n '/^check_api_settings() {$/,/^}$/p' infra/deploy/release.sh)"
-  check_api_settings
+  PARAMETERS=.env API_ENV_FILE="$work/api.env" check_api_settings
 ) | tee "$work/settings-check"
 grep -qx 'TINNOX API configuration is acceptable' "$work/settings-check" ||
   fail 'the check of the settings did not say that they are acceptable'
@@ -227,7 +237,6 @@ esac
 step "the release's own check of the media worker"
 # release.sh's function on the real container, asked for what an environment with documents needs.
 container_of() { deploy_compose ps --quiet "$1"; }
-log() { echo "$*"; }
 eval "$(sed -n '/^check_media_worker() {$/,/^}$/p' infra/deploy/release.sh)"
 MEDIA_DOCUMENTS_ENABLED=true check_media_worker
 

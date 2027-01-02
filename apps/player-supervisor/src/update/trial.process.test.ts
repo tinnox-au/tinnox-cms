@@ -19,7 +19,18 @@
 // time zone.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { link, mkdtemp, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises';
+import {
+  chmod,
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { request, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,6 +74,15 @@ import {
 import { releaseDirectoryName } from './release.ts';
 import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 import { readMarks, readSelection } from './selection-files.ts';
+import { HOLDING_PAGE } from './repair.ts';
+import {
+  CANNOT_READ,
+  changeReleaseFile,
+  NEVER_REPAIRED,
+  readsAsRoot,
+  replaceReleaseFile,
+  withSignatureChanged,
+} from './stage.test-support.ts';
 import type { Baseline, ReleaseKey } from './selection.ts';
 
 /** The release's meta element in a page, as a browser would find it. */
@@ -149,6 +169,10 @@ afterEach(async () => {
     // A supervisor left behind by the SIGKILL above (a release's, or the factory release's).
     killSupervisors(device.rig.dir);
     await device.host.close();
+    // A test may have left a release directory that cannot be listed, which `rm` does not delete.
+    for (const name of await readdir(device.rig.releasesDir).catch(() => [])) {
+      await chmod(join(device.rig.releasesDir, name), 0o700).catch(() => undefined);
+    }
     await rm(device.rig.dir, { recursive: true, force: true });
   }
 });
@@ -181,10 +205,10 @@ async function device(options: { readonly apiReachable?: boolean } = {}): Promis
 }
 
 /** The files of a release of the real supervisor. */
-const realFiles = (on: Device, sequence: number): TestFiles => ({
+const realFiles = (on: Device, sequence: number, supervisor = built): TestFiles => ({
   // As the release builder writes it (scripts/player-release/build.ts, withReleaseMeta).
   'bundle/index.html': `<!doctype html><meta name="${RELEASE_META_NAME}" content="${String(sequence)}" /><title>player</title>`,
-  'supervisor/main.js': built,
+  'supervisor/main.js': supervisor,
   'supervisor/package.json': '{"type":"module"}\n',
   'supervisor/release-config.json': releaseConfigBytes(on.host.fileBase) ?? '',
 });
@@ -612,8 +636,8 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
   }
 
   /** The factory release: the real supervisor, unsigned, reading level 1 only. */
-  async function realFactory(on: Device): Promise<string> {
-    const factoryFiles = realFiles(on, 1);
+  async function realFactory(on: Device, supervisor = built): Promise<string> {
+    const factoryFiles = realFiles(on, 1, supervisor);
     const factory = await writeReleaseTree(on.rig.dir, {
       signers: [],
       files: factoryFiles,
@@ -749,6 +773,30 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     expect((await selected(on))?.current).toEqual(r13.key);
   });
 
+  // CMS-312: the launcher can never start the copy, and the same release on the file host is whole.
+  it('a held copy whose release.json was cut short on the card is fetched again and started', async () => {
+    const on = await device();
+    const factoryDir = await realFactory(on);
+    // Release 13, current, wrote level 5, and its release.json lost its end on the card.
+    const r13 = await installFake(on, 13, level5);
+    await writeState(on.rig, { current: r13.key, level: 5 }, [r13.key]);
+    const file = join(r13.dir, 'release.json');
+    const published = await readFile(file);
+    await publishFiles(on, 13, FAKE_FILES);
+    await writeFile(join(on.host.pathOf(TEST_PRODUCT, '13'), 'release.json'), published);
+    await replaceReleaseFile(r13.dir, published.subarray(0, -100));
+
+    const launched = start(on, { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir });
+    await launched.waitFor(event('repair_mode'), 'repair mode');
+    expect(
+      launched.indexOf(event('release_checked', { sequence: 13, result: 'framing' })),
+    ).not.toBe(-1);
+    await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+    await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
+    expect((await selected(on))?.current).toEqual(r13.key);
+    expect((await readFile(file)).equals(published)).toBe(true);
+  });
+
   // A key left out of a key set counts as unknown, so the held copy it signed is kept (stage.ts,
   // KEY_REFUSED). The remedy needs no visit: a following set that lists the key again as retired.
   it('a held copy whose key a key set left out starts again once the next set lists that key as retired', async () => {
@@ -797,4 +845,136 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
     expect((await selected(on))?.current).toEqual(r13.key);
   });
+
+  /**
+   * Releases 13, current, and 12, both confirmed and both held in a copy with `damage` done to it
+   * (CMS-312), and whole on the file host; release 14 published, and the channel offers it at
+   * 02:30 in Brisbane, inside the night window.
+   */
+  async function heldDamaged(
+    damage: (dir: string) => Promise<void>,
+    fields: object = {},
+    supervisor = built,
+  ) {
+    const on = await device();
+    const factoryDir = await realFactory(on, supervisor);
+    const r13 = await installFake(on, 13, { ...fields });
+    const r12 = await installFake(on, 12, { ...fields });
+    const r14 = await installFake(on, 14, { ...fields });
+    for (const sequence of [12, 13, 14]) await publishFiles(on, sequence, FAKE_FILES);
+    await rm(r14.dir, { recursive: true });
+    for (const { dir } of [r13, r12]) await damage(dir);
+    on.host.offer(r14.key);
+    on.host.pointer = { ...on.host.pointer, date: 'Fri, 04 Dec 2026 16:30:00 GMT' };
+    return { on, r12, r13, r14, env: { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir } };
+  }
+  const unreadableKinds = Object.entries(CANNOT_READ).filter(([name]) => !readsAsRoot(name));
+  const kinds = [...Object.entries(NEVER_REPAIRED), ...unreadableKinds];
+
+  /** The supervisor with a first wait of 200 ms after a failure, in the place of 5 minutes. */
+  function withShortWaits(): string {
+    const [before, after, ...more] = built.split(/RETRY_FIRST_MS = [^;,]+/);
+    if (before === undefined || after === undefined || more.length > 0) {
+      throw new Error('the built supervisor does not set RETRY_FIRST_MS once');
+    }
+    return `${before}RETRY_FIRST_MS = 200${after}`;
+  }
+
+  // CMS-319. The wait is the only thing changed: with the real one the page shows for 15 minutes.
+  it.each(unreadableKinds)(
+    '%s, in every release it may fetch: the holding page shows until release 13 is fetched into the place of its copy, and it starts again',
+    async (_name, damage) => {
+      const { on, r12, r13, env } = await heldDamaged(damage, level5, withShortWaits());
+      await writeState(on.rig, { current: r13.key, previous: r12.key, level: 5 }, [
+        r12.key,
+        r13.key,
+      ]);
+      const behind = (await lstat(r12.dir)).ino;
+      const launched = start(on, env);
+      await launched.waitFor(event('repair_mode'), 'repair mode');
+      await launched.waitFor(
+        event('update_failed', { sequence: 13, step: 'stage', reason: 'unreadable' }),
+        'release 13 refused over the held copy',
+      );
+      const page = await fetch(`http://127.0.0.1:${String(on.rig.port)}/`);
+      expect(await page.text()).toBe(HOLDING_PAGE);
+      await launched.waitFor(
+        event('update_repair_replacing', { sequence: 13 }),
+        'the third failure',
+      );
+      await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+      await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
+      expect((await selected(on))?.current).toEqual(r13.key);
+      const names = await readdir(on.rig.releasesDir);
+      expect(names.sort()).toEqual([r12.id, r13.id].sort());
+      expect((await lstat(r12.dir)).ino).toBe(behind);
+    },
+  );
+
+  it.each(Object.entries(NEVER_REPAIRED))(
+    '%s, in every release it may fetch: the holding page stays, with a later release offered and after a restart',
+    async (_name, damage) => {
+      const { on, r12, r13, env } = await heldDamaged(damage, level5);
+      await writeState(on.rig, { current: r13.key, previous: r12.key, level: 5 }, [
+        r12.key,
+        r13.key,
+      ]);
+      for (let run = 1; run <= 2; run++) {
+        const launched = start(on, env);
+        await launched.waitFor(event('repair_mode'), 'repair mode');
+        await launched.waitFor(
+          event('update_failed', { sequence: 13, step: 'stage', reason: 'unreadable' }),
+          'release 13 refused over the held copy',
+        );
+        const page = await fetch(`http://127.0.0.1:${String(on.rig.port)}/`);
+        expect(await page.text()).toBe(HOLDING_PAGE);
+        launched.signal('SIGTERM');
+        await launched.exited;
+        expect(launched.lines.filter((line) => line['fake'] !== undefined)).toEqual([]);
+      }
+      expect((await selected(on))?.current).toEqual(r13.key);
+      expect(on.host.requests.filter((r) => r.server === 'api')).toEqual([]);
+    },
+  );
+
+  it('a changed byte in a signature, in every release it may fetch: release 13 is fetched and starts again', async () => {
+    const damage = (dir: string) => changeReleaseFile(dir, withSignatureChanged);
+    const { on, r12, r13, env } = await heldDamaged(damage, level5);
+    await writeState(on.rig, { current: r13.key, previous: r12.key, level: 5 }, [r12.key, r13.key]);
+    const launched = start(on, env);
+    await launched.waitFor(event('repair_mode'), 'repair mode');
+    expect(
+      launched.indexOf(event('release_checked', { sequence: 13, result: 'signature' })),
+    ).not.toBe(-1);
+    await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+    await launched.waitFor(fake('started', r13.id, { judge: 'none' }), 'release 13 started');
+    expect((await selected(on))?.current).toEqual(r13.key);
+  });
+
+  // The same copies where the factory release reads the recorded state: it runs as any release
+  // does, so the channel reaches the device. Side by side, as each waits for its first check.
+  it('the same damage with state the factory release reads: it asks the channel, and the later release is installed, tried and kept', async () => {
+    await Promise.all(
+      kinds.map(async ([name, damage]) => {
+        const { on, r12, r13, r14, env } = await heldDamaged(damage);
+        await writeState(on.rig, { current: r13.key, previous: r12.key }, [r12.key, r13.key]);
+        await control(on.rig, { [r14.id]: { trialVerdict: 'confirmed' } });
+        const launched = start(on, env);
+        await launched.waitFor(event('watchdog_started'), `${name}: the factory release running`);
+        expect(launched.indexOf(event('repair_mode')), name).toBe(-1);
+        for (const what of ['update_staged', 'trial_started']) {
+          for (let waited = 0; launched.indexOf(event(what, { sequence: 14 })) < 0; waited += 50) {
+            if (waited > 25_000)
+              throw new Error(`${name}: no ${what}: ${JSON.stringify(launched.lines)}`);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+        }
+        for (let waited = 0; (await selected(on))?.current?.sequence !== 14; waited += 50) {
+          if (waited > 10_000)
+            throw new Error(`${name}: not kept: ${JSON.stringify(launched.lines)}`);
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }),
+    );
+  }, 60_000);
 });

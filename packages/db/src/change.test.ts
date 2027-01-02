@@ -470,6 +470,19 @@ describe('changePreOrg (AG-3.1)', () => {
     ]);
   });
 
+  it('commits nothing when the change enters a second organisation', async () => {
+    const { pool, statements } = fakePool();
+    await expect(
+      changePreOrg(databaseOn(pool), FOLDERS, async (_pre, enterOrg) => {
+        const tx = await enterOrg(ORG);
+        await tx.query('TENANT CHANGE');
+        await enterOrg(testOrgId('00000000-0000-4000-8000-000000000002'));
+        return { value: undefined, audit: CREATED };
+      }),
+    ).rejects.toThrow(/^enterOrg was called a second time/);
+    expect(statements).toEqual(['BEGIN', SET_ORG, 'TENANT CHANGE', 'ROLLBACK']);
+  });
+
   it('keeps the same rules: a reason or an event, never both, and a rollback on a throw', async () => {
     const { pool, statements } = fakePool();
     await changePreOrg(databaseOn(pool), PAIRING, () =>

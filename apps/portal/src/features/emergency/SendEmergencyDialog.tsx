@@ -61,6 +61,7 @@ import {
   SearchField,
   Segmented,
   Select,
+  Skeleton,
   SkeletonGroup,
   Textarea,
   TextInput,
@@ -73,7 +74,7 @@ import { ScreenStatusPill } from '../shared/ScreenStatusPill.tsx';
 import { TagFilter } from '../shared/TagFilter.tsx';
 import { useLoadWhileOpen } from '../shared/useLoadWhileOpen.ts';
 import { elementByTestId } from '../shared/useRowFocusReturn.ts';
-import { useTags } from '../shared/useTags.ts';
+import { useTags, type TagsResource } from '../shared/useTags.ts';
 import { MessagePreview, SEVERITY_ICON } from './parts.tsx';
 
 export interface SendEmergencyDialogProps {
@@ -154,6 +155,8 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   const [lastKey, setLastKey] = useState<SentKey | null>(null);
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const { state: screens, reload: reloadScreens } = useLoadWhileOpen(open, loadScreens);
+  // Start early so the chips can be ready at "Choose screens". Sending never waits for tags.
+  const tags = useTags('display', open);
 
   const headingRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -487,6 +490,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
               {screens.status === 'ready' && draft.scope === 'screens' && (
                 <ScreenChooser
                   data={screens.data}
+                  tags={tags}
                   fetchedAt={screens.fetchedAt}
                   selected={draft.displayIds}
                   onChange={(displayIds) => {
@@ -601,21 +605,52 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
 }
 
 /**
+ * Reserve one line when tags are late or failed. The chips may wrap onto several lines,
+ * so show them only on request to keep the screens still under the pointer.
+ */
+function LateTags({ tags, onShow }: { readonly tags: TagsResource; readonly onShow: () => void }) {
+  const failed = tags.status === 'error';
+  return (
+    <div className="tx-emergency-late-tags" aria-live="polite">
+      {tags.status === 'loading' && (
+        <SkeletonGroup label="Loading tags">
+          <Skeleton variant="pill" width="104px" height="28px" />
+        </SkeletonGroup>
+      )}
+      {/* One button for both, so that it keeps the focus when another try finds tags. */}
+      {(failed || tags.tags.length > 0) && (
+        <Button size="sm" onClick={failed ? tags.reload : onShow}>
+          {failed ? 'Tags not loaded. Try again' : 'Filter by tag'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
  * The screens to choose from (section 10): the screens list's search, tag filter and status, as
- * checkboxes. Mounted only while "Choose screens" is on, so the tags are read only then.
+ * checkboxes. Mounted only while "Choose screens" is on.
  */
 function ScreenChooser({
   data,
+  tags,
   fetchedAt,
   selected,
   onChange,
 }: {
   readonly data: ScreensData;
+  readonly tags: TagsResource;
   readonly fetchedAt: number;
   readonly selected: readonly string[];
   readonly onChange: (ids: readonly string[]) => void;
 }) {
-  const tags = useTags('display');
+  const [late] = useState(tags.status !== 'ready');
+  const [asked, setAsked] = useState(false);
+  const clickedSince = useRef(false);
+  useLayoutEffect(() => {
+    // The chips replace the button, so move its focus to the first chip.
+    if (asked) elementByTestId('emergency-send-tags')()?.querySelector('button')?.focus();
+  }, [asked]);
   const [query, setQuery] = useState('');
   const [tagIds, setTagIds] = useState<ReadonlySet<string>>(new Set());
   // The ticks when the search or the tags last changed (`hiddenTicked`).
@@ -681,6 +716,17 @@ function ScreenChooser({
       </EmptyState>
     );
   }
+  const filter = (
+    <TagFilter
+      tags={tags}
+      selected={tagIds}
+      onChange={(next) => {
+        setTagIds(next);
+        setKept(set);
+      }}
+      testId="emergency-send-tags"
+    />
+  );
   return (
     <div className="tx-stack">
       <SearchField
@@ -695,15 +741,27 @@ function ScreenChooser({
         }}
         data-testid="emergency-send-search"
       />
-      <TagFilter
-        tags={tags}
-        selected={tagIds}
-        onChange={(next) => {
-          setTagIds(next);
-          setKept(set);
-        }}
-        testId="emergency-send-tags"
-      />
+      {late && !asked && (
+        <LateTags
+          tags={tags}
+          onShow={() => {
+            setAsked(true);
+          }}
+        />
+      )}
+      {!late && filter}
+      {asked && (
+        // The second click of a double click on "Filter by tag" lands on a chip: it chooses no tag.
+        // After any other click here, a quick second one counts as usual.
+        <div
+          onClickCapture={(event) => {
+            if (event.detail > 1 && !clickedSince.current) event.stopPropagation();
+            else clickedSince.current = true;
+          }}
+        >
+          {filter}
+        </div>
+      )}
       {data.statusById === null && (
         <Banner tone="warn" title="The status of the screens could not be loaded">
           You can still choose screens.

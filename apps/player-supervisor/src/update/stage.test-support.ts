@@ -2,7 +2,7 @@
 // factory release, a data root with release 12 installed and selected), a new release signed with
 // a key made as the test runs, a source that serves its files, and the launcher's choice at its
 // start, made as the launcher makes it (selection.ts fed with the facts of src/launcher/facts.ts).
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkRelease } from '../launcher/facts.ts';
@@ -15,7 +15,14 @@ import {
   type TestFiles,
   type Trust,
 } from './release.test-support.ts';
-import { verifyRelease, type ReleaseContext, type ReleaseFile } from './release.ts';
+import {
+  maxSignedFileBytes,
+  RELEASE_FILE,
+  RELEASE_KIND,
+  verifyRelease,
+  type ReleaseContext,
+  type ReleaseFile,
+} from './release.ts';
 import { readMarks, readSelection, writeMarks, writeSelection } from './selection-files.ts';
 import {
   decide,
@@ -34,6 +41,7 @@ import {
   type UpdatePaths,
   type VerifiedReleaseFile,
 } from './stage.ts';
+import type { TreeRefusal } from './tree-check.ts';
 
 /** The update's paths under a data root, laid out as the launcher lays them out. */
 export const pathsUnder = (dataRoot: string): UpdatePaths =>
@@ -181,8 +189,14 @@ export async function makeDevice(trust: Trust = makeTrust()): Promise<Device> {
   };
 }
 
-export const cleanup = (device: Device): Promise<void> =>
-  rm(device.base, { recursive: true, force: true });
+export async function cleanup(device: Device): Promise<void> {
+  // A test may have left a directory that cannot be listed or written, which `rm` does not delete.
+  await chmod(device.paths.releasesDir, 0o755).catch(() => undefined);
+  for (const name of await readdir(device.paths.releasesDir).catch(() => [])) {
+    await chmod(join(device.paths.releasesDir, name), 0o700).catch(() => undefined);
+  }
+  await rm(device.base, { recursive: true, force: true });
+}
 
 /** What a source was asked for: each request's file and offset. */
 export interface SourceLog {
@@ -205,6 +219,110 @@ export function sourceOf(
     }
   };
 }
+
+/** One byte of `bytes` changed, as a card changes it. */
+export function withByteChanged(bytes: Uint8Array, at: number): Buffer {
+  const changed = Buffer.from(bytes);
+  changed[at] = (changed[at] ?? 0) ^ 0x01;
+  return changed;
+}
+
+/** A `release.json` with its first signature in the envelope `count` times. */
+function withSignatures(whole: Buffer, count: number): Buffer {
+  const lineEnd = whole.indexOf(0x0a);
+  const envelope = JSON.parse(whole.toString('utf8', 0, lineEnd)) as { signatures: unknown[] };
+  const signatures = Array.from({ length: count }, () => envelope.signatures[0]);
+  return Buffer.concat([
+    Buffer.from(JSON.stringify({ ...envelope, signatures })),
+    whole.subarray(lineEnd),
+  ]);
+}
+
+/**
+ * What a card can leave of the `release.json` of an installed release (null: no such file), with the
+ * reason the launcher's check then gives under every key set. All of them are judged by stage.ts
+ * from the bytes alone (BYTES_REFUSED, and the manifest line against the directory's name); a changed
+ * signature is not here, as the key set held has a part in it (neverPasses). The last two take more than a changed byte; they are refused by the same reading of the envelope.
+ */
+export const CARD_DAMAGE: Readonly<
+  Record<string, { readonly reason: TreeRefusal; readonly of: (whole: Buffer) => Buffer | null }>
+> = {
+  gone: { reason: 'missing', of: () => null },
+  empty: { reason: 'framing', of: () => Buffer.alloc(0) },
+  'cut short': { reason: 'framing', of: (whole) => whole.subarray(0, -100) },
+  'all zero bytes': { reason: 'framing', of: (whole) => Buffer.alloc(whole.length) },
+  'a changed byte in the envelope': {
+    reason: 'envelope',
+    of: (whole) => withByteChanged(whole, 0),
+  },
+  'longer than any release.json': {
+    reason: 'too_large',
+    of: (whole) => Buffer.concat([whole, Buffer.alloc(maxSignedFileBytes(RELEASE_KIND))]),
+  },
+  'a changed byte in the manifest line': {
+    reason: 'signature',
+    of: (whole) => withByteChanged(whole, whole.length - 20),
+  },
+  'five signatures': { reason: 'too_many_signatures', of: (whole) => withSignatures(whole, 5) },
+  'one key id twice': { reason: 'duplicate_key_id', of: (whole) => withSignatures(whole, 2) },
+};
+
+/** Puts `bytes` in the place of the `release.json` of the release directory `dir` (null: removes it). */
+export async function replaceReleaseFile(dir: string, bytes: Uint8Array | null): Promise<void> {
+  const file = join(dir, RELEASE_FILE);
+  await rm(file, { recursive: true, force: true });
+  if (bytes !== null) await writeFile(file, bytes, { mode: 0o444 });
+}
+
+/** One character of `bytes` changed to another that a key id and a signature may both hold. */
+function withCharacterChanged(bytes: Uint8Array, after: string, plus: number): Buffer {
+  const changed = Buffer.from(bytes);
+  const at = changed.indexOf(after) + after.length + plus;
+  changed[at] = changed[at] === 0x61 ? 0x62 : 0x61;
+  return changed;
+}
+
+/** `release.json` with its first signature changed, and its envelope still one that reads. */
+export const withSignatureChanged = (whole: Uint8Array): Buffer =>
+  withCharacterChanged(whole, '"sig":"', 13);
+
+/** `release.json` with its first key id changed to another that reads. */
+export const withKeyIdChanged = (whole: Uint8Array): Buffer =>
+  withCharacterChanged(whole, '"keyId":"', 0);
+
+/** Does `change` to the `release.json` of the release directory `dir`. */
+export const changeReleaseFile = async (
+  dir: string,
+  change: (whole: Uint8Array) => Buffer,
+): Promise<void> => replaceReleaseFile(dir, change(await readFile(join(dir, RELEASE_FILE))));
+
+export const LISTED_FILE = 'a listed file that never reads';
+
+/**
+ * The damage that makes a release directory `dir` one that no one can read (stage.ts, `UNREADABLE`):
+ * the launcher never starts it, and only repair mode replaces it, when it is its target (CMS-319). Any
+ * file of the copy that never reads does it: the release.json, or one of the files it lists, which hold
+ * far more bytes. With a listed file (LISTED_FILE), the copy also gives way once its key is revoked:
+ * the launcher's check judges the key before it reads that file.
+ */
+export const CANNOT_READ: Readonly<Record<string, (dir: string) => Promise<void>>> = {
+  'a release.json that never reads': (dir) => chmod(join(dir, RELEASE_FILE), 0o000),
+  [LISTED_FILE]: (dir) => chmod(join(dir, 'supervisor/main.js'), 0o000),
+  'a directory that never reads': (dir) => chmod(dir, 0o000),
+  'a file in the place of the directory': async (dir) => {
+    await rm(dir, { recursive: true });
+    await writeFile(dir, 'not a directory');
+  },
+};
+
+/** Damage that leaves a copy which reads, never starts, and gives way to nothing (`kept`). */
+export const NEVER_REPAIRED: Readonly<Record<string, (dir: string) => Promise<void>>> = {
+  'a changed byte in a key id': (dir) => changeReleaseFile(dir, withKeyIdChanged),
+};
+
+/** Whether `damage` of CANNOT_READ is none here: root reads a file of mode 000. */
+export const readsAsRoot = (damage: string): boolean =>
+  damage.endsWith('never reads') && process.getuid?.() === 0;
 
 /** The launcher's paths for a data root of the device's (the trust and factory stay put). */
 export function launcherView(device: Device, dataRoot: string) {

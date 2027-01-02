@@ -93,6 +93,7 @@ Unit tests for the new domain function and contract schemas. Integration tests f
 - **Add media** opens the dialog: tabs Upload (active), and Stock, Web page, Document, Audio shown disabled with "Planned". Upload has a drop zone and a file button, accepts several files, shows one row per file with progress, cancel, and the server's verdict; it keeps the M0 sequential queue and never judges the file type in the browser. Dropping files anywhere on the library page opens the dialog with those files.
 - Row menu: Open, Add to playlist (dialog listing playlists; appends and saves), Move to folder, Edit tags, Delete. Bulk: Move to folder, Add tags, Delete.
 - Processing rows refresh every 2 s. Failed rows show the reason and the API error code as text, as M0 does.
+- While a file's menu is open, and for a second after it closes, the rows, statuses, counts and lines above them stay as they were. A search, filter, sort or page change shows at once. The person's own change also shows at once, unless another menu is open when it is saved or opens before its answer. So does a later answer about the tags or folders, which can still move the rows. The menu's actions work on the newest answer about the file.
 - Storage meter in the toolbar row.
 
 ### 3.3 Media details
@@ -118,6 +119,7 @@ Two columns. Left: preview (image, or video with controls), then facts (kind, di
 - List columns: checkbox, name, Status (pill from the delivery summary, plus "last report 12 s ago"), Content (assigned playlist as a link, with a "Changes waiting" marker), Site, Canvas, Tags, actions. Filters: search, status chips, tag chips. Grid view shows a canvas-shaped tile with the status pill. Row menu: Open, Assign content, Push now, Revoke player (Delete added on 2026-11-27, CMS-41). Bulk: Assign content, Add tags, Push (Delete added on 2026-11-27, CMS-41: one `DELETE` per screen, one after another; a screen already gone counts as deleted).
 - Status refreshes every 10 s through `GET /api/displays/status`.
 - Values keep updating while a screen menu is open, but "Revoke player" stays as it was on opening and rows and tiles keep their places until the next refresh that succeeds after the menu closes. A new sort, search, filter or page shows at once.
+- A notice above the list that comes or goes by itself, the first tag chips and the counts on the status chips wait while a screen menu is open. They show one second after the last one closes, or at once on Refresh and after the person's own revoke or delete. The notice of the person's own assignment or revoke shows at once.
 
 ### 3.7 Add screen wizard
 
