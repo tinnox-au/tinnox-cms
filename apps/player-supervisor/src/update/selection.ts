@@ -749,9 +749,11 @@ const NO_JUDGE: Judge = { kind: 'none' };
  * The start of the release the selection names, with the fallbacks of design section 2, step 4:
  * the current release, the previous one, then the factory release, which runs whatever its check
  * says. A release that is bad, fails its check or cannot read the recorded level is skipped. Only
- * a damaged one changes the selection and goes to the trash: a damaged current release stays the
- * target (`currentDamaged`), a damaged previous one is dropped. A revoked, unusable or absent one
- * is skipped and kept. The level is raised to that of the release started.
+ * a damaged one and a withdrawn one change the selection and go to the trash: a damaged current
+ * release stays the target (`currentDamaged`), a damaged previous one is dropped, and so is a
+ * previous one below the floor (CMS-313). The current release may be below the floor of the key set
+ * alone: it runs until another is confirmed. A revoked, unusable or absent one is skipped and kept.
+ * The level is raised to that of the release started.
  */
 function chooseStart(draft: Draft, judge: Judge): StartPlan {
   draft.dropWithdrawn();
@@ -848,10 +850,10 @@ function onStart(input: DecideInput): Decision {
   // The selection read may be an older generation than the marks: the level is the higher one.
   draft.raiseLevel(draft.marks.level);
   // The marks are written first: a cut before the selection leaves a release they call bad named
-  // as the current one. The one before it takes its place, as the decision that was cut had it. With
-  // nothing but repair mode after it, that demotion was not held, so the one before it did run as
-  // the current one: a key set that raised its floor since does not stop it, as with any other
-  // current release.
+  // as the current one. The one before it takes its place, as the decision that was cut had it.
+  // Where only repair mode would be left without it, that decision would have been held, so it was
+  // not below the floor then and did run as the current one: a key set that raised the floor since
+  // does not stop it, as with any other current release.
   if (draft.sel.current !== null && isBad(draft.marks, draft.sel.current)) {
     const next = draft.fork();
     next.promotePrevious();
@@ -957,8 +959,9 @@ function startUntried(draft: Draft, current: ManifestFacts, names: ReleaseId[]):
 }
 
 /**
- * Both generations of the selection lost (design section 2). With the marks: the highest
- * confirmed release that passes its check and reads the marks' level, not as a trial; if none
+ * Both generations of the selection lost (design section 2), or the one that reads is older than
+ * the marks (onStart). With the marks: the highest confirmed release that is not below the floor,
+ * passes its check and reads the marks' level, not as a trial; if none
  * does, the highest confirmed release is named current all the same, so the factory release that
  * runs has a target to fetch. Marks that name no confirmed release but bad ones, with a factory
  * release that could only run in repair mode: startInstalled. Without the marks too: the highest
@@ -1085,7 +1088,8 @@ function settlePending(draft: Draft, healthy: boolean): void {
 
 function onConfirmed(draft: Draft, trial: Trial): Decision {
   // Marks first (step S5): a cut between the two writes leaves a confirmed release that the
-  // old selection still shows as a trial, which is a deferral, never a lower floor.
+  // old selection still shows as a trial, which is a deferral, never a lower floor. Where the floor
+  // rose above the release before it, the next start runs the confirmed one (onStart).
   draft.setMarks(
     mergeMarks(draft.marks, {
       floor: trial.minSequence,

@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   BASELINE,
+  describeState,
   DeviceModel,
   SHORT_LIMITS,
   type DeviceState,
@@ -45,7 +46,7 @@ import { removeSuperseded } from '../update/stage.ts';
 import { limitsOf, loadLauncherConfig } from './config.ts';
 import { FakeChild, ManualClock } from './fake-child.test-support.ts';
 import { Launcher } from './launcher.ts';
-import { install, makeRig, type Rig } from './launcher.test-support.ts';
+import { install, makeRig, writeDataKeySet, type Rig } from './launcher.test-support.ts';
 
 const NEWER_STATE = { reads: [1, 2], writes: 2 };
 const FIRST_STATE = { reads: [1, 2], writes: 1 };
@@ -59,10 +60,15 @@ interface RunWorld {
   readonly minimum: 11 | 12;
   /** One more release, 13, and 12 on the first state level: the last one raises the level. */
   readonly three?: boolean;
+  /** The floor of the key set that the step `raise the floor` signs. */
+  readonly keysetFloor?: number;
 }
 const FLOOR_STAYS: RunWorld = { factory: FIRST_ONLY, eleven: FIRST_STATE, minimum: 11 };
 const FLOOR_RISES: RunWorld = { ...FLOOR_STAYS, minimum: 12 };
 const THREE: RunWorld = { ...FLOOR_STAYS, three: true };
+/** The floor rises by a key set: over release 11 alone, or over every release. */
+const KEYSET_TO_12: RunWorld = { ...FLOOR_STAYS, keysetFloor: 12 };
+const KEYSET_TO_13: RunWorld = { ...FLOOR_STAYS, keysetFloor: 13 };
 /** Release 11 cannot read what 12 writes, and the factory release can. */
 const ELEVEN_READS_LESS: RunWorld = { factory: FIRST_STATE, eleven: FIRST_ONLY, minimum: 11 };
 
@@ -121,6 +127,7 @@ class RealDevice {
   readonly rig: Rig;
   readonly releases: ReadonlyMap<number, SearchRelease>;
   launcher: Launcher | null = null;
+  readonly #keysetFloor: number | undefined;
   #clock = new ManualClock();
   #child: FakeChild | null = null;
   #answering = true;
@@ -129,12 +136,18 @@ class RealDevice {
   #lines: UpdateEvent[] = [];
   readonly #timing = limitsOf(null).timing;
 
-  private constructor(rig: Rig, releases: ReadonlyMap<number, SearchRelease>) {
+  private constructor(
+    rig: Rig,
+    releases: ReadonlyMap<number, SearchRelease>,
+    keysetFloor: number | undefined,
+  ) {
     this.rig = rig;
     this.releases = releases;
+    this.#keysetFloor = keysetFloor;
   }
 
-  static async make({ factory, eleven, minimum, three = false }: RunWorld): Promise<RealDevice> {
+  static async make(of: RunWorld): Promise<RealDevice> {
+    const { factory, eleven, minimum, three = false } = of;
     const rig = await makeRig(factory);
     const releases = new Map<number, SearchRelease>();
     for (const [sequence, minSequence, state] of [
@@ -146,7 +159,7 @@ class RealDevice {
       await rm(dir, { recursive: true });
       releases.set(sequence, { id, key, manifest: { sequence, minSequence, state } });
     }
-    return new RealDevice(rig, releases);
+    return new RealDevice(rig, releases, of.keysetFloor);
   }
 
   /** What the launcher holds, or null when the device is off. */
@@ -272,6 +285,11 @@ class RealDevice {
       case 'remove': {
         const { id } = this.#release(Number(which));
         return rm(join(this.rig.releasesDir, id), { recursive: true });
+      }
+      case 'raise': {
+        const { rig } = this;
+        const extra = { minSequence: this.#keysetFloor };
+        return writeDataKeySet(rig, 2, [{ key: rig.trust.releaseKey }], extra);
       }
       case 'tear':
         return writeFile(join(this.rig.updateDir, `${which}.json`), 'torn');
@@ -466,18 +484,6 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string, card?: 'refuse
     `${TO_12} > point 11 > request 11 > not_started > request 11 > stop > start`,
   ],
   [
-    'demoted for its own ends and back, then bad; the end of a hang marks nothing',
-    `${TO_12} > exited > exited > request 12 > verdict confirmed > hung > exited > request 12 > verdict confirmed > exited > exited`,
-  ],
-  [
-    'a demotion that is held: the release before it is gone',
-    `${TO_12} > remove 11 > exited > exited > exited`,
-  ],
-  [
-    'repair mode: the current release damaged, fetched again and restored',
-    `${TO_12} > remove 11 > damage 12 > exited > fetch 12 > request 12 > settled`,
-  ],
-  [
     'a bad mark whose selection is not written: the release goes to the trash only once it is',
     `${TO_11} > point 12 > fetch 12 > request 12 > verdict failed > verdict confirmed, fail selection start > stop > start`,
   ],
@@ -541,18 +547,6 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string, card?: 'refuse
     `${TO_12} > stop > lose both > start, cut marks renamed > start, cut selection renamed > start > stop > lose selection > start, fail selection start > exited > stop > start`,
   ],
   [
-    'route B with no release that passes: repair mode, and no selection written for it',
-    `${TO_12} > stop > lose both > start, cut marks renamed > start > remove 11 > damage 12 > stop > lose selection > start > stop > start`,
-  ],
-  [
-    'route D: a cut between the marks that call the current release bad and the selection, then damage',
-    `${TO_12} > exited > exited > request 12 > verdict confirmed > exited > exited, cut marks renamed > start > stop > start > remove 11 > exited > fetch 11 > request 11`,
-  ],
-  [
-    'route B where the only confirmed release the marks still name is bad',
-    `${TO_12} > stop > point 11 > tear marks > start > request 11 > verdict failed > verdict confirmed > stop > lose selection > start > stop > start`,
-  ],
-  [
     'all files lost with release 12 never tried: it keeps ending, and release 11 takes its place',
     `${TO_11} > point 12 > fetch 12 > stop > lose both > start > exited > exited > exited > exited > stop > start`,
   ],
@@ -572,6 +566,38 @@ const RUNS: ReadonlyArray<readonly [title: string, steps: string, card?: 'refuse
     'the same, and the card takes no new copy: repair mode goes on to release 12, the one demoted, and 11 takes the screen back once it can be read',
     `${TO_11} > point 12 > fetch 12 > stop > lose both > start > hung > hung > block 11 > exited > request 12 > exited > exited > exited > readable again > exited > stop > start`,
     'refuses',
+  ],
+];
+
+/**
+ * The same, where release 11 is still named or on the disk once 12 is confirmed. With a floor that 12
+ * raises it is neither (CMS-313), so these are taken with the floor as it was only. What a device does
+ * in their place is in RUNS_WITHDRAWN.
+ */
+const RUNS_11_BEHIND: typeof RUNS = [
+  [
+    'demoted for its own ends and back, then bad; the end of a hang marks nothing',
+    `${TO_12} > exited > exited > request 12 > verdict confirmed > hung > exited > request 12 > verdict confirmed > exited > exited`,
+  ],
+  [
+    'a demotion that is held: the release before it is gone',
+    `${TO_12} > remove 11 > exited > exited > exited`,
+  ],
+  [
+    'repair mode: the current release damaged, fetched again and restored',
+    `${TO_12} > remove 11 > damage 12 > exited > fetch 12 > request 12 > settled`,
+  ],
+  [
+    'route B with no release that passes: repair mode, and no selection written for it',
+    `${TO_12} > stop > lose both > start, cut marks renamed > start > remove 11 > damage 12 > stop > lose selection > start > stop > start`,
+  ],
+  [
+    'route D: a cut between the marks that call the current release bad and the selection, then damage',
+    `${TO_12} > exited > exited > request 12 > verdict confirmed > exited > exited, cut marks renamed > start > stop > start > remove 11 > exited > fetch 11 > request 11`,
+  ],
+  [
+    'route B where the only confirmed release the marks still name is bad',
+    `${TO_12} > stop > point 11 > tear marks > start > request 11 > verdict failed > verdict confirmed > stop > lose selection > start > stop > start`,
   ],
   [
     'route C: a restored release that is the pending one does not mark itself bad',
@@ -599,9 +625,142 @@ const RUNS_THREE: ReadonlyArray<readonly [title: string, steps: string]> = [
   ],
 ];
 
+/** Two ends in a row demote a release here (SHORT_LIMITS). */
+const ON_12_TWICE = `${TO_12} > exited > exited > request 12 > verdict confirmed`;
+/** The factory release reads what release 12 writes, so it runs in its place as any release does. */
+const FACTORY_READS: RunWorld = { ...FLOOR_RISES, factory: FIRST_STATE };
+
+/** Release 12 runs and is the only one left. */
+const ON_12 =
+  '12, level 2, current 12, demoted none, confirmed 11+12, bad none, whole on the disk 12';
+
+/**
+ * CMS-313: release 11 is below the floor, and nothing starts it in the place of release 12. Each way
+ * the release behind could come to run, and what the device does instead.
+ */
+const RUNS_WITHDRAWN: ReadonlyArray<
+  readonly [title: string, of: RunWorld, steps: string, ends: string, card?: 'refuses']
+> = [
+  [
+    '12 keeps ending: it goes on being started',
+    FLOOR_RISES,
+    `${TO_12} > exited > exited > exited > hung > settled > stop > start`,
+    ON_12,
+  ],
+  [
+    '12 keeps ending, and the factory release reads the state: that one runs, and 12 comes back',
+    FACTORY_READS,
+    `${ON_12_TWICE} > stop > start`,
+    ON_12,
+  ],
+  [
+    'the same, and 12 is marked bad: the factory release stays',
+    FACTORY_READS,
+    `${ON_12_TWICE} > exited > exited > stop > start`,
+    'factory, level 2, current none, demoted none, confirmed 11+12, bad 12, whole on the disk none',
+  ],
+  [
+    '12 is marked bad, and the power goes before the selection says so',
+    FACTORY_READS,
+    `${ON_12_TWICE} > exited > exited, cut marks renamed > start > stop > start`,
+    'factory, level 2, current none, demoted none, confirmed 11+12, bad 12, whole on the disk 12',
+  ],
+  [
+    '12 is damaged: repair mode fetches it again',
+    FLOOR_RISES,
+    `${TO_12} > damage 12 > exited > fetch 12 > request 12 > settled > stop > start`,
+    ON_12,
+  ],
+  [
+    '12 is damaged, and the device starts again',
+    FLOOR_RISES,
+    `${TO_12} > damage 12 > stop > start > fetch 12 > request 12`,
+    ON_12,
+  ],
+  [
+    '12 is gone: repair mode fetches it again',
+    FLOOR_RISES,
+    `${TO_12} > remove 12 > exited > fetch 12 > request 12`,
+    ON_12,
+  ],
+  [
+    '12 cannot be read: repair mode fetches it again',
+    FLOOR_RISES,
+    `${TO_12} > block 12 > exited > fetch 12 > request 12 > stop > start`,
+    ON_12,
+  ],
+  [
+    '12 cannot be read and the card takes no new copy: the holding page stays, also after a start',
+    FLOOR_RISES,
+    `${TO_12} > block 12 > exited > stop > start`,
+    'factory in repair mode, level 2, current 12, demoted none, confirmed 11+12, bad none, whole on the disk none',
+    'refuses',
+  ],
+  [
+    'the same, and 12 reads again: the next start runs it',
+    FLOOR_RISES,
+    `${TO_12} > block 12 > exited > readable again > stop > start`,
+    ON_12,
+    'refuses',
+  ],
+  [
+    '12 is the release on trial after lost files: 11 is named behind it until 12 is confirmed',
+    FLOOR_RISES,
+    `${TO_11} > point 12 > fetch 12 > stop > lose both > start > exited > exited > request 12 > verdict confirmed > exited > exited > exited`,
+    '12, level 2, current 12, demoted none, confirmed 12, bad none, whole on the disk 12',
+  ],
+  [
+    'a key set raises the floor over 11: 12 keeps ending, and goes on being started',
+    KEYSET_TO_12,
+    `${TO_12} > raise the floor > exited > exited > exited > stop > start`,
+    ON_12,
+  ],
+  [
+    'a key set raises the floor over 11: the next start leaves it out',
+    KEYSET_TO_12,
+    `${TO_12} > raise the floor > stop > start > damage 12 > exited > fetch 12 > request 12`,
+    ON_12,
+  ],
+  [
+    'a key set raises the floor over 11 while it is the current release: it goes on, until 12 is confirmed',
+    KEYSET_TO_12,
+    `${TO_12} > exited > exited > raise the floor > exited > settled > stop > start > request 12 > verdict confirmed > exited > exited`,
+    ON_12,
+  ],
+  [
+    'a key set raises the floor over 11 during the trial of 12: 11 takes the screen back',
+    KEYSET_TO_12,
+    `${TO_11} > point 12 > fetch 12 > request 12 > raise the floor > verdict failed > verdict confirmed > stop > start`,
+    '11, level 2, current 11, demoted none, confirmed 11, bad 12, whole on the disk 11',
+  ],
+  [
+    '11 runs in the place of a bad 12 when the key set comes, and the selection that says so was never written',
+    KEYSET_TO_12,
+    `${ON_12_TWICE} > exited > exited, fail selection start > raise the floor > cut > start > remove 11 > exited > fetch 11 > request 11`,
+    '11, level 2, current 11, demoted none, confirmed 11+12, bad 12, whole on the disk 11+12',
+  ],
+  [
+    'a key set raises the floor over 11, and the selection is lost with 12 damaged: 12 is fetched again',
+    KEYSET_TO_12,
+    `${TO_12} > raise the floor > damage 12 > stop > lose selection > start > fetch 12 > request 12`,
+    ON_12,
+  ],
+  [
+    'a key set raises the floor over every release: the current one goes on, and only that one',
+    KEYSET_TO_13,
+    `${TO_12} > raise the floor > stop > start > exited > exited > exited > stop > lose selection > start`,
+    ON_12,
+  ],
+];
+
 /** Each run in its world. */
 const WORLD_RUNS = [
-  ...RUNS.map(([title, steps, card]) => ({ title, steps, of: FLOOR_STAYS, card })),
+  ...[...RUNS, ...RUNS_11_BEHIND].map(([title, steps, card]) => ({
+    title,
+    steps,
+    of: FLOOR_STAYS,
+    card,
+  })),
   ...RUNS.filter(([, steps]) => !steps.includes(BACK_TO_11)).map(([title, steps, card]) => ({
     title: `${title}; the floor raised`,
     steps,
@@ -632,6 +791,7 @@ async function takeBoth(of: RunWorld, steps: string, card?: 'refuses') {
       },
       limits: SHORT_LIMITS,
       cardRefuses: card === 'refuses',
+      ...(of.keysetFloor === undefined ? {} : { keysetFloor: of.keysetFloor }),
     },
     { exact: true },
   );
@@ -642,7 +802,7 @@ async function takeBoth(of: RunWorld, steps: string, card?: 'refuses') {
     wipes: 0,
     directories: 9,
     revocations: 0,
-    keysets: 0,
+    keysets: of.keysetFloor === undefined ? 0 : 1,
   });
   const done: string[] = [];
   for (const name of steps.split(' > ')) {
@@ -666,6 +826,18 @@ describe('the launcher of the search does what the real one does, over real file
     if (steps.includes(' > block ') && process.getuid?.() === 0) return;
     await takeBoth(of, steps, card);
   });
+
+  it.each(
+    RUNS_WITHDRAWN.map(([title, of, steps, ends, card]) => ({ title, of, steps, ends, card })),
+  )(
+    'a release below the floor is never started as the fallback (CMS-313): $title',
+    { timeout: 60_000 },
+    async ({ of, steps, ends, card }) => {
+      if (steps.includes(' > block ') && process.getuid?.() === 0) return;
+      const { model, state } = await takeBoth(of, steps, card);
+      expect(describeState(model, state)).toBe(ends);
+    },
+  );
 
   // With the floor raised, these runs end where the pointer goes back to release 11: no supervisor
   // asks for a release below the floor, so the walk has no such step, and the rest of the run is
@@ -692,7 +864,8 @@ describe('the launcher of the search does what the real one does, over real file
       name.replace(/ \d+/, '').replace(/^verdict .*/, 'verdict');
     const taken = new Set<string>();
     const ends = new Set<string>();
-    for (const [, steps] of RUNS) {
+    const all = [...WORLD_RUNS, ...RUNS_WITHDRAWN.map(([, , steps]) => ({ steps }))];
+    for (const { steps } of all) {
       for (const step of steps.split(' > ')) {
         const [event = '', end] = step.split(', ');
         taken.add(plain(event));
@@ -703,7 +876,7 @@ describe('the launcher of the search does what the real one does, over real file
       [
         ['start', 'stop', 'cut', 'point', 'fetch', 'request', 'verdict', 'no_verdict', 'settled'],
         ['exited', 'hung', 'not_started', 'retry', 'damage', 'remove'],
-        ['block', 'readable again'],
+        ['block', 'readable again', 'raise the floor'],
         ['tear selection', 'tear marks', 'lose selection', 'lose marks', 'lose both'],
       ]
         .flat()

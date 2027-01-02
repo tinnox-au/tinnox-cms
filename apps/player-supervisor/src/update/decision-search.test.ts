@@ -14,6 +14,9 @@
 //   untried_never_current      a release no trial confirmed runs only as a trial, but for the
 //                              lost-marks case of the design (section 13);
 //   bad_never_started          a release on the bad list is not started;
+//   withdrawn_never_started    a release below the floor in force, the higher of the marks' and the key
+//                              set's, is not started (CMS-313). Two that do start: the factory release,
+//                              and the current one that only a key set put below the floor;
 //   whole_only                 a release that is not whole on the disk is not started;
 //   level_readable             nothing but repair mode starts on a state level it cannot read;
 //   disk_only_grows            the floor, the state level and both lists of the marks never lose
@@ -94,6 +97,8 @@ const world = (
     readonly cardRefuses?: boolean;
     /** A release directory may also come to hold a copy that repair mode can read and never replaces. */
     readonly keptCopies?: boolean;
+    /** The floor of the key set that staff may sign (the fault `keysets`). */
+    readonly keysetFloor?: 12 | 13;
   } = {},
 ): SearchWorld => {
   const minSequence = options.minimum ?? 11;
@@ -119,8 +124,12 @@ const world = (
     unreadableForGood: options.unreadableForGood === true,
     cardRefuses: options.cardRefuses === true,
     keptCopies: options.keptCopies === true,
+    ...(options.keysetFloor === undefined ? {} : { keysetFloor: options.keysetFloor }),
   };
 };
+
+/** One deferral before a release rests, and one early end demotes it: a shorter walk. */
+const EACH_END = { deferralsBeforeRest: 1, endsBeforeDemotion: 1 };
 
 interface Case {
   readonly title: string;
@@ -160,6 +169,28 @@ const REPAIR = [
 
 const IN_REPAIR = 'factory in repair mode, level 2,';
 
+/**
+ * What CMS-313 leaves where repair mode can put no new copy in the place of the one it has: the card
+ * refuses it, or the copy is one that is never replaced. A release that withdrew the ones before it
+ * has nothing behind it, so the screen shows the holding page until a visit. Before, the release
+ * behind it ran.
+ */
+const NONE_LEFT = `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad none, whole on the disk none`;
+/** As before CMS-313: 12 failed its trial, or is bad, and 11, the release before it, is such a copy. */
+const ELEVEN_KEPT = [
+  `${IN_REPAIR} current 11, demoted none, confirmed 11, bad none, whole on the disk 12`,
+  `${IN_REPAIR} current 11, demoted none, confirmed 11, bad 12, whole on the disk none`,
+];
+/** The same by a key set that puts 11 below the floor. The first two are new with CMS-313. */
+const BY_A_KEY_SET = [
+  NONE_LEFT,
+  `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad none, whole on the disk 11`,
+  ...ELEVEN_KEPT,
+  `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad 12, whole on the disk none`,
+  `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 11, whole on the disk none`,
+  `${IN_REPAIR} current 12, demoted 11, confirmed 11+12, bad none, whole on the disk 11`,
+];
+
 const UNIT_CASES: readonly Case[] = [
   {
     title:
@@ -181,29 +212,30 @@ const UNIT_CASES: readonly Case[] = [
     title: 'one file torn or lost, or all of them: a way back from every state',
     world: world({ minimum: 12 }),
     faults: { storage: 1 },
-    states: 88_642,
+    states: 26_126,
     reaches: [
       ...TRIALS,
       'older_selection_read',
       'selection_lost',
       'marks_lost',
       'lost_marks_current',
+      'withdrawn_dropped',
     ],
   },
   {
     title: 'one release directory damaged, unreadable or gone: a way back from every state',
     world: world({ minimum: 12 }),
     faults: { directories: 1 },
-    states: 66_488,
+    states: 16_016,
     reaches: [...TRIALS, ...REPAIR, 'fallback', 'release_damaged', 'release_skipped'],
   },
   {
-    // The release before the one that raised the floor must be able to come back.
+    // Release 11 is not kept behind the one that raised the floor: 12 must be able to come back.
     title:
       'one power cut and one release directory damaged, unreadable or gone: a way back from every state',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
     faults: { cuts: 1, directories: 1 },
-    states: 52_822,
+    states: 16_474,
     reaches: [...REPAIR, 'trial_cut_off', 'fallback', 'release_damaged', 'release_skipped'],
   },
   {
@@ -212,8 +244,43 @@ const UNIT_CASES: readonly Case[] = [
     title: 'the key of every release revoked, each signed again: a way back from every state',
     world: world({ minimum: 12 }),
     faults: { revocations: 1 },
-    states: 28_914,
+    states: 8_426,
     reaches: [...TRIALS, ...REPAIR],
+  },
+  {
+    // CMS-313. The floor comes from a key set here, so it may rise over a release that runs, one that
+    // is on trial, and one that waits behind the current one.
+    title: 'a key set that puts release 11 below the floor, and one power cut: a way back',
+    world: world({ keysetFloor: 12, limits: EACH_END }),
+    faults: { keysets: 1, cuts: 1 },
+    states: 34_744,
+    reaches: [...TRIALS, 'withdrawn_dropped', 'current_below_keyset_floor'],
+  },
+  {
+    title: 'a key set that puts both releases below the floor, and the files lost: a way back',
+    world: world({ keysetFloor: 13, limits: EACH_END }),
+    faults: { keysets: 1, wipes: 1 },
+    states: 30_982,
+    reaches: ['lost_marks_current', 'withdrawn_dropped', 'current_below_keyset_floor'],
+  },
+  {
+    title:
+      'CMS-313: 12 withdrew 11, its copy never reads again and the card takes no new one: a visit',
+    world: world({ minimum: 12, unreadableForGood: true, cardRefuses: true, limits: EACH_END }),
+    faults: { directories: 1 },
+    states: 5_452,
+    reaches: [...REPAIR, 'withdrawn_dropped'],
+    broken: ['way_back'],
+    deadEnds: [NONE_LEFT, ...ELEVEN_KEPT],
+  },
+  {
+    title: 'CMS-313: 12 withdrew 11, and its copy is one that repair mode never replaces: a visit',
+    world: world({ minimum: 12, keptCopies: true, limits: EACH_END }),
+    faults: { directories: 1 },
+    states: 6_642,
+    reaches: [...REPAIR, 'withdrawn_dropped'],
+    broken: ['way_back'],
+    deadEnds: [NONE_LEFT, ...ELEVEN_KEPT],
   },
   {
     // A trial of the start after lost files is not written, so the launcher holds no selection and
@@ -278,7 +345,7 @@ const DEEP_CASES: readonly Case[] = [
     title: 'the unit walk of the failed write, with a minimum that puts release 11 below the floor',
     world: world({ minimum: 12 }),
     faults: { failedWrites: 1, cuts: 1, wipes: 1 },
-    states: 163_512,
+    states: 82_580,
     reaches: [],
   },
   {
@@ -289,18 +356,26 @@ const DEEP_CASES: readonly Case[] = [
     reaches: [],
   },
   {
-    // What stays (RES-181): one fault cost the marks release 11, the other the selection. Release
-    // 12, the only one the marks name, is bad, and 11 is below the floor that 12 raised, where no
-    // release that the marks do not confirm may start. The device waits for a visit.
-    title:
-      'two storage faults, with a minimum that puts release 11 below the floor: one dead end stays',
+    // RES-181 as it was accepted: one fault cost the marks release 11, the other the selection, and
+    // release 12, the only one the marks name, was bad. Now 12 has nothing behind it, so the end that
+    // marked it bad is held: 12 goes on being started (CMS-313).
+    title: 'two storage faults, with a minimum that puts release 11 below the floor',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
     faults: { storage: 2 },
-    states: 331_550,
+    states: 86_184,
+    reaches: [],
+  },
+  {
+    // What stays of RES-181: the other state it names, with a power cut as the third fault.
+    title:
+      'two storage faults and a power cut, with a minimum that puts release 11 below the floor: one dead end stays',
+    world: world({ minimum: 12, limits: EACH_END }),
+    faults: { storage: 2, cuts: 1 },
+    states: 155_166,
     reaches: [],
     broken: ['way_back'],
     deadEnds: [
-      `${IN_REPAIR} current none, demoted none, confirmed 12, bad 12, whole on the disk 11`,
+      `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11+12`,
     ],
   },
   {
@@ -329,7 +404,7 @@ const DEEP_CASES: readonly Case[] = [
       'the keys revoked, all four files lost and one release directory damaged, unreadable or gone',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
     faults: { revocations: 1, wipes: 1, directories: 1 },
-    states: 382_062,
+    states: 176_720,
     reaches: [],
   },
   {
@@ -347,7 +422,7 @@ const DEEP_CASES: readonly Case[] = [
     title: 'two release directories damaged, unreadable or gone',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
     faults: { directories: 2 },
-    states: 208_694,
+    states: 26_422,
     reaches: [],
   },
   {
@@ -372,6 +447,82 @@ const DEEP_CASES: readonly Case[] = [
     }),
     faults: { failedWrites: 1 },
     states: 558_417,
+    reaches: [],
+  },
+  {
+    title: 'a key set that puts release 11 below the floor, and one release directory',
+    world: world({ keysetFloor: 12, unreadableForGood: true, limits: EACH_END }),
+    faults: { keysets: 1, directories: 1 },
+    states: 263_880,
+    reaches: [...REPAIR, 'withdrawn_dropped', 'current_below_keyset_floor'],
+  },
+  {
+    title: 'a key set that puts both releases below the floor, and one release directory',
+    world: world({ keysetFloor: 13, unreadableForGood: true, limits: EACH_END }),
+    faults: { keysets: 1, directories: 1 },
+    states: 288_370,
+    reaches: [...REPAIR, 'withdrawn_dropped', 'current_below_keyset_floor'],
+  },
+  {
+    title: 'the same for release 11, on a card that takes no new copy: a visit',
+    world: world({
+      keysetFloor: 12,
+      unreadableForGood: true,
+      cardRefuses: true,
+      limits: EACH_END,
+    }),
+    faults: { keysets: 1, directories: 1 },
+    states: 263_880,
+    reaches: [],
+    broken: ['way_back'],
+    deadEnds: BY_A_KEY_SET,
+  },
+  {
+    title: 'the same for both releases, on a card that takes no new copy: a visit',
+    world: world({
+      keysetFloor: 13,
+      unreadableForGood: true,
+      cardRefuses: true,
+      limits: EACH_END,
+    }),
+    faults: { keysets: 1, directories: 1 },
+    states: 288_370,
+    reaches: [],
+    broken: ['way_back'],
+    deadEnds: [
+      ...BY_A_KEY_SET,
+      // The last was there before; the other two are new with CMS-313.
+      `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad none, whole on the disk none`,
+      `${IN_REPAIR} current 11, demoted none, confirmed 11+12, bad none, whole on the disk 12`,
+      `${IN_REPAIR} current 11, demoted 12, confirmed 11+12, bad none, whole on the disk 12`,
+    ],
+  },
+  {
+    title: 'a key set that puts both releases below the floor, and one storage fault',
+    world: world({ keysetFloor: 13, limits: EACH_END }),
+    faults: { keysets: 1, storage: 1 },
+    states: 201_546,
+    reaches: [],
+  },
+  {
+    title: 'a key set that puts release 11 below the floor, and the keys revoked',
+    world: world({ keysetFloor: 12, limits: EACH_END }),
+    faults: { keysets: 1, revocations: 1 },
+    states: 139_498,
+    reaches: [],
+  },
+  {
+    title: 'three releases, 12 raises the floor to itself and no fault, each end a demotion',
+    world: world({ three: true, minimum: 12, limits: EACH_END }),
+    faults: {},
+    states: 150_945,
+    reaches: ['withdrawn_dropped'],
+  },
+  {
+    title: 'a factory release that reads every level, a minimum of 12 and one release directory',
+    world: world({ factoryReadsAll: true, minimum: 12, limits: EACH_END }),
+    faults: { directories: 1, storage: 1 },
+    states: 498_210,
     reaches: [],
   },
   {
@@ -463,11 +614,7 @@ const PLANTED: readonly PlantedCase[] = [
     route: 'route B: marks that name no confirmed release start none',
     world: world({ minimum: 12, limits: { deferralsBeforeRest: 1 } }),
     faults: { cuts: 1, wipes: 1 },
-    planted: () =>
-      decisionsWith(
-        'input.marks.confirmed.every((mark) => isBad(draft.marks, mark.release)) &&',
-        'false &&',
-      ),
+    planted: () => decisionsWith('confirmed.length === 0 &&', 'false &&'),
     broken: ['way_back'],
     deadEnds: [
       `${IN_REPAIR} current none, demoted none, confirmed none, bad none, whole on the disk 11+12`,
@@ -493,16 +640,68 @@ const PLANTED: readonly PlantedCase[] = [
   {
     // The power went between the marks that call the current release bad and the selection without
     // it, and then the release that ran in its place was damaged: below the floor, and not current.
+    // Only a key set puts it there now, after it took the place.
     route: 'route D: a bad release stays named as the current one',
-    world: world({ minimum: 12, limits: { deferralsBeforeRest: 1, endsBeforeDemotion: 1 } }),
-    faults: { cuts: 1, directories: 1 },
+    world: world({ keysetFloor: 12, limits: { ...EACH_END, demotionsBeforeBad: 1 } }),
+    faults: { cuts: 1, directories: 1, keysets: 1 },
     planted: () =>
       decisionsWith('draft.sel.current !== null && isBad(draft.marks, draft.sel.current)', 'false'),
     broken: ['way_back'],
     deadEnds: [
       `11, level 2, current 12, demoted none, confirmed 11+12, bad 12, whole on the disk 12`,
-      `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 12, whole on the disk 12`,
+      ...['none', '11', '12', '11+12'].map(
+        (whole) =>
+          `${IN_REPAIR} current 12, demoted none, confirmed 11+12, bad 12, whole on the disk ${whole}`,
+      ),
     ],
+  },
+];
+
+/** The guard that lets a release at the floor or above stay behind the current one (CMS-313). */
+const AT_THE_FLOOR = 'previous === null || previous.sequence >= floor';
+
+interface WithdrawnCase {
+  readonly title: string;
+  readonly world: SearchWorld;
+  readonly faults: Partial<Faults>;
+  readonly planted: () => Promise<Planted>;
+  /** The shortest run of steps to a release below the floor. */
+  readonly last: string;
+}
+const ALL_KEPT = (): Promise<Planted> => decisionsWith(AT_THE_FLOOR, 'true');
+const WITHDRAWN: readonly WithdrawnCase[] = [
+  {
+    title: 'release 12 raised the floor, and 11 is kept behind it, as before CMS-313',
+    world: world({ minimum: 12, limits: EACH_END }),
+    faults: { wipes: 1 },
+    planted: ALL_KEPT,
+    last: 'verdict confirmed > exited',
+  },
+  {
+    title: 'a key set raised the floor, and 11 is kept behind 12, as before CMS-313',
+    world: world({ keysetFloor: 12, limits: EACH_END }),
+    faults: { keysets: 1 },
+    planted: ALL_KEPT,
+    last: 'raise the floor > exited',
+  },
+  {
+    title: "a key set raised the floor, and only the marks' floor counts",
+    world: world({ keysetFloor: 12, limits: EACH_END }),
+    faults: { keysets: 1 },
+    planted: () =>
+      decisionsWith('Math.max(this.marks.floor, this.input.keysetFloor ?? 0)', 'this.marks.floor'),
+    last: 'raise the floor > exited',
+  },
+  {
+    title: "release 12 raised the floor, and only the key set's floor counts",
+    world: world({ minimum: 12, limits: EACH_END }),
+    faults: {},
+    planted: () =>
+      decisionsWith(
+        'Math.max(this.marks.floor, this.input.keysetFloor ?? 0)',
+        'this.input.keysetFloor ?? 0',
+      ),
+    last: 'verdict confirmed > exited',
   },
 ];
 
@@ -573,16 +772,22 @@ const BEHIND: ReadonlyArray<
     '12, level 2, current 12, demoted none, confirmed 12, bad none, whole on the disk 11+12',
   ],
   [
-    'RES-182: the lost marks held a floor of 12, and 11 below it is the one that takes over',
+    'RES-182: the lost marks held a floor of 12, and 11 below it is gone since 12 was confirmed',
     FLOOR_RISES,
     `${ON_THE_NEWEST} > stop > lose both > start > hung > hung > hung`,
+    '12, level 2, current 12, demoted none, confirmed none, bad none, whole on the disk 12',
+  ],
+  [
+    'RES-182: but not where the power went before its directory was moved: then 11 takes over',
+    FLOOR_RISES,
+    `${ON_THE_NEWEST}, cut selection renamed > lose both > start > hung > hung > hung`,
     '11, level 2, current 11, demoted 12, confirmed none, bad none, whole on the disk 11+12',
   ],
   [
-    'with its files intact a device goes below the floor in the same way, on an ordinary rollback',
+    'with its files intact a device does not go below the floor either: 12 goes on being started',
     FLOOR_RISES,
     `${ON_THE_NEWEST} > hung > hung > hung`,
-    '11, level 2, current 11, demoted 12, confirmed 11+12, bad none, whole on the disk 11+12',
+    '12, level 2, current 12, demoted none, confirmed 11+12, bad none, whole on the disk 12',
   ],
   ['RES-182: a good one hangs three times, and 12 runs', LOWER_NEVER_WORKS, HELD_BY_12, ON_12],
   [
@@ -691,9 +896,9 @@ const UNREADABLE: readonly UnreadableCase[] = [
   {
     title: 'release 11 below the floor of 12',
     minimum: 12,
-    states: 71_436,
-    refusedStates: 71_956,
-    deadEndsKept: 15,
+    states: 33_226,
+    refusedStates: 33_746,
+    deadEndsKept: 14,
   },
   ...(DEEP
     ? [
@@ -867,6 +1072,20 @@ describe('every state the updater can come to', () => {
       const found = walk(of, { ...options, planted: await planted() });
       expect(inOrder(found.broken.keys())).toEqual(inOrder(broken));
       expect(inOrder(found.deadEnds.keys())).toEqual(inOrder(deadEnds));
+    },
+  );
+
+  // CMS-313: the rule is asked in every walk of this file. Here it is taken out, or one of the two
+  // floors is not looked at, and the walk says which step starts a withdrawn release.
+  it.each(WITHDRAWN)(
+    'the walk reports a release started below the floor: $title',
+    { timeout: TIMEOUT_MS },
+    async ({ world: of, faults, planted, last }) => {
+      const options = { faults: { ...NO_FAULTS, ...faults }, cap: CAP };
+      expect(inOrder(walk(of, options).broken.keys())).toEqual([]);
+      const found = walk(of, { ...options, planted: await planted() });
+      const broke = found.broken.get('withdrawn_never_started');
+      expect(broke?.example.join(' > ')).toMatch(new RegExp(`${last}$`));
     },
   );
 

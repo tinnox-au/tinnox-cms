@@ -3169,6 +3169,44 @@
       "digest": "83a386dd1e9527e23d3c45b1e64f2996fac8046c5077512c1402cb394b1b1e8a"
     },
     {
+      "id": "launcher-withdrawn-fallback",
+      "change": "The launcher keeps a release below the floor behind the current one and starts it as the fallback, as it did before board card CMS-313",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/selection.ts",
+          "find": "    if (previous === null || previous.sequence >= floor) return;\n",
+          "replace": "    if (previous === null || floor >= 0) return;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/selection.test.ts",
+          "title": "[B19.2] a release below the floor of %s is never started as the fallback"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "988792f2f9bbbc203b59edcab6c4386c0ec22c71da9d1ba80cf2ccaff41d0d2f"
+    },
+    {
+      "id": "launcher-lost-selection-below-floor",
+      "change": "After a lost selection the launcher starts a confirmed release below the floor of the marks",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/selection.ts",
+          "find": ".filter((key) => key.sequence >= floor && !isBad(draft.marks, key))",
+          "replace": ".filter((key) => floor >= 0 && !isBad(draft.marks, key))"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/selection.test.ts",
+          "title": "[B19.2] with the selection lost and the highest confirmed release bad, one below the marks' floor is not started"
+        }
+      ],
+      "failedOn": "2027-01-02",
+      "digest": "73bbd247d2d8bfd0c0ffe022a07d2aa5373786f666224e5a0eccc5ec47647f83"
+    },
+    {
       "id": "frozen-file-changed",
       "change": "A frozen file of the launcher changes (the key set's version step) with no decision and no new pin",
       "edits": [

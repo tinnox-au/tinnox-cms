@@ -69,6 +69,9 @@ const REPAIR_CHILD: Child = { release: FACTORY, judge: { kind: 'none' }, repair:
 const trialChild = (release: ReleaseKey): Child =>
   child(release, { kind: 'trial', rules: 'all', baseline: BASELINE });
 
+/** What the factory release of these tests cannot read. */
+const LEVEL_2 = { reads: [1, 2], writes: 2 };
+
 const trialOf = (release: ReleaseKey, from: ReleaseKey | null = R12): Trial => ({
   release,
   from,
@@ -283,18 +286,20 @@ describe('section 2: how the running release is chosen at start', () => {
     expect(checked).not.toContain(releaseId(R12));
   });
 
-  it('the release before a bad current one takes its place, so it may come back from damage below the floor', () => {
-    // CMS-301. The power went between the marks that call 12 bad and the selection without it.
-    const LEVEL_2 = { reads: [1, 2], writes: 2 };
+  it('the release before a bad current one takes its place, so it may come back from damage below the floor of the key set', () => {
+    // CMS-301. The power went between the marks that call 12 bad and the selection without it. 11 ran
+    // as the current one by then, so a key set that raised its floor since does not stop it (CMS-313).
     const marks: Marks = {
-      floor: 12,
-      confirmed: [R11, R12].map((release) => ({ release, minSequence: release.sequence })),
+      floor: 11,
+      confirmed: [R11, R12].map((release) => ({ release, minSequence: 11 })),
       bad: [R12],
       level: 2,
     };
+    const keysetFloor = 12;
     const { decision } = run(world([R12, ok(R12, LEVEL_2)], [R11, ok(R11, LEVEL_2)]), {
       selection: selection({ level: 2 }),
       marks,
+      keysetFloor,
       event: { kind: 'start' },
     });
     expect(started(decision).release).toBe(releaseId(R11));
@@ -304,6 +309,7 @@ describe('section 2: how the running release is chosen at start', () => {
     const damaged = run(world([R11, { check: 'damaged', manifest: null }]), {
       selection: decision.selection,
       marks: decision.marks,
+      keysetFloor,
       event: { kind: 'start' },
     }).decision;
     expect(started(damaged)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
@@ -311,6 +317,7 @@ describe('section 2: how the running release is chosen at start', () => {
     const again = run(world([R11, ok(R11, LEVEL_2)]), {
       selection: damaged.selection,
       marks: damaged.marks,
+      keysetFloor,
       event: ended(REPAIR_CHILD, { request: requestOf(R11) }),
     }).decision;
     expect(started(again)).toEqual({ release: releaseId(R11), repair: false, judge: 'none' });
@@ -527,7 +534,6 @@ describe('section 2: both generations lost', () => {
   // CMS-301: all four files were lost once, and then the selection again before any release was
   // confirmed. The factory release could only show repair mode, with nothing it may fetch.
   describe('marks with no confirmed release, above what the factory release reads', () => {
-    const LEVEL_2 = { reads: [1, 2], writes: 2 };
     const marks: Marks = { ...EMPTY_MARKS, level: 2 };
     const start = (facts: World, held: Marks = marks, keysetFloor?: number) =>
       run(facts, {
@@ -748,7 +754,8 @@ describe('section 2: both generations lost', () => {
 });
 
 describe('section 2: a release that keeps ending (demotion)', () => {
-  const facts = world([R12, ok(R12)], [R11, ok(R11)]);
+  // 12 leaves the floor where it was: one that raises it has nothing behind it (CMS-313).
+  const facts = world([R12, ok(R12, { minSequence: 11 })], [R11, ok(R11)]);
   const end = (sel: Selection, ranMs = 30_000, of: Child = child(R12)): Decision =>
     run(facts, { selection: sel, marks: EMPTY_MARKS, event: ended(of, { ranMs }) }).decision;
 
@@ -870,7 +877,8 @@ describe('section 2: a release that keeps ending (demotion)', () => {
 });
 
 describe("section 13: an end that is not the release's own exit never marks it bad", () => {
-  const facts = world([R12, ok(R12)], [R11, ok(R11)]);
+  // 12 leaves the floor where it was: one that raises it has nothing behind it (CMS-313).
+  const facts = world([R12, ok(R12, { minSequence: 11 })], [R11, ok(R11)]);
   /** One end of R12, within the window. */
   const end = (sel: Selection, marks: Marks, ending: Ending): Decision =>
     run(facts, { selection: sel, marks, event: ended(child(R12), { ranMs: 1_000, ending }) })
@@ -1066,9 +1074,16 @@ describe('section 6: a power cut between any two steps, as the files are found',
     {
       step: 'S5: old selection, new marks (confirmed): as S3',
       selection: selection({ trial: trialOf(R13) }),
-      marks: confirmedMarks,
+      marks: { ...confirmedMarks, floor: 12 },
       runs: releaseId(R12),
       deferrals: 1,
+    },
+    {
+      step: 'S5: old selection, new marks whose floor is above the release before: the confirmed one',
+      selection: selection({ trial: trialOf(R13) }),
+      marks: confirmedMarks,
+      runs: releaseId(R13),
+      deferrals: 0,
     },
     {
       step: 'S5: old selection, old marks',
@@ -1261,6 +1276,7 @@ describe('step S2: the checks of a request', () => {
       release: R13,
       reason: 'below_floor',
       trash: false,
+      selection: selection({ previous: null }),
       marks: { ...EMPTY_MARKS, floor: 14 },
     },
     {
@@ -1268,6 +1284,7 @@ describe('step S2: the checks of a request', () => {
       release: R13,
       reason: 'below_floor',
       trash: false,
+      selection: selection({ previous: null }),
       keysetFloor: 14,
     },
     {
@@ -1856,7 +1873,6 @@ describe('no dead end in repair mode', () => {
   // The launcher cannot be changed on a device, and a later supervisor's list of repairs may be
   // wrong: what repair mode starts as the current release, with no trial, is the launcher's to judge.
   describe('repair mode starts only a release that was confirmed and still may run', () => {
-    const LEVEL_2 = { reads: [1, 2], writes: 2 };
     const facts = world([R13, ok(R13, LEVEL_2)]);
     const confirmed = [{ release: R13, minSequence: 11 }];
     const held: Marks = { floor: 11, confirmed, bad: [], level: 2 };
@@ -1918,6 +1934,245 @@ describe('no dead end in repair mode', () => {
     });
     expect(factoryFallback(factoryOk({ reads: [1] }), null).repair).toBe(false);
     expect(factoryFallback({ check: 'damaged', manifest: null }, 1).repair).toBe(true);
+  });
+});
+
+// CMS-313. The floor in force is the higher of the marks' and the key set's. A release below it was
+// withdrawn: no start runs it in the place of another, and the release that raised the floor above it
+// has nothing behind it but the factory release.
+describe.each([
+  ['the marks', { ...MARKS, floor: 12 }, {}],
+  ['the key set', { ...MARKS, floor: 11 }, { keysetFloor: 12 }],
+])(
+  '[B19.2] a release below the floor of %s is never started as the fallback',
+  (_of, marks, held) => {
+    const whole = [R11, ok(R11, LEVEL_2)] as const;
+    const decideOn = (
+      twelve: ReleaseFacts,
+      event: LauncherEvent,
+      sel: Selection = selection(),
+      more: Partial<Marks> = {},
+    ): Decision =>
+      run(world([R12, twelve], [...whole]), {
+        selection: sel,
+        marks: { ...marks, ...more },
+        ...held,
+        event,
+      }).decision;
+    const skipped = { code: 'release_skipped', sequence: 11, reason: 'below_floor' };
+    const factory = { release: FACTORY, repair: false, judge: 'none' };
+    const inRepair = { ...factory, repair: true };
+
+    it('a damaged current release stays the target, and the factory release runs', () => {
+      const decision = decideOn({ check: 'damaged', manifest: null }, { kind: 'start' });
+      expect(started(decision)).toEqual(factory);
+      expect(decision.selection).toMatchObject({
+        current: R12,
+        currentDamaged: true,
+        previous: null,
+      });
+      expect(decision.trash.toSorted()).toEqual([R11, R12].map(releaseId));
+      expect(decision.events).toContainEqual(skipped);
+    });
+
+    it.each<[string, ReleaseFacts]>([
+      ['damaged', { check: 'damaged', manifest: null }],
+      ['not readable', { check: 'unusable' }],
+      ['under a revoked key', { check: 'revoked', manifest: null }],
+    ])(
+      'a current release that is %s: repair mode, where the factory release cannot read the state',
+      (_what, twelve) => {
+        const decision = decideOn(twelve, { kind: 'start' }, selection({ level: 2 }), { level: 2 });
+        expect(started(decision)).toEqual(inRepair);
+        expect(repairTarget(decision.selection)).toEqual(R12);
+      },
+    );
+
+    const threeEnds = (sel: Selection, more: Partial<Marks> = {}): Decision => {
+      let last = decideOn(ok(R12, LEVEL_2), { kind: 'start' }, sel, more);
+      for (let end = 0; end < LIMITS.endsBeforeDemotion; end += 1) {
+        expect(started(last).release).toBe(releaseId(R12));
+        last = decideOn(ok(R12, LEVEL_2), ended(child(R12)), last.selection, more);
+      }
+      return last;
+    };
+    it('a current release that keeps ending goes on being started, where the factory release cannot read the state', () => {
+      const last = threeEnds(selection({ level: 2 }), { level: 2 });
+      expect(started(last).release).toBe(releaseId(R12));
+      expect(last.selection).toMatchObject({ current: R12, previous: null, demoted: null });
+      expect(codes(last)).toContain('demotion_held');
+    });
+    it('and gives way to the factory release where that one can', () => {
+      const facts = world([R12, ok(R12)], [R11, ok(R11)]);
+      let sel = selection();
+      let last: Decision | null = null;
+      for (let end = 0; end < LIMITS.endsBeforeDemotion; end += 1) {
+        last = run(facts, { selection: sel, marks, ...held, event: ended(child(R12)) }).decision;
+        sel = last.selection;
+      }
+      expect(last && started(last)).toEqual(factory);
+      expect(sel).toMatchObject({ current: null, previous: null, demoted: R12 });
+    });
+
+    it('a current release that the marks call bad gives its place to the factory release', () => {
+      const decision = decideOn(ok(R12), { kind: 'start' }, selection(), { bad: [R12] });
+      expect(started(decision)).toEqual(factory);
+      expect(decision.selection).toMatchObject({ current: null, previous: null });
+    });
+
+    it('a release that is confirmed keeps none behind it: the directory of the one before it goes', () => {
+      const asTrial = selection({
+        current: R11,
+        previous: null,
+        trial: { ...trialOf(R12, R11), minSequence: marks.floor },
+      });
+      const decision = run(world([R12, ok(R12)], [R11, ok(R11)]), {
+        selection: asTrial,
+        marks: MARKS,
+        ...held,
+        event: {
+          kind: 'verdict',
+          child: trialChild(R12),
+          verdict: verdictOf(R12, 'confirmed'),
+        },
+      }).decision;
+      expect(decision.action).toEqual({ kind: 'continue' });
+      expect(decision.marks.floor).toBe(marks.floor);
+      expect(decision.selection).toMatchObject({ current: R12, previous: null });
+      expect(decision.trash).toEqual([releaseId(R11)]);
+      expect(decision.events).toContainEqual(skipped);
+    });
+
+    it('a release that repair mode starts again keeps none behind it either', () => {
+      const decision = decideOn(
+        ok(R12, LEVEL_2),
+        ended(REPAIR_CHILD, { request: requestOf(R12) }),
+        selection({ current: null, previous: R11, demoted: R12, level: 2 }),
+        { level: 2 },
+      );
+      expect(started(decision).release).toBe(releaseId(R12));
+      expect(decision.selection).toMatchObject({ current: R12, previous: null, demoted: null });
+    });
+
+    it('repair mode may not start it, though it is the release last demoted or a confirmed one', () => {
+      const confirmed = [{ release: R11, minSequence: 11 }];
+      for (const [sel, more] of [
+        [{ demoted: R11 }, {}],
+        [{}, { confirmed }],
+      ] as const) {
+        const decision = decideOn(
+          { check: 'unusable' },
+          ended(REPAIR_CHILD, { request: requestOf(R11) }),
+          selection({ previous: null, level: 2, ...sel }),
+          { level: 2, ...more },
+        );
+        expect(started(decision)).toEqual(inRepair);
+        expect(decision.selection.last).toMatchObject({
+          result: 'rejected',
+          reason: 'below_floor',
+        });
+      }
+    });
+
+    it('with the selection lost, a confirmed release below it does not stand in for the highest one', () => {
+      const decision = run(world([R12, { check: 'unusable' }], [...whole]), {
+        selection: null,
+        marks: {
+          ...marks,
+          level: 2,
+          confirmed: [R11, R12].map((release) => ({ release, minSequence: 11 })),
+        },
+        ...held,
+        event: { kind: 'start' },
+      }).decision;
+      expect(started(decision)).toEqual(inRepair);
+      expect(repairTarget(decision.selection)).toEqual(R12);
+      expect(decision.selection.previous).toBeNull();
+    });
+  },
+);
+
+it("[B19.2] with the selection lost and the highest confirmed release bad, one below the marks' floor is not started", () => {
+  // The floor is 12's own, and a bad mark does not lower it (RES-181).
+  const { decision } = run(world([R11, ok(R11, LEVEL_2)]), {
+    selection: null,
+    marks: {
+      floor: 12,
+      confirmed: [R11, R12].map((release) => ({ release, minSequence: release.sequence })),
+      bad: [R12],
+      level: 2,
+    },
+    event: { kind: 'start' },
+  });
+  expect(started(decision)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
+  expect(decision.selection.current).toBeNull();
+  expect(decision.writeSelection).toBe(false);
+});
+
+describe('what the floor does not stop (CMS-313)', () => {
+  it('a previous release at the floor is the fallback as before', () => {
+    const { decision } = run(world([R11, ok(R11)]), {
+      selection: selection(),
+      marks: { ...MARKS, floor: 11 },
+      keysetFloor: 11,
+      event: { kind: 'start' },
+    });
+    expect(started(decision).release).toBe(releaseId(R11));
+    expect(decision.writeSelection).toBe(false);
+  });
+
+  // A key set raised its floor over the release that runs: that one stays until another is confirmed.
+  const keysetFloor = 13;
+  const facts = world([R12, ok(R12, LEVEL_2)], [R11, ok(R11, LEVEL_2)], [R13, ok(R13, LEVEL_2)]);
+  const marks: Marks = {
+    floor: 11,
+    confirmed: [R11, R12].map((release) => ({ release, minSequence: 11 })),
+    bad: [],
+    level: 2,
+  };
+  const of12 = { release: releaseId(R12), repair: false, judge: 'none' };
+  const on = (event: LauncherEvent, sel: Selection | null, found: World = facts): Decision =>
+    run(found, { selection: sel, marks, keysetFloor, event }).decision;
+
+  it("the current release, below the key set's floor alone: it starts, with nothing behind it", () => {
+    const decision = on({ kind: 'start' }, selection({ level: 2 }));
+    expect(started(decision)).toEqual(of12);
+    expect(decision.selection).toMatchObject({ current: R12, previous: null });
+    expect(decision.trash).toEqual([releaseId(R11)]);
+  });
+
+  it('it takes the screen back from a trial that failed', () => {
+    const decision = on(
+      { kind: 'verdict', child: trialChild(R13), verdict: verdictOf(R13, 'failed') },
+      selection({ level: 2, trial: trialOf(R13) }),
+    );
+    expect(started(decision).release).toBe(releaseId(R12));
+  });
+
+  it('repair mode starts it again once it is whole', () => {
+    const decision = on(
+      ended(REPAIR_CHILD, { request: requestOf(R12) }),
+      selection({ level: 2, previous: null, currentDamaged: true }),
+    );
+    expect(started(decision)).toEqual(of12);
+    expect(codes(decision)).not.toContain('request_refused');
+  });
+
+  it('with the selection lost, the highest confirmed release stands for it, and no other', () => {
+    expect(started(on({ kind: 'start' }, null))).toEqual(of12);
+    const without = on({ kind: 'start' }, null, world([R11, ok(R11, LEVEL_2)]));
+    expect(started(without)).toEqual({ release: FACTORY, repair: true, judge: 'none' });
+    expect(repairTarget(without.selection)).toEqual(R12);
+  });
+
+  it("but one below the marks' floor is older than the marks: the release they confirmed runs, on the higher level", () => {
+    const { decision } = run(facts, {
+      selection: selection({ current: R11, previous: null, level: 3 }),
+      marks: { ...marks, floor: 12 },
+      event: { kind: 'start' },
+    });
+    expect(codes(decision)).toContain('selection_lost');
+    expect(decision.selection).toMatchObject({ current: R12, previous: null, level: 3 });
   });
 });
 
