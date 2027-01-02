@@ -30,8 +30,10 @@
 // release that never works. A walk sees such a release only where its world names it
 // (`neverWorks`): that one only ever exits soon after its start, on a way back too.
 //
-// A release directory that cannot be read reads again later (`#readableAgain`), as staging keeps one
-// that it cannot read, so that the read may pass. In a world with `unreadableForGood` it never does.
+// A release directory that cannot be read reads again later (`#readableAgain`): staging keeps one that
+// it cannot read, as the read may pass. In a world with `unreadableForGood` it never does. Repair mode
+// replaces such a copy of its target all the same (CMS-319), unless the card takes no new one
+// (`cardRefuses`). A copy it can read and may not replace is `kept`, in a world with `keptCopies`.
 //
 // Not walked: a release whose release.json is damaged or gone, which the launcher skips as it does an
 // unreadable one, and which gives way like one under a revoked key (CMS-312; stage.test.ts asks the
@@ -113,6 +115,10 @@ export interface SearchWorld {
   readonly limits: Limits;
   /** A directory that cannot be read stays so. Without it, one reads again later (`#readableAgain`). */
   readonly unreadableForGood?: boolean;
+  /** The card takes no new copy in the place of one that cannot be read: a write or a rename fails. */
+  readonly cardRefuses?: boolean;
+  /** One more fault of a directory: a copy that repair mode does not replace (`kept`). */
+  readonly keptCopies?: boolean;
   /** Releases that exit soon after every start: no verdict, no download, no long run. */
   readonly neverWorks?: readonly ReleaseId[];
 }
@@ -156,7 +162,7 @@ export const NO_FAULTS: Faults = {
  * of each one is the model's own rule (`keptAsItIs`, `#installed`), so a fault in stage.ts shows in
  * no walk: stage.test.ts drives the real staging over each of these, and holds the two together.
  */
-export type Directory = 'whole' | 'damaged' | 'unreadable' | 'revoked';
+export type Directory = 'whole' | 'damaged' | 'unreadable' | 'kept' | 'revoked';
 type Directories = Readonly<Record<ReleaseId, Directory>>;
 
 /** The four files. `torn`: there, and not readable. */
@@ -313,10 +319,13 @@ export interface Planted {
   /** The decisions of selection.ts with a change to its source. */
   readonly decide?: (input: DecideInput) => ReturnType<typeof decide>;
   /**
-   * When repair mode tries a demoted release that no mark confirms: never, as before CMS-311, or
-   * after any release that gave way, also for a file host that does not serve it.
+   * When repair mode tries a demoted release that no mark confirms: never, as before CMS-311; after
+   * any release that gave way, also for a file host that does not serve it; or as soon as the target
+   * cannot be read, also when a new copy may still take its place (CMS-311 beside CMS-319).
    */
-  readonly demotedRepaired?: 'never' | 'always';
+  readonly demotedRepaired?: 'never' | 'always' | 'unreadable';
+  /** Repair mode keeps a copy of its target that cannot be read, as before CMS-319. */
+  readonly unreadableKept?: boolean;
   /** The launcher goes back to the marks it held before a trial that was not written. */
   readonly marksPutBack?: boolean;
 }
@@ -1003,8 +1012,9 @@ export class DeviceModel {
    * is refused, cannot be read, or rests. In repair mode the first of the list that the decide step
    * takes and the disk lets it install; a later one is tried only when the file host does not
    * serve the ones before it, which is no healthy step. One that cannot be read gives way with no
-   * fault of the host, and only where that one is the repair target is a demoted release that no
-   * mark confirms tried.
+   * fault of the host. Where that one is the repair target, it comes once more behind the confirmed
+   * ones, as its copy is then replaced (CMS-319); and only where nothing may replace it is a demoted
+   * release that no mark confirms tried.
    */
   #wanted(
     state: DeviceState,
@@ -1013,7 +1023,8 @@ export class DeviceModel {
     const selection = readSelectionOf(state.disk);
     if (!child.repair) {
       const release = this.release(state.pointer);
-      if (release.id === child.release || keptAsItIs(state.directories[release.id])) return [];
+      if (release.id === child.release || keptAsItIs(state.directories[release.id], false))
+        return [];
       if (!this.#supervisorTakes(state, child, release)) return [];
       // decideSwitch's rule (schedule.ts); its times are left out, and its limit is the world's.
       const rests = selection !== null && isResting(selection, release.key, this.world.limits);
@@ -1031,16 +1042,30 @@ export class DeviceModel {
     ]);
     if (!this.repairs.has(name)) this.repairs.set(name, { selection, marks });
     const wanted: Array<{ release: SearchRelease; kind: StepKind }> = [];
-    const { demotedRepaired } = this.#planted;
-    let targetUnreadable = false;
-    for (const { key, role } of repairOrder(selection, marks)) {
-      const now = demotedRepaired === undefined ? targetUnreadable : demotedRepaired === 'always';
-      if (role === 'demoted' && !now) continue;
+    const { demotedRepaired, unreadableKept } = this.#planted;
+    const replaces = this.world.cardRefuses !== true && unreadableKept !== true;
+    let opens = demotedRepaired === 'always';
+    const order = repairOrder(selection, marks);
+    const list = [
+      ...order.filter(({ role }) => role !== 'demoted'),
+      // The target once more, over its copy: after the confirmed releases, before the demoted one.
+      ...order.filter(({ role }) => role === 'target').map(({ key }) => ({ key, role: 'over' })),
+      ...order.filter(({ role }) => role === 'demoted'),
+    ];
+    for (const { key, role } of list) {
+      if (role === 'demoted' && (!opens || demotedRepaired === 'never')) continue;
       const release = this.release(releaseId(key));
       const directory = state.directories[release.id];
       if (!this.#supervisorTakes(state, child, release)) continue;
-      if (keptAsItIs(directory)) {
-        if (role === 'target') targetUnreadable = true;
+      if (
+        role === 'target' &&
+        keptAsItIs(directory, replaces && demotedRepaired !== 'unreadable')
+      ) {
+        opens = true;
+      }
+      if (
+        role === 'over' ? directory !== 'unreadable' || !replaces : keptAsItIs(directory, false)
+      ) {
         continue;
       }
       wanted.push({ release, kind: wanted.length === 0 ? 'healthy' : 'fault' });
@@ -1072,6 +1097,9 @@ export class DeviceModel {
         [`damage ${sequence}`, sorted({ ...without, [id]: 'damaged' })],
         [`block ${sequence}`, sorted({ ...without, [id]: 'unreadable' })],
         [`remove ${sequence}`, sorted(without)],
+        ...(this.world.keptCopies === true
+          ? [[`keep ${sequence}`, sorted({ ...without, [id]: 'kept' })] as [string, Directories]]
+          : []),
       ];
       if (directory !== 'whole') continue;
       for (const [name, changed] of kinds) {
@@ -1261,10 +1289,12 @@ export type NamedState =
   | 'lost_marks_current';
 
 /**
- * A directory staging neither takes as installed nor replaces (inspectTarget of stage.ts, `kept`).
- * One under a revoked key is none: the same release signed again takes its place (`gives_way`).
+ * A directory staging neither takes as installed nor replaces (inspectTarget of stage.ts, `kept`, and
+ * `unreadable` unless `replaces`: repair mode's leave for its target, `replaceUnreadable`). One under
+ * a revoked key is none: the same release signed again takes its place (`gives_way`).
  */
-export const keptAsItIs = (directory: Directory | undefined): boolean => directory === 'unreadable';
+export const keptAsItIs = (directory: Directory | undefined, replaces: boolean): boolean =>
+  directory === 'kept' || (directory === 'unreadable' && !replaces);
 
 /** Whether the launcher can read the manifest of a release: a trial is judged against the one that asks. */
 const manifestReadable = (directories: Directories, id: ReleaseId): boolean =>
@@ -1328,7 +1358,7 @@ function plays(state: DeviceState): boolean {
 }
 
 /** Whether some healthy and staff steps lead from a state to a confirmed release that plays. */
-class WayBack {
+export class WayBack {
   readonly #model: DeviceModel;
   readonly #cap: number;
   readonly #known = new Map<string, boolean>();
