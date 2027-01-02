@@ -11,8 +11,8 @@ import {
   type EmergencySeverity,
   type EmergencyTriggerRequest,
 } from '@tinnox/contracts';
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { isAbort, licenceRefusalOf } from '../../api/client.ts';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { licenceRefusalOf } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import {
   bodyProblem,
@@ -52,7 +52,9 @@ import { Monitor, SearchX } from '../../ui/icons.ts';
 import {
   Banner,
   Button,
+  type ButtonProps,
   Checkbox,
+  cx,
   Dialog,
   EmptyState,
   ErrorNotice,
@@ -72,7 +74,7 @@ import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { OutsideSearch, PickRow, PickRowSkeletons } from '../shared/PickRow.tsx';
 import { ScreenStatusPill } from '../shared/ScreenStatusPill.tsx';
 import { TagFilter } from '../shared/TagFilter.tsx';
-import { useLoadWhileOpen } from '../shared/useLoadWhileOpen.ts';
+import { useLoadWhileOpen, type OpenLoadState } from '../shared/useLoadWhileOpen.ts';
 import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import { useTags, type TagsResource } from '../shared/useTags.ts';
 import { MessagePreview, SEVERITY_ICON } from './parts.tsx';
@@ -86,24 +88,15 @@ export interface SendEmergencyDialogProps {
   readonly onReread: () => void;
 }
 
-interface ScreensData {
-  readonly displays: readonly DisplayDto[];
-  /** Null when the statuses could not be read; the screens are still listed. */
-  readonly statusById: ReadonlyMap<string, DeliveryStatusView> | null;
+type StatusById = ReadonlyMap<string, DeliveryStatusView>;
+
+function loadDisplays(signal: AbortSignal) {
+  return api.listDisplays(signal);
 }
 
-async function loadScreens(signal: AbortSignal): Promise<ScreensData> {
-  const statuses = api.listDisplayStatuses(signal).then(
-    (items) => ({ items, error: null as unknown }),
-    (error: unknown) => ({ items: null, error }),
-  );
-  const displays = await api.listDisplays(signal);
-  const status = await statuses;
-  if (status.items === null) {
-    if (isAbort(status.error)) throw status.error;
-    return { displays, statusById: null };
-  }
-  return { displays, statusById: new Map(status.items.map((view) => [view.displayId, view])) };
+async function loadStatuses(signal: AbortSignal): Promise<StatusById> {
+  const items = await api.listDisplayStatuses(signal);
+  return new Map(items.map((view) => [view.displayId, view]));
 }
 
 /**
@@ -154,7 +147,14 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   const [contractProblem, setContractProblem] = useState<string | null>(null);
   const [lastKey, setLastKey] = useState<SentKey | null>(null);
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
-  const { state: screens, reload: reloadScreens } = useLoadWhileOpen(open, loadScreens);
+  const { state: screens, reload: reloadDisplays } = useLoadWhileOpen(open, loadDisplays);
+  const { state: statuses, reload: reloadStatuses } = useLoadWhileOpen(open, loadStatuses);
+  const [reloaded, setReloaded] = useState(false);
+  const reloadScreens = () => {
+    setReloaded(true);
+    reloadDisplays();
+    reloadStatuses();
+  };
   // Start early so the chips can be ready at "Choose screens". Sending never waits for tags.
   const tags = useTags('display', open);
 
@@ -172,16 +172,16 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
     setFocusOn(null);
   }, [focusOn]);
 
-  const displays = screens.status === 'ready' ? screens.data.displays : [];
+  const displays = screens.status === 'ready' ? screens.data : [];
   const chosen =
     draft.scope === 'all'
       ? displays
       : // In the order they were ticked, so the confirmation names the first ones chosen.
         draft.displayIds.flatMap((id) => displays.filter((display) => display.id === id));
   // The licence's limits (shared decision 5; parked screens section 3.12): read-only, or a chosen
-  // screen is parked. Statuses that could not be read name no parked screen; the API decides.
+  // screen is parked. Without a status we assume no screen is parked. The API decides.
   const { licence } = useSession();
-  const statusById = screens.status === 'ready' ? screens.data.statusById : null;
+  const statusById = statuses.status === 'ready' ? statuses.data : null;
   const limit = emergencyLimitOf(
     licence.state === 'active',
     chosen.some((display) => statusById?.get(display.id)?.parked === true),
@@ -323,9 +323,9 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
         step === 'compose' ? (
           <>
             {/* Keyed per step, so a step's buttons are new elements, never the other step's. */}
-            <Button key="cancel" onClick={onClose}>
+            <HeldButton key="cancel" hold={reviewed} onClick={onClose}>
               Cancel
-            </Button>
+            </HeldButton>
             <Button
               key="review"
               ref={reviewRef}
@@ -347,21 +347,16 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
             >
               Back to edit
             </Button>
-            <Button
+            <HeldButton
               key="send"
               variant="danger-solid"
               busy={busy}
               aria-disabled={confirmed === null || confirmed.blocked || undefined}
-              onClick={(event) => {
-                // The second click of a double click on "Review" lands where this button now is
-                // (the browser counts it as click 2 at that place): it never sends.
-                if (event.detail > 1) return;
-                send();
-              }}
+              onClick={send}
               data-testid="emergency-send-confirm"
             >
               {showOnLabel(confirmed?.count ?? 0)}
-            </Button>
+            </HeldButton>
           </>
         )
       }
@@ -489,9 +484,10 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
               )}
               {screens.status === 'ready' && draft.scope === 'screens' && (
                 <ScreenChooser
-                  data={screens.data}
+                  displays={displays}
+                  statuses={statuses}
+                  reloaded={reloaded}
                   tags={tags}
-                  fetchedAt={screens.fetchedAt}
                   selected={draft.displayIds}
                   onChange={(displayIds) => {
                     edit({ displayIds });
@@ -604,6 +600,32 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   );
 }
 
+/** How long the second tap of a double tap can take. */
+const HOLD_MS = 500;
+
+/**
+ * A button that takes no press for `HOLD_MS` after it came. The buttons of one step stand where
+ * those of the other stood, on a phone exactly there: the second tap of a double tap on "Review"
+ * lands on the send button, and on "Back to edit" on Cancel, which would lose the text. A phone
+ * may count that tap as a first click (detail 1). The click count stops a slower double click.
+ */
+function HeldButton({ hold = true, onClick, ...rest }: ButtonProps & { readonly hold?: boolean }) {
+  const [held, setHeld] = useState(hold);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setHeld(false), HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <Button
+      {...rest}
+      aria-disabled={held || rest['aria-disabled']}
+      onClick={(event) => {
+        if (event.detail <= 1) onClick?.(event);
+      }}
+    />
+  );
+}
+
 /**
  * Reserve one line when tags are late or failed. The chips may wrap onto several lines,
  * so show them only on request to keep the screens still under the pointer.
@@ -632,18 +654,24 @@ function LateTags({ tags, onShow }: { readonly tags: TagsResource; readonly onSh
  * checkboxes. Mounted only while "Choose screens" is on.
  */
 function ScreenChooser({
-  data,
+  displays,
+  statuses,
+  reloaded,
   tags,
-  fetchedAt,
   selected,
   onChange,
 }: {
-  readonly data: ScreensData;
+  readonly displays: readonly DisplayDto[];
+  readonly statuses: OpenLoadState<StatusById>;
+  readonly reloaded: boolean;
   readonly tags: TagsResource;
-  readonly fetchedAt: number;
   readonly selected: readonly string[];
   readonly onChange: (ids: readonly string[]) => void;
 }) {
+  // A reload keeps the old answer until the new one arrives. On Back to edit either
+  // a pill or a warning may still change, so reserve the room for this whole visit.
+  const [lateStatuses] = useState(reloaded || statuses.status === 'loading');
+  const statusById = statuses.status === 'ready' ? statuses.data : null;
   const [late] = useState(tags.status !== 'ready');
   const [asked, setAsked] = useState(false);
   const clickedSince = useRef(false);
@@ -656,7 +684,7 @@ function ScreenChooser({
   // The ticks when the search or the tags last changed (`hiddenTicked`).
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
   const set = new Set(selected);
-  const shown = data.displays.filter(
+  const shown = displays.filter(
     (display) =>
       matchesSearch([display.name, display.description], query) &&
       matchesTagFilter(display.tagIds, tagIds),
@@ -665,11 +693,11 @@ function ScreenChooser({
   const summary = summariseSelection(shownIds, set);
   const filtering = query.trim() !== '' || tagIds.size > 0;
   // Every ticked screen gets the message, so one the search hides is listed all the same.
-  const hidden = hiddenTicked(data.displays, shown, set, kept, (display) => display.id);
+  const hidden = hiddenTicked(displays, shown, set, kept, (display) => display.id);
   // Ticked order is kept, so the confirmation names the first ones chosen.
   const ordered = (next: ReadonlySet<string>) => [
     ...selected.filter((id) => next.has(id)),
-    ...data.displays.map((display) => display.id).filter((id) => next.has(id) && !set.has(id)),
+    ...displays.map((display) => display.id).filter((id) => next.has(id) && !set.has(id)),
   ];
 
   const row = (display: DisplayDto) => (
@@ -687,17 +715,18 @@ function ScreenChooser({
       meta={
         // Parked first: it decides what the message may be (a screen being paired counts
         // as in use before its player is listed; parked screens section 3.1).
-        data.statusById?.get(display.id)?.parked === true
+        statusById?.get(display.id)?.parked === true
           ? PARKED_CHOOSER_NOTE
           : display.player === null
             ? 'No player paired'
             : null
       }
       end={
-        data.statusById === null ? undefined : (
+        statuses.status === 'error' && !lateStatuses ? undefined : (
           <ScreenStatusPill
-            view={data.statusById.get(display.id)}
-            fetchedAt={fetchedAt}
+            view={statusById?.get(display.id)}
+            loading={statuses.status === 'loading'}
+            {...(statuses.status === 'ready' ? { fetchedAt: statuses.fetchedAt } : {})}
             detail="below"
           />
         )
@@ -709,7 +738,7 @@ function ScreenChooser({
     />
   );
 
-  if (data.displays.length === 0) {
+  if (displays.length === 0) {
     return (
       <EmptyState variant="inline" level={3} icon={Monitor} title="No screens yet">
         A message goes to screens of this organisation; there are none yet.
@@ -727,8 +756,17 @@ function ScreenChooser({
       testId="emergency-send-tags"
     />
   );
+  const statusWarning = statuses.status === 'error' && (
+    <Banner
+      tone="warn"
+      title="The status of the screens could not be loaded"
+      live={lateStatuses ? 'polite' : 'off'}
+    >
+      You can still choose screens.
+    </Banner>
+  );
   return (
-    <div className="tx-stack">
+    <div className={cx('tx-stack', lateStatuses && 'tx-emergency-late-statuses')}>
       <SearchField
         label="Search screens"
         value={query}
@@ -762,14 +800,10 @@ function ScreenChooser({
           {filter}
         </div>
       )}
-      {data.statusById === null && (
-        <Banner tone="warn" title="The status of the screens could not be loaded">
-          You can still choose screens.
-        </Banner>
-      )}
+      {!lateStatuses && statusWarning}
       <p className="tx-small tx-muted" aria-live="polite" data-testid="emergency-send-count">
-        {selectedRows(data.displays, set, (display) => display.id).length} of {data.displays.length}{' '}
-        screens chosen
+        {selectedRows(displays, set, (display) => display.id).length} of {displays.length} screens
+        chosen
         {outsideSearch(selectedRows(hidden, set, (display) => display.id).length)}
       </p>
       {shownIds.length > 1 && (
@@ -820,6 +854,7 @@ function ScreenChooser({
       >
         {hidden.map(row)}
       </OutsideSearch>
+      {lateStatuses && statusWarning}
     </div>
   );
 }

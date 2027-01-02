@@ -19,7 +19,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
-import { display } from '../../dialogScans.test-support.tsx';
+import { display, parkedStatus } from '../../dialogScans.test-support.tsx';
+import { heldReads } from '../../hooks/heldReads.test-support.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import {
   ACTIVE_LICENCE,
@@ -648,4 +649,99 @@ describe("the licence's limits in the send panel (shared decision 5, parked scre
     await screen.getByTestId('emergency-send-back').click();
     await expect.element(screen.getByTestId('emergency-send-limit')).toBeVisible();
   });
+});
+
+describe('sending before screen statuses arrive (CMS-331)', () => {
+  async function pendingStatuses() {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    api.triggerEmergency.mockReturnValue(new Promise<never>(() => undefined));
+    const screen = await renderShell('admin');
+    const statuses = heldReads<DeliveryStatusView[]>();
+    api.listDisplayStatuses.mockImplementation(statuses.read);
+    await openPanel(screen);
+    expect(statuses.live()).toHaveLength(1);
+    await screen.getByTestId('emergency-send-heading').fill('Fire drill');
+    await screen.getByRole('radio', { name: 'Warning' }).click();
+    return { screen, statuses };
+  }
+
+  it.each(['all', 'screens'])(
+    'reviews, counts and sends to %s with statuses pending',
+    async (scope) => {
+      const { screen, statuses } = await pendingStatuses();
+      if (scope === 'screens') {
+        await chooseScreens(screen);
+        await screen.getByRole('checkbox', { name: /Reception/ }).click();
+        await expect
+          .element(screen.getByTestId('emergency-send-count'))
+          .toHaveTextContent('1 of 3 screens chosen');
+      }
+      await screen.getByTestId('emergency-send-review').click();
+      await expect
+        .element(screen.getByTestId('emergency-send-screens'))
+        .toHaveTextContent(
+          scope === 'all'
+            ? 'All 3 screens, and any screen added while it is up.'
+            : '1 screen: Reception.',
+        );
+      await screen
+        .getByRole('button', { name: scope === 'all' ? 'Show on 3 screens' : 'Show on 1 screen' })
+        .click();
+      expect(statuses.live()).toHaveLength(1);
+      expect(api.triggerEmergency).toHaveBeenCalledTimes(1);
+      expect(api.triggerEmergency.mock.calls[0]?.[0].target).toEqual(
+        scope === 'all' ? { scope } : { scope, displayIds: [ID(2)] },
+      );
+    },
+  );
+
+  it('applies the licence limit when a ticked screen turns out to be parked', async () => {
+    const { screen, statuses } = await pendingStatuses();
+    await chooseScreens(screen);
+    const reception = screen.getByRole('checkbox', { name: /Reception/ });
+    await reception.click();
+    const limit = screen.getByTestId('emergency-send-limit');
+    expect(limit.query()).toBeNull();
+    statuses.live()[0]!.answer([parkedStatus(ID(2))]);
+    await expect.element(limit).toMatchTextContent(/This message reaches a parked screen/);
+    await expect.element(reception).toBeChecked();
+    await screen.getByTestId('emergency-send-review').click();
+    await expect.element(limit).toHaveFocus();
+    expect(screen.getByTestId('emergency-send-confirmation').query()).toBeNull();
+  });
+
+  it('explains a licence refusal and reads both lists again even with the first statuses pending', async () => {
+    const { screen, statuses } = await pendingStatuses();
+    const message = 'A parked screen shows only Emergency messages of up to 60 minutes.';
+    api.triggerEmergency.mockRejectedValue(
+      new ApiRequestError({ status: 409, code: 'licence_restricted', message, fromApi: true }),
+    );
+    const first = statuses.live()[0]!;
+    const reads = api.listDisplays.mock.calls.length;
+    await screen.getByTestId('emergency-send-review').click();
+    await screen.getByTestId('emergency-send-confirm').click();
+    await expect.element(screen.getByText('The message was not sent')).toBeVisible();
+    await expect.element(screen.getByText(message)).toBeVisible();
+    expect(api.listDisplays).toHaveBeenCalledTimes(reads + 1);
+    expect(first.cancelled()).toBe(true);
+    statuses.live()[0]!.answer([parkedStatus(ID(2))]);
+    first.answer([]);
+    await screen.getByTestId('emergency-send-back').click();
+    await expect.element(screen.getByTestId('emergency-send-limit')).toBeVisible();
+  });
+});
+
+it('lets Try again send immediately after a lost answer (CMS-340)', async () => {
+  api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+  api.triggerEmergency
+    .mockRejectedValueOnce(LOST)
+    .mockReturnValue(new Promise<never>(() => undefined));
+  const screen = await renderShell('admin');
+  await toConfirmation(screen);
+  await screen.getByTestId('emergency-send-confirm').click();
+  const retry = screen.getByRole('button', { name: 'Try again' });
+  await expect.element(retry).toBeVisible();
+  await retry.click({ force: true });
+  expect(api.triggerEmergency).toHaveBeenCalledTimes(2);
+  expect(api.triggerEmergency.mock.calls[1]).toEqual(api.triggerEmergency.mock.calls[0]);
 });

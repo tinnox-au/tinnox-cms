@@ -110,6 +110,18 @@
   min-block-size: var(--h-sm);
 }
 
+/* A late status can add a caption (20 + 2 + 18) and a last report under the pill
+   (20 + up to 4 + 16). Keep both slots, including in the rows outside a search. */
+.tx-emergency-late-statuses .tx-shared-pickrow__text {
+  min-block-size: var(--s-8);
+  align-content: start;
+}
+
+.tx-emergency-late-statuses .tx-shared-pickrow__end {
+  min-block-size: var(--s-8);
+  align-items: start;
+}
+
 .tx-emergency-target:focus-visible {
   box-shadow: var(--focus-ring);
   outline: none;
