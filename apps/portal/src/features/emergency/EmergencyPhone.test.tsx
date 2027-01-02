@@ -284,11 +284,11 @@ describe('screen statuses and the send button (CMS-331, CMS-340)', () => {
   });
 
   const noop = () => undefined;
-  const panel = (open = true) => (
+  const panel = (open = true, onClose = noop) => (
     <WithSession role="admin">
       <ToastProvider>
         <MemoryRouter>
-          <SendEmergencyDialog open={open} onClose={noop} onSent={noop} onReread={noop} />
+          <SendEmergencyDialog open={open} onClose={onClose} onSent={noop} onReread={noop} />
         </MemoryRouter>
       </ToastProvider>
     </WithSession>
@@ -556,5 +556,39 @@ describe('screen statuses and the send button (CMS-331, CMS-340)', () => {
     expect(api.triggerEmergency).not.toHaveBeenCalled();
     await send.click({ force: true });
     expect(api.triggerEmergency).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the panel and its text on a double tap of "Back to edit"', async () => {
+    await page.viewport(390, 900);
+    api.listDisplays.mockResolvedValue([display(1)]);
+    api.listDisplayStatuses.mockResolvedValue([]);
+    api.listTags.mockResolvedValue([]);
+    const close = vi.fn();
+    const screen = await render(panel(true, close));
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    // Nothing stood there before the panel opened.
+    expect(cancel.element().hasAttribute('aria-disabled')).toBe(false);
+    const heading = screen.getByTestId('emergency-send-heading');
+    await heading.fill('Fire drill');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await screen.getByTestId('emergency-send-review').click();
+    const back = screen.getByTestId('emergency-send-back');
+    const place = back.element().getBoundingClientRect();
+    await back.click();
+    // Cancel stands where "Back to edit" stood, so a second tap reaches it.
+    expect(cancel.element().getBoundingClientRect()).toEqual(place);
+    const clicks: number[] = [];
+    cancel.element().addEventListener('click', (event) => {
+      if (event instanceof MouseEvent) clicks.push(event.detail);
+    });
+    await cancel.click({ force: true });
+    expect(clicks).toEqual([1]);
+    expect(close).not.toHaveBeenCalled();
+    await expect.element(heading).toHaveValue('Fire drill');
+    flushSync(() => vi.advanceTimersByTime(500));
+    cancel.element().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(close).not.toHaveBeenCalled();
+    await cancel.click();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

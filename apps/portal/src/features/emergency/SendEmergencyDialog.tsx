@@ -52,6 +52,7 @@ import { Monitor, SearchX } from '../../ui/icons.ts';
 import {
   Banner,
   Button,
+  type ButtonProps,
   Checkbox,
   cx,
   Dialog,
@@ -322,9 +323,9 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
         step === 'compose' ? (
           <>
             {/* Keyed per step, so a step's buttons are new elements, never the other step's. */}
-            <Button key="cancel" onClick={onClose}>
+            <HeldButton key="cancel" hold={reviewed} onClick={onClose}>
               Cancel
-            </Button>
+            </HeldButton>
             <Button
               key="review"
               ref={reviewRef}
@@ -346,7 +347,16 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
             >
               Back to edit
             </Button>
-            <SendButton confirmed={confirmed} busy={busy} send={send} />
+            <HeldButton
+              key="send"
+              variant="danger-solid"
+              busy={busy}
+              aria-disabled={confirmed === null || confirmed.blocked || undefined}
+              onClick={send}
+              data-testid="emergency-send-confirm"
+            >
+              {showOnLabel(confirmed?.count ?? 0)}
+            </HeldButton>
           </>
         )
       }
@@ -590,38 +600,29 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   );
 }
 
-// A second tap on Review can land on Send with a fresh click count, especially on a phone.
-const SEND_HOLD_MS = 500;
+/** How long the second tap of a double tap can take. */
+const HOLD_MS = 500;
 
-function SendButton({
-  confirmed,
-  busy,
-  send,
-}: {
-  readonly confirmed: Confirmed | null;
-  readonly busy: boolean;
-  readonly send: () => void;
-}) {
-  const [held, setHeld] = useState(true);
+/**
+ * A button that takes no press for `HOLD_MS` after it came. The buttons of one step stand where
+ * those of the other stood, on a phone exactly there: the second tap of a double tap on "Review"
+ * lands on the send button, and on "Back to edit" on Cancel, which would lose the text. A phone
+ * may count that tap as a first click (detail 1). The click count stops a slower double click.
+ */
+function HeldButton({ hold = true, onClick, ...rest }: ButtonProps & { readonly hold?: boolean }) {
+  const [held, setHeld] = useState(hold);
   useEffect(() => {
-    const timer = window.setTimeout(() => setHeld(false), SEND_HOLD_MS);
+    const timer = window.setTimeout(() => setHeld(false), HOLD_MS);
     return () => window.clearTimeout(timer);
   }, []);
-
   return (
     <Button
-      variant="danger-solid"
-      busy={busy}
-      aria-disabled={held || confirmed === null || confirmed.blocked || undefined}
+      {...rest}
+      aria-disabled={held || rest['aria-disabled']}
       onClick={(event) => {
-        // A slower double click can still reach this button after the hold.
-        if (event.detail > 1) return;
-        send();
+        if (event.detail <= 1) onClick?.(event);
       }}
-      data-testid="emergency-send-confirm"
-    >
-      {showOnLabel(confirmed?.count ?? 0)}
-    </Button>
+    />
   );
 }
 
