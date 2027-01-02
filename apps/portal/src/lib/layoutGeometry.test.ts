@@ -1483,6 +1483,23 @@ describe('aimAt: what the arrows move after a press on a zone', () => {
 });
 
 describe('nudged: found in review', () => {
+  it('a left press on a corner at its least size cannot move it right to a nearby line', () => {
+    const start: LayoutBox[] = [
+      { x: 0, y: 0, width: 3, height: 1 },
+      { x: 3, y: 0, width: 9997, height: 1 },
+      { x: 0, y: 1, width: 4, height: 9999 },
+      { x: 4, y: 1, width: 9996, height: 9999 },
+    ];
+    const at = { area: { width: 16, height: 16 }, min: MIN };
+    const aim = { index: 0, handle: 'se' } as const;
+    expect(nudged(start, start, aim, 'x', -10, at)).toEqual(start);
+
+    // Going right, both lines can reach the next pixel together.
+    const right = nudged(start, start, aim, 'x', 1, at);
+    expect(right.map(({ x, width }) => x + width)).toEqual([625, 10_000, 625, 10_000]);
+    expect(nudged(start, right, aim, 'x', -1, at)).toBe(start);
+  });
+
   it('passes an edge half a pixel from the pixel it started on', () => {
     // 4096 px wide: the upper line, at 36 %, on its way over the lower one, at 35 %.
     const start: LayoutBox[] = [

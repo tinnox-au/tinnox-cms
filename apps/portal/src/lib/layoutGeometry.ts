@@ -597,6 +597,7 @@ function lineMoved(
   joined: readonly ZoneEdge[],
   target: number,
   min: PerAxis,
+  nudgeRange?: readonly [number, number],
 ): readonly LayoutBox[] {
   const moves = (index: number, side: Side) =>
     joined.some((edge) => edge.index === index && edge.side === side);
@@ -608,6 +609,12 @@ function lineMoved(
     const reach = room(boxes, index, side, (other) => !moves(other, OPPOSITE[side]));
     if (forward(side)) hi = Math.min(hi, edgeOf(box, side) + reach);
     else lo = Math.max(lo, edgeOf(box, side) - reach);
+  }
+  // At the start, a nearby joined edge can put every legal position behind the press.
+  // After the line moves, its current position is already in range.
+  if (nudgeRange !== undefined) {
+    lo = Math.max(lo, nudgeRange[0]);
+    hi = Math.min(hi, nudgeRange[1]);
   }
   if (lo > hi) return boxes;
   const at = Math.min(Math.max(target, lo), hi);
@@ -683,6 +690,8 @@ interface DragOptions {
   readonly grid?: number;
   /** The one axis that moves: the other neither moves nor snaps. Both when left out. */
   readonly along?: 'x' | 'y';
+  /** A press can move the line only from its current position towards the pressed arrow. */
+  readonly nudgeRange?: readonly [number, number];
 }
 
 /**
@@ -700,7 +709,7 @@ export function dragged(
   dy: number,
   options: DragOptions,
 ): readonly LayoutBox[] {
-  const { grid = GRID, along } = options;
+  const { grid = GRID, along, nudgeRange } = options;
   const box = start[index];
   if (box === undefined) return start;
   if (handle === 'move') return moved(start, index, box, dx, dy, options);
@@ -734,7 +743,7 @@ export function dragged(
   return nearer(
     orders.map((order) =>
       order.reduce<readonly LayoutBox[]>(
-        (boxes, line) => lineMoved(boxes, line.joined, line.target, options.min),
+        (boxes, line) => lineMoved(boxes, line.joined, line.target, options.min, nudgeRange),
         start,
       ),
     ),
@@ -848,6 +857,7 @@ export function nudged(
       min,
       grid: 1,
       along: axis,
+      nudgeRange: pixels > 0 ? [at, LAYOUT_UNITS] : [0, at],
     });
   };
   const boxes = after(px);
