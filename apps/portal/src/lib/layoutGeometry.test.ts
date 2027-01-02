@@ -1483,22 +1483,41 @@ describe('aimAt: what the arrows move after a press on a zone', () => {
 });
 
 describe('nudged: found in review', () => {
-  it('a left press on a corner at its least size cannot move it right to a nearby line', () => {
-    const start: LayoutBox[] = [
-      { x: 0, y: 0, width: 3, height: 1 },
-      { x: 3, y: 0, width: 9997, height: 1 },
-      { x: 0, y: 1, width: 4, height: 9999 },
-      { x: 4, y: 1, width: 9996, height: 9999 },
-    ];
-    const at = { area: { width: 16, height: 16 }, min: MIN };
-    const aim = { index: 0, handle: 'se' } as const;
-    expect(nudged(start, start, aim, 'x', -10, at)).toEqual(start);
-
-    // Going right, both lines can reach the next pixel together.
-    const right = nudged(start, start, aim, 'x', 1, at);
-    expect(right.map(({ x, width }) => x + width)).toEqual([625, 10_000, 625, 10_000]);
-    expect(nudged(start, right, aim, 'x', -1, at)).toBe(start);
+  const left: LayoutBox[] = [
+    { x: 0, y: 0, width: 3, height: 1 },
+    { x: 3, y: 0, width: 9997, height: 1 },
+    { x: 0, y: 1, width: 4, height: 9999 },
+    { x: 4, y: 1, width: 9996, height: 9999 },
+  ];
+  const right = left.map((box) => ({ ...box, x: 10_000 - box.x - box.width }));
+  const transpose = ({ x, y, width, height }: LayoutBox) => ({
+    x: y,
+    y: x,
+    width: height,
+    height: width,
   });
+
+  it.each([
+    { press: 'a left press', start: left, handle: 'se', axis: 'x', px: -10 },
+    { press: 'a right press', start: right, handle: 'sw', axis: 'x', px: 10 },
+    { press: 'an up press', start: left.map(transpose), handle: 'se', axis: 'y', px: -10 },
+    { press: 'a down press', start: right.map(transpose), handle: 'ne', axis: 'y', px: 10 },
+  ] as const)(
+    '$press on a corner at its least size cannot move it the other way to a nearby line',
+    ({ start, handle, axis, px }) => {
+      const at = { area: { width: 16, height: 16 }, min: MIN };
+      const aim = { index: 0, handle };
+      expect(nudged(start, start, aim, axis, px, at)).toEqual(start);
+
+      // In the other direction, both lines can reach the next pixel together.
+      const step = Math.sign(px);
+      const away = nudged(start, start, aim, axis, -step, at);
+      const size = axis === 'x' ? 'width' : 'height';
+      const edges = away.map((box) => box[axis] + (px < 0 ? box[size] : 0));
+      expect(edges).toEqual(px < 0 ? [625, 10_000, 625, 10_000] : [9375, 0, 9375, 0]);
+      expect(nudged(start, away, aim, axis, step, at)).toBe(start);
+    },
+  );
 
   it('passes an edge half a pixel from the pixel it started on', () => {
     // 4096 px wide: the upper line, at 36 %, on its way over the lower one, at 35 %.
